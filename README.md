@@ -1,1 +1,1 @@
-# selef-employed-kakuteishinkoku
+# self-employed-kakuteishinkoku
