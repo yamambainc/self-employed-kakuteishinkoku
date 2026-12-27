@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 import { type ApiError } from '../api/client'
-import { useAccounts, useTaxCategories } from '../api/hooks'
+import { useAccounts, useOpenLiabilities, useTaxCategories } from '../api/hooks'
 import { parseYen, yen } from '../format'
 import { DocumentPicker } from './DocumentPicker'
 import { lineError, splitLine, totals, type Draft, type DraftLine } from './entry'
@@ -156,6 +156,11 @@ function LineEditor({
   const tax = categories.find((t) => t.code === (line.tax || defaultTax))
   const isPurchase = tax?.treatment === 'TAXABLE' && tax.side.startsWith('PURCHASE')
 
+  const isPayment = account?.category === 'LIABILITY' && line.side === 'DEBIT'
+  const { data: liabilities = [] } = useOpenLiabilities(isPayment)
+  const payables = liabilities.filter((x) => x.account_code === line.account)
+  const payable = isPayment && (payables.length > 0 || line.settles !== '')
+
   const mustChoose =
     (account?.category === 'EXPENSE' || account?.category === 'REVENUE') &&
     !account.default_tax_category
@@ -189,7 +194,9 @@ function LineEditor({
         label={`${name}の科目`}
         value={line.account}
         invalid={error !== undefined}
-        onChange={(value) => onChange({ account: value, tax: '', invoice: '', taxAmount: '' })}
+        onChange={(value) =>
+          onChange({ account: value, tax: '', invoice: '', taxAmount: '', settles: '' })
+        }
       />
       <input
         className="in num"
@@ -236,6 +243,24 @@ function LineEditor({
             <option value="LEDGER_ONLY">帳簿だけでよい取引</option>
             <option value="TRANSITIONAL">経過措置（適格請求書なし）</option>
             <option value="NONE">控除しない</option>
+          </select>
+        )}
+        {payable && (
+          <select
+            className="in"
+            aria-label="支払う計上"
+            value={line.settles}
+            onChange={(e) => onChange({ settles: e.target.value })}
+          >
+            <option value="">支払う計上を選ぶ</option>
+            {payables.map((x) => (
+              <option key={x.line_id} value={x.line_id}>
+                仕訳 {x.entry_no}　{x.entry_date}　残り {yen(x.remaining_amount)}　{x.description}
+              </option>
+            ))}
+            {line.settles && !payables.some((x) => x.line_id === line.settles) && (
+              <option value={line.settles}>今の計上</option>
+            )}
           </select>
         )}
         {tax && !details && (

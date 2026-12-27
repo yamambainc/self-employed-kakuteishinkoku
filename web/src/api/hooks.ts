@@ -198,6 +198,81 @@ export const useDocuments = (query: Query<'/api/books/v1/documents'>) =>
       ),
   })
 
+export const useTransaction = (id: string) =>
+  useQuery({
+    queryKey: ['transaction', id],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/books/v1/transactions/{transaction_id}', {
+          params: { path: { transaction_id: id } },
+        }),
+      ),
+  })
+
+export const useInvoices = (query: Query<'/api/books/v1/invoices'>, enabled = true) =>
+  useQuery({
+    queryKey: ['invoices', query],
+    enabled,
+    placeholderData: keepPreviousData,
+    queryFn: () => unwrap(api.GET('/api/books/v1/invoices', { params: { query } })),
+  })
+
+export const useInvoice = (id: string) =>
+  useQuery({
+    queryKey: ['invoice', id],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/books/v1/invoices/{invoice_id}', { params: { path: { invoice_id: id } } }),
+      ),
+  })
+
+export const useReceipts = () =>
+  useQuery({
+    queryKey: ['receipts'],
+    queryFn: () => unwrap(api.GET('/api/books/v1/settlements/receipts')),
+  })
+
+export const useSettlementCandidates = (id: string) =>
+  useQuery({
+    queryKey: ['settlement-candidates', id],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/books/v1/transactions/{transaction_id}/settlement-suggestions', {
+          params: { path: { transaction_id: id } },
+        }),
+      ),
+  })
+
+/** 消込で作られる仕訳を、登録せずに求める。 */
+export const useSettlementPreview = (body: Schemas['SettlementInput'], enabled: boolean) =>
+  useQuery({
+    queryKey: ['settlement-preview', body],
+    enabled,
+    queryFn: () =>
+      unwrap(
+        api.POST('/api/books/v1/settlements', {
+          params: { header: { 'idempotency-key': crypto.randomUUID() }, query: { dry_run: true } },
+          body,
+        }),
+      ),
+  })
+
+export const useWithholdings = (year: number) =>
+  useQuery({
+    queryKey: ['withholdings', year],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/books/v1/fiscal-years/{year}/withholdings', { params: { path: { year } } }),
+      ),
+  })
+
+export const useOpenLiabilities = (enabled: boolean) =>
+  useQuery({
+    queryKey: ['open-liabilities'],
+    enabled,
+    queryFn: async () => (await unwrap(api.GET('/api/books/v1/open-liabilities'))).items,
+  })
+
 export const useBalanceSheet = (date: string) =>
   useQuery({
     queryKey: ['balance-sheet', date],

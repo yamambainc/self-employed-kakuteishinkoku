@@ -1,19 +1,20 @@
 """帳簿を、PDF と CSV に書き出す表にする。"""
 
+from collections import defaultdict
 from collections.abc import Callable, Mapping
 from datetime import date, datetime
 from typing import Final, Literal
 
 from service_platform.clock import JST
 from service_platform.sheets import Cell, Column, Section, Sheet
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from books.store import schema
-from books.usecase import journal, reports
+from books.usecase import balances, journal, masters, reports
 from books.usecase.context import Context
 from books.usecase.years import get_year
 
-LedgerName = Literal["journal", "ledger"]
+LedgerName = Literal["journal", "ledger", "receivable-ledger"]
 
 KINDS: Final[Mapping[str, str]] = {
     "OPENING": "期首残高",
@@ -117,6 +118,87 @@ def _ledger(ctx: Context, year: int) -> list[Section]:
     return sections
 
 
+def _receivable(ctx: Context, year: int) -> list[Section]:
+    """取引先ごとの売掛金。売掛金の科目の、すべての仕訳行から作る。"""
+    x, p, v = schema.posted_line, schema.partner, schema.invoice
+    s, a, r = schema.settlement, schema.settlement_allocation, schema.journal_entry.alias()
+    c = ctx.connection
+    account = masters.role_account(ctx, "RECEIVABLE").code
+    names = {r.id: r.name for r in c.execute(select(p.c.id, p.c.name).order_by(p.c.name, p.c.id))}
+    opening: dict[str | None, int] = defaultdict(int)
+    # 帳簿の開始日より前から残る請求は、開始仕訳の売掛金の内訳になる
+    for row in c.execute(
+        select(v.c.partner_id, func.sum(v.c.total_amount))
+        .where(v.c.journal_entry_id.is_(None), v.c.voided_at.is_(None))
+        .group_by(v.c.partner_id)
+    ):
+        opening[row[0]] += row[1]
+    for row in c.execute(
+        select(x.c.partner_id, func.sum(x.c.signed_amount))
+        .where(x.c.account_code == account, x.c.year < year, x.c.partner_id.is_not(None))
+        .group_by(x.c.partner_id)
+    ):
+        opening[row[0]] += row[1]
+    whole = balances.openings(ctx)[year].get(account, 0)
+    opening[None] = whole - sum(opening.values())
+
+    numbers: dict[tuple[str, str], list[str]] = defaultdict(list)
+    kinds: dict[str, str] = {}
+    for entry_id, partner_id, number in c.execute(
+        select(v.c.journal_entry_id, v.c.partner_id, v.c.invoice_no).where(
+            v.c.journal_entry_id.is_not(None)
+        )
+    ):
+        kinds[entry_id] = "請求"
+        numbers[entry_id, partner_id].append(number)
+    for entry_id, partner_id, number in c.execute(
+        select(s.c.journal_entry_id, v.c.partner_id, v.c.invoice_no)
+        .join(a, a.c.settlement_id == s.c.id)
+        .join(v, v.c.id == a.c.invoice_id)
+        .order_by(v.c.accrual_date, v.c.id)
+    ):
+        kinds[entry_id] = "消込"
+        numbers[entry_id, partner_id].append(number)
+
+    rows: dict[str | None, list[list[Cell]]] = defaultdict(list)
+    current = dict(opening)
+    for row in c.execute(
+        select(x, r.c.entry_no.label("reverses_entry_no"))
+        .outerjoin(r, r.c.id == x.c.reverses_entry_id)
+        .where(x.c.account_code == account, x.c.year == year, x.c.base_kind != "OPENING")
+        .order_by(x.c.entry_date, x.c.entry_no, x.c.line_no)
+    ):
+        key = row.partner_id
+        current[key] = current.get(key, 0) + row.signed_amount
+        source = row.reverses_entry_id or row.entry_id
+        rows[key].append(
+            [
+                row.entry_no,
+                row.entry_date,
+                "、".join(filter(None, numbers.get((source, key), []))),
+                "反対仕訳" if row.reverses_entry_id else kinds.get(row.entry_id, ""),
+                row.description,
+                row.amount if row.side == "DEBIT" else None,
+                row.amount if row.side == "CREDIT" else None,
+                current[key],
+                row.reverses_entry_no,
+                local_time(row.posted_at),
+            ]
+        )
+    first = _first_day(ctx, year)
+    return [
+        Section(
+            names[key] if key else "取引先なし",
+            [
+                [None, first, "", "期首残高", "", None, None, opening.get(key, 0), None, None],
+                *rows[key],
+            ],
+        )
+        for key in (*names, None)
+        if opening.get(key) or rows[key]
+    ]
+
+
 def _first_day(ctx: Context, year: int) -> str:
     start: date = get_year(ctx, year).book_start_date
     return start.isoformat()
@@ -165,5 +247,22 @@ _BOOKS: Final[
         ),
         _ledger,
         "科目",
+    ),
+    "receivable-ledger": (
+        "売掛帳",
+        (
+            _ENTRY,
+            _DAY,
+            Column("請求の番号", 14),
+            Column("種類", 8),
+            Column("摘要", 24),
+            Column("請求", 10, is_amount=True),
+            Column("消込", 10, is_amount=True),
+            Column("残高", 11, is_amount=True),
+            _REVERSES,
+            _POSTED,
+        ),
+        _receivable,
+        "取引先",
     ),
 }

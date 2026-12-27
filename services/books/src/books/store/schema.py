@@ -450,12 +450,84 @@ document_link = _table(
     ),
 )
 
+# 売掛金
+
+invoice = _table(
+    "invoice",
+    id_column(),
+    _text("partner_id", ForeignKey("partner.id")),
+    _text("invoice_no", nullable=True),
+    _text("accrual_date"),
+    _integer("total_amount"),
+    _integer("withholding_amount"),
+    # 帳簿の開始より前の請求では空
+    _text("journal_entry_id", ForeignKey("journal_entry.id"), nullable=True),
+    _text("created_at"),
+    _text("actor"),
+    _text("voided_at", nullable=True),
+    _text("void_reason", nullable=True),
+    date_check("accrual_date"),
+    _positive("total_amount"),
+    CheckConstraint(
+        "withholding_amount >= 0 AND withholding_amount <= total_amount",
+        name="withholding_is_part",
+    ),
+    CheckConstraint("(voided_at IS NULL) = (void_reason IS NULL)", name="void_has_reason"),
+    UniqueConstraint("journal_entry_id"),
+    Index(
+        "uq_invoice_active_number",
+        "partner_id",
+        "invoice_no",
+        unique=True,
+        sqlite_where=Column("voided_at", Text).is_(None),
+    ),
+    Index(None, "accrual_date"),
+)
+
+settlement = _table(
+    "settlement",
+    id_column(),
+    _text("transaction_id", ForeignKey("transaction.id"), nullable=True),
+    _text("settled_on"),
+    _text("journal_entry_id", ForeignKey("journal_entry.id")),
+    _text("created_at"),
+    _text("actor"),
+    _text("voided_at", nullable=True),
+    _text("void_reason", nullable=True),
+    date_check("settled_on"),
+    CheckConstraint("(voided_at IS NULL) = (void_reason IS NULL)", name="void_has_reason"),
+    UniqueConstraint("journal_entry_id"),
+    Index(None, "transaction_id"),
+)
+
+settlement_allocation = _table(
+    "settlement_allocation",
+    Column("settlement_id", Text, ForeignKey("settlement.id"), primary_key=True, nullable=False),
+    Column("invoice_id", Text, ForeignKey("invoice.id"), primary_key=True, nullable=False),
+    _integer("cash_amount"),
+    _integer("withholding_amount"),
+    _integer("fee_amount"),
+    _integer("bad_debt_amount"),
+    CheckConstraint(
+        "min(cash_amount, withholding_amount, fee_amount, bad_debt_amount) >= 0 "
+        "AND cash_amount + withholding_amount + fee_amount + bad_debt_amount > 0",
+        name="amounts_are_valid",
+    ),
+    Index(None, "invoice_id"),
+)
+
 _ENTRY_OF_NEW = "(SELECT state FROM journal_entry WHERE id = NEW.entry_id) = 'POSTED'"
 _ENTRY_OF_OLD = "(SELECT state FROM journal_entry WHERE id = OLD.entry_id) = 'POSTED'"
 _POSTING = "NEW.state = 'POSTED' AND OLD.state = 'BUILDING'"
 _LINES = "SELECT {} FROM journal_line WHERE entry_id = NEW.id"
 _BALANCE = _LINES.format("coalesce(sum(CASE side WHEN 'DEBIT' THEN amount ELSE -amount END), 0)")
 _YEAR = "SELECT 1 FROM fiscal_year y WHERE y.year = NEW.year"
+
+_ALLOCATED = (
+    "(SELECT coalesce(sum(a.cash_amount + a.withholding_amount + a.fee_amount "
+    "+ a.bad_debt_amount), 0) FROM settlement_allocation a JOIN settlement s "
+    "ON s.id = a.settlement_id WHERE a.invoice_id = {} AND s.voided_at IS NULL)"
+)
 
 TRIGGERS = [
     *platform_triggers(platform),
@@ -600,6 +672,33 @@ TRIGGERS = [
         ("unlinked_at",),
         ("id", "document_id", "journal_entry_id", "linked_at", "linked_by"),
     ),
+    # 割り当てのある請求の、金額と発生日は変えられない
+    reject(
+        "invoice_allocated_is_fixed",
+        "invoice",
+        "UPDATE",
+        "invoice_has_settlements",
+        "(NEW.partner_id IS NOT OLD.partner_id OR NEW.accrual_date IS NOT OLD.accrual_date "
+        "OR NEW.total_amount IS NOT OLD.total_amount "
+        "OR (NEW.voided_at IS NOT NULL AND OLD.voided_at IS NULL)) "
+        f"AND {_ALLOCATED.format('OLD.id')} > 0",
+    ),
+    *closable("invoice", ("voided_at",), ("id", "created_at", "actor")),
+    *closable(
+        "settlement",
+        ("voided_at",),
+        ("id", "transaction_id", "settled_on", "journal_entry_id", "created_at", "actor"),
+    ),
+    reject(
+        "settlement_allocation_within_balance",
+        "settlement_allocation",
+        "INSERT",
+        "invoice_is_over_allocated",
+        "NOT EXISTS (SELECT 1 FROM invoice i WHERE i.id = NEW.invoice_id AND i.voided_at IS NULL "
+        f"AND {_ALLOCATED.format('i.id')} + NEW.cash_amount + NEW.withholding_amount "
+        "+ NEW.fee_amount + NEW.bad_debt_amount <= i.total_amount)",
+    ),
+    *append_only("settlement_allocation"),
     reject("transaction_no_delete", '"transaction"', "DELETE", "transaction_is_not_deletable"),
     # 同じ口座の 2 件は、必ず別のお金の動きである
     reject(
@@ -631,6 +730,9 @@ TRIGGERS = [
             journal_entry,
             journal_line,
             document_link,
+            invoice,
+            settlement,
+            settlement_allocation,
         )
         for sql in reject_replace(table)
     ),

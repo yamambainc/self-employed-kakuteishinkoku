@@ -610,3 +610,9 @@ tr.detail td:first-child {
   width: 10px;
   height: 3px;
 }
+fieldset.plain {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}

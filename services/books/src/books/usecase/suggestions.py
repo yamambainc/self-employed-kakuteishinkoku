@@ -8,10 +8,10 @@ from sqlalchemy import exists, func, select
 
 from books.domain.names import normalize_or_none
 from books.store import schema
-from books.usecase import documents, journal, masters, transactions
+from books.usecase import documents, journal, liabilities, masters, settlements, transactions
 from books.usecase.context import Context
 
-Reason = Literal["TRANSFER", "RULE", "DOCUMENT", "HISTORY"]
+Reason = Literal["TRANSFER", "SETTLEMENT", "PAYMENT", "RULE", "DOCUMENT", "HISTORY"]
 OUT_DOCUMENTS = ("RECEIPT", "INVOICE_RECEIVED")
 IN_DOCUMENTS = ("INVOICE_ISSUED",)
 TRANSFER_DAYS = 3
@@ -23,6 +23,7 @@ class SuggestedLine(Output):
     amount: int
     partner_id: str | None = None
     tax_category_code: str | None = None
+    settles_line_id: str | None = None
 
 
 class Suggestion(Output):
@@ -36,9 +37,13 @@ class Suggestion(Output):
     document_ids: list[str] = []
     # 口座間の移動の、もう一方の取引
     other_transaction_id: str | None = None
+    # 未払金などを計上した仕訳
+    accrual_entry_id: str | None = None
 
 
 class SuggestionList(Output):
+    # 計上済みの未払金などのうち、額が一致するもの。経費にするには、確認が要る
+    payable_entry_ids: list[str]
     # 登録済みで、この取引と同じ動きを表す可能性がある仕訳
     existing_entry_candidates: list[journal.JournalEntry]
     suggestions: list[Suggestion]
@@ -47,12 +52,18 @@ class SuggestionList(Output):
 def suggest(ctx: Context, transaction_id: str) -> SuggestionList:
     transaction = transactions.get(ctx, transaction_id)
     if transaction.entry:
-        return SuggestionList(existing_entry_candidates=[], suggestions=[])
+        return SuggestionList(existing_entry_candidates=[], suggestions=[], payable_entry_ids=[])
     existing = transactions.existing_entry_ids(ctx, transaction)
+    payables = _payables(ctx, transaction)
     return SuggestionList(
+        payable_entry_ids=[
+            x.entry_id for x in payables if x.remaining_amount == transaction.amount
+        ],
         existing_entry_candidates=journal.load_entries(ctx, existing),
         suggestions=[
             *_transfers(ctx, transaction),
+            *_settlements(ctx, transaction),
+            *(_payment(transaction, x) for x in payables),
             *_rules(ctx, transaction),
             *_documents(ctx, transaction),
             *_history(ctx, transaction),
@@ -118,6 +129,60 @@ def _transfers(ctx: Context, transaction: transactions.Transaction) -> list[Sugg
         )
         for other in transactions.load(ctx, list(rows))
     ]
+
+
+def _settlements(ctx: Context, transaction: transactions.Transaction) -> list[Suggestion]:
+    """残高のある請求への入金。割り当ては、消込の画面で決める。"""
+    return [
+        Suggestion(
+            reason="SETTLEMENT",
+            title=f"{c.partner_name}の請求の入金",
+            reason_detail="、".join(
+                f"{a.accrual_date} {a.invoice_no or ''}".strip() for a in c.allocations
+            )
+            + (" 手数料が引かれている可能性がある" if c.has_fee else ""),
+            partner_id=c.partner_id,
+        )
+        for c in settlements.candidates(ctx, transaction).candidates
+    ]
+
+
+def _payables(
+    ctx: Context, transaction: transactions.Transaction
+) -> list[liabilities.OpenLiability]:
+    """額が一致するか、取引先が同じ、支払いの残っている計上。"""
+    if transaction.direction != "OUT" or transaction.is_merged:
+        return []
+    partners = settlements.matched_partners(ctx, transaction)
+    found = [
+        x
+        for x in liabilities.open_liabilities(ctx, until=transaction.line_date)
+        if x.remaining_amount == transaction.amount
+        or (x.partner_id in partners and x.remaining_amount > transaction.amount)
+    ]
+    return sorted(
+        found,
+        key=lambda x: (x.partner_id not in partners, x.remaining_amount != transaction.amount),
+    )
+
+
+def _payment(
+    transaction: transactions.Transaction, payable: liabilities.OpenLiability
+) -> Suggestion:
+    lines = _lines(transaction, payable.account_code, payable.partner_id)
+    return Suggestion(
+        reason="PAYMENT",
+        title=f"{payable.account_name}の支払い",
+        reason_detail=(
+            f"{payable.entry_date} の仕訳 {payable.entry_no}"
+            f"「{payable.description or payable.partner_name or ''}」の"
+            f"残り {payable.remaining_amount:,} 円"
+        ),
+        description=payable.description or None,
+        partner_id=payable.partner_id,
+        lines=[lines[0].model_copy(update={"settles_line_id": payable.line_id}), *lines[1:]],
+        accrual_entry_id=payable.entry_id,
+    )
 
 
 def _names(transaction: transactions.Transaction) -> list[str]:
@@ -250,6 +315,9 @@ def auto_post(ctx: Context, transaction_id: str) -> bool:
         or base.line_date.isoformat() < year.book_start_date
         or transactions.existing_entry_ids(ctx, transaction)
         or _transfers(ctx, transaction)
+        or _payables(ctx, transaction)
+        or settlements.candidates(ctx, transaction).candidates
+        or settlements.has_open_invoice(ctx, transaction)
     ):
         return False
     rule = rules[0]

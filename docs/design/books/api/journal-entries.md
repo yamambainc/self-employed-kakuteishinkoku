@@ -22,6 +22,7 @@
 - 消費税の精算の仕訳を利用者が登録するときは、`kind` を `ADJUSTMENT`、`adjustment_type` を `CONSUMPTION_TAX` とし、`target_year` を必須とする。
   - 償却と按分の `adjustment_type` は受け付けない。[決算の仕訳の API](fiscal-years.md#post-fiscal-yearsyearadjustments種類)だけで作る。
 - `tax_category_code` を省くと、科目の既定の税区分を使う。費用の貸方と収益の借方では、返品と値引きの税区分にする。資産の貸方では、既定を使わない。
+- 未払金などを支払う行には、計上した仕訳行の ID を `settles_line_id` に入れる。
 - `tax_amount` を省くと、税込の額から計算した値を入れる。
 - 税抜経理の年分では、`expand_tax: true` を付けると、税込の額から本体と消費税の行を作る。
 - 応答（201）は、`entry_no` と作られた行を含む仕訳とする。
@@ -39,6 +40,7 @@
 | `not_allowed_by_setting` | 422 | 年分の設定で使えない |
 | `before_book_start` | 422 | 帳簿の開始日より前である |
 | `document_not_usable` | 422 | 証憑が無い、または無効にしてある |
+| `invalid_settlement_line` | 422 | `settles_line_id` の行が、同じ科目で残りのある計上でない、または残りより多く支払う |
 | `year_not_found` | 422 | 年分を作成していない |
 | `year_closed` | 409 | 年分が締められている |
 

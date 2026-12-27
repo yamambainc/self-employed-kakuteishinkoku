@@ -23,6 +23,8 @@ type Suggestion = Schemas['Suggestion']
 
 const REASONS = {
   TRANSFER: '口座間の移動',
+  SETTLEMENT: '売掛金',
+  PAYMENT: '未払金などの支払い',
   RULE: '仕訳ルール',
   DOCUMENT: '証憑',
   HISTORY: '過去の仕訳',
@@ -60,6 +62,7 @@ function fromSuggestion(t: Transaction, s: Suggestion): Draft {
         amount: yen(l.amount),
         partner: l.partner_id ?? '',
         tax: l.tax_category_code ?? '',
+        settles: l.settles_line_id ?? '',
       }),
     )
   const empty = base.lines
@@ -143,6 +146,7 @@ export function PostingPanel({
   const { data: accounts = [] } = useAccounts()
   const [draft, setDraft] = useState(() => blank(transaction))
   const [choice, setChoice] = useState('')
+  const [notPayment, setNotPayment] = useState(false)
   const [dialog, setDialog] = useState<'rule' | null>(null)
   const path = { transaction_id: transaction.id }
   const post = useCommand(
@@ -187,12 +191,26 @@ export function PostingPanel({
   const error = post.error ? toApiError(post.error) : null
   const ready = isComplete(draft) && data !== undefined && !picked && !transfer
   // 登録済みの仕訳と重なる可能性があるときは、別の取引だと確認するまで確定できない
+  // 支払いの候補を選んだら、計上したときの仕訳を並べて示す
+  const chosen = suggestions.find((_, i) => choice === `suggestion-${i}`)
+  const { data: accrual } = useEntry(chosen?.accrual_entry_id ?? undefined)
   const mustConfirm = existing.length > 0 && choice !== 'separate'
+  // 計上済みの未払金の支払いを経費にすると、2 回計上になる
+  const payables = data?.payable_entry_ids ?? []
+  const isExpense = draft.lines.some(
+    (l) => l.side === 'DEBIT' && accounts.find((a) => a.code === l.account)?.category === 'EXPENSE',
+  )
+  const mustCheckPayable =
+    payables.length > 0 && isExpense && !draft.lines.some((l) => l.settles !== '')
+  const blocked = mustConfirm || (mustCheckPayable && !notPayment)
 
   const save = () => {
-    if (!ready || mustConfirm || !isOpen || post.isPending) return
+    if (!ready || blocked || !isOpen || post.isPending) return
     post.mutate({
-      body: { entry: toContent(draft), acknowledged_entry_ids: existing.map((e) => e.id) },
+      body: {
+        entry: toContent(draft),
+        acknowledged_entry_ids: [...existing.map((e) => e.id), ...(notPayment ? payables : [])],
+      },
     })
   }
   const onKey = useEffectEvent((e: KeyboardEvent) => {
@@ -269,7 +287,18 @@ export function PostingPanel({
           <b>別の取引として登録する</b>
         </label>
       )}
+      {suggestions.some((s) => s.reason === 'SETTLEMENT') && (
+        <div className="pick">
+          <b>{suggestions.find((s) => s.reason === 'SETTLEMENT')?.title}</b>
+          <span className="tag ac">{REASONS.SETTLEMENT}</span>
+          <span className="grow" />
+          <Link className="btn s pri" to={`/books/settlements?transaction=${transaction.id}`}>
+            消し込む
+          </Link>
+        </div>
+      )}
       {suggestions.map((s, i) => {
+        if (s.reason === 'SETTLEMENT') return null
         const value = s.other_transaction_id ?? `suggestion-${i}`
         return (
           <label key={value} className="pick">
@@ -355,6 +384,25 @@ export function PostingPanel({
         <>
           <h2>仕訳</h2>
           <EntryEditor draft={draft} onChange={setDraft} fixedDate prefix="/entry" error={error} />
+          {accrual && (
+            <>
+              <h2>計上したときの仕訳 {accrual.entry_no}</h2>
+              <EntryLines entry={accrual} />
+            </>
+          )}
+          {mustCheckPayable && (
+            <div className="note wa">
+              計上済みの未払金などと、同じ額の支払いです。経費にすると、2 回計上されます。
+              <label className="plain" style={{ display: 'flex', marginTop: 6 }}>
+                <input
+                  type="checkbox"
+                  checked={notPayment}
+                  onChange={(e) => setNotPayment(e.target.checked)}
+                />
+                計上済みのものとは別の経費として登録する
+              </label>
+            </div>
+          )}
           <ErrorNote error={post.error} inline={INLINE_ERRORS} />
           <div className="row actions">
             {!transaction.is_merged && ownerAccount && (
@@ -396,7 +444,7 @@ export function PostingPanel({
             <button
               type="button"
               className="btn pri"
-              disabled={!ready || mustConfirm || !isOpen || post.isPending}
+              disabled={!ready || blocked || !isOpen || post.isPending}
               onClick={save}
             >
               確定する<kbd>Enter</kbd>

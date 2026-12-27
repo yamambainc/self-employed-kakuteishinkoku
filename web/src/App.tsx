@@ -5,9 +5,11 @@ import { ApiError } from './api/client'
 import { DocumentsPage } from './books/Documents'
 import { HomePage } from './books/Home'
 import { ImportsPage } from './books/Imports'
+import { InvoicesPage } from './books/Invoices'
 import { JournalPage } from './books/Journal'
 import { MastersPage } from './books/Masters'
 import { ReportsPage } from './books/Reports'
+import { SettlementPage } from './books/Settlement'
 import { TransactionsPage } from './books/Transactions'
 import { YearPage } from './books/Year'
 import { Shell } from './Shell'
@@ -22,6 +24,8 @@ const router = createBrowserRouter([
       { path: 'imports', element: <ImportsPage /> },
       { path: 'transactions', element: <TransactionsPage /> },
       { path: 'journal-entries', element: <JournalPage /> },
+      { path: 'invoices', element: <InvoicesPage /> },
+      { path: 'settlements', element: <SettlementPage /> },
       { path: 'documents', element: <DocumentsPage /> },
       { path: 'reports', element: <ReportsPage /> },
       { path: 'years/:year', element: <YearPage /> },

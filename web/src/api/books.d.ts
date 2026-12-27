@@ -506,6 +506,161 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books/v1/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 請求の一覧と残高 */
+        get: operations["listInvoices"];
+        put?: never;
+        /** 請求の登録 */
+        post: operations["createInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/invoices/{invoice_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 請求の取得 */
+        get: operations["getInvoice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** 請求の変更 */
+        patch: operations["updateInvoice"];
+        trace?: never;
+    };
+    "/api/books/v1/invoices/{invoice_id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 請求の取り消し */
+        post: operations["voidInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/transactions/{transaction_id}/settlement-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 消込の候補 */
+        get: operations["suggestSettlements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/settlements/receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 請求への入金と思われる、未仕訳の入金 */
+        get: operations["listSettlementReceipts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/settlements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 消込 */
+        post: operations["createSettlement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/settlements/{settlement_id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 消込の取り消し */
+        post: operations["voidSettlement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/fiscal-years/{year}/withholdings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 源泉徴収税額の集計 */
+        get: operations["listWithholdings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/open-liabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 支払いの残っている未払金など */
+        get: operations["listOpenLiabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/books/v1/documents": {
         parameters: {
             query?: never;
@@ -799,6 +954,53 @@ export interface components {
             /** Is Active */
             is_active?: boolean | null;
         };
+        /**
+         * Allocated
+         * @description 1 つの請求への、1 回の割り当て。
+         */
+        Allocated: {
+            /** Settlement Id */
+            settlement_id: string;
+            /**
+             * Settled On
+             * Format: date
+             */
+            settled_on: string;
+            entry: components["schemas"]["EntryRef"];
+            /** Cash Amount */
+            cash_amount: number;
+            /** Withholding Amount */
+            withholding_amount: number;
+            /** Fee Amount */
+            fee_amount: number;
+            /** Bad Debt Amount */
+            bad_debt_amount: number;
+        };
+        /** AllocationInput */
+        AllocationInput: {
+            /** Invoice Id */
+            invoice_id: string;
+            /**
+             * Cash Amount
+             * @default 0
+             */
+            cash_amount: number;
+            /**
+             * Withholding Amount
+             * @default 0
+             */
+            withholding_amount: number;
+            /**
+             * Fee Amount
+             * @default 0
+             */
+            fee_amount: number;
+            /**
+             * Bad Debt Amount
+             * @default 0
+             */
+            bad_debt_amount: number;
+        };
         /** AssetTrend */
         AssetTrend: {
             /** Include Adjustments */
@@ -901,6 +1103,47 @@ export interface components {
             format?: string | null;
             /** Source Id */
             source_id?: string | null;
+        };
+        /**
+         * Candidate
+         * @description 入金の額に一致する、請求の組。
+         */
+        Candidate: {
+            /** Partner Id */
+            partner_id: string;
+            /** Partner Name */
+            partner_name: string;
+            /** Allocations */
+            allocations: components["schemas"]["CandidateAllocation"][];
+            /** Has Fee */
+            has_fee: boolean;
+            /** Is Name Matched */
+            is_name_matched: boolean;
+        };
+        /** CandidateAllocation */
+        CandidateAllocation: {
+            /** Invoice Id */
+            invoice_id: string;
+            /** Invoice No */
+            invoice_no: string | null;
+            /**
+             * Accrual Date
+             * Format: date
+             */
+            accrual_date: string;
+            /** Cash Amount */
+            cash_amount: number;
+            /** Withholding Amount */
+            withholding_amount: number;
+            /** Fee Amount */
+            fee_amount: number;
+        };
+        /** CandidateList */
+        CandidateList: {
+            /** Partner Id */
+            partner_id: string | null;
+            /** Candidates */
+            candidates: components["schemas"]["Candidate"][];
         };
         /** CorrectionInput */
         CorrectionInput: {
@@ -1034,6 +1277,19 @@ export interface components {
              */
             kind: "NORMAL" | "ADJUSTMENT";
         };
+        /**
+         * EntryManager
+         * @description 仕訳を作った機能。直すときは、その機能で直す。
+         */
+        EntryManager: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "OPENING" | "INVOICE" | "SETTLEMENT";
+            /** Id */
+            id: string;
+        };
         /** EntryPage */
         EntryPage: {
             /** Total */
@@ -1054,6 +1310,20 @@ export interface components {
         ExcludeInput: {
             /** Reason */
             reason: string;
+        };
+        /**
+         * ExtraLine
+         * @description 請求より多い入金の、相手科目。
+         */
+        ExtraLine: {
+            /** Account Code */
+            account_code: string;
+            /** Amount */
+            amount: number;
+            /** Partner Id */
+            partner_id?: string | null;
+            /** Tax Category Code */
+            tax_category_code?: string | null;
         };
         /** FiscalYear */
         FiscalYear: {
@@ -1255,6 +1525,111 @@ export interface components {
             /** Count */
             count: number;
         };
+        /** Invoice */
+        Invoice: {
+            /** Id */
+            id: string;
+            /** Partner Id */
+            partner_id: string;
+            /** Partner Name */
+            partner_name: string;
+            /** Invoice No */
+            invoice_no: string | null;
+            /**
+             * Accrual Date
+             * Format: date
+             */
+            accrual_date: string;
+            /** Total Amount */
+            total_amount: number;
+            /** Withholding Amount */
+            withholding_amount: number;
+            /** Balance Amount */
+            balance_amount: number;
+            /** Description */
+            description: string;
+            /** Sales Lines */
+            sales_lines: components["schemas"]["SalesLine"][];
+            /** Allocations */
+            allocations: components["schemas"]["Allocated"][];
+            entry: components["schemas"]["EntryRef"] | null;
+            /** Documents */
+            documents: components["schemas"]["LinkedDocument"][];
+            /** Is Opening */
+            is_opening: boolean;
+            /** Has Withholding Difference */
+            has_withholding_difference: boolean;
+            /** Voided At */
+            voided_at: string | null;
+        };
+        /** InvoiceInput */
+        InvoiceInput: {
+            /** Partner Id */
+            partner_id: string;
+            /** Invoice No */
+            invoice_no?: string | null;
+            /**
+             * Accrual Date
+             * Format: date
+             */
+            accrual_date: string;
+            /** Total Amount */
+            total_amount: number;
+            /**
+             * Withholding Amount
+             * @default 0
+             */
+            withholding_amount: number;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Sales Lines
+             * @default []
+             */
+            sales_lines: components["schemas"]["SalesLine"][];
+            /**
+             * Document Ids
+             * @default []
+             */
+            document_ids: string[];
+        };
+        /** InvoiceList */
+        InvoiceList: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Items */
+            items: components["schemas"]["Invoice"][];
+            /** Total Balance */
+            total_balance: number;
+            /** Ledger Balance */
+            ledger_balance: number;
+        };
+        /**
+         * InvoicePatch
+         * @description 省いた項目は変えない。金額や発生日を変えると、売上の仕訳を訂正する。
+         */
+        InvoicePatch: {
+            /** Partner Id */
+            partner_id?: string | null;
+            /** Invoice No */
+            invoice_no?: string | null;
+            /** Accrual Date */
+            accrual_date?: string | null;
+            /** Total Amount */
+            total_amount?: number | null;
+            /** Withholding Amount */
+            withholding_amount?: number | null;
+            /** Description */
+            description?: string | null;
+            /** Sales Lines */
+            sales_lines?: components["schemas"]["SalesLine"][] | null;
+        };
         /** InvoiceRegistration */
         InvoiceRegistration: {
             /** Registration No */
@@ -1309,6 +1684,7 @@ export interface components {
             documents: components["schemas"]["LinkedDocument"][];
             /** Transactions */
             transactions: components["schemas"]["LinkedTransaction"][];
+            managed_by: components["schemas"]["EntryManager"] | null;
             /** Is Changeable */
             is_changeable: boolean;
         };
@@ -1343,6 +1719,8 @@ export interface components {
             tax_amount: number | null;
             /** Invoice Status */
             invoice_status: ("QUALIFIED" | "LEDGER_ONLY" | "TRANSITIONAL" | "NONE") | null;
+            /** Settles Line Id */
+            settles_line_id: string | null;
             /** Memo */
             memo: string | null;
         };
@@ -1464,6 +1842,8 @@ export interface components {
             tax_amount?: number | null;
             /** Invoice Status */
             invoice_status?: ("QUALIFIED" | "LEDGER_ONLY" | "TRANSITIONAL" | "NONE") | null;
+            /** Settles Line Id */
+            settles_line_id?: string | null;
             /** Memo */
             memo?: string | null;
         };
@@ -1515,6 +1895,42 @@ export interface components {
         MergeInput: {
             /** Other Transaction Id */
             other_transaction_id: string;
+        };
+        /**
+         * OpenLiability
+         * @description 計上した仕訳行と、その残り。
+         */
+        OpenLiability: {
+            /** Line Id */
+            line_id: string;
+            /** Entry Id */
+            entry_id: string;
+            /** Entry No */
+            entry_no: number;
+            /**
+             * Entry Date
+             * Format: date
+             */
+            entry_date: string;
+            /** Description */
+            description: string;
+            /** Account Code */
+            account_code: string;
+            /** Account Name */
+            account_name: string;
+            /** Partner Id */
+            partner_id: string | null;
+            /** Partner Name */
+            partner_name: string | null;
+            /** Amount */
+            amount: number;
+            /** Remaining Amount */
+            remaining_amount: number;
+        };
+        /** OpenLiabilityList */
+        OpenLiabilityList: {
+            /** Items */
+            items: components["schemas"]["OpenLiability"][];
         };
         /** OpeningBalances */
         OpeningBalances: {
@@ -1768,6 +2184,11 @@ export interface components {
             /** Priority */
             priority?: number | null;
         };
+        /** ReceiptList */
+        ReceiptList: {
+            /** Items */
+            items: components["schemas"]["Transaction"][];
+        };
         /** ReportLine */
         ReportLine: {
             /** Code */
@@ -1789,6 +2210,18 @@ export interface components {
         ReversalInput: {
             /** Reason */
             reason: string;
+        };
+        /** SalesLine */
+        SalesLine: {
+            /**
+             * Account Code
+             * @default sales
+             */
+            account_code: string;
+            /** Amount */
+            amount: number;
+            /** Tax Category Code */
+            tax_category_code?: string | null;
         };
         /** Settings */
         Settings: {
@@ -1826,6 +2259,58 @@ export interface components {
             invoice_registration_no?: string | null;
             /** Invoice Registered On */
             invoice_registered_on?: string | null;
+        };
+        /** Settlement */
+        Settlement: {
+            /** Id */
+            id: string;
+            /** Transaction Id */
+            transaction_id: string | null;
+            /**
+             * Settled On
+             * Format: date
+             */
+            settled_on: string;
+            /** Voided At */
+            voided_at: string | null;
+        };
+        /** SettlementInput */
+        SettlementInput: {
+            /** Transaction Id */
+            transaction_id?: string | null;
+            /** Cash Account Code */
+            cash_account_code?: string | null;
+            /**
+             * Settled On
+             * Format: date
+             */
+            settled_on: string;
+            /** Allocations */
+            allocations: components["schemas"]["AllocationInput"][];
+            /**
+             * Extra Lines
+             * @default []
+             */
+            extra_lines: components["schemas"]["ExtraLine"][];
+            /**
+             * Fee Is Discount
+             * @default false
+             */
+            fee_is_discount: boolean;
+            /** Bad Debt Tax Category Code */
+            bad_debt_tax_category_code?: string | null;
+            /**
+             * Acknowledged Entry Ids
+             * @default []
+             */
+            acknowledged_entry_ids: string[];
+        };
+        /** SettlementResult */
+        SettlementResult: {
+            settlement: components["schemas"]["Settlement"];
+            entry: components["schemas"]["JournalEntry"];
+            /** Invoices */
+            invoices: components["schemas"]["Invoice"][];
         };
         /** SourceLine */
         SourceLine: {
@@ -1927,6 +2412,8 @@ export interface components {
             partner_id?: string | null;
             /** Tax Category Code */
             tax_category_code?: string | null;
+            /** Settles Line Id */
+            settles_line_id?: string | null;
         };
         /** Suggestion */
         Suggestion: {
@@ -1934,7 +2421,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "TRANSFER" | "RULE" | "DOCUMENT" | "HISTORY";
+            reason: "TRANSFER" | "SETTLEMENT" | "PAYMENT" | "RULE" | "DOCUMENT" | "HISTORY";
             /** Title */
             title: string;
             /** Reason Detail */
@@ -1955,9 +2442,13 @@ export interface components {
             document_ids: string[];
             /** Other Transaction Id */
             other_transaction_id?: string | null;
+            /** Accrual Entry Id */
+            accrual_entry_id?: string | null;
         };
         /** SuggestionList */
         SuggestionList: {
+            /** Payable Entry Ids */
+            payable_entry_ids: string[];
             /** Existing Entry Candidates */
             existing_entry_candidates: components["schemas"]["JournalEntry"][];
             /** Suggestions */
@@ -2055,6 +2546,31 @@ export interface components {
         VoidInput: {
             /** Reason */
             reason: string;
+        };
+        /**
+         * Withholding
+         * @description 支払者ごとの、源泉徴収の対象の収入と税額。
+         */
+        Withholding: {
+            /** Partner Id */
+            partner_id: string;
+            /** Partner Name */
+            partner_name: string;
+            /** Revenue Amount */
+            revenue_amount: number;
+            /** Withheld Amount */
+            withheld_amount: number;
+            /** Unreceived Amount */
+            unreceived_amount: number;
+        };
+        /** WithholdingList */
+        WithholdingList: {
+            /** Items */
+            items: components["schemas"]["Withholding"][];
+            /** Withheld Total */
+            withheld_total: number;
+            /** Unreceived Total */
+            unreceived_total: number;
         };
         /**
          * YearInput
@@ -3822,6 +4338,501 @@ export interface operations {
             };
         };
     };
+    listInvoices: {
+        parameters: {
+            query?: {
+                /** @description 残高を見る日。省くと今日 */
+                as_of?: string | null;
+                partner_id?: string | null;
+                open_only?: boolean;
+            };
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceList"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    createInvoice: {
+        parameters: {
+            query?: {
+                /** @description 検査と結果だけを返し、何も保存しない */
+                dry_run?: boolean;
+            };
+            header: {
+                "idempotency-key": string;
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invoice"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    getInvoice: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invoice"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    updateInvoice: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoicePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invoice"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    voidInvoice: {
+        parameters: {
+            query?: {
+                /** @description 検査と結果だけを返し、何も保存しない */
+                dry_run?: boolean;
+            };
+            header: {
+                "idempotency-key": string;
+                "x-actor"?: string | null;
+            };
+            path: {
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invoice"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    suggestSettlements: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                transaction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateList"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    listSettlementReceipts: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptList"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    createSettlement: {
+        parameters: {
+            query?: {
+                /** @description 検査と結果だけを返し、何も保存しない */
+                dry_run?: boolean;
+            };
+            header: {
+                "idempotency-key": string;
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettlementInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementResult"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    voidSettlement: {
+        parameters: {
+            query?: {
+                /** @description 検査と結果だけを返し、何も保存しない */
+                dry_run?: boolean;
+            };
+            header: {
+                "idempotency-key": string;
+                "x-actor"?: string | null;
+            };
+            path: {
+                settlement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementResult"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    listWithholdings: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WithholdingList"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    listOpenLiabilities: {
+        parameters: {
+            query?: {
+                as_of?: string | null;
+            };
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenLiabilityList"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
     listDocuments: {
         parameters: {
             query?: {
@@ -4370,7 +5381,7 @@ export interface operations {
             };
             path: {
                 year: number;
-                name: "journal" | "ledger";
+                name: "journal" | "ledger" | "receivable-ledger";
             };
             cookie?: never;
         };

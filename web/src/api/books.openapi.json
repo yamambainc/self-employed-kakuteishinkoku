@@ -3387,6 +3387,911 @@
         }
       }
     },
+    "/api/books/v1/invoices": {
+      "get": {
+        "tags": [
+          "売掛金"
+        ],
+        "summary": "請求の一覧と残高",
+        "operationId": "listInvoices",
+        "parameters": [
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "残高を見る日。省くと今日",
+              "title": "As Of"
+            },
+            "description": "残高を見る日。省くと今日"
+          },
+          {
+            "name": "partner_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Partner Id"
+            }
+          },
+          {
+            "name": "open_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Open Only"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "売掛金"
+        ],
+        "summary": "請求の登録",
+        "operationId": "createInvoice",
+        "parameters": [
+          {
+            "name": "dry_run",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "検査と結果だけを返し、何も保存しない",
+              "default": false,
+              "title": "Dry Run"
+            },
+            "description": "検査と結果だけを返し、何も保存しない"
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invoice"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/invoices/{invoice_id}": {
+      "get": {
+        "tags": [
+          "売掛金"
+        ],
+        "summary": "請求の取得",
+        "operationId": "getInvoice",
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Invoice Id"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invoice"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "売掛金"
+        ],
+        "summary": "請求の変更",
+        "operationId": "updateInvoice",
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Invoice Id"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoicePatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invoice"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/invoices/{invoice_id}/void": {
+      "post": {
+        "tags": [
+          "売掛金"
+        ],
+        "summary": "請求の取り消し",
+        "operationId": "voidInvoice",
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Invoice Id"
+            }
+          },
+          {
+            "name": "dry_run",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "検査と結果だけを返し、何も保存しない",
+              "default": false,
+              "title": "Dry Run"
+            },
+            "description": "検査と結果だけを返し、何も保存しない"
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoidInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invoice"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/transactions/{transaction_id}/settlement-suggestions": {
+      "get": {
+        "tags": [
+          "売掛金"
+        ],
+        "summary": "消込の候補",
+        "operationId": "suggestSettlements",
+        "parameters": [
+          {
+            "name": "transaction_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Transaction Id"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/settlements/receipts": {
+      "get": {
+        "tags": [
+          "売掛金"
+        ],
+        "summary": "請求への入金と思われる、未仕訳の入金",
+        "operationId": "listSettlementReceipts",
+        "parameters": [
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/settlements": {
+      "post": {
+        "tags": [
+          "売掛金"
+        ],
+        "summary": "消込",
+        "operationId": "createSettlement",
+        "parameters": [
+          {
+            "name": "dry_run",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "検査と結果だけを返し、何も保存しない",
+              "default": false,
+              "title": "Dry Run"
+            },
+            "description": "検査と結果だけを返し、何も保存しない"
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettlementInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementResult"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/settlements/{settlement_id}/void": {
+      "post": {
+        "tags": [
+          "売掛金"
+        ],
+        "summary": "消込の取り消し",
+        "operationId": "voidSettlement",
+        "parameters": [
+          {
+            "name": "settlement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Settlement Id"
+            }
+          },
+          {
+            "name": "dry_run",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "検査と結果だけを返し、何も保存しない",
+              "default": false,
+              "title": "Dry Run"
+            },
+            "description": "検査と結果だけを返し、何も保存しない"
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoidInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementResult"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/fiscal-years/{year}/withholdings": {
+      "get": {
+        "tags": [
+          "売掛金"
+        ],
+        "summary": "源泉徴収税額の集計",
+        "operationId": "listWithholdings",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WithholdingList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/open-liabilities": {
+      "get": {
+        "tags": [
+          "売掛金"
+        ],
+        "summary": "支払いの残っている未払金など",
+        "operationId": "listOpenLiabilities",
+        "parameters": [
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenLiabilityList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/books/v1/documents": {
       "post": {
         "tags": [
@@ -4493,7 +5398,8 @@
             "schema": {
               "enum": [
                 "journal",
-                "ledger"
+                "ledger",
+                "receivable-ledger"
               ],
               "type": "string",
               "title": "Name"
@@ -4914,6 +5820,93 @@
         "type": "object",
         "title": "AccountPatch"
       },
+      "Allocated": {
+        "properties": {
+          "settlement_id": {
+            "type": "string",
+            "title": "Settlement Id"
+          },
+          "settled_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Settled On"
+          },
+          "entry": {
+            "$ref": "#/components/schemas/EntryRef"
+          },
+          "cash_amount": {
+            "type": "integer",
+            "title": "Cash Amount"
+          },
+          "withholding_amount": {
+            "type": "integer",
+            "title": "Withholding Amount"
+          },
+          "fee_amount": {
+            "type": "integer",
+            "title": "Fee Amount"
+          },
+          "bad_debt_amount": {
+            "type": "integer",
+            "title": "Bad Debt Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "settlement_id",
+          "settled_on",
+          "entry",
+          "cash_amount",
+          "withholding_amount",
+          "fee_amount",
+          "bad_debt_amount"
+        ],
+        "title": "Allocated",
+        "description": "1 つの請求への、1 回の割り当て。"
+      },
+      "AllocationInput": {
+        "properties": {
+          "invoice_id": {
+            "type": "string",
+            "title": "Invoice Id"
+          },
+          "cash_amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "minimum": 0.0,
+            "title": "Cash Amount",
+            "default": 0
+          },
+          "withholding_amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "minimum": 0.0,
+            "title": "Withholding Amount",
+            "default": 0
+          },
+          "fee_amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "minimum": 0.0,
+            "title": "Fee Amount",
+            "default": 0
+          },
+          "bad_debt_amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "minimum": 0.0,
+            "title": "Bad Debt Amount",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "invoice_id"
+        ],
+        "title": "AllocationInput"
+      },
       "AssetTrend": {
         "properties": {
           "include_adjustments": {
@@ -5214,6 +6207,120 @@
           "file"
         ],
         "title": "Body_createImport"
+      },
+      "Candidate": {
+        "properties": {
+          "partner_id": {
+            "type": "string",
+            "title": "Partner Id"
+          },
+          "partner_name": {
+            "type": "string",
+            "title": "Partner Name"
+          },
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/CandidateAllocation"
+            },
+            "type": "array",
+            "title": "Allocations"
+          },
+          "has_fee": {
+            "type": "boolean",
+            "title": "Has Fee"
+          },
+          "is_name_matched": {
+            "type": "boolean",
+            "title": "Is Name Matched"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "partner_id",
+          "partner_name",
+          "allocations",
+          "has_fee",
+          "is_name_matched"
+        ],
+        "title": "Candidate",
+        "description": "入金の額に一致する、請求の組。"
+      },
+      "CandidateAllocation": {
+        "properties": {
+          "invoice_id": {
+            "type": "string",
+            "title": "Invoice Id"
+          },
+          "invoice_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice No"
+          },
+          "accrual_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Accrual Date"
+          },
+          "cash_amount": {
+            "type": "integer",
+            "title": "Cash Amount"
+          },
+          "withholding_amount": {
+            "type": "integer",
+            "title": "Withholding Amount"
+          },
+          "fee_amount": {
+            "type": "integer",
+            "title": "Fee Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "invoice_id",
+          "invoice_no",
+          "accrual_date",
+          "cash_amount",
+          "withholding_amount",
+          "fee_amount"
+        ],
+        "title": "CandidateAllocation"
+      },
+      "CandidateList": {
+        "properties": {
+          "partner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partner Id"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/Candidate"
+            },
+            "type": "array",
+            "title": "Candidates"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "partner_id",
+          "candidates"
+        ],
+        "title": "CandidateList"
       },
       "CorrectionInput": {
         "properties": {
@@ -5596,6 +6703,31 @@
         ],
         "title": "EntryInput"
       },
+      "EntryManager": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "OPENING",
+              "INVOICE",
+              "SETTLEMENT"
+            ],
+            "title": "Kind"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "id"
+        ],
+        "title": "EntryManager",
+        "description": "仕訳を作った機能。直すときは、その機能で直す。"
+      },
       "EntryPage": {
         "properties": {
           "total": {
@@ -5664,6 +6796,50 @@
           "reason"
         ],
         "title": "ExcludeInput"
+      },
+      "ExtraLine": {
+        "properties": {
+          "account_code": {
+            "type": "string",
+            "title": "Account Code"
+          },
+          "amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Amount"
+          },
+          "partner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partner Id"
+          },
+          "tax_category_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Category Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_code",
+          "amount"
+        ],
+        "title": "ExtraLine",
+        "description": "請求より多い入金の、相手科目。"
       },
       "FiscalYear": {
         "properties": {
@@ -6336,6 +7512,326 @@
         ],
         "title": "IntegrityProblem"
       },
+      "Invoice": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "partner_id": {
+            "type": "string",
+            "title": "Partner Id"
+          },
+          "partner_name": {
+            "type": "string",
+            "title": "Partner Name"
+          },
+          "invoice_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice No"
+          },
+          "accrual_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Accrual Date"
+          },
+          "total_amount": {
+            "type": "integer",
+            "title": "Total Amount"
+          },
+          "withholding_amount": {
+            "type": "integer",
+            "title": "Withholding Amount"
+          },
+          "balance_amount": {
+            "type": "integer",
+            "title": "Balance Amount"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "sales_lines": {
+            "items": {
+              "$ref": "#/components/schemas/SalesLine"
+            },
+            "type": "array",
+            "title": "Sales Lines"
+          },
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/Allocated"
+            },
+            "type": "array",
+            "title": "Allocations"
+          },
+          "entry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EntryRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/LinkedDocument"
+            },
+            "type": "array",
+            "title": "Documents"
+          },
+          "is_opening": {
+            "type": "boolean",
+            "title": "Is Opening"
+          },
+          "has_withholding_difference": {
+            "type": "boolean",
+            "title": "Has Withholding Difference"
+          },
+          "voided_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voided At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "partner_id",
+          "partner_name",
+          "invoice_no",
+          "accrual_date",
+          "total_amount",
+          "withholding_amount",
+          "balance_amount",
+          "description",
+          "sales_lines",
+          "allocations",
+          "entry",
+          "documents",
+          "is_opening",
+          "has_withholding_difference",
+          "voided_at"
+        ],
+        "title": "Invoice"
+      },
+      "InvoiceInput": {
+        "properties": {
+          "partner_id": {
+            "type": "string",
+            "title": "Partner Id"
+          },
+          "invoice_no": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice No"
+          },
+          "accrual_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Accrual Date"
+          },
+          "total_amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Total Amount"
+          },
+          "withholding_amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "minimum": 0.0,
+            "title": "Withholding Amount",
+            "default": 0
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Description",
+            "default": ""
+          },
+          "sales_lines": {
+            "items": {
+              "$ref": "#/components/schemas/SalesLine"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Sales Lines",
+            "default": []
+          },
+          "document_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Document Ids",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "partner_id",
+          "accrual_date",
+          "total_amount"
+        ],
+        "title": "InvoiceInput"
+      },
+      "InvoiceList": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Invoice"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total_balance": {
+            "type": "integer",
+            "title": "Total Balance"
+          },
+          "ledger_balance": {
+            "type": "integer",
+            "title": "Ledger Balance"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "as_of",
+          "items",
+          "total_balance",
+          "ledger_balance"
+        ],
+        "title": "InvoiceList"
+      },
+      "InvoicePatch": {
+        "properties": {
+          "partner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partner Id"
+          },
+          "invoice_no": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice No"
+          },
+          "accrual_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accrual Date"
+          },
+          "total_amount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000000000000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Amount"
+          },
+          "withholding_amount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withholding Amount"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "sales_lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SalesLine"
+                },
+                "type": "array",
+                "maxItems": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sales Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "InvoicePatch",
+        "description": "省いた項目は変えない。金額や発生日を変えると、売上の仕訳を訂正する。"
+      },
       "InvoiceRegistration": {
         "properties": {
           "registration_no": {
@@ -6480,6 +7976,16 @@
             "type": "array",
             "title": "Transactions"
           },
+          "managed_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EntryManager"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "is_changeable": {
             "type": "boolean",
             "title": "Is Changeable"
@@ -6505,6 +8011,7 @@
           "corrected_by",
           "documents",
           "transactions",
+          "managed_by",
           "is_changeable"
         ],
         "title": "JournalEntry"
@@ -6623,6 +8130,17 @@
             ],
             "title": "Invoice Status"
           },
+          "settles_line_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settles Line Id"
+          },
           "memo": {
             "anyOf": [
               {
@@ -6651,6 +8169,7 @@
           "tax_date",
           "tax_amount",
           "invoice_status",
+          "settles_line_id",
           "memo"
         ],
         "title": "JournalLine"
@@ -6988,6 +8507,17 @@
             ],
             "title": "Invoice Status"
           },
+          "settles_line_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settles Line Id"
+          },
           "memo": {
             "anyOf": [
               {
@@ -7129,6 +8659,103 @@
           "other_transaction_id"
         ],
         "title": "MergeInput"
+      },
+      "OpenLiability": {
+        "properties": {
+          "line_id": {
+            "type": "string",
+            "title": "Line Id"
+          },
+          "entry_id": {
+            "type": "string",
+            "title": "Entry Id"
+          },
+          "entry_no": {
+            "type": "integer",
+            "title": "Entry No"
+          },
+          "entry_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Entry Date"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "account_code": {
+            "type": "string",
+            "title": "Account Code"
+          },
+          "account_name": {
+            "type": "string",
+            "title": "Account Name"
+          },
+          "partner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partner Id"
+          },
+          "partner_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partner Name"
+          },
+          "amount": {
+            "type": "integer",
+            "title": "Amount"
+          },
+          "remaining_amount": {
+            "type": "integer",
+            "title": "Remaining Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "line_id",
+          "entry_id",
+          "entry_no",
+          "entry_date",
+          "description",
+          "account_code",
+          "account_name",
+          "partner_id",
+          "partner_name",
+          "amount",
+          "remaining_amount"
+        ],
+        "title": "OpenLiability",
+        "description": "計上した仕訳行と、その残り。"
+      },
+      "OpenLiabilityList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OpenLiability"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "OpenLiabilityList"
       },
       "OpeningBalances": {
         "properties": {
@@ -8094,6 +9721,23 @@
         "type": "object",
         "title": "PostingRulePatch"
       },
+      "ReceiptList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Transaction"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ReceiptList"
+      },
       "ReportLine": {
         "properties": {
           "code": {
@@ -8157,6 +9801,38 @@
           "reason"
         ],
         "title": "ReversalInput"
+      },
+      "SalesLine": {
+        "properties": {
+          "account_code": {
+            "type": "string",
+            "title": "Account Code",
+            "default": "sales"
+          },
+          "amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Amount"
+          },
+          "tax_category_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Category Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "amount"
+        ],
+        "title": "SalesLine"
       },
       "Settings": {
         "properties": {
@@ -8304,6 +9980,156 @@
           "consumption_tax_method"
         ],
         "title": "Settings"
+      },
+      "Settlement": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "transaction_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Id"
+          },
+          "settled_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Settled On"
+          },
+          "voided_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voided At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "transaction_id",
+          "settled_on",
+          "voided_at"
+        ],
+        "title": "Settlement"
+      },
+      "SettlementInput": {
+        "properties": {
+          "transaction_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Id"
+          },
+          "cash_account_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cash Account Code"
+          },
+          "settled_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Settled On"
+          },
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/AllocationInput"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Allocations"
+          },
+          "extra_lines": {
+            "items": {
+              "$ref": "#/components/schemas/ExtraLine"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Extra Lines",
+            "default": []
+          },
+          "fee_is_discount": {
+            "type": "boolean",
+            "title": "Fee Is Discount",
+            "default": false
+          },
+          "bad_debt_tax_category_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bad Debt Tax Category Code"
+          },
+          "acknowledged_entry_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Acknowledged Entry Ids",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "settled_on",
+          "allocations"
+        ],
+        "title": "SettlementInput"
+      },
+      "SettlementResult": {
+        "properties": {
+          "settlement": {
+            "$ref": "#/components/schemas/Settlement"
+          },
+          "entry": {
+            "$ref": "#/components/schemas/JournalEntry"
+          },
+          "invoices": {
+            "items": {
+              "$ref": "#/components/schemas/Invoice"
+            },
+            "type": "array",
+            "title": "Invoices"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "settlement",
+          "entry",
+          "invoices"
+        ],
+        "title": "SettlementResult"
       },
       "SourceLine": {
         "properties": {
@@ -8607,6 +10433,17 @@
               }
             ],
             "title": "Tax Category Code"
+          },
+          "settles_line_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settles Line Id"
           }
         },
         "additionalProperties": false,
@@ -8624,6 +10461,8 @@
             "type": "string",
             "enum": [
               "TRANSFER",
+              "SETTLEMENT",
+              "PAYMENT",
               "RULE",
               "DOCUMENT",
               "HISTORY"
@@ -8686,6 +10525,17 @@
               }
             ],
             "title": "Other Transaction Id"
+          },
+          "accrual_entry_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accrual Entry Id"
           }
         },
         "additionalProperties": false,
@@ -8699,6 +10549,13 @@
       },
       "SuggestionList": {
         "properties": {
+          "payable_entry_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Payable Entry Ids"
+          },
           "existing_entry_candidates": {
             "items": {
               "$ref": "#/components/schemas/JournalEntry"
@@ -8717,6 +10574,7 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
+          "payable_entry_ids",
           "existing_entry_candidates",
           "suggestions"
         ],
@@ -9008,6 +10866,68 @@
           "reason"
         ],
         "title": "VoidInput"
+      },
+      "Withholding": {
+        "properties": {
+          "partner_id": {
+            "type": "string",
+            "title": "Partner Id"
+          },
+          "partner_name": {
+            "type": "string",
+            "title": "Partner Name"
+          },
+          "revenue_amount": {
+            "type": "integer",
+            "title": "Revenue Amount"
+          },
+          "withheld_amount": {
+            "type": "integer",
+            "title": "Withheld Amount"
+          },
+          "unreceived_amount": {
+            "type": "integer",
+            "title": "Unreceived Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "partner_id",
+          "partner_name",
+          "revenue_amount",
+          "withheld_amount",
+          "unreceived_amount"
+        ],
+        "title": "Withholding",
+        "description": "支払者ごとの、源泉徴収の対象の収入と税額。"
+      },
+      "WithholdingList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Withholding"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "withheld_total": {
+            "type": "integer",
+            "title": "Withheld Total"
+          },
+          "unreceived_total": {
+            "type": "integer",
+            "title": "Unreceived Total"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "withheld_total",
+          "unreceived_total"
+        ],
+        "title": "WithholdingList"
       },
       "YearInput": {
         "properties": {

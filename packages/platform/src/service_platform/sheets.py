@@ -131,6 +131,10 @@ def to_pdf(sheet: Sheet) -> bytes:
     return out.getvalue()
 
 
+def _amount(value: int) -> str:
+    return f"△ {-value:,}" if value < 0 else f"{value:,}"
+
+
 def _story(sheet: Sheet, width: float) -> list[Flowable]:
     text = ParagraphStyle("text", fontName=FONT, fontSize=7.5, leading=9.5, wordWrap="CJK")
     amount = ParagraphStyle("amount", parent=text, alignment=TA_RIGHT)
@@ -150,7 +154,7 @@ def _story(sheet: Sheet, width: float) -> list[Flowable]:
     )
 
     def draw(cell: Cell, column: Column) -> Paragraph:
-        shown = f"{cell:,}" if isinstance(cell, int) and column.is_amount else str(cell or "")
+        shown = _amount(cell) if isinstance(cell, int) and column.is_amount else str(cell or "")
         return Paragraph(escape(shown), amount if column.is_amount else text)
 
     story: list[Flowable] = []

@@ -77,6 +77,14 @@ def get_year(ctx: Context, year: int) -> FiscalYear:
     raise not_found("年分")
 
 
+def first_book_day(ctx: Context) -> date:
+    y = schema.fiscal_year
+    found = ctx.connection.execute(select(func.min(y.c.book_start_date))).scalar()
+    if found is None:
+        raise unprocessable("year_not_found", "先に、最初の年分を作成してください")
+    return date.fromisoformat(found)
+
+
 def _year(row: Row[tuple[object, ...]], *, is_first: bool) -> FiscalYear:
     values = row._mapping
     settings = {name: values[name] for name in Settings.model_fields}

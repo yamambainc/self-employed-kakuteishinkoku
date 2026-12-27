@@ -296,6 +296,9 @@ test('帳票の金額から、もとの仕訳をたどる', async () => {
   await expect(row(page, '経費の計')).toContainText('43,540')
   await expect(row(page, '青色申告特別控除前の所得金額')).toContainText('△ 43,540')
 
+  await row(page, '通信費').getByRole('link').click()
+  await expect(row(page, '合計')).toContainText('5,500')
+
   await page.getByRole('tab', { name: '資産推移' }).click()
   await page.getByLabel('期間の終わり').fill('2026-05')
   await expect(page.getByRole('img', { name: '資産、純資産、負債の推移' })).toBeVisible()
@@ -314,6 +317,65 @@ test('帳票の金額から、もとの仕訳をたどる', async () => {
   ).toBe('%PDF-')
 })
 
+test('入金を、源泉徴収と手数料を含めて請求に割り当てる', async () => {
+  await menu(page, '売掛金')
+  await page.getByRole('button', { name: '請求を登録' }).click()
+  await page.getByLabel('取引先').selectOption({ label: '架空通信' })
+  await page.getByLabel('請求書の番号').fill('A-003')
+  await page.getByLabel('売上の発生日').fill('2026-03-31')
+  await page.getByLabel('請求の額').fill('110,000')
+  await page.getByLabel('源泉徴収の見込み').fill('10,210')
+  await page.getByRole('button', { name: '登録する' }).click()
+  await expect(row(page, 'A-003')).toContainText('110,000')
+
+  await row(page, '98,790').getByRole('link', { name: '消し込む' }).click()
+  await expect(page.getByLabel('A-003 の入金から')).toHaveValue('98,790')
+  await expect(page.getByLabel('A-003 の源泉徴収')).toHaveValue('10,210')
+  await expect(page.getByLabel('A-003 の手数料')).toHaveValue('1,000')
+  await expect(page.getByText('一致', { exact: true })).toBeVisible()
+  await expect(row(page, '事業主貸（源泉所得税）')).toContainText('10,210')
+  // 残高を超える割り当てと、合わない差額では、確定できない
+  await page.getByLabel('A-003 の手数料').fill('1,001')
+  await expect(page.getByRole('button', { name: '確定する' })).toBeDisabled()
+  await page.getByLabel('A-003 の手数料').fill('1,000')
+  await page.getByRole('button', { name: '確定する' }).click()
+  await expect(page.getByRole('heading', { name: '売掛金', exact: true })).toBeVisible()
+  await expect(unposted(page)).toContainText('5 件')
+  await expect(page.getByText('請求はありません。')).toBeVisible()
+
+  await page.getByRole('tab', { name: '源泉徴収' }).click()
+  await expect(row(page, '架空通信')).toContainText('10,210')
+
+  // 消込の仕訳は、売掛金の画面で直す
+  await menu(page, '仕訳帳')
+  await row(page, '架空通信 売掛金の入金').click()
+  await page.getByRole('link', { name: '売掛金の画面で、消込を取り消して直す' }).click()
+  await expect(row(page, 'A-003')).toBeVisible()
+})
+
+test('計上済みの未払金の支払いを、2 回計上しない', async () => {
+  await menu(page, '仕訳帳')
+  await page.getByRole('button', { name: '仕訳を登録' }).click()
+  await page.getByLabel('取引日').fill('2026-03-31')
+  await page.getByLabel('借方の科目').selectOption({ label: '通信費' })
+  await page.getByLabel('借方の金額').fill('3300')
+  await page.getByLabel('貸方の科目').selectOption({ label: '未払金' })
+  await page.getByLabel('貸方の金額').fill('3300')
+  await page.getByLabel('摘要').fill('3 月分 回線')
+  await page.getByRole('button', { name: '登録する' }).click()
+  await expect(page.getByRole('region', { name: /仕訳 \d+/ })).toContainText('3 月分 回線')
+
+  await menu(page, '取引の仕訳')
+  await row(page, '3,300').first().click()
+  await page.getByLabel('借方の科目').selectOption({ label: '通信費' })
+  await expect(page.getByText('経費にすると、2 回計上されます')).toBeVisible()
+  await expect(page.getByRole('button', { name: '確定する' })).toBeDisabled()
+  await page.getByRole('radio', { name: /未払金の支払い/ }).check()
+  await expect(page.getByRole('heading', { name: /計上したときの仕訳/ })).toBeVisible()
+  await page.getByRole('button', { name: '確定する' }).click()
+  await expect(unposted(page)).toContainText('4 件')
+})
+
 test('バックアップを保存する', async () => {
   await page.getByRole('button', { name: 'バックアップ' }).click()
   const dialog = page.getByRole('dialog')
@@ -325,8 +387,8 @@ test('バックアップを保存する', async () => {
 
 test('ホームに残りの作業が出る', async () => {
   await menu(page, 'ホーム')
-  await expect(row(page, '未仕訳の取引')).toContainText('6 件')
+  await expect(row(page, '未仕訳の取引')).toContainText('4 件')
   await expect(row(page, '証憑の無い経費')).toBeVisible()
-  await expect(page.locator('.figures')).toContainText('所得△ 43,540')
+  await expect(page.locator('.figures')).toContainText('所得62,160')
   expect(problems).toEqual([])
 })

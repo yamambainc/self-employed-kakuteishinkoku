@@ -167,6 +167,25 @@ def test_asset_trend(books: Api) -> None:
     assert [p["asset_amount"] for p in before["points"]] == [1420000, 1390000]
 
 
+def test_trend_starts_with_the_books(empty: Api) -> None:
+    empty.post(
+        "/fiscal-years",
+        {
+            "year": 2026,
+            "settings": SETTINGS,
+            "book_start_date": "2026-04-10",
+            "is_opening_year": True,
+        },
+    )
+    lines = [{"account_code": "cash", "amount": 500}]
+    empty.put("/fiscal-years/2026/opening-balances", {"lines": lines})
+    trend = empty.get("/reports/asset-trend", **{"from": "2026-01", "to": "2026-05"})
+    assert [(p["month"], p["asset_amount"]) for p in trend["points"]] == [
+        ("2026-04", 500),
+        ("2026-05", 500),
+    ]
+
+
 def test_ledger(books: Api) -> None:
     ledger = books.get(
         "/reports/ledger", account="ordinary_deposit", **{"from": "2026-03-01", "to": "2026-06-30"}

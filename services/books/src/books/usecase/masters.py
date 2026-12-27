@@ -560,7 +560,9 @@ def _rule_values(ctx: Context, rule: PostingRuleInput) -> dict[str, Any]:
     return values
 
 
-ReadOnlyRole = Literal["RECEIVABLE", "OWNER_DRAW", "OWNER_CONTRIBUTION", "CAPITAL"]
+ReadOnlyRole = Literal[
+    "RECEIVABLE", "OWNER_DRAW", "OWNER_DRAW_WITHHOLDING", "OWNER_CONTRIBUTION", "CAPITAL"
+]
 
 
 def role_account(ctx: Context, role: ReadOnlyRole) -> Account:

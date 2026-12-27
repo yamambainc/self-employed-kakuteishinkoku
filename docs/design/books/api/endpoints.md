@@ -60,6 +60,9 @@
 | `GET /invoices?as_of=`、`POST`、`PATCH /invoices/{id}` | 請求の一覧、登録、[変更](../data-model/receivables.md#invoice)。`as_of` の日の残高を返す |
 | `POST /invoices/{id}/void` | 請求の取り消し |
 | `GET /transactions/{id}/settlement-suggestions` | 消込の候補 |
+| `GET /settlements/receipts` | 請求への入金と思われる、未仕訳の入金 |
+| `GET /fiscal-years/{year}/withholdings` | 支払者ごとの[源泉徴収税額](../data-model/receivables.md#源泉徴収税額の集計) |
+| `GET /open-liabilities?as_of=` | [未決済の負債](../flows/posting.md#未決済の負債) |
 | `POST /settlements`、`POST /settlements/{id}/void` | [消込](settlements.md) |
 
 ## 証憑と固定資産

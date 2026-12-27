@@ -6,7 +6,7 @@ import { useAssetTrend, useBalanceSheet, useIncomeStatement, useLedger } from '.
 import { AccountSelect } from '../components/selects'
 import { COLORS, TrendChart } from '../components/TrendChart'
 import { DateRange, ErrorNote, Loading, Tabs } from '../components/ui'
-import { dayInYear, yen } from '../format'
+import { dayInYear, monthEnd, yen } from '../format'
 import { useYear } from '../year'
 
 type Tab = 'balance' | 'income' | 'trend' | 'ledger'
@@ -32,12 +32,14 @@ export function ReportsPage() {
   )
 }
 
+const ledgerPath = (account: string, from: string, to: string) =>
+  `/books/reports?tab=ledger&account=${account}&from=${from}&to=${to}`
+
 function BalanceTab() {
   const { year } = useYear()
   const [day, setDay] = useState(dayInYear(year.year))
   const { data, error } = useBalanceSheet(day)
-  const ledger = (code: string) =>
-    `/books/reports?tab=ledger&account=${code}&from=${year.year}-01-01&to=${day}`
+  const ledger = (code: string) => ledgerPath(code, `${year.year}-01-01`, day)
   const income = [
     data && (
       <tr key="income">
@@ -133,6 +135,10 @@ function Side({
 const GOODS = ['OPENING_INVENTORY', 'PURCHASES', 'CLOSING_INVENTORY']
 const COST = ['COST_SUBTOTAL', 'COST_OF_SALES', 'GROSS_PROFIT']
 
+/** 科目が 1 つで、行と同じ名前なら、内訳を出さない。 */
+const isPlain = (row: Schemas['StatementRow']) =>
+  row.accounts.length === 1 && row.accounts[0]?.account_name === row.name
+
 function IncomeTab() {
   const { year } = useYear()
   const [from, setFrom] = useState(`${year.year}-01-01`)
@@ -141,15 +147,32 @@ function IncomeTab() {
   const [monthly, setMonthly] = useState(false)
   const { data, error } = useIncomeStatement({ from, to, include_adjustments: adjusted })
   const hasGoods = data?.rows.some((r) => GOODS.includes(r.key) && r.accounts.length > 0) ?? false
-  const amounts = (row: { amount: number; monthly: number[] }) => (
+  const amounts = (row: { amount: number; monthly: number[] }, account?: string) => (
     <>
       {monthly &&
-        row.monthly.map((v, i) => (
-          <td key={data?.months[i]} className="n">
-            {yen(v)}
-          </td>
-        ))}
-      <td className="n">{yen(row.amount)}</td>
+        row.monthly.map((v, i) => {
+          const month = data?.months[i] ?? ''
+          const [first, last] = [`${month}-01`, monthEnd(month)]
+          return (
+            <td key={month} className="n">
+              {account && v !== 0 ? (
+                // 期間の端の月では、期間の中だけを見る
+                <Link to={ledgerPath(account, first < from ? from : first, last > to ? to : last)}>
+                  {yen(v)}
+                </Link>
+              ) : (
+                yen(v)
+              )}
+            </td>
+          )
+        })}
+      <td className="n">
+        {account ? (
+          <Link to={ledgerPath(account, from, to)}>{yen(row.amount)}</Link>
+        ) : (
+          yen(row.amount)
+        )}
+      </td>
     </>
   )
   return (
@@ -196,17 +219,16 @@ function IncomeTab() {
                   <Fragment key={r.key}>
                     <tr className={r.is_total ? 'total' : ''}>
                       <td>{r.name}</td>
-                      {amounts(r)}
+                      {amounts(r, isPlain(r) ? r.accounts[0]?.account_code : undefined)}
                     </tr>
                     {/* 行の名前と違う科目は、内訳を示す */}
-                    {r.accounts.length > 1 || (r.accounts[0] && r.key.endsWith('_EXTRA'))
-                      ? r.accounts.map((a) => (
-                          <tr key={a.account_code} className="detail">
-                            <td>{a.account_name}</td>
-                            {amounts(a)}
-                          </tr>
-                        ))
-                      : null}
+                    {!isPlain(r) &&
+                      r.accounts.map((a) => (
+                        <tr key={a.account_code} className="detail">
+                          <td>{a.account_name}</td>
+                          {amounts(a, a.account_code)}
+                        </tr>
+                      ))}
                   </Fragment>
                 ))}
             </tbody>
@@ -305,7 +327,10 @@ function TrendTab() {
         </>
       )}
       <p className="sub sm">
-        資産には、事業主貸を含めません。減価償却などの決算の仕訳は、決算の月にまとめて現れます。
+        資産には、事業主貸を含めません。
+        {adjusted
+          ? '減価償却などの決算の仕訳は、決算の月にまとめて現れます。'
+          : '前の年分の決算の仕訳は、次の年の 1 月の残高に現れます。'}
       </p>
     </>
   )
@@ -325,8 +350,13 @@ function LedgerTab() {
   const { year } = useYear()
   const [params] = useSearchParams()
   const [account, setAccount] = useState(params.get('account') ?? 'ordinary_deposit')
-  const [from, setFrom] = useState(params.get('from') ?? `${year.year}-01-01`)
-  const [to, setTo] = useState(params.get('to') ?? `${year.year}-12-31`)
+  // 年分を切り替えたら、前の年分の期間は使わない
+  const given = (name: string) => {
+    const day = params.get(name)
+    return day?.startsWith(`${year.year}-`) ? day : null
+  }
+  const [from, setFrom] = useState(given('from') ?? `${year.year}-01-01`)
+  const [to, setTo] = useState(given('to') ?? `${year.year}-12-31`)
   const { data, error } = useLedger({ account, from, to })
   return (
     <>
@@ -374,7 +404,7 @@ function LedgerTab() {
             </tr>
             {data.rows.map((r, i) => (
               <tr key={`${r.entry.id}-${i}`}>
-                <td>{r.entry_date}</td>
+                <td className="nowrap">{r.entry_date}</td>
                 <td className="n">
                   <Link to={`/books/journal-entries?id=${r.entry.id}`}>{r.entry.entry_no}</Link>
                 </td>
@@ -407,7 +437,7 @@ function LedgerTab() {
   )
 }
 
-const FILES = { journal: '仕訳帳', ledger: '総勘定元帳' }
+const FILES = { journal: '仕訳帳', ledger: '総勘定元帳', 'receivable-ledger': '売掛帳' }
 
 /** 帳簿の 1 年分のファイル。 */
 export function LedgerFiles({ name }: { name: keyof typeof FILES }) {

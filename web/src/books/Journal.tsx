@@ -218,6 +218,18 @@ export function JournalPage() {
   )
 }
 
+/** ほかの機能が作った仕訳を、直す場所。 */
+function ManagerLink({ manager }: { manager: Schemas['EntryManager'] }) {
+  switch (manager.kind) {
+    case 'OPENING':
+      return <Link to={`/books/years/${manager.id}`}>期首残高の入力で直す</Link>
+    case 'INVOICE':
+      return <Link to={`/books/invoices?tab=all&id=${manager.id}`}>請求の画面で直す</Link>
+    case 'SETTLEMENT':
+      return <Link to="/books/invoices?tab=all">売掛金の画面で、消込を取り消して直す</Link>
+  }
+}
+
 function StateTag({ entry }: { entry: Entry }) {
   if (entry.kind === 'REVERSAL') return <span className="tag wa">反対仕訳</span>
   if (!entry.reversed_by) return null
@@ -241,7 +253,7 @@ function EntryDetail({
   onCorrect: () => void
   onReverse: () => void
 }) {
-  const { isOpen, year } = useYear()
+  const { isOpen } = useYear()
   const history = [
     ['訂正前', entry.corrects],
     ['訂正後', entry.corrected_by],
@@ -303,9 +315,7 @@ function EntryDetail({
         )}
       </dl>
       <div className="row end">
-        {entry.kind === 'OPENING' && !entry.reversed_by && (
-          <Link to={`/books/years/${year.year}`}>期首残高の入力で直す</Link>
-        )}
+        {entry.managed_by && !entry.reversed_by && <ManagerLink manager={entry.managed_by} />}
         {entry.is_changeable && (
           <>
             <button type="button" className="btn" disabled={!isOpen} onClick={onReverse}>

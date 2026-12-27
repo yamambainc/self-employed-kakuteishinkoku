@@ -17,6 +17,7 @@ from books.domain.statement import Direction, KindCode
 from books.store import schema
 from books.usecase import masters, paging
 from books.usecase.context import Context
+from books.usecase.years import first_book_day
 
 Nature = Literal["LEDGER", "DETAIL"]
 
@@ -140,21 +141,13 @@ def _before_booking(ctx: Context, row: Row[Any]) -> int:
     ).scalar_one()
 
 
-def _first_book_day(ctx: Context) -> date:
-    y = schema.fiscal_year
-    found = ctx.connection.execute(select(func.min(y.c.book_start_date))).scalar()
-    if found is None:
-        raise unprocessable("year_not_found", "先に、最初の年分を作成してください")
-    return date.fromisoformat(found)
-
-
 def _booking_start(ctx: Context, account_category: str, chosen: date | None) -> date:
     """取引を作り始める日。
 
     資産の口座の残高は期首残高から続くので、帳簿の開始日から始める。
     カードは、引き落としの仕訳で内訳を計上していた分と重ならないように、利用者が決められる。
     """
-    first = _first_book_day(ctx)
+    first = first_book_day(ctx)
     pointer = "/booking_started_on"
     if chosen is None or chosen == first:
         return first

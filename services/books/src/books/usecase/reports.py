@@ -14,7 +14,7 @@ from books.store import schema
 from books.usecase import balances, journal
 from books.usecase.balances import AccountInfo
 from books.usecase.context import Context
-from books.usecase.years import FiscalYear, ReturnType, get_year, list_years
+from books.usecase.years import FiscalYear, ReturnType, first_book_day, get_year, list_years
 
 MAX_MONTHS = 120
 
@@ -274,10 +274,14 @@ def asset_trend(ctx: Context, first: str, last: str, *, include_adjustments: boo
     points: list[TrendPoint] = []
     amounts: dict[str, list[int]] = defaultdict(list)
     current: dict[str, int] = {}
+    first_month = first_book_day(ctx).replace(day=1)
+    seen: set[int] = set()
     for month in _months(date(start.year, 1, 1), end):
-        if month.year not in openings:
+        # 帳簿の開始より前の月は返さない
+        if month.year not in openings or month < first_month:
             continue
-        if month.month == 1:
+        if month.year not in seen:
+            seen.add(month.year)
             current = dict(openings[month.year])
         current = balances.add(current, changes[month.year, month.month])
         if month not in months:

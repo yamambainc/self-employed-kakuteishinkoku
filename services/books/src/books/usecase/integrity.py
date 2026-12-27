@@ -4,6 +4,11 @@ from collections.abc import Callable
 
 from sqlalchemy import Connection, text
 
+_RECEIVABLE = (
+    "SELECT sum(x.signed_amount) FROM posted_line x JOIN account c ON c.code = x.account_code "
+    "WHERE x.entry_id = {} AND c.system_role = 'RECEIVABLE'"
+)
+
 # 誤りの名前と、当てはまる行を数える SQL
 CHECKS = {
     "unbalanced_entry": (
@@ -35,6 +40,35 @@ CHECKS = {
         "WHERE i.nature = 'LEDGER' AND s.state = 'CONFIRMED' "
         "AND s.line_date >= i.booking_started_on AND NOT EXISTS (SELECT 1 FROM "
         "transaction_link k WHERE k.source_line_id = s.id AND k.unlinked_at IS NULL)"
+    ),
+    # 請求と消込が、有効な仕訳の売掛金の額と合うこと
+    "invoice_entry_mismatch": (
+        "SELECT count(*) FROM invoice i WHERE i.journal_entry_id IS NOT NULL AND ("
+        "(i.voided_at IS NULL) = EXISTS (SELECT 1 FROM journal_entry r "
+        "WHERE r.reverses_entry_id = i.journal_entry_id) OR i.total_amount IS NOT "
+        f"({_RECEIVABLE.format('i.journal_entry_id')}))"
+    ),
+    "settlement_entry_mismatch": (
+        "SELECT count(*) FROM settlement s WHERE "
+        "(s.voided_at IS NULL) = EXISTS (SELECT 1 FROM journal_entry r "
+        "WHERE r.reverses_entry_id = s.journal_entry_id) OR (SELECT -sum(a.cash_amount "
+        "+ a.withholding_amount + a.fee_amount + a.bad_debt_amount) "
+        "FROM settlement_allocation a WHERE a.settlement_id = s.id) IS NOT "
+        f"({_RECEIVABLE.format('s.journal_entry_id')})"
+    ),
+    "over_allocated_invoice": (
+        "SELECT count(*) FROM invoice i WHERE i.total_amount < (SELECT "
+        "coalesce(sum(a.cash_amount + a.withholding_amount + a.fee_amount + a.bad_debt_amount), 0) "
+        "FROM settlement_allocation a JOIN settlement s ON s.id = a.settlement_id "
+        "WHERE a.invoice_id = i.id AND s.voided_at IS NULL)"
+    ),
+    "over_paid_line": (
+        "SELECT count(*) FROM (SELECT p.settles_line_id, sum(p.amount) AS paid FROM posted_line p "
+        "LEFT JOIN journal_entry r ON r.reverses_entry_id = p.entry_id "
+        "WHERE p.settles_line_id IS NOT NULL AND r.id IS NULL GROUP BY p.settles_line_id) x "
+        "JOIN posted_line l ON l.id = x.settles_line_id "
+        "LEFT JOIN journal_entry r ON r.reverses_entry_id = l.entry_id "
+        "WHERE x.paid > l.amount OR r.id IS NOT NULL"
     ),
     "posting_amount_mismatch": (
         "SELECT count(*) FROM transaction_posting p "

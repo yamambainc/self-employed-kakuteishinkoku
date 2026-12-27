@@ -14,7 +14,7 @@ from sqlalchemy import ColumnElement, Row, and_, exists, func, or_, select
 
 from books.domain.statement import Direction, KindCode
 from books.store import schema
-from books.usecase import journal, paging, sources
+from books.usecase import journal, liabilities, paging, sources
 from books.usecase.context import Context
 
 NEAR_DAYS = 7
@@ -65,6 +65,7 @@ class TransactionPage(paging.Page):
 class TransactionQuery(Input):
     status: Literal["unposted", "posted"] | None = None
     source_id: str | None = None
+    direction: Direction | None = None
     date_from: date | None = None
     date_to: date | None = None
     min_amount: int | None = None
@@ -93,6 +94,8 @@ def search(
     ]
     if query.source_id:
         where.append(x.c.source_id == query.source_id)
+    if query.direction:
+        where.append(x.c.direction == query.direction)
     if query.date_from:
         where.append(x.c.line_date >= query.date_from.isoformat())
     if query.date_to:
@@ -135,6 +138,17 @@ def search(
         counts=StatusCounts(unposted=counts.get(False, 0), posted=counts.get(True, 0)),
         next_cursor=paging.encode(tuple(page[-1])) if len(rows) > limit else None,
     )
+
+
+def search_all(ctx: Context, query: TransactionQuery) -> list[Transaction]:
+    found: list[Transaction] = []
+    cursor = None
+    while True:
+        page = search(ctx, query, cursor, paging.MAX_LIMIT)
+        found += page.items
+        cursor = page.next_cursor
+        if cursor is None:
+            return found
 
 
 def load(ctx: Context, ids: Sequence[str]) -> list[Transaction]:
@@ -280,15 +294,8 @@ def post(ctx: Context, transaction_id: str, data: PostingInput) -> PostingResult
         lines = data.entry.lines
         check_entry_year(transaction, data.entry.entry_date)
         check_ledger_amounts(transaction, [(x.account_code, x.side, x.amount) for x in lines])
-        duplicates = [
-            i for i in existing_entry_ids(ctx, transaction) if i not in data.acknowledged_entry_ids
-        ]
-        if duplicates:
-            raise conflict(
-                "possible_duplicate",
-                "同じ動きを表す仕訳が、すでに登録されている可能性があります",
-                entry_ids=duplicates,
-            )
+        check_duplicates(ctx, transaction, data.acknowledged_entry_ids)
+        _check_payables(ctx, transaction, data.entry, data.acknowledged_entry_ids)
         with errors_under("/entry"):
             entry_id = journal.post(ctx, data.entry, kind="NORMAL")
     else:
@@ -303,6 +310,44 @@ def post(ctx: Context, transaction_id: str, data: PostingInput) -> PostingResult
     return PostingResult(
         transaction=get(ctx, transaction_id), entry=journal.get_entry(ctx, entry_id)
     )
+
+
+def check_duplicates(ctx: Context, transaction: Transaction, acknowledged: Sequence[str]) -> None:
+    duplicates = [i for i in existing_entry_ids(ctx, transaction) if i not in acknowledged]
+    if duplicates:
+        raise conflict(
+            "possible_duplicate",
+            "同じ動きを表す仕訳が、すでに登録されている可能性があります",
+            entry_ids=duplicates,
+        )
+
+
+def _check_payables(
+    ctx: Context, transaction: Transaction, entry: journal.EntryContent, acknowledged: Sequence[str]
+) -> None:
+    """計上済みの未払金と同じ額の支払いを、もう一度経費にしていないこと。"""
+    if transaction.direction != "OUT" or any(x.settles_line_id for x in entry.lines):
+        return
+    a = schema.account
+    expenses = ctx.connection.execute(
+        select(a.c.code).where(
+            a.c.category == "EXPENSE",
+            a.c.code.in_([x.account_code for x in entry.lines if x.side == "DEBIT"]),
+        )
+    ).first()
+    if expenses is None:
+        return
+    found = [
+        x.entry_id
+        for x in liabilities.open_liabilities(ctx, until=transaction.line_date)
+        if x.remaining_amount == transaction.amount and x.entry_id not in acknowledged
+    ]
+    if found:
+        raise conflict(
+            "possible_payment",
+            "計上済みの未払金などと、同じ額の支払いです。経費にすると、2 回計上されます",
+            entry_ids=found,
+        )
 
 
 def attach(ctx: Context, transaction_id: str, entry_id: str, *, created: bool) -> None:

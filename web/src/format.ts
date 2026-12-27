@@ -29,6 +29,12 @@ export function dayInYear(year: number, now = new Date()): string {
   return today.startsWith(`${year}-`) ? today : `${year}-12-31`
 }
 
+/** 「2026-04」の終わりの日。 */
+export function monthEnd(month: string): string {
+  const [year = 0, no = 0] = month.split('-').map(Number)
+  return new Date(Date.UTC(year, no, 0)).toISOString().slice(0, 10)
+}
+
 export function addDays(day: string, days: number): string {
   const date = new Date(`${day}T00:00:00Z`)
   date.setUTCDate(date.getUTCDate() + days)

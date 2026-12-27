@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 
-import { addDays, dateTime, dayInYear, parseYen, yen } from './format'
+import { addDays, dateTime, dayInYear, monthEnd, parseYen, yen } from './format'
 
 test('負の金額は △ を付ける', () => {
   expect(yen(1234567)).toBe('1,234,567')
@@ -33,4 +33,10 @@ test('帳票の日付は、その年の中にする', () => {
   const now = new Date('2026-12-31T15:30:00Z')
   expect(dayInYear(2026, now)).toBe('2026-12-31')
   expect(dayInYear(2027, now)).toBe('2027-01-01')
+})
+
+test('月の終わりの日', () => {
+  expect(monthEnd('2026-02')).toBe('2026-02-28')
+  expect(monthEnd('2028-02')).toBe('2028-02-29')
+  expect(monthEnd('2026-12')).toBe('2026-12-31')
 })
