@@ -4,7 +4,7 @@ from collections import defaultdict
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import date
-from typing import Any, Self
+from typing import Any, Literal, Self
 
 from arithmetic import Ratio
 from pydantic import Field, model_validator
@@ -16,6 +16,7 @@ from books.domain.names import normalize_or_none
 from books.domain.statement import Direction
 from books.usecase import (
     apportionment,
+    asset_candidates,
     journal,
     masters,
     screening,
@@ -24,18 +25,24 @@ from books.usecase import (
     transactions,
 )
 from books.usecase.context import Context
+from books.usecase.withholding import WithholdingGuess, guess_withholding
 
 # 1 つの要求で確定する件数の上限。1 つのトランザクションの長さを抑える
 MAX_TRANSACTIONS = 500
 
 
-class TransactionGroup(Output):
-    """相手の名前と、入金か出金かが同じ、未仕訳の取引。"""
+# まとめる手がかり。相手の名前か、相手の名前が無いときの、全く同じ摘要
+type GroupBy = Literal["NAME", "DESCRIPTION"]
 
-    # 照合に使う、正規化した名前
+
+class TransactionGroup(Output):
+    """相手の名前か摘要と、入金か出金かが同じ、未仕訳の取引。"""
+
+    by: GroupBy
+    # NAME では正規化した名前、DESCRIPTION では摘要
     name: str
-    # 最も新しい明細の名前
-    counterparty: str
+    # 画面に出す名前。最も新しい明細のもの
+    title: str
     direction: Direction
     count: int
     total_amount: int
@@ -45,7 +52,7 @@ class TransactionGroup(Output):
 
 class TransactionGroupList(Output):
     items: list[TransactionGroup]
-    # 相手の名前が無いので、まとめられない取引の件数
+    # 相手の名前も摘要も無いので、まとめられない取引の件数
     unnamed_count: int
 
 
@@ -53,11 +60,12 @@ class GroupedTransaction(Output):
     id: str
     line_date: date
     amount: int
-    counterparty: str
     description: str | None
     source_name: str
     # まとめて仕訳できない理由。できるなら空
     obstacle: screening.Obstacle | None
+    # 源泉徴収された後の報酬の額になりうるとき、もとの請求の額
+    withholding: WithholdingGuess | None
 
 
 class GroupTemplate(Output):
@@ -99,6 +107,8 @@ class BulkPostingInput(Input):
     business_den: int | None = Field(default=None, gt=0, le=1_000_000)
     # この相手の仕訳ルールも作るとき
     rule: BulkRuleInput | None = None
+    # 額の大きい経費を、固定資産でないと確かめたとき
+    asset_review: asset_candidates.AssetReviewInput | None = None
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
@@ -141,31 +151,43 @@ class BulkPostingResult(Output):
 # 参照
 
 
-def _name(transaction: transactions.Transaction) -> str | None:
-    return normalize_or_none(transaction.counterparty)
+def _key(transaction: transactions.Transaction) -> tuple[GroupBy, str] | None:
+    """まとめる単位。違う内容の取引が混ざらないように、摘要は全く同じものだけをまとめる。"""
+    if name := normalize_or_none(transaction.counterparty):
+        return "NAME", name
+    if transaction.counterparty is None and transaction.description:
+        return "DESCRIPTION", transaction.description
+    return None
+
+
+def _title(transaction: transactions.Transaction) -> str:
+    return transaction.counterparty or transaction.description or ""
 
 
 def list_groups(ctx: Context, date_from: date | None, date_to: date | None) -> TransactionGroupList:
-    groups: dict[tuple[str, Direction], list[transactions.Transaction]] = defaultdict(list)
+    groups: dict[tuple[tuple[GroupBy, str], Direction], list[transactions.Transaction]] = (
+        defaultdict(list)
+    )
     unnamed = 0
     for t in transactions.search_all(ctx, _query(date_from, date_to)):
-        if name := _name(t):
-            groups[name, t.direction].append(t)
+        if key := _key(t):
+            groups[key, t.direction].append(t)
         else:
             unnamed += 1
     items = [
         TransactionGroup(
+            by=by,
             name=name,
-            counterparty=found[-1].counterparty or name,
+            title=_title(found[-1]),
             direction=direction,
             count=len(found),
             total_amount=sum(t.amount for t in found),
             first_date=found[0].line_date,
             last_date=found[-1].line_date,
         )
-        for (name, direction), found in groups.items()
+        for ((by, name), direction), found in groups.items()
     ]
-    items.sort(key=lambda g: (-g.count, -g.total_amount, g.name, g.direction))
+    items.sort(key=lambda g: (-g.count, -g.total_amount, g.by, g.name, g.direction))
     return TransactionGroupList(items=items, unnamed_count=unnamed)
 
 
@@ -178,10 +200,15 @@ def _query(
 
 
 def get_group(
-    ctx: Context, name: str, direction: Direction, date_from: date | None, date_to: date | None
+    ctx: Context,
+    by: GroupBy,
+    name: str,
+    direction: Direction,
+    date_from: date | None,
+    date_to: date | None,
 ) -> GroupDetail:
     unposted = transactions.search_all(ctx, _query(date_from, date_to, direction))
-    found = [t for t in unposted if _name(t) == name]
+    found = [t for t in unposted if _key(t) == (by, name)]
     facts = screening.read_facts(ctx)
     items = [_grouped(ctx, facts, t) for t in found[:MAX_TRANSACTIONS]]
     if not found:
@@ -202,19 +229,20 @@ def _grouped(
         id=t.id,
         line_date=t.line_date,
         amount=t.amount,
-        counterparty=t.counterparty or "",
         description=t.description,
         source_name=t.ledger_lines[0].source_name,
         obstacle=screening.find_obstacle(ctx, facts, t),
+        withholding=guess_withholding(ctx, t),
     )
 
 
 def _template(ctx: Context, transaction: transactions.Transaction) -> GroupTemplate | None:
-    """仕訳ルールか、同じ相手の過去の仕訳の内容。"""
+    """仕訳ルール、同じ相手か摘要の過去の仕訳、摘要の言葉から決めた内容。"""
     side = journal.OPPOSITE["DEBIT" if transaction.direction == "IN" else "CREDIT"]
     for found in (
         *suggestions.by_rule(ctx, transaction),
         *suggestions.by_history(ctx, transaction),
+        *suggestions.by_wording(ctx, transaction),
     ):
         line = next((x for x in found.lines if x.side == side), None)
         if line:
@@ -237,6 +265,7 @@ def post(ctx: Context, data: BulkPostingInput) -> BulkPostingResult:
     account = masters.check_account_code(ctx, data.account_code, "/account_code")
     _check_ratio(ctx, data, account, found)
     entry_ids = [_post_one(ctx, data, t) for t in found]
+    _check_assets(ctx, data, found, entry_ids)
     rule = _create_rule(ctx, data, found[-1]) if data.rule else None
     entries = journal.load_entries(ctx, entry_ids)
     return BulkPostingResult(
@@ -265,11 +294,11 @@ def _targets(ctx: Context, data: BulkPostingInput) -> list[transactions.Transact
             "無い取引か、ほかの取引にまとめた取引が含まれています",
             [("/transaction_ids", "一覧を読み直して、選び直してください")],
         )
-    groups = {(_name(t), t.direction) for t in found}
-    if len(groups) != 1 or None in {name for name, _ in groups}:
+    groups = {(_key(t), t.direction) for t in found}
+    if len(groups) != 1 or None in {key for key, _ in groups}:
         raise unprocessable(
             "mixed_transactions",
-            "相手の名前と、入金か出金かが同じ取引だけを、まとめて仕訳できます",
+            "相手の名前か摘要と、入金か出金かが同じ取引だけを、まとめて仕訳できます",
             [("/transaction_ids", "同じ相手の取引を選んでください")],
         )
     facts = screening.read_facts(ctx)
@@ -286,6 +315,35 @@ def _targets(ctx: Context, data: BulkPostingInput) -> list[transactions.Transact
             transactions=blocked,
         )
     return sorted(found, key=lambda t: (t.line_date, t.ledger_lines[0].id))
+
+
+def _check_assets(
+    ctx: Context,
+    data: BulkPostingInput,
+    found: Sequence[transactions.Transaction],
+    entry_ids: Sequence[str],
+) -> None:
+    """固定資産かもしれない買い物があれば、確かめてもらう。"""
+    candidates = {x.entry.id: x for x in asset_candidates.of_entries(ctx, entry_ids)}
+    if not candidates:
+        return
+    if data.asset_review is None:
+        raise conflict(
+            asset_candidates.CODE,
+            asset_candidates.TITLE,
+            items=[candidates[i].model_dump(mode="json") for i in entry_ids if i in candidates],
+            transactions=[
+                {
+                    "transaction_id": t.id,
+                    "code": asset_candidates.CODE,
+                    "message": asset_candidates.TITLE,
+                }
+                for t, i in zip(found, entry_ids, strict=True)
+                if i in candidates
+            ],
+        )
+    for entry_id in candidates:
+        asset_candidates.record(ctx, entry_id, data.asset_review)
 
 
 def _check_ratio(
@@ -332,7 +390,7 @@ def _post_one(ctx: Context, data: BulkPostingInput, transaction: transactions.Tr
             ctx,
             journal.EntryContent(
                 entry_date=transaction.line_date,
-                description=data.description or (transaction.counterparty or "")[:200],
+                description=data.description or _title(transaction)[:200],
                 lines=[journal.LineInput(**x.model_dump()) for x in lines],
             ),
             kind="NORMAL",
@@ -383,10 +441,15 @@ def _create_rule(
                 f"この相手には、自動で確定するルール「{others[0].name}」があります。"
                 "2 つに合う取引は、自動で確定しません",
             )
-    name = _name(transaction)
-    assert name is not None
+    name = normalize_or_none(_title(transaction))
+    if name is None:
+        raise unprocessable(
+            "invalid_rule",
+            "この摘要では、仕訳ルールを作れません",
+            [("/rule", "条件に使える文字がありません")],
+        )
     wanted = masters.PostingRuleInput(
-        name=(transaction.counterparty or name)[:100],
+        name=_title(transaction)[:100],
         direction=transaction.direction,
         counterparty_pattern=name[:100],
         account_code=data.account_code,

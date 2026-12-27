@@ -15,7 +15,7 @@ from sqlalchemy import ColumnElement, Row, and_, exists, func, or_, select
 
 from books.domain.statement import Direction, KindCode
 from books.store import schema
-from books.usecase import journal, liabilities, sources
+from books.usecase import asset_candidates, journal, liabilities, sources
 from books.usecase.context import Context
 
 NEAR_DAYS = 7
@@ -321,6 +321,8 @@ class PostingInput(Input):
     acknowledged_entry_ids: list[str] = Field(default=[], max_length=50)
     # 返金のとき、元の支払いの取引
     related_transaction_id: str | None = None
+    # 額の大きい経費を、固定資産でないと確かめたとき
+    asset_review: asset_candidates.AssetReviewInput | None = None
 
     @model_validator(mode="after")
     def _one_of(self) -> Self:
@@ -348,6 +350,7 @@ def post(ctx: Context, transaction_id: str, data: PostingInput) -> PostingResult
         _check_payables(ctx, transaction, data.entry, data.acknowledged_entry_ids)
         with errors_under("/entry"):
             entry_id = journal.post(ctx, data.entry, kind="NORMAL")
+        _check_asset(ctx, entry_id, data.asset_review)
     else:
         entry_id = str(data.existing_entry_id)
         entry = journal.get_entry(ctx, entry_id)
@@ -363,6 +366,21 @@ def post(ctx: Context, transaction_id: str, data: PostingInput) -> PostingResult
     return PostingResult(
         transaction=get(ctx, transaction_id), entry=journal.get_entry(ctx, entry_id)
     )
+
+
+def _check_asset(
+    ctx: Context, entry_id: str, review: asset_candidates.AssetReviewInput | None
+) -> None:
+    found = asset_candidates.of_entries(ctx, [entry_id])
+    if not found:
+        return
+    if review is None:
+        raise conflict(
+            asset_candidates.CODE,
+            asset_candidates.TITLE,
+            items=[x.model_dump(mode="json") for x in found],
+        )
+    asset_candidates.record(ctx, entry_id, review)
 
 
 def _relate(ctx: Context, transaction: Transaction, original_id: str) -> None:
@@ -565,6 +583,7 @@ def correct_entry(
             adjustment_type=before.adjustment_type,
             target_year=before.target_year,
         )
+    asset_candidates.keep(ctx, entry_id, new_entry_id)
     if posting:
         attach(ctx, posting.transaction_id, new_entry_id, created=bool(posting.is_entry_created))
     return journal.CorrectionResult(

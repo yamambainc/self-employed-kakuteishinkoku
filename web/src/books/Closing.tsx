@@ -1,11 +1,17 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 
-import { api, unwrap } from '../api/client'
-import { useClosingCheck, useCommand, useIncomeStatement, useSnapshots } from '../api/hooks'
+import { api, unwrap, type Schemas } from '../api/client'
+import {
+  useClosingCheck,
+  useCommand,
+  useIncomeStatement,
+  useSnapshots,
+  useStatementGaps,
+} from '../api/hooks'
 import { ReasonDialog } from '../components/Reason'
 import { ErrorNote, Loading } from '../components/ui'
-import { dateOf, yen } from '../format'
+import { dateOf, dayInYear, yen } from '../format'
 import { useYear } from '../year'
 import { LedgerFiles } from './Reports'
 
@@ -80,7 +86,13 @@ function Checks() {
                 <tr key={x.code}>
                   <td style={{ width: 260 }}>{x.name}</td>
                   <td>
-                    {x.message} {x.link && <Link to={x.link}>確認する</Link>}
+                    {x.code === 'missing_statement_periods' && x.count > 0 ? (
+                      <Gaps />
+                    ) : (
+                      <>
+                        {x.message} {x.link && <Link to={x.link}>確認する</Link>}
+                      </>
+                    )}
                   </td>
                   <td className="n" style={{ width: 120 }}>
                     <span className={`tag ${STATUS[x.status][0]}`}>{STATUS[x.status][1]}</span>
@@ -122,6 +134,52 @@ function Checks() {
         </span>
       </div>
       <ErrorNote error={close.error} />
+    </>
+  )
+}
+
+/** 明細の無い期間ごとの直し方と、取引が無かったことの確認。 */
+function Gaps() {
+  const { year } = useYear()
+  const { data = [], error } = useStatementGaps(year.year)
+  const confirm = useCommand((gap: Schemas['StatementGap'], key) =>
+    unwrap(
+      api.POST('/api/books/v1/import-sources/{source_id}/balance-confirmations', {
+        params: { path: { source_id: gap.source_id }, header: key },
+        body: { covered_from: gap.from, as_of: gap.to, amount: gap.confirm_amount ?? 0 },
+      }),
+    ),
+  )
+  const today = dayInYear(year.year)
+  return (
+    <>
+      <ErrorNote error={error ?? confirm.error} />
+      {data.map((x) => (
+        <div key={x.source_id + x.from} style={{ marginBottom: 8 }}>
+          <b>
+            {x.source_name}　{x.from} 〜 {x.to}
+          </b>
+          <div>{x.message}</div>
+          {x.confirm_amount !== null && x.to > today && (
+            <div className="sub sm">
+              まだ終わっていない日があります。年が明けてから明細を取り込むと、残りの取引も入ります。
+            </div>
+          )}
+          <Link to="/books/imports">明細を取り込む</Link>{' '}
+          {x.confirm_amount !== null ? (
+            <button
+              type="button"
+              className="btn s"
+              disabled={confirm.isPending}
+              onClick={() => confirm.mutate(x)}
+            >
+              取引は無かった（残高 {yen(x.confirm_amount)} 円のまま）
+            </button>
+          ) : (
+            <Link to="/books/masters?tab=sources">残高を確かめる</Link>
+          )}
+        </div>
+      ))}
     </>
   )
 }

@@ -10,6 +10,8 @@ import {
   useTransactionGroup,
   useTransactionGroups,
 } from '../api/hooks'
+import { assetCandidates, AssetExplanation, ReviewReason } from '../components/AssetReview'
+import { IncomeNote } from '../components/IncomeNote'
 import { AccountSelect, PartnerSelect, TaxCategorySelect } from '../components/selects'
 import { ErrorNote, Field, Loading } from '../components/ui'
 import { parseRatio, readable, signed, yen } from '../format'
@@ -20,7 +22,7 @@ type Detail = Schemas['GroupDetail']
 type Body = Schemas['BulkPostingInput']
 type Range = { from?: string; to?: string }
 
-const keyOf = (g: Group) => `${g.direction} ${g.name}`
+const keyOf = (g: Group) => `${g.direction} ${g.by} ${g.name}`
 const POINTERS = [
   '/account_code',
   '/partner_id',
@@ -37,9 +39,7 @@ export function BulkPosting({ range, q }: { range: Range; q: string }) {
   const [done, setDone] = useState<string | null>(null)
   if (!data) return error ? <ErrorNote error={error} /> : <Loading />
   const wanted = q.normalize('NFKC').toUpperCase()
-  const items = data.items.filter((g) =>
-    (readable(g.counterparty) ?? '').toUpperCase().includes(wanted),
-  )
+  const items = data.items.filter((g) => (readable(g.title) ?? '').toUpperCase().includes(wanted))
   const index = items.findIndex((g) => keyOf(g) === selected)
   const position = Math.max(index, 0)
   const current = items[position]
@@ -53,7 +53,7 @@ export function BulkPosting({ range, q }: { range: Range; q: string }) {
       )}
       {data.unnamed_count > 0 && (
         <p className="sub sm">
-          相手の名前の無い {yen(data.unnamed_count)} 件は、まとめられません。
+          相手の名前も摘要も無い {yen(data.unnamed_count)} 件は、まとめられません。
           <Link to="/books/transactions">1 件ずつ仕訳する</Link>
         </p>
       )}
@@ -65,7 +65,7 @@ export function BulkPosting({ range, q }: { range: Range; q: string }) {
             <table aria-label="相手ごとの未仕訳の取引">
               <thead>
                 <tr>
-                  <th>相手</th>
+                  <th>相手 / 摘要</th>
                   <th className="n">件数</th>
                   <th className="n">合計</th>
                 </tr>
@@ -84,7 +84,7 @@ export function BulkPosting({ range, q }: { range: Range; q: string }) {
                         className="row-button"
                         onClick={() => setSelected(keyOf(g))}
                       >
-                        {readable(g.counterparty)}
+                        {readable(g.title)}
                       </button>
                       <div className="sub sm">
                         {g.first_date}
@@ -105,7 +105,7 @@ export function BulkPosting({ range, q }: { range: Range; q: string }) {
               range={range}
               onDone={(count, isEmpty, rule) => {
                 setDone(
-                  `${readable(current.counterparty) ?? ''}の ${count} 件を仕訳しました。` +
+                  `${readable(current.title) ?? ''}の ${count} 件を仕訳しました。` +
                     (rule ? `仕訳ルール「${readable(rule.name) ?? ''}」を使います。` : ''),
                 )
                 setSelected(isEmpty && following ? keyOf(following) : keyOf(current))
@@ -123,14 +123,15 @@ type OnDone = (count: number, isEmpty: boolean, rule: Schemas['PostingRule'] | n
 function GroupPanel({ group, range, onDone }: { group: Group; range: Range; onDone: OnDone }) {
   const { data, error } = useTransactionGroup({
     ...range,
+    by: group.by,
     name: group.name,
     direction: group.direction,
   })
   return (
     <>
       <span className="big">
-        {readable(group.counterparty)}　{group.direction === 'IN' ? '入金' : '出金'}{' '}
-        {yen(group.count)} 件　{yen(group.total_amount)} 円
+        {readable(group.title)}　{group.direction === 'IN' ? '入金' : '出金'} {yen(group.count)}{' '}
+        件　{yen(group.total_amount)} 円
       </span>
       <ErrorNote error={error} />
       {!data && !error && <Loading />}
@@ -152,6 +153,7 @@ function GroupForm({ group, detail, onDone }: { group: Group; detail: Detail; on
   const [ratio, setRatio] = useState('')
   const [description, setDescription] = useState(detail.template?.description ?? '')
   const [rule, setRule] = useState<'none' | 'suggest' | 'auto'>('none')
+  const [review, setReview] = useState('')
 
   const postable = detail.items.filter((t) => !t.obstacle)
   const blocked = detail.items.length - postable.length
@@ -179,6 +181,7 @@ function GroupForm({ group, detail, onDone }: { group: Group; detail: Detail; on
     description: description.trim() || null,
     ...share,
     rule: rule === 'none' ? null : { auto_post: rule === 'auto' },
+    asset_review: review ? { reason: review } : null,
   }
   const content = JSON.stringify(body)
   // 選び直した取引や、変わった理由を読み直す
@@ -215,9 +218,19 @@ function GroupForm({ group, detail, onDone }: { group: Group; detail: Detail; on
   const checked = preview.data?.content === content ? preview.data.result : null
   const failed = post.error ?? preview.error
   const error = failed ? toApiError(failed) : null
+  const candidates = assetCandidates(failed)
+  const large = new Set(
+    (candidates.length > 0
+      ? (toApiError(failed).body.transactions as { transaction_id: string }[])
+      : []
+    ).map((x) => x.transaction_id),
+  )
+  const withheld = chosen.find((t) => t.withholding)
+  const receipt = withheld ?? chosen[0]
   const clear = () => {
     preview.reset()
     post.reset()
+    setReview('')
   }
   const ready = isOpen && account !== '' && chosen.length > 0 && !isBadRatio && !preview.isPending
 
@@ -417,7 +430,45 @@ function GroupForm({ group, detail, onDone }: { group: Group; detail: Detail; on
         </div>
       )}
       {error?.at('/rule/auto_post') && <p className="err">{error.at('/rule/auto_post')}</p>}
-      <ErrorNote error={failed} hide={POINTERS} />
+      {group.direction === 'IN' && found?.category === 'REVENUE' && receipt && (
+        <IncomeNote transactionId={receipt.id} guess={receipt.withholding} />
+      )}
+      {candidates[0] ? (
+        <div className="note wa" role="alert">
+          <b>{candidates.length} 件は、固定資産かもしれない買い物です。</b>
+          <AssetExplanation limit={candidates[0].limit_amount} />
+          <ul>
+            {chosen
+              .filter((t) => large.has(t.id))
+              .map((t) => (
+                <li key={t.id}>
+                  {t.line_date}　{yen(t.amount)} 円　
+                  <Link to={`/books/transactions?id=${t.id}`}>1 件ずつ仕訳する</Link>
+                </li>
+              ))}
+          </ul>
+          <button
+            type="button"
+            className="btn s pri"
+            style={{ marginTop: 8 }}
+            onClick={() => {
+              clear()
+              setRemoved([...removed, ...large])
+            }}
+          >
+            まとめから外す
+          </button>
+          <ReviewReason
+            pending={preview.isPending}
+            onSubmit={(reason) => {
+              setReview(reason)
+              preview.mutate({ ...body, asset_review: { reason } })
+            }}
+          />
+        </div>
+      ) : (
+        <ErrorNote error={failed} hide={POINTERS} />
+      )}
 
       {checked && <Preview result={checked} />}
       <div className="row end actions">

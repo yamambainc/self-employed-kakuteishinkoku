@@ -6,12 +6,13 @@ from typing import Literal
 from arithmetic import Ratio
 from service_platform.api import Output
 from service_platform.problems import Problem
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 
 from books.domain.names import normalize_or_none
 from books.store import schema
 from books.usecase import (
     apportionment,
+    asset_candidates,
     documents,
     journal,
     liabilities,
@@ -21,8 +22,11 @@ from books.usecase import (
     transactions,
 )
 from books.usecase.context import Context
+from books.usecase.withholding import WithholdingGuess, guess_withholding
 
-Reason = Literal["REFUND", "TRANSFER", "SETTLEMENT", "PAYMENT", "RULE", "DOCUMENT", "HISTORY"]
+Reason = Literal[
+    "REFUND", "TRANSFER", "SETTLEMENT", "PAYMENT", "RULE", "DOCUMENT", "HISTORY", "WORDING"
+]
 OUT_DOCUMENTS = ("RECEIPT", "INVOICE_RECEIVED")
 IN_DOCUMENTS = ("INVOICE_ISSUED",)
 REFUND_DAYS = 180
@@ -63,6 +67,8 @@ class SuggestionList(Output):
     # 登録済みで、この取引と同じ動きを表す可能性がある仕訳
     existing_entry_candidates: list[journal.JournalEntry]
     suggestions: list[Suggestion]
+    # 源泉徴収された後の報酬の額になりうるとき、もとの請求の額
+    withholding: WithholdingGuess | None = None
 
 
 def suggest(ctx: Context, transaction_id: str) -> SuggestionList:
@@ -84,7 +90,9 @@ def suggest(ctx: Context, transaction_id: str) -> SuggestionList:
             *by_rule(ctx, transaction),
             *_documents(ctx, transaction),
             *by_history(ctx, transaction),
+            *by_wording(ctx, transaction),
         ],
+        withholding=guess_withholding(ctx, transaction),
     )
 
 
@@ -354,17 +362,21 @@ def _documents(ctx: Context, transaction: transactions.Transaction) -> list[Sugg
 def by_history(ctx: Context, transaction: transactions.Transaction) -> list[Suggestion]:
     """同じ相手の、最後に確定した仕訳の科目。"""
     base = transaction.ledger_lines[0]
-    names = names_of(transaction)
-    if not names:
-        return []
     g, e = schema.transaction_posting, schema.journal_entry
     k, x = schema.transaction_link, schema.source_line
+    if transaction.counterparty:
+        is_same: ColumnElement[bool] = x.c.counterparty_norm.in_(names_of(transaction))
+    elif transaction.description:
+        # 相手の名前が無い取引では、摘要が全く同じものだけを見る
+        is_same = x.c.counterparty_norm.is_(None) & (x.c.description == transaction.description)
+    else:
+        return []
     entry_id = ctx.connection.execute(
         select(e.c.id)
         .join(g, (g.c.journal_entry_id == e.c.id) & g.c.released_at.is_(None))
         .join(k, (k.c.transaction_id == g.c.transaction_id) & k.c.unlinked_at.is_(None))
         .join(x, x.c.id == k.c.source_line_id)
-        .where(x.c.counterparty_norm.in_(names), x.c.direction == base.direction)
+        .where(is_same, x.c.direction == base.direction)
         .order_by(e.c.posted_at.desc(), e.c.id.desc())
         .limit(1)
     ).scalar()
@@ -380,12 +392,39 @@ def by_history(ctx: Context, transaction: transactions.Transaction) -> list[Sugg
         Suggestion(
             reason="HISTORY",
             title=line.account_name,
-            reason_detail=f"{entry.entry_date} の仕訳 {entry.entry_no} と同じ相手",
+            reason_detail=f"{entry.entry_date} の仕訳 {entry.entry_no} と同じ"
+            + ("相手" if transaction.counterparty else "摘要"),
             description=entry.description,
             partner_id=line.partner_id,
             lines=posting_lines(
                 ctx, transaction, line.account_code, line.partner_id, line.tax_category_code
             ),
+        )
+    ]
+
+
+def by_wording(ctx: Context, transaction: transactions.Transaction) -> list[Suggestion]:
+    """相手の名前が無く、摘要だけで内容の分かる明細。"""
+    text = transaction.description or ""
+    if transaction.counterparty or transaction.is_merged:
+        return []
+    if transaction.direction == "IN" and text.endswith("利息"):
+        code = masters.role_account(ctx, "OWNER_CONTRIBUTION").code
+        detail = "預金の利息は、税金が引かれて入金されるので、事業の売上や収入にしません"
+    elif transaction.direction == "OUT" and text.endswith("振込手数料"):
+        code, detail = "fees", "摘要が「振込手数料」"
+    else:
+        return []
+    accounts = {a.code: a.name for a in masters.list_accounts(ctx).items if a.is_active}
+    if code not in accounts:
+        return []
+    return [
+        Suggestion(
+            reason="WORDING",
+            title=accounts[code],
+            reason_detail=detail,
+            description=text,
+            lines=posting_lines(ctx, transaction, code),
         )
     ]
 
@@ -412,6 +451,10 @@ def auto_post(ctx: Context, transaction_id: str) -> bool:
     try:
         entry_id = _post_by_rule(ctx, transaction, rule)
     except Problem:
+        savepoint.rollback()
+        return False
+    # 固定資産かもしれない買い物は、確かめてから仕訳にする
+    if asset_candidates.of_entries(ctx, [entry_id]):
         savepoint.rollback()
         return False
     savepoint.commit()

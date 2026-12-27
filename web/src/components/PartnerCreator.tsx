@@ -5,7 +5,14 @@ import { useCommand } from '../api/hooks'
 import { ErrorNote } from './ui'
 
 /** ほかの入力の途中で、名前だけの取引先を足す。 */
-export function PartnerCreator({ onDone }: { onDone: (partner: Schemas['Partner']) => void }) {
+export function PartnerCreator({
+  statementName,
+  onDone,
+}: {
+  /** 明細での名前。次の入金から、この取引先と分かるように残す。 */
+  statementName?: string | null
+  onDone: (partner: Schemas['Partner']) => void
+}) {
   const [name, setName] = useState('')
   const create = useCommand((input: Schemas['PartnerInput'], key) =>
     unwrap(api.POST('/api/books/v1/partners', { params: { header: key }, body: input })),
@@ -13,7 +20,11 @@ export function PartnerCreator({ onDone }: { onDone: (partner: Schemas['Partner'
   const save = () => {
     if (name.trim())
       create.mutate(
-        { name: name.trim(), aliases: [], invoice_registrations: [] },
+        {
+          name: name.trim(),
+          aliases: statementName ? [statementName] : [],
+          invoice_registrations: [],
+        },
         { onSuccess: onDone },
       )
   }

@@ -2757,6 +2757,20 @@
             }
           },
           {
+            "name": "by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "NAME",
+                "DESCRIPTION"
+              ],
+              "type": "string",
+              "default": "NAME",
+              "title": "By"
+            }
+          },
+          {
             "name": "from",
             "in": "query",
             "required": false,
@@ -6089,6 +6103,165 @@
         }
       }
     },
+    "/api/books/v1/fiscal-years/{year}/asset-candidates": {
+      "get": {
+        "tags": [
+          "固定資産"
+        ],
+        "summary": "固定資産かを確かめていない、額の大きい経費",
+        "operationId": "listAssetCandidates",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetCandidateList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/journal-entries/{entry_id}/asset-review": {
+      "post": {
+        "tags": [
+          "固定資産"
+        ],
+        "summary": "固定資産でないことの確認",
+        "operationId": "reviewAssetCandidate",
+        "parameters": [
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Entry Id"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetReviewInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetCandidateList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/books/v1/fixed-assets/schedule": {
       "post": {
         "tags": [
@@ -7486,6 +7659,76 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SettingsCheck"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/fiscal-years/{year}/statement-gaps": {
+      "get": {
+        "tags": [
+          "締め"
+        ],
+        "summary": "年分の中の、明細の無い期間",
+        "operationId": "listStatementGaps",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementGapList"
                 }
               }
             }
@@ -10059,6 +10302,67 @@
         "type": "object",
         "title": "ApportionmentRulePatch"
       },
+      "AssetCandidate": {
+        "properties": {
+          "entry": {
+            "$ref": "#/components/schemas/EntryRef"
+          },
+          "entry_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Entry Date"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "account_code": {
+            "type": "string",
+            "title": "Account Code"
+          },
+          "account_name": {
+            "type": "string",
+            "title": "Account Name"
+          },
+          "amount": {
+            "type": "integer",
+            "title": "Amount"
+          },
+          "limit_amount": {
+            "type": "integer",
+            "title": "Limit Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "entry",
+          "entry_date",
+          "description",
+          "account_code",
+          "account_name",
+          "amount",
+          "limit_amount"
+        ],
+        "title": "AssetCandidate"
+      },
+      "AssetCandidateList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AssetCandidate"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "AssetCandidateList"
+      },
       "AssetInput": {
         "properties": {
           "name": {
@@ -10259,6 +10563,23 @@
           "items"
         ],
         "title": "AssetList"
+      },
+      "AssetReviewInput": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "AssetReviewInput",
+        "description": "固定資産でないと確かめた記録。"
       },
       "AssetTrend": {
         "properties": {
@@ -10836,6 +11157,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/BulkRuleInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "asset_review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssetReviewInput"
               },
               {
                 "type": "null"
@@ -12635,6 +12966,13 @@
         ],
         "title": "FixedAsset"
       },
+      "GroupBy": {
+        "type": "string",
+        "enum": [
+          "NAME",
+          "DESCRIPTION"
+        ]
+      },
       "GroupDetail": {
         "properties": {
           "items": {
@@ -12751,10 +13089,6 @@
             "type": "integer",
             "title": "Amount"
           },
-          "counterparty": {
-            "type": "string",
-            "title": "Counterparty"
-          },
           "description": {
             "anyOf": [
               {
@@ -12779,6 +13113,16 @@
                 "type": "null"
               }
             ]
+          },
+          "withholding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WithholdingGuess"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -12787,10 +13131,10 @@
           "id",
           "line_date",
           "amount",
-          "counterparty",
           "description",
           "source_name",
-          "obstacle"
+          "obstacle",
+          "withholding"
         ],
         "title": "GroupedTransaction"
       },
@@ -15593,6 +15937,16 @@
               }
             ],
             "title": "Related Transaction Id"
+          },
+          "asset_review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssetReviewInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -17419,6 +17773,72 @@
         ],
         "title": "StatementAccount"
       },
+      "StatementGap": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "source_name": {
+            "type": "string",
+            "title": "Source Name"
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "title": "From"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "title": "To"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "confirm_amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source_id",
+          "source_name",
+          "from",
+          "to",
+          "message",
+          "confirm_amount"
+        ],
+        "title": "StatementGap",
+        "description": "年分の中の、明細の無い期間。前後の残高がつながる期間は含まない。"
+      },
+      "StatementGapList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StatementGap"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "StatementGapList"
+      },
       "StatementRow": {
         "properties": {
           "key": {
@@ -17584,7 +18004,8 @@
               "PAYMENT",
               "RULE",
               "DOCUMENT",
-              "HISTORY"
+              "HISTORY",
+              "WORDING"
             ],
             "title": "Reason"
           },
@@ -17699,6 +18120,16 @@
             },
             "type": "array",
             "title": "Suggestions"
+          },
+          "withholding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WithholdingGuess"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -18302,13 +18733,16 @@
       },
       "TransactionGroup": {
         "properties": {
+          "by": {
+            "$ref": "#/components/schemas/GroupBy"
+          },
           "name": {
             "type": "string",
             "title": "Name"
           },
-          "counterparty": {
+          "title": {
             "type": "string",
-            "title": "Counterparty"
+            "title": "Title"
           },
           "direction": {
             "type": "string",
@@ -18340,8 +18774,9 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
+          "by",
           "name",
-          "counterparty",
+          "title",
           "direction",
           "count",
           "total_amount",
@@ -18349,7 +18784,7 @@
           "last_date"
         ],
         "title": "TransactionGroup",
-        "description": "相手の名前と、入金か出金かが同じ、未仕訳の取引。"
+        "description": "相手の名前か摘要と、入金か出金かが同じ、未仕訳の取引。"
       },
       "TransactionGroupList": {
         "properties": {
@@ -18813,6 +19248,26 @@
         ],
         "title": "Withholding",
         "description": "支払者ごとの、源泉徴収の対象の収入と税額。"
+      },
+      "WithholdingGuess": {
+        "properties": {
+          "total_amount": {
+            "type": "integer",
+            "title": "Total Amount"
+          },
+          "withholding_amount": {
+            "type": "integer",
+            "title": "Withholding Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "total_amount",
+          "withholding_amount"
+        ],
+        "title": "WithholdingGuess",
+        "description": "請求の額と、引かれたと思われる源泉徴収税額。"
       },
       "WithholdingList": {
         "properties": {

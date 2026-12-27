@@ -19,7 +19,7 @@
 
 次のどれかに当たる年分では、納税義務の判定、納付額の計算、方法の比較を止める。
 
-- 帳簿に無い課税売上げがあるという[確認](../data-model/fiscal-year.md#fiscal_year_confirmation)の答え、または未回答
+- 帳簿に無い課税売上げがあるという[確認](../data-model/fiscal-year.md#fiscal_year_confirmation)の答え
 - 判定に使う過去の年分の確認の答えが「あり」または未回答で、合計の課税売上高の入力が無い
 - 仕入税額の全額を控除できない
 - `STANDARD` で、1 人の相手からの経過措置の仕入れが、[上限](../../../tax/consumption-tax/purchase-credit.md#インボイスの無い仕入れの経過措置)を超える

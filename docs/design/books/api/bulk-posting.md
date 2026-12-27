@@ -7,11 +7,12 @@
 相手の名前と、入金か出金かごとに、未仕訳の取引の件数、合計、期間を返す。
 
 - `from` と `to` で、日付の範囲を絞れる。
-- 相手の名前が無い取引は、件数だけを `unnamed_count` に入れる。
+- `by` は、まとめた手がかりとする。`NAME`（相手の名前）か、`DESCRIPTION`（全く同じ摘要）が入る。
+- 相手の名前も摘要も無い取引は、件数だけを `unnamed_count` に入れる。
 
 ## GET /transaction-groups/transactions
 
-`name` と `direction` を送り、1 つの相手の取引を古い順に返す。
+`by`、`name`、`direction` を送り、1 つの相手の取引を古い順に返す。
 
 - 件数は 500 件までとし、全体の件数を `total` に入れる。
 - `obstacle` に、[まとめて仕訳できない理由](../flows/bulk-posting.md#対象の取引)を入れる。
@@ -31,12 +32,14 @@
 - `transaction_ids` は 500 件までとする。1 つのトランザクションが長くなることを防ぐため。
 - `description` を省くと、取引ごとの相手の名前を摘要にする。
 - 事業で使う割合は、`business_num` と `business_den` で送る。
+- 固定資産でないと確かめた経費では、理由を `asset_review.reason` に入れる。
 - `rule` を省くと、仕訳ルールを作らない。
 - `dry_run=true` では、作られる仕訳だけを返す。
 
 | `code` | 状態コード | 条件 |
 |---|---|---|
 | `bulk_not_possible` | 409 | 対象にできない取引がある。`transactions` に、取引ごとの理由を入れる |
+| `possible_fixed_asset` | 409 | [固定資産かもしれない経費](../data-model/fixed-assets.md#固定資産かもしれない経費)がある。`items` に経費を、`transactions` に取引を入れる |
 | `rule_overlap` | 409 | 自動で確定するルールが既に当てはまる |
 | `mixed_transactions` | 422 | 相手の名前か、入金と出金が違う取引がある。名前が無い取引がある |
 | `unknown_transaction` | 422 | 無い取引がある |

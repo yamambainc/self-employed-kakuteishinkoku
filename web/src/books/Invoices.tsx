@@ -1,8 +1,17 @@
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 
 import { api, toApiError, unwrap, type Schemas } from '../api/client'
-import { useCommand, useInvoice, useInvoices, useReceipts, useWithholdings } from '../api/hooks'
+import {
+  useCommand,
+  useInvoice,
+  useInvoices,
+  useReceipts,
+  useSettlementCandidates,
+  useSuggestions,
+  useTransaction,
+  useWithholdings,
+} from '../api/hooks'
 import { DocumentPicker } from '../components/DocumentPicker'
 import { PartnerCreator } from '../components/PartnerCreator'
 import { ReasonDialog } from '../components/Reason'
@@ -36,6 +45,8 @@ export function InvoicesPage() {
   const select = (next: string | null) =>
     setParams({ tab, ...(next && { id: next }) }, { replace: true })
 
+  const receipt = params.get('receipt')
+  if (receipt) return <ReceiptInvoice id={receipt} />
   if (adding) {
     return (
       <>
@@ -101,6 +112,43 @@ export function InvoicesPage() {
           <Receipts />
         </>
       )}
+    </>
+  )
+}
+
+/** 入金の情報を写した請求の登録。登録した後に、消込へ進む。 */
+function ReceiptInvoice({ id }: { id: string }) {
+  const navigate = useNavigate()
+  const transaction = useTransaction(id)
+  const suggestions = useSuggestions(id)
+  const candidates = useSettlementCandidates(id)
+  const error = transaction.error ?? suggestions.error ?? candidates.error
+  if (error) return <ErrorNote error={error} />
+  if (!transaction.data || !suggestions.data || !candidates.data) return <Loading />
+  const t = transaction.data
+  const guess = suggestions.data.withholding
+  return (
+    <>
+      <h1>請求を登録</h1>
+      <div className="note in2">
+        {t.line_date} の {readable(t.counterparty ?? t.description)} からの入金 {yen(t.amount)}{' '}
+        円をもとにしています。
+        {guess
+          ? '請求の額と源泉徴収の額は、入金の額から計算した見込みです。請求書と比べてください。'
+          : '請求書の額に直してください。'}
+        登録すると、この入金の消込に進みます。
+      </div>
+      <InvoiceForm
+        receipt={{
+          partner: candidates.data.partner_id ?? '',
+          name: t.counterparty,
+          day: t.line_date,
+          total: guess?.total_amount ?? t.amount,
+          withholding: guess?.withholding_amount ?? 0,
+        }}
+        onCancel={() => void navigate(`/books/transactions?id=${id}`)}
+        onDone={() => void navigate(`/books/settlements?transaction=${id}`)}
+      />
     </>
   )
 }
@@ -362,24 +410,35 @@ const salesLine = (values: Partial<SalesDraft> = {}): SalesDraft => ({
   ...values,
 })
 
+/** 請求の登録のもとにする入金。 */
+interface Receipt {
+  partner: string
+  name: string | null
+  day: string
+  total: number
+  withholding: number
+}
+
 function InvoiceForm({
   invoice,
+  receipt,
   onDone,
   onCancel,
 }: {
   invoice?: Invoice
+  receipt?: Receipt
   onDone: (invoice: Invoice) => void
   onCancel: () => void
 }) {
   const { year } = useYear()
-  const [partner, setPartner] = useState(invoice?.partner_id ?? '')
-  const [adding, setAdding] = useState(false)
+  const [partner, setPartner] = useState(invoice?.partner_id ?? receipt?.partner ?? '')
+  const [adding, setAdding] = useState(receipt?.partner === '')
   const [no, setNo] = useState(invoice?.invoice_no ?? '')
   const [day, setDay] = useState(invoice?.accrual_date ?? '')
-  const [withholding, setWithholding] = useState(
-    invoice?.withholding_amount ? yen(invoice.withholding_amount) : '',
-  )
+  const withheld = invoice?.withholding_amount ?? receipt?.withholding
+  const [withholding, setWithholding] = useState(withheld ? yen(withheld) : '')
   const [description, setDescription] = useState(invoice?.description ?? '')
+  const initialTotal = invoice?.total_amount ?? receipt?.total
   const [lines, setLines] = useState<SalesDraft[]>(
     invoice && !invoice.is_opening
       ? invoice.sales_lines.map((x) =>
@@ -389,7 +448,7 @@ function InvoiceForm({
             amount: yen(x.amount),
           }),
         )
-      : [salesLine({ amount: invoice ? yen(invoice.total_amount) : '' })],
+      : [salesLine({ amount: initialTotal ? yen(initialTotal) : '' })],
   )
   const [documents, setDocuments] = useState<{ id: string; file_name: string }[]>([])
   const [picking, setPicking] = useState(false)
@@ -469,6 +528,7 @@ function InvoiceForm({
             <>
               <span />
               <PartnerCreator
+                statementName={receipt?.name ?? null}
                 onDone={(created) => {
                   setPartner(created.id)
                   setAdding(false)
@@ -494,11 +554,13 @@ function InvoiceForm({
               className="in"
               required
               disabled={isFixed}
+              max={receipt?.day}
               value={day}
               onChange={(e) => setDay(e.target.value)}
             />
             <span className="sub sm" style={{ display: 'block' }}>
               請求書を出した日ではなく、品物を渡した日か、仕事を終えた日にします。
+              {receipt && `入金の ${receipt.day} 以前の日です。`}
             </span>
           </span>
           <span className="lb">{isOpening ? '請求の額' : '売上'}</span>

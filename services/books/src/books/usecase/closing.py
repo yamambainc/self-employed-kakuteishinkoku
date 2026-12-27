@@ -18,6 +18,7 @@ from books.store import schema
 from books.usecase import (
     adjustments,
     apportionment,
+    asset_candidates,
     assets,
     balances,
     closing_content,
@@ -691,6 +692,18 @@ def _notices(ctx: Context, year: FiscalYear, found: Checks) -> None:
         f"{count} 件",
         "/books/journal-entries?undocumented=1",
         passed="0 件",
+        is_notice=True,
+    )
+    candidates = asset_candidates.list_candidates(ctx, year.year).items
+    found.add(
+        "possible_fixed_assets",
+        "固定資産かもしれない経費",
+        len(candidates),
+        f"{len(candidates)} 件。"
+        + "、".join(f"{x.entry_date} {x.description} {x.amount:,} 円" for x in candidates[:5])
+        + ("など" if len(candidates) > 5 else ""),
+        "/books/assets",
+        passed="ありません",
         is_notice=True,
     )
     clearing = c.execute(

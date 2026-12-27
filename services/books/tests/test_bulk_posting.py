@@ -39,7 +39,7 @@ def members(api: Api, direction: str = "OUT", index: int = 0) -> list[Any]:
 
 
 def group(api: Api, found: Any) -> Any:
-    params = {"name": found["name"], "direction": found["direction"]}
+    params = {k: found[k] for k in ("by", "name", "direction") if k in found}
     return api.get("/transaction-groups/transactions", **params)
 
 
@@ -57,7 +57,7 @@ def test_groups_are_made_by_name(api: Api, shop: list[Any]) -> None:
     first, second = found["items"]
     assert (first["count"], first["total_amount"]) == (3, 8801)
     assert (first["first_date"], first["last_date"]) == ("2026-04-01", "2026-05-02")
-    assert (second["counterparty"], second["count"]) == (OTHER, 1)
+    assert (second["title"], second["count"]) == (OTHER, 1)
     april = api.get("/transaction-groups", **{"from": "2026-04-01", "to": "2026-04-30"})
     assert april["items"][0]["count"] == 2
 
@@ -239,3 +239,145 @@ def test_payment_to_an_invoiced_partner_is_left_out(api: Api, account: str) -> N
     [item] = members(api)
     assert item["obstacle"]["code"] == "RECEIVABLE"
     assert "出金" in item["obstacle"]["message"]
+
+
+def test_same_wording_is_grouped_when_there_is_no_name(api: Api, account: str) -> None:
+    """銀行の手数料と利息には、相手の名前が無い。"""
+    api.upload(
+        bank(
+            ("20260210", "振込手数料", -145),
+            ("20260215", "利息", 12),
+            ("20260310", "振込手数料", -145),
+            ("20260410", "口座振替", -5000),
+            ("20260510", "口座振替　別の支払い", -6000),
+        ),
+        source_id=account,
+    )
+    groups = {g["title"]: g for g in api.get("/transaction-groups")["items"]}
+    assert {k: (g["by"], g["count"]) for k, g in groups.items()} == {
+        "振込手数料": ("DESCRIPTION", 2),
+        "利息": ("DESCRIPTION", 1),
+        "口座振替": ("DESCRIPTION", 1),
+        "口座振替　別の支払い": ("DESCRIPTION", 1),
+    }
+    fees = group(api, groups["振込手数料"])
+    assert fees["template"]["account_code"] == "fees"
+    assert group(api, groups["利息"])["template"]["account_code"] == "owner_contribution"
+    assert group(api, groups["口座振替"])["template"] is None
+    api.post(BULK, body(fees["items"], "fees"))
+    api.post(BULK, body(group(api, groups["口座振替"])["items"], "utilities"))
+    # 摘要が全く同じものだけが、過去の仕訳の候補になる
+    assert group(api, groups["口座振替　別の支払い"])["template"] is None
+    api.upload(bank(("20260610", "口座振替", -5100), opening=88_722), source_id=account)
+    [again] = [x for x in api.get("/transactions")["items"] if x["amount"] == 5100]
+    [found] = api.get(f"/transactions/{again['id']}/suggestions")["suggestions"]
+    assert (found["reason"], found["title"]) == ("HISTORY", "水道光熱費")
+
+
+# 固定資産かもしれない買い物
+
+
+@pytest.fixture
+def purchase(api: Api, account: str) -> list[Any]:
+    content = bank(
+        ("20260401", card(SHOP, "100001"), -99_999), ("20260402", card(SHOP, "100002"), -100_000),
+        opening=1_000_000,
+    )  # fmt: skip
+    api.upload(content, source_id=account)
+    return members(api)
+
+
+def _codes(api: Api) -> dict[str, str]:
+    return {x["code"]: x["status"] for x in api.get("/fiscal-years/2026/closing-check")["items"]}
+
+
+def test_large_purchase_must_be_checked(api: Api, purchase: list[Any]) -> None:
+    problem = api.post(BULK, body(purchase), 409, params={"dry_run": True})
+    assert problem["code"] == "possible_fixed_asset"
+    assert [x["transaction_id"] for x in problem["transactions"]] == [purchase[1]["id"]]
+    assert problem["items"][0]["limit_amount"] == 100_000
+    # 資産の購入がありえない科目では、確かめない
+    api.post(BULK, body(purchase, "outsourcing"), params={"dry_run": True})
+    # 事業で使う割合が小さくても、全体の額で比べる
+    half = body(purchase, business_num=1, business_den=2)
+    assert api.post(BULK, half, 409)["items"][0]["amount"] == 100_000
+
+    api.post(BULK, body(purchase, asset_review={"reason": "複数の品の合計"}))
+    assert _codes(api)["possible_fixed_assets"] == "OK"
+
+
+def test_large_purchase_in_one_transaction(api: Api, purchase: list[Any]) -> None:
+    lines = [
+        {"side": "DEBIT", "account_code": "repairs", "amount": 100_000},
+        {"side": "CREDIT", "account_code": "ordinary_deposit", "amount": 100_000},
+    ]
+    content = {"entry": {"entry_date": "2026-04-02", "lines": lines}}
+    path = f"/transactions/{purchase[1]['id']}/posting"
+    assert api.post(path, content, 409)["code"] == "possible_fixed_asset"
+    made = api.post(path, {**content, "asset_review": {"reason": "修理"}})["entry"]
+    # 訂正しても、科目と額が同じなら、確かめ直さなくてよい
+    entry = {**content["entry"], "description": "修理の代金"}
+    api.post(f"/journal-entries/{made['id']}/correct", {"reason": "摘要", "entry": entry})
+    assert _codes(api)["possible_fixed_assets"] == "OK"
+
+
+def test_unchecked_purchase_is_listed_before_closing(api: Api) -> None:
+    entry = api.entry("supplies", "cash", 198_000, "2026-04-02")
+    path = "/fiscal-years/2026/asset-candidates"
+    assert [x["entry"]["id"] for x in api.get(path)["items"]] == [entry["id"]]
+    assert _codes(api)["possible_fixed_assets"] == "NOTICE"
+    review = f"/journal-entries/{entry['id']}/asset-review"
+    assert api.post(review, {"reason": "3 台の合計"})["items"] == []
+    assert api.post(review, {"reason": "x"}, 409)["code"] == "asset_review_not_needed"
+    assert _codes(api)["possible_fixed_assets"] == "OK"
+
+
+def test_amount_follows_the_accounting_method(api: Api) -> None:
+    """税抜経理では、仮払消費税を除いた額で比べる。"""
+    settings = {"return_type": "BLUE", "consumption_tax_method": "STANDARD"}
+    settings |= {"taxable_from": "2026-01-01", "tax_accounting": "EXCLUDED"}
+    api.put("/fiscal-years/2026/settings", settings)
+    lines = {"account_code": "supplies", "invoice_status": "QUALIFIED", "side": "DEBIT"}
+    for amount in (109_998, 110_000):
+        api.post(
+            "/journal-entries",
+            {
+                "entry_date": "2026-04-02",
+                "lines": [
+                    {**lines, "amount": amount},
+                    {"side": "CREDIT", "account_code": "cash", "amount": amount},
+                ],
+            },
+        )
+    items = api.get("/fiscal-years/2026/asset-candidates")["items"]
+    assert [x["amount"] for x in items] == [100_000]
+
+
+def test_rule_does_not_post_a_large_purchase(api: Api, account: str) -> None:
+    rule = {"name": "店", "counterparty_pattern": "カクウブング", "account_code": "supplies"}
+    api.post("/posting-rules", {**rule, "auto_post": True})
+    content = bank(
+        ("20260401", card(SHOP, "100001"), -99_999), ("20260402", card(SHOP, "100002"), -100_000),
+        opening=1_000_000,
+    )  # fmt: skip
+    assert api.upload(content, source_id=account)["auto_posted_count"] == 1
+
+
+@pytest.mark.parametrize(
+    ("received", "expected"),
+    [
+        (299_370, (330_000, 30_630)),  # 税抜 300,000 円から 10.21%
+        (296_307, (330_000, 33_693)),  # 税込 330,000 円から 10.21%
+        (269_370, (300_000, 30_630)),  # 消費税を請求しない報酬
+        (1_893_700, (2_200_000, 306_300)),  # 100 万円を超える分は 20.42%
+        (330_000, None),
+        (123_457, None),
+    ],
+)
+def test_amount_after_withholding(
+    api: Api, account: str, received: int, expected: tuple[int, int] | None
+) -> None:
+    api.upload(bank(("20260410", "振込 カ)カクウシヨウジ", received)), source_id=account)
+    [item] = members(api, "IN")
+    found = item["withholding"]
+    assert (found and (found["total_amount"], found["withholding_amount"])) == expected

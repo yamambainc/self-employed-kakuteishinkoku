@@ -33,6 +33,7 @@ erDiagram
   fiscal_year ||--o{ closing_snapshot : has
   fiscal_year ||--o{ inventory_adjustment : has
   journal_entry ||--o{ document_link : has
+  journal_entry ||--o| asset_review : has
   document ||--o{ document_link : has
   invoice ||--o{ document_link : has
   fixed_asset ||--o{ document_link : has

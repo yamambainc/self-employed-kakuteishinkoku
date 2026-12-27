@@ -1,17 +1,20 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 
 import { api, toApiError, unwrap, type Schemas } from '../api/client'
 import { useAccounts, useCommand, useEntry, useSuggestions } from '../api/hooks'
+import { assetCandidates, AssetExplanation, ReviewReason } from '../components/AssetReview'
 import { EntryEditor } from '../components/EntryEditor'
 import {
   debitFirst,
   INLINE_ERRORS,
   isComplete,
   newLine,
+  toAssetDraft,
   toContent,
   type Draft,
 } from '../components/entry'
+import { IncomeNote } from '../components/IncomeNote'
 import { Origins } from '../components/Origins'
 import { Dialog, ErrorNote, Loading } from '../components/ui'
 import { KINDS, readable, yen } from '../format'
@@ -30,6 +33,7 @@ const REASONS = {
   RULE: '仕訳ルール',
   DOCUMENT: '証憑',
   HISTORY: '過去の仕訳',
+  WORDING: '摘要',
 }
 
 /** 口座の行だけを決めた、取引の仕訳の下書き。 */
@@ -174,6 +178,9 @@ export function PostingPanel({
   const [choice, setChoice] = useState('')
   const [notPayment, setNotPayment] = useState(false)
   const [dialog, setDialog] = useState<'rule' | null>(null)
+  // 固定資産の科目に計上し、確定した後に台帳の登録へ進む
+  const [asAsset, setAsAsset] = useState(false)
+  const navigate = useNavigate()
   const path = { transaction_id: transaction.id }
   const post = useCommand(
     (input: PostInput, key) =>
@@ -183,7 +190,10 @@ export function PostingPanel({
           body: input.body,
         }),
       ),
-    onDone,
+    (result) => {
+      if (asAsset) void navigate(`/books/assets?register=${result.entry.id}`)
+      else onDone()
+    },
   )
   const merge = useCommand(
     (other: string, key) =>
@@ -230,7 +240,15 @@ export function PostingPanel({
     payables.length > 0 && isExpense && !draft.lines.some((l) => l.settles !== '')
   const blocked = mustConfirm || (mustCheckPayable && !notPayment)
 
-  const save = () => {
+  const candidates = assetCandidates(post.error)
+  const isRevenue =
+    transaction.direction === 'IN' &&
+    draft.lines.some(
+      (l) =>
+        l.side === 'CREDIT' && accounts.find((a) => a.code === l.account)?.category === 'REVENUE',
+    )
+
+  const save = (reason?: string) => {
     if (!ready || blocked || !isOpen || post.isPending) return
     post.mutate({
       body: {
@@ -239,8 +257,21 @@ export function PostingPanel({
         ...(chosen?.related_transaction_id && {
           related_transaction_id: chosen.related_transaction_id,
         }),
+        ...(reason && { asset_review: { reason } }),
       },
     })
+  }
+  const toAsset = () => {
+    const ownerDraw = accounts.find((a) => a.system_role === 'OWNER_DRAW')?.code ?? ''
+    setDraft(
+      toAssetDraft(
+        draft,
+        candidates.map((x) => x.account_code),
+        ownerDraw,
+      ),
+    )
+    setAsAsset(true)
+    post.reset()
   }
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     const target = e.target instanceof HTMLElement ? e.target : null
@@ -437,7 +468,26 @@ export function PostingPanel({
               </label>
             </div>
           )}
-          <ErrorNote error={post.error} inline={INLINE_ERRORS} />
+          {isRevenue && <IncomeNote transactionId={transaction.id} guess={data?.withholding} />}
+          {asAsset && (
+            <div className="note in2">
+              確定すると、固定資産の登録に進みます。車や機械、ソフトウエアなら、科目を選び直してください。
+            </div>
+          )}
+          {candidates[0] ? (
+            <div className="note wa" role="alert">
+              <b>固定資産かもしれない買い物です。</b>
+              <AssetExplanation limit={candidates[0].limit_amount} />
+              <div style={{ marginTop: 8 }}>
+                <button type="button" className="btn s pri" onClick={toAsset}>
+                  固定資産として登録する
+                </button>
+              </div>
+              <ReviewReason pending={post.isPending} onSubmit={save} />
+            </div>
+          ) : (
+            <ErrorNote error={post.error} inline={INLINE_ERRORS} />
+          )}
           <div className="row actions">
             {!transaction.is_merged && ownerAccount && (
               <button
@@ -486,7 +536,7 @@ export function PostingPanel({
               type="button"
               className="btn pri"
               disabled={!ready || blocked || !isOpen || post.isPending}
-              onClick={save}
+              onClick={() => save()}
             >
               確定する<kbd>Enter</kbd>
             </button>

@@ -581,6 +581,17 @@ closing_snapshot = _table(
     ),
 )
 
+# 額の大きい経費を、固定資産でないと確かめた記録
+asset_review = _table(
+    "asset_review",
+    id_column(),
+    _text("entry_id", ForeignKey("journal_entry.id")),
+    _text("reason"),
+    _text("reviewed_at"),
+    _text("actor"),
+    UniqueConstraint("entry_id"),
+)
+
 # 締めたときに保存した帳簿
 closing_ledger = _table(
     "closing_ledger",
@@ -1015,6 +1026,7 @@ TRIGGERS = [
         ),
     ),
     *append_only("closing_ledger"),
+    *append_only("asset_review"),
     # 締めた年分には、必ず現在の決算スナップショットがある
     reject(
         "fiscal_year_close_has_snapshot",
@@ -1182,6 +1194,7 @@ TRIGGERS = [
             inventory_adjustment,
             closing_snapshot,
             closing_ledger,
+            asset_review,
             apportionment_rule,
             fixed_asset,
             fixed_asset_usage,

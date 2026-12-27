@@ -64,10 +64,11 @@ def group(
     ctx: ReadContext,
     name: Annotated[str, Query(max_length=1000)],
     direction: Direction,
+    by: bulk_posting.GroupBy = "NAME",
     date_from: DateFrom = None,
     date_to: DateTo = None,
 ) -> bulk_posting.GroupDetail:
-    return bulk_posting.get_group(ctx, name, direction, date_from, date_to)
+    return bulk_posting.get_group(ctx, by, name, direction, date_from, date_to)
 
 
 @router.post(

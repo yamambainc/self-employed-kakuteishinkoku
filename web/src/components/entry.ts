@@ -150,6 +150,23 @@ export function toContent(draft: Draft): Schemas['EntryContent'] {
 export const grossLines = (entry: Schemas['JournalEntry']) =>
   entry.lines.filter((l) => l.tax_parent_line_no === null)
 
+/** 最初から登録してある、固定資産の科目。 */
+export const ASSET_ACCOUNT = 'tools'
+
+/** 経費の行を固定資産の科目にする。家事の分も資産に入れ、消費税の対象から除く。 */
+export function toAssetDraft(draft: Draft, expenses: string[], ownerDraw: string): Draft {
+  return {
+    ...draft,
+    lines: draft.lines.map((l) => {
+      if (l.side !== 'DEBIT' || l.fixed) return l
+      if (expenses.includes(l.account)) return { ...l, account: ASSET_ACCOUNT }
+      if (l.account === ownerDraw)
+        return { ...l, account: ASSET_ACCOUNT, tax: 'purchase_out_of_scope' }
+      return l
+    }),
+  }
+}
+
 /** 登録済みの仕訳を、訂正のための入力にする。 */
 export function fromEntry(entry: Schemas['JournalEntry'], fixedAccounts: string[]): Draft {
   return {
