@@ -9,6 +9,8 @@ import pytest
 from closing_contract import model as m
 from filing.etax.builder import read_fields
 from filing.etax.procedures import Procedure
+from filing.etax.schema import load_form
+from filing.forms.definition import Rows, load
 from filing.usecase import calculation, closings, etax
 
 INPUTS = "/filing-years/2026/filing-inputs"
@@ -397,3 +399,55 @@ def test_too_long_text_names_the_field(make: Make, is_national: bool) -> None:
         pytest.skip("長さの上限は、国税庁のスキーマにだけある")
     made = make(content(), taxpayer={**TAXPAYER, "occupation": "あ" * 21})
     assert [(p.field, p.message) for p in made.problems] == [("職業", "20 文字までにしてください")]
+
+
+def test_definitions_fit_the_schema(schemas: Path, procedure: Procedure) -> None:
+    """欄の名前と、様式 1 枚の行の数が、スキーマと同じこと。"""
+    for form in load():
+        tree = load_form(schemas, procedure.namespace, form.form, form.version)
+        nodes = {node.tag: node for node in tree.walk()}
+        assert form.tags() <= nodes.keys()
+        for page in form.pages:
+            for item in page.items:
+                if isinstance(item, Rows):
+                    assert (item.tag, nodes[item.tag].max_occurs) == (item.tag, item.max)
+
+
+def test_loss_year_with_other_incomes(api: Any, make: Make) -> None:
+    """譲渡の赤字、株式の赤字、雑損、特定親族のある年。"""
+    kinds = ["TRANSFER", "OCCASIONAL", "LISTED_STOCK", "LISTED_DIVIDEND", "FUTURES"]
+    api.put("/filing-years/2026/settings", {"income_kinds": kinds})
+    income = {"type": "OTHER_INCOME", "payer_name": "架空"}
+    transfer = {"kind": "TRANSFER", "term": "LONG", "expense_amount": 900_000}
+    stock = {"kind": "LISTED_STOCK", "expense_amount": 500_000, "withheld_amount": 0}
+    relative = {
+        "type": "FAMILY", "name": "架空　次郎", "relation": "OTHER", "relation_name": "子",
+        "birth_date": "2006-01-01", "income_amount": 900_000,
+    }  # fmt: skip
+    casualty = {
+        "type": "DEDUCTION", "kind": "CASUALTY", "amount": 2_000_000, "casualty_cause": "台風",
+        "casualty_on": "2026-09-01", "casualty_asset": "家財",
+    }  # fmt: skip
+    made = make(
+        content(outsourcing=4_000_000),
+        {**income, **transfer, "revenue_amount": 100_000},
+        {**income, "kind": "OCCASIONAL", "revenue_amount": 600_000},
+        {**income, **stock, "revenue_amount": 100_000},
+        {**income, "kind": "LISTED_DIVIDEND", "revenue_amount": 100_000},
+        {**income, "kind": "FUTURES", "revenue_amount": 100_000, "expense_amount": 300_000},
+        relative,
+        casualty,
+    )
+    found = {tag: texts for (form, tag), texts in fields(made).items() if form == "KOA020"}
+    # 長期の赤字 800,000 を、特別控除の後の一時 100,000 と通算する
+    assert found["ABN00330"] == ["-800000"]
+    assert (found["ABN00360"], found["ABN00370"]) == (["-700000"], ["（△800,000）"])
+    assert (found["ABN00400"], found["ABN00420"]) == (["500000"], ["（100,000）"])
+    assert found["ABN01010"] == found["ABN01470"] == ["-700000"]
+    assert found["ABN01520"] == found["ABP00020"] == ["-1550000"]
+    # 株式の赤字は、配当と通算する前の額を書く
+    assert (found["ABN00630"], found["ABP01530"]) == (["-400000"], ["300000"])
+    assert found["ABP01540"] == ["200000"]
+    assert found["ABY00253"] == ["61"]
+    assert found["ABH00020"] == ["台風"]
+    assert "ABB00410" not in found

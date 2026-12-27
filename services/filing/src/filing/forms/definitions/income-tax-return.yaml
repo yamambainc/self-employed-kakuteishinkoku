@@ -131,6 +131,9 @@ pages:
       - {label: 地震保険料のうち年末調整等以外, tag: ABH00255, value: unadjusted.EARTHQUAKE}
       - {label: 旧長期損害保険料, tag: ABH00260, value: premiums.OLD_LONG_TERM}
       - {label: 旧長期損害保険料のうち年末調整等以外, tag: ABH00265, value: unadjusted.OLD_LONG_TERM}
+      - {label: 雑損控除 損害の原因, tag: ABH00020, format: TEXT, value: casualty.cause}
+      - {label: 雑損控除 損害年月日, tag: ABH00030, format: DATE, value: casualty.happened_on}
+      - {label: 雑損控除 損害を受けた資産の種類など, tag: ABH00040, format: TEXT, value: casualty.asset}
       - {label: 雑損控除 損害金額, tag: ABH00050, value: casualty.amount}
       - {label: 雑損控除 保険金などで補填される金額, tag: ABH00060, value: casualty.reimbursed}
       - {label: 雑損控除 差引損失額のうち災害関連支出の金額, tag: ABH00070, value: casualty.disaster_related}
@@ -158,6 +161,7 @@ pages:
           - {label: 生年月日, tag: ABY00190, format: DATE, value: birth_date}
           - {label: 障害者, tag: ABY00210, format: CODE, value: disabled}
           - {label: 特別障害者, tag: ABY00220, format: CODE, value: special_disabled}
+          - {label: 特親, tag: ABY00253, format: NUMBER, value: specific}
           - {label: 16 歳未満, tag: ABY00270, format: CODE, value: under_16}
           - {label: 別居, tag: ABY00280, format: CODE, value: lives_apart}
       - label: 事業専従者

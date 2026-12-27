@@ -239,6 +239,8 @@ def test_only_relevant_family_is_listed(filled: Any) -> None:
     second = _transcribed(filled)[1]
     assert second["配偶者 氏名"] == ""
     assert (second["親族 1 氏名"], second["親族 2 氏名"]) == ("次郎", "三郎")
+    # 特定親族特別控除の額を、万円の単位で書く
+    assert (second["親族 1 特親"], second["親族 2 特親"]) == ("61", "")
     assert "親族 3 氏名" not in second
     assert second["別居の者の氏名"] == "次郎"
 
@@ -306,3 +308,14 @@ def test_offsetting_steps_of_the_loss_form(filled: Any, books: Any) -> None:
         "81 損失額又は所得金額の合計額": "△ 1,000,000",
     }
     assert {name: third[name] for name in expected} == expected
+
+
+def test_casualty_details_are_written(filled: Any) -> None:
+    loss = {"type": "DEDUCTION", "kind": "CASUALTY", "amount": 900_000}
+    detail = {"casualty_cause": "台風", "casualty_on": "2026-09-01", "casualty_asset": "家財"}
+    filled.post(INPUTS, {**loss, **detail})
+    second = _transcribed(filled)[1]
+    assert second["雑損控除 損害の原因"] == "台風"
+    assert second["雑損控除 損害年月日"] == "2026年9月1日"
+    other = {"type": "DEDUCTION", "kind": "LIFE_NEW", "payee_name": "架空生命", "amount": 1}
+    assert filled.post(INPUTS, {**other, **detail}, 400)["code"] == "invalid_request"

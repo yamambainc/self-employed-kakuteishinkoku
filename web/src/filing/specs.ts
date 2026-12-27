@@ -282,6 +282,20 @@ export const deduction = (hasSalary: boolean): FieldSpec[] => [
     type: 'yen',
     when: is('kind', 'CASUALTY'),
   },
+  { name: 'casualty_cause', label: '損害の原因', type: 'text', when: is('kind', 'CASUALTY') },
+  {
+    name: 'casualty_on',
+    label: '損害を受けた日',
+    type: 'date',
+    nullable: true,
+    when: is('kind', 'CASUALTY'),
+  },
+  {
+    name: 'casualty_asset',
+    label: '損害を受けた資産の種類',
+    type: 'text',
+    when: is('kind', 'CASUALTY'),
+  },
   {
     name: 'is_self_medication',
     label: 'セルフメディケーション税制を使う',

@@ -381,6 +381,9 @@ def _empty_fields(
 ) -> None:
     family = "、親族" if calculated.inputs.family else ""
     findings.empty.insert(0, f"マイナンバー（本人{family}）")
+    if any(x.kind == "REAL_ESTATE" for x in calculated.inputs.other_incomes):
+        # 帳簿の付け方の番号。このツールの外の帳簿なので分からない
+        findings.empty.append("第一表 収入 不動産の区分")
     if not it["NOZEISHA_ID"]:
         findings.empty.append("利用者識別番号")
     findings.empty.append("提出年月日")

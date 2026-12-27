@@ -586,11 +586,12 @@ def _second(
         ),
         None,
     )
-    relatives = [
-        x
+    listed = [
+        (i, x)
         for i, x in enumerate(given.family)
-        if x.relation != "SPOUSE" and i in c.dependents | c.specific_relatives
+        if x.relation != "SPOUSE" and (i in c.dependents or i in c.specific_relatives)
     ]
+    relatives = [x for _, x in listed]
     workers = [x for x in given.family if x.is_family_employee]
     apart = [
         x for x in (*([spouse] if spouse else []), *relatives, *workers) if not x.lives_together
@@ -618,8 +619,13 @@ def _second(
                 if x.kind in ("SOCIAL_INSURANCE", "MUTUAL_AID")
             ],
             "relatives": [
-                {**_member(x), "under_16": _flag(age_at_year_end(x.birth_date, c.year) < 16)}
-                for x in relatives
+                {
+                    **_member(x),
+                    # 特定親族特別控除の額を、万円の単位で書く
+                    "specific": c.specific_relatives.get(i, 0) // 10_000,
+                    "under_16": _flag(age_at_year_end(x.birth_date, c.year) < 16),
+                }
+                for i, x in listed
             ],
             "employees": [
                 {
@@ -640,6 +646,9 @@ def _second(
         "premiums": _by_kind(deductions),
         "unadjusted": _by_kind(deductions, unadjusted=True),
         "casualty": {
+            "cause": casualty.casualty_cause if casualty else None,
+            "happened_on": casualty.casualty_on if casualty else None,
+            "asset": casualty.casualty_asset if casualty else None,
             "amount": casualty.amount if casualty else None,
             "reimbursed": casualty.reimbursed_amount if casualty else None,
             "disaster_related": casualty.disaster_related_amount if casualty else None,

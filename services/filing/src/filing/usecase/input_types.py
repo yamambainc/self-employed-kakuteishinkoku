@@ -147,8 +147,11 @@ class DeductionInput(PersonalInput):
     year_end_adjusted_amount: Yen = 0
     # 保険金などで補われた額
     reimbursed_amount: Yen = 0
-    # 雑損だけ。災害関連支出の額
+    # 雑損だけ。災害関連支出の額と、第二表に書く原因、損害の日、資産の種類
     disaster_related_amount: Yen = 0
+    casualty_cause: Annotated[str, Field(max_length=15)] = ""
+    casualty_on: Day | None = None
+    casualty_asset: Annotated[str, Field(max_length=30)] = ""
     # 医療費だけ。セルフメディケーション税制を使うか
     is_self_medication: bool = False
     # 寄附金だけ。住民税の欄に書くための、寄附先の区分
@@ -181,6 +184,10 @@ class DeductionInput(PersonalInput):
             raise ValueError("補われた額は、医療費と雑損だけに入力できます")
         if self.disaster_related_amount and self.kind != "CASUALTY":
             raise ValueError("災害関連支出の額は、雑損だけに入力できます")
+        if self.kind != "CASUALTY" and (
+            self.casualty_cause or self.casualty_on or self.casualty_asset
+        ):
+            raise ValueError("損害の原因、日、資産の種類は、雑損だけに入力できます")
         if self.is_self_medication and self.kind != "MEDICAL":
             raise ValueError("セルフメディケーション税制は、医療費だけで選べます")
         if (self.kind == "WORKING_STUDENT") != self.is_requirement_confirmed:
