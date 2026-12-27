@@ -204,6 +204,12 @@ def business_part(amount: int, ratio: Ratio) -> int:
 # 年末の按分
 
 
+def _gross(row: Any) -> int:
+    """借方を正とした、税込の額。"""
+    amount: int = row.gross_amount
+    return amount if row.side == "DEBIT" else -amount
+
+
 def plan(ctx: Context, year: int) -> adjustments.AdjustmentPlan:
     settings = get_year(ctx, year).settings
     rules = list_rules(ctx).items
@@ -254,7 +260,8 @@ def plan(ctx: Context, year: int) -> adjustments.AdjustmentPlan:
     for key in sorted(groups):
         members = groups[key]
         rule = members[0][0]
-        total = sum(row.signed_amount for _, row, _ in members)
+        # 税抜経理でも、消費税を含む額を分ける。登録するときに、もう一度分けられる
+        total = sum(_gross(row) for _, row, _ in members)
         # 返品などで支払いより戻りが多いまとまりでは、向きを逆にする
         part = abs(total) - business_part(abs(total), Ratio(rule.business_num, rule.business_den))
         if part == 0:

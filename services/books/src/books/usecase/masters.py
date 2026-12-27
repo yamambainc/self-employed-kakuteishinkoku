@@ -573,6 +573,11 @@ ReadOnlyRole = Literal[
     "OWNER_CONTRIBUTION",
     "CAPITAL",
     "DEPRECIATION",
+    "INPUT_TAX",
+    "OUTPUT_TAX",
+    "TAX_PAYABLE",
+    "INTERIM_TAX_ASSET",
+    "INTERIM_TAX_EXPENSE",
 ]
 
 

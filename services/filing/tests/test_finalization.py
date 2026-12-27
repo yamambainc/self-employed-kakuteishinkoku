@@ -229,7 +229,7 @@ def test_later_year_and_old_previous_closing(
     form = next(f for f in load() if f.report == "income-tax-return")
     monkeypatch.setattr(
         "filing.usecase.reports.find",
-        lambda report, year: next(
+        lambda report, year: tuple(
             f.model_copy(update={"year_to": 9999}) for f in load() if f.report == report
         ),
     )
@@ -273,4 +273,4 @@ def test_every_line_of_the_closing_has_a_field() -> None:
     cut = page.model_copy(update={"items": tuple(i for i in page.items if i.label != "⑫ 通信費")})
     broken = first.model_copy(update={"pages": (cut, *first.pages[1:])})
     assert find_problems((broken,)) == ["blue-return に COMMUNICATION の欄が無い"]
-    assert find_problems((first, first)) == ["blue-return の年分が重なっている"]
+    assert find_problems((first, first)) == ["KOA210 の年分が重なっている"]

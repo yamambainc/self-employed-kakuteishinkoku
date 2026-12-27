@@ -15,7 +15,7 @@ from closing_contract import model as m
 
 from filing.domain import income_tax as tax
 from filing.domain.income_tax.ages import age_at_year_end
-from filing.usecase.calculation import Calculated
+from filing.usecase.calculation import Calculated, Inputs
 from filing.usecase.input_types import DeductionInput, FamilyInput, RefundAccount
 
 type Value = int | str | date | Decimal | None
@@ -61,37 +61,44 @@ def build(calculated: Calculated) -> dict[str, Any]:
 # 見出し
 
 
-def _person(c: Calculated) -> dict[str, Any]:
-    person, business = c.inputs.taxpayer, c.inputs.business
-    assert person is not None
-    period = c.content.period
-    office = business.office_address or person.address
+_PERSON = (
+    "name",
+    "name_kana",
+    "postal_code",
+    "address",
+    "birth_date",
+    "occupation",
+    "phone",
+    "tax_office",
+)
+
+
+def heading(given: Inputs, *, is_refund: bool) -> dict[str, Any]:
+    """申告する人と事業。申告する人が未登録なら、空の値にする。"""
+    person, business = given.taxpayer, given.business
+    address = person.address if person else None
     return {
         "person": {
-            **person.model_dump(
-                include={
-                    "name",
-                    "name_kana",
-                    "postal_code",
-                    "address",
-                    "birth_date",
-                    "occupation",
-                    "phone",
-                    "tax_office",
-                }
-            ),
-            "january_address": person.january_address or person.address,
+            **{name: getattr(person, name, None) for name in _PERSON},
+            "january_address": (person.january_address if person else None) or address,
             "refund_account": _account(person.refund_account)
-            if person.refund_account and c.result.settlement.refundable
+            if person and person.refund_account and is_refund
             else None,
         },
         "business": {
             **business.model_dump(exclude={"type", "revenue_two_years_ago_amount"}),
-            "office_address": office,
-            "office_phone": business.office_phone or person.phone,
+            "office_address": business.office_address or address,
+            "office_phone": business.office_phone or (person.phone if person else None),
             # 雑所得（業務）の収支内訳書は作らないので、いつも営業等
             "statement_kind": 1,
         },
+    }
+
+
+def _person(c: Calculated) -> dict[str, Any]:
+    period = c.content.period
+    return {
+        **heading(c.inputs, is_refund=bool(c.result.settlement.refundable)),
         "period": {
             "start": period.start,
             "end": period.end,

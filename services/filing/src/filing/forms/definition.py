@@ -13,7 +13,9 @@ import yaml
 from pydantic import BaseModel, ConfigDict, model_validator
 
 DIRECTORY = Path(__file__).parent / "definitions"
-Report = Literal["blue-return", "income-expense-statement", "income-tax-return"]
+Report = Literal[
+    "blue-return", "income-expense-statement", "income-tax-return", "consumption-tax-return"
+]
 Format = Literal["AMOUNT", "TEXT", "CODE", "NUMBER", "RATE", "DATE", "YEAR", "MONTH", "DAY"]
 
 
@@ -113,8 +115,8 @@ def find_problems(forms: tuple[Form, ...]) -> list[str]:
     problems = []
     for i, a in enumerate(forms):
         for b in forms[i + 1 :]:
-            if a.report == b.report and a.year_from <= b.year_to and b.year_from <= a.year_to:
-                problems.append(f"{a.report} の年分が重なっている")
+            if a.form == b.form and a.year_from <= b.year_to and b.year_from <= a.year_to:
+                problems.append(f"{a.form} の年分が重なっている")
     for form in forms:
         return_type = _RETURN_TYPES.get(form.report)
         if return_type is None:
@@ -144,7 +146,6 @@ _EXTRA_ROWS = {
 }
 
 
-def find(report: Report, year: int) -> Form | None:
-    return next(
-        (f for f in load() if f.report == report and f.year_from <= year <= f.year_to), None
-    )
+def find(report: Report, year: int) -> tuple[Form, ...]:
+    """その年分の書類で使う帳票。消費税の申告書だけは、付表も含む。"""
+    return tuple(f for f in load() if f.report == report and f.year_from <= year <= f.year_to)

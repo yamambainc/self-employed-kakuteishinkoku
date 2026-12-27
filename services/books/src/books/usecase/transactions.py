@@ -558,6 +558,8 @@ def correct_entry(
             kind="NORMAL" if before.kind == "NORMAL" else "ADJUSTMENT",
             corrects=entry_id,
             reason=data.reason,
+            adjustment_type=before.adjustment_type,
+            target_year=before.target_year,
         )
     if posting:
         attach(ctx, posting.transaction_id, new_entry_id, created=bool(posting.is_entry_created))

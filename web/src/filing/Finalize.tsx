@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { api, filingApi, toApiError, unwrap, type FilingSchemas } from '../api/client'
 import {
   useEtaxCheck,
+  type EtaxKind,
   useFinalizationCheck,
   useReports,
   useTranscription,
@@ -200,7 +201,11 @@ function Documents() {
   const isOutdated = !isOpen && !!status && !isLatest(status.status) && status.status !== 'UNKNOWN'
   const acknowledged: ClosingState | null = isOutdated && accepted ? status.status : null
   const isUsable = data.blocked.length === 0 && (!isOutdated || accepted)
-  const isMissing = data.state === 'FINAL' && data.reports.some((x) => !x.document_id)
+  const tax = data.consumption_tax
+  const isMissing =
+    data.state === 'FINAL' &&
+    (data.reports.some((x) => !x.document_id) ||
+      (!!tax && tax.blocked.length === 0 && !tax.document_id))
   const pdf = (report: Report) =>
     `/api/filing/v1/filing-years/${year.year}/reports/${report}.pdf` +
     (acknowledged ? `?acknowledged_closing_status=${acknowledged}` : '')
@@ -288,10 +293,26 @@ function Documents() {
         </div>
       )}
       <p className="sub">
-        控えは手元に残すためのもので、提出には使えません。{data.consumption_tax_note}
+        控えは手元に残すためのもので、提出には使えません。
+        {!data.consumption_tax && '消費税は免税なので、消費税の書類はありません。'}
       </p>
       {data.blocked.length === 0 && (
-        <EtaxData saved={data.etax} isUsable={isUsable} acknowledged={acknowledged} />
+        <EtaxData
+          kind="income-tax"
+          saved={data.etax}
+          isUsable={isUsable}
+          canSave={!isOpen}
+          acknowledged={acknowledged}
+        />
+      )}
+      {data.consumption_tax && (
+        <ConsumptionTaxReturn
+          found={data.consumption_tax}
+          href={pdf('consumption-tax-return')}
+          canOpen={!isOutdated || accepted}
+          acknowledged={acknowledged}
+          onView={() => setViewing('consumption-tax-return')}
+        />
       )}
       {viewing && (
         <TranscriptionDialog
@@ -304,19 +325,108 @@ function Documents() {
   )
 }
 
+/** 消費税の申告書と付表。申告の確定を待たずに、確定した決算から作れる。 */
+function ConsumptionTaxReturn({
+  found,
+  href,
+  canOpen,
+  acknowledged,
+  onView,
+}: {
+  found: FilingSchemas['ConsumptionTaxReport']
+  href: string
+  canOpen: boolean
+  acknowledged: ClosingState | null
+  onView: () => void
+}) {
+  const { year, status, isOpen } = useFiling()
+  const isFinal = !isOpen || (!!status && isLatest(status.status))
+  const isUsable = canOpen && found.blocked.length === 0
+  // 申告を確定した年分では、保存した控えを開く
+  const hasCopy = isUsable && (isOpen || !!found.document_id)
+  return (
+    <section aria-label="消費税の書類">
+      <h2>消費税の書類{!isFinal && '（確認用）'}</h2>
+      {found.blocked.map((x) => (
+        <div key={x.message} className="note wa">
+          消費税の申告書を作れません。{x.message}
+        </div>
+      ))}
+      {found.not_made.map((x) => (
+        <div key={x.name} className="note wa">
+          <b>{x.name}</b>
+          は、このツールでは作りません。e-Tax ソフトなどで、別に用意してください（{x.reason}）。
+        </div>
+      ))}
+      <table>
+        <tbody>
+          <tr>
+            <td>{found.name}</td>
+            <td className="n">
+              <button
+                type="button"
+                className="btn s"
+                aria-label={`${found.name}の転記の一覧`}
+                disabled={!isUsable}
+                onClick={onView}
+              >
+                転記の一覧
+              </button>{' '}
+              {hasCopy ? (
+                <a
+                  className="btn s"
+                  aria-label={`${found.name}の控え`}
+                  href={href}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  控え (PDF)
+                </a>
+              ) : (
+                <button type="button" className="btn s" aria-label={`${found.name}の控え`} disabled>
+                  控え (PDF)
+                </button>
+              )}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p className="sub">
+        {year.year} 年分の消費税の申告書は、所得税とは別に出します。金額は、取り込んだ決算の値です。
+      </p>
+      {found.blocked.length === 0 && (
+        <EtaxData
+          kind="consumption-tax"
+          saved={found.etax}
+          isUsable={isUsable}
+          canSave={isFinal}
+          acknowledged={acknowledged}
+        />
+      )}
+    </section>
+  )
+}
+
 /** e-Tax のデータ（.xtx）。確定の前は、作れるかだけを確かめる。 */
 function EtaxData({
+  kind,
   saved,
   isUsable,
+  canSave,
   acknowledged,
 }: {
+  kind: EtaxKind
   saved: FilingSchemas['EtaxStatus'] | null
   isUsable: boolean
+  /** データを作って保存できる状態か。所得税は、申告を確定した後だけ。 */
+  canSave: boolean
   acknowledged: ClosingState | null
 }) {
-  const { year, isOpen } = useFiling()
-  const { data, error } = useEtaxCheck(year.year, true)
-  const path = { year: year.year, kind: 'income-tax' } as const
+  const { year } = useFiling()
+  const { data, error } = useEtaxCheck(year.year, kind)
+  const path = { year: year.year, kind }
+  const isIncome = kind === 'income-tax'
+  const title = isIncome ? 'e-Tax のデータ' : '消費税の e-Tax のデータ'
   const save = useCommand((_: null) =>
     unwrap(filingApi.POST(`${YEAR}/etax-data/{kind}`, { params: { path } })),
   )
@@ -327,14 +437,14 @@ function EtaxData({
       : null
   const isOld = !!data && !!saved?.document_id && !saved.is_current
   const url =
-    `/api/filing/v1/filing-years/${year.year}/etax-data/income-tax` +
+    `/api/filing/v1/filing-years/${year.year}/etax-data/${kind}` +
     (acknowledged ? `?acknowledged_closing_status=${acknowledged}` : '')
   return (
-    <section aria-label="e-Tax のデータ">
-      <h2>e-Tax のデータ</h2>
+    <section aria-label={title}>
+      <h2>{title}</h2>
       <p className="sub">
-        確定申告書と決算書を 1 つにまとめた .xtx のファイルです。e-Tax
-        ソフトに組み込んで使います。このツールは、税務署に送信しません。
+        {isIncome ? '確定申告書と決算書' : '申告書と付表'}を 1 つにまとめた .xtx
+        のファイルです。e-Tax ソフトに組み込んで使います。このツールは、税務署に送信しません。
       </p>
       {command ? (
         <div className="note wa">
@@ -377,16 +487,16 @@ function EtaxData({
       {isOld && (
         <div className="note wa">
           保存したデータは、今受け付けている版（{data.procedure_version}
-          ）と違います。作り直してください。
+          ）か、今の申告情報と違います。作り直してください。
         </div>
       )}
       <div className="row">
-        {saved?.document_id && isUsable && (
+        {saved?.document_id && isUsable && canSave && (
           <a className="btn pri" href={url} download>
             .xtx を出力
           </a>
         )}
-        {!isOpen && !saved?.is_current && (
+        {canSave && !saved?.is_current && (
           <button
             type="button"
             className="btn"
@@ -396,8 +506,12 @@ function EtaxData({
             {isOld ? '.xtx を作り直す' : '.xtx を作る'}
           </button>
         )}
-        {isOpen && data?.can_export && (
-          <span className="sub">申告を確定すると、データを作って保存します。</span>
+        {!canSave && data?.can_export && (
+          <span className="sub">
+            {isIncome
+              ? '申告を確定すると、データを作って保存します。'
+              : '締めた最新の決算を取り込むと、データを作れます。'}
+          </span>
         )}
       </div>
       <ErrorNote error={save.error} />

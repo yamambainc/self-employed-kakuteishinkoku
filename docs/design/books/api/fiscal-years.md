@@ -75,7 +75,7 @@
   "year": 2026,
   "kind": "FINAL",
   "revision": 2,
-  "contract_version": "1.0",
+  "contract_version": "1.1",
   "content_sha256": "9f2c…",
   "created_at": "2027-02-20T01:15:00Z",
   "withdrawn_at": null,

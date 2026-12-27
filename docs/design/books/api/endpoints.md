@@ -102,7 +102,9 @@
 | `POST /fiscal-years/{year}/close`、`POST /fiscal-years/{year}/reopen` | 締め、締めの解除 |
 | `POST /fiscal-years/{year}/closing-files` | 締めた帳簿の保存のやり直し |
 | `GET /fiscal-years/{year}/snapshots` ほか | [決算スナップショット](fiscal-years.md#決算スナップショット) |
-| `GET /fiscal-years/{year}/consumption-tax` | 消費税の計算結果、根拠、方法の比較 |
+| `GET /fiscal-years/{year}/consumption-tax` | 消費税の計算結果、根拠、納税義務の判定、方法の比較 |
+| `GET /fiscal-years/{year}/inventory-adjustments`、`POST` 同じ、`DELETE` 同じ`/{id}` | 棚卸資産の調整 |
+| `GET /tax-options?year=` | その年分に選べる消費税の特例 |
 | `GET /fiscal-years/{year}/ledgers/{帳簿}?format=` | [帳簿](../output/ledgers.md)。`format` は `pdf` か `csv` |
 | `POST /backups`、`GET /backups` | バックアップ |
 | `GET /health` | 起動の確認 |

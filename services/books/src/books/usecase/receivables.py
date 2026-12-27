@@ -155,7 +155,7 @@ def open_invoices(ctx: Context, until: date) -> list[Invoice]:
 
 
 def _load(ctx: Context, where: Sequence[ColumnElement[bool]], as_of: date) -> list[Invoice]:
-    v, p, x = schema.invoice, schema.partner, schema.journal_line
+    v, p = schema.invoice, schema.partner
     c = ctx.connection
     rows = c.execute(
         select(v, p.c.name.label("partner_name"))
@@ -166,19 +166,18 @@ def _load(ctx: Context, where: Sequence[ColumnElement[bool]], as_of: date) -> li
     allocated = _allocations(ctx, [r.id for r in rows], as_of)
     ids = [r.journal_entry_id for r in rows if r.journal_entry_id]
     entries = {e.id: e for e in journal.load_entries(ctx, ids)}
-    sales = defaultdict(list)
-    for line in c.execute(
-        select(x)
-        .where(x.c.entry_id.in_(ids), x.c.side == "CREDIT")
-        .order_by(x.c.entry_id, x.c.line_no)
-    ):
-        sales[line.entry_id].append(
+    sales = {
+        entry_id: [
             SalesLine(
                 account_code=line.account_code,
                 amount=line.amount,
                 tax_category_code=line.tax_category_code,
             )
-        )
+            for line in journal.gross_lines(entry)
+            if line.side == "CREDIT"
+        ]
+        for entry_id, entry in entries.items()
+    }
     result = []
     for r in rows:
         found = allocated[r.id]
@@ -196,7 +195,7 @@ def _load(ctx: Context, where: Sequence[ColumnElement[bool]], as_of: date) -> li
                 withholding_amount=r.withholding_amount,
                 balance_amount=0 if r.voided_at else balance,
                 description=entry.description if entry else "",
-                sales_lines=sales[r.journal_entry_id],
+                sales_lines=sales.get(r.journal_entry_id, []),
                 allocations=found,
                 entry=journal.EntryRef(id=entry.id, entry_no=entry.entry_no) if entry else None,
                 documents=entry.documents if entry else [],

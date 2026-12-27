@@ -6,6 +6,7 @@ import { useCommand, useEntries, useEntry, useSources } from '../api/hooks'
 import { EntryEditor } from '../components/EntryEditor'
 import {
   fromEntry,
+  grossLines,
   INLINE_ERRORS,
   isComplete,
   newLine,
@@ -32,7 +33,9 @@ export function JournalPage() {
   const [account, setAccount] = useState('')
   const [text, setText] = useState('')
   const [effective, setEffective] = useState(true)
-  const isAdjustment = params.get('new') === 'adjustment'
+  // 計算を止めている年分の、消費税の精算
+  const isSettlement = params.get('new') === 'consumption-tax'
+  const isAdjustment = isSettlement || params.get('new') === 'adjustment'
   const [mode, setMode] = useState<'new' | 'correct' | 'reverse' | null>(
     isAdjustment ? 'new' : null,
   )
@@ -64,11 +67,18 @@ export function JournalPage() {
   if (mode === 'new') {
     return (
       <EntryForm
-        title={isAdjustment ? '決算の仕訳を登録' : '仕訳を登録'}
+        title={
+          isSettlement
+            ? `${year.year} 年分の消費税の精算を登録`
+            : isAdjustment
+              ? '決算の仕訳を登録'
+              : '仕訳を登録'
+        }
         adjustment={isAdjustment}
+        settles={isSettlement ? year.year : null}
         initial={{
           date: isAdjustment ? `${year.year}-12-31` : '',
-          description: '',
+          description: isSettlement ? `${year.year} 年分の消費税` : '',
           documents: [],
           lines: [newLine('DEBIT'), newLine('CREDIT')],
         }}
@@ -248,7 +258,7 @@ function StateTag({ entry }: { entry: Entry }) {
 }
 
 function accountNames(entry: Entry, side: 'DEBIT' | 'CREDIT'): string {
-  const lines = entry.lines.filter((l) => l.side === side)
+  const lines = grossLines(entry).filter((l) => l.side === side)
   const first = lines[0]?.account_name ?? ''
   return lines.length > 1 ? `${first} ほか ${lines.length - 1} 行` : first
 }
@@ -345,6 +355,7 @@ function EntryDetail({
 function EntryForm({
   title,
   adjustment: isAdjustment,
+  settles,
   initial,
   onDone,
   onCancel,
@@ -352,6 +363,8 @@ function EntryForm({
   title: string
   /** 決算の仕訳として登録する。月ごとの比較から除ける。 */
   adjustment: boolean
+  /** 消費税の精算の仕訳として登録する年分。 */
+  settles: number | null
   initial: Draft
   onDone: (entry: Entry) => void
   onCancel: () => void
@@ -362,7 +375,15 @@ function EntryForm({
     unwrap(
       api.POST('/api/books/v1/journal-entries', {
         params: { header: key },
-        body: { ...body, kind: adjustment ? 'ADJUSTMENT' : 'NORMAL' },
+        body:
+          settles === null
+            ? { ...body, kind: adjustment ? 'ADJUSTMENT' : 'NORMAL' }
+            : {
+                ...body,
+                kind: 'ADJUSTMENT',
+                adjustment_type: 'CONSUMPTION_TAX',
+                target_year: settles,
+              },
       }),
     ),
   )
@@ -384,6 +405,7 @@ function EntryForm({
         <input
           type="checkbox"
           checked={adjustment}
+          disabled={settles !== null}
           onChange={(e) => setAdjustment(e.target.checked)}
         />
         決算の仕訳にする（年末の修正や、貸倒引当金など）

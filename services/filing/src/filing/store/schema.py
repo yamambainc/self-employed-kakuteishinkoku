@@ -313,7 +313,7 @@ generated_report = _table(
     _text("report"),
     _text("format"),
     _text("closing_import_id", ForeignKey("closing_import.id")),
-    # 消費税の申告書では空
+    # 申告の確定の前に作った、消費税のデータでは空
     _text("calculation_run_id", ForeignKey("calculation_run.id"), nullable=True),
     # 控えでは空
     _text("procedure_version", nullable=True),

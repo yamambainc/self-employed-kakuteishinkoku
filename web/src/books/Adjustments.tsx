@@ -5,6 +5,7 @@ import { useAccounts, useAdjustment, useCommand, type AdjustmentKind } from '../
 import { ErrorNote, Loading } from '../components/ui'
 import { yen } from '../format'
 import { useYear } from '../year'
+import { ConsumptionTax } from './ConsumptionTax'
 
 const STATUS = {
   NONE: ['', '対象はありません'],
@@ -16,6 +17,7 @@ const STATUS = {
 /** 決算の仕訳。計算の内容を確かめてから登録する。 */
 export function AdjustmentsTab() {
   const { year } = useYear()
+  const { data: tax } = useAdjustment(year.year, 'consumption-tax')
   return (
     <>
       <h2>1. 発生日の修正と、貸倒引当金</h2>
@@ -34,19 +36,22 @@ export function AdjustmentsTab() {
         title="3. 家事按分"
         help={<Link to="/books/masters?tab=apportionment">按分の割合を確かめる</Link>}
       />
-      <h2>4. 消費税</h2>
-      {year.settings.consumption_tax_method === 'EXEMPT' ? (
-        <p className="sub">免税の年分なので、消費税の仕訳はありません。</p>
+      {year.settings.consumption_tax_method !== 'EXEMPT' ? (
+        <ConsumptionTax />
+      ) : tax?.registered.length ? (
+        // 課税から免税に変えた後に残っている、精算の仕訳を打ち消す
+        <Card kind="consumption-tax" title="4. 消費税" help={null} />
       ) : (
-        <div className="note wa">
-          消費税の計算に未対応です。課税事業者の年分は、消費税の計算ができるまで締められません。
-        </div>
+        <>
+          <h2>4. 消費税</h2>
+          <p className="sub">免税の年分なので、消費税の仕訳は要りません。</p>
+        </>
       )}
     </>
   )
 }
 
-function Card({
+export function Card({
   kind,
   title,
   help,
