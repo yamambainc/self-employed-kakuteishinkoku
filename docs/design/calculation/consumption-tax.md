@@ -6,7 +6,13 @@
 ## 対象の仕訳
 
 - `consumption_tax_method` が `EXEMPT` の年分では計算しない。
-- その年分の仕訳のうち、`tax_date` が `taxable_from` 以後の行を対象にする。
+- その年分の仕訳のうち、`entry_date` が `taxable_from` 以後のものを対象にする。
+- 売上と仕入の行は、`tax_date` が `taxable_from` より前なら除く。
+- 返品、値引き、貸倒れ、貸倒れの回収の行は、`tax_date` の時点で課税事業者だったものだけを対象にする。
+  - `tax_date` の年分の `consumption_tax_method` と `taxable_from` で判定する。前の年分の売上の貸倒れも対象になる。
+  - 貸倒れの回収は、`settles_line_id` で指す貸倒れの行が、税額の控除の対象だったときだけ対象にする。
+  - 帳簿の開始より前の日は、最初の年分の[確認](../data-model/tax-year.md#tax_year_confirmation)の答えで判定する。
+  - 根拠は[返品・値引きと貸倒れ](../../tax/consumption-tax/calculation.md#返品値引きと貸倒れ)に従う。
 - 仕訳行の税区分、税率、`invoice_status`、金額を使う。
 - 税額の精算と納付の仕訳は、税区分を不課税とする。計算が自分の結果を含まないようにするため。
 

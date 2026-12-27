@@ -54,6 +54,7 @@
   - `UNSUPPORTED_INCOME`：[対応しない所得](../../requirements/README.md#対応しないこと)
   - `UNSUPPORTED_TAX_CREDIT`：配当控除を除く税額控除
 - 上の 2 つは、前の年分の答えを写さない。年ごとに事情が変わるため。
+- 最初の年分では、`PRIOR_TAXABLE_PERIOD` として、帳簿の開始より前に課税事業者だった期間を確認する。
 - 確認の対象にした設定を変えたら、`invalidated_at` を入れて、もう一度確認を求める。
 
 ## 設定の検査

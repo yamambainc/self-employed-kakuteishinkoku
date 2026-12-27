@@ -29,6 +29,7 @@
 | `unbalanced_entry` | 422 | 借方と貸方の合計が違う |
 | `unknown_account` | 422 | 科目が無い、または使えない |
 | `tax_rule_missing` | 422 | `tax_date` の消費税率が無い |
+| `tax_date_year_mismatch` | 422 | 売上または仕入の行の `tax_date` が、`entry_date` と違う年である |
 | `not_allowed_by_setting` | 422 | 年分の設定で使えない |
 | `year_not_found` | 422 | 年分を作成していない |
 | `year_closed` | 409 | 年分が締められている |
@@ -50,7 +51,7 @@
 |---|---|---|
 | `already_reversed` | 409 | すでに打ち消されている |
 | `managed_entry` | 409 | 請求、消込、償却などが作った仕訳である。もとの機能の API を返す |
-| `has_settlements` | 409 | 負債の支払いの行から指されている。支払いの仕訳を返す |
+| `has_settlements` | 409 | `settles_line_id` で指されている。指している仕訳を返す |
 | `year_closed` | 409 | 年分が締められている |
 
 ## 検索
