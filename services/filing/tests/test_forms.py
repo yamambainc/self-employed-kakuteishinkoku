@@ -6,10 +6,9 @@ from typing import Any
 
 import pytest
 from closing_contract import model as m
-from filing.forms import values
 from filing.forms.definition import Rows, load
 from filing.forms.render import cell_value, look_up, render
-from filing.usecase import calculation
+from filing.usecase import calculation, form_values
 
 INPUTS = "/filing-years/2026/filing-inputs"
 PAYEE = m.Partner(
@@ -92,7 +91,7 @@ def _fill(content: m.ClosingContent) -> m.ClosingContent:
 
 def test_every_field_has_a_value_to_look_up(rich: calculation.Calculated) -> None:
     """使わないページも含めて、定義が指す名前がすべてあること。"""
-    built = values.build(rich)
+    built = form_values.build(rich)
     empty = set()
     for form in load():
         for page in form.pages:
@@ -120,7 +119,9 @@ def test_every_field_has_a_value_to_look_up(rich: calculation.Calculated) -> Non
 
 def _lines(found: calculation.Calculated, report: str) -> dict[str, str]:
     form = next(f for f in load() if f.report == report)
-    return {x.label: x.text for page in render(form, values.build(found)).pages for x in page.lines}
+    return {
+        x.label: x.text for page in render(form, form_values.build(found)).pages for x in page.lines
+    }
 
 
 def test_statement_details(rich: calculation.Calculated) -> None:

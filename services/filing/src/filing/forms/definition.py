@@ -28,7 +28,7 @@ class Cell(Part):
     tag: str
     code: str = ""
     format: Format = "AMOUNT"
-    # 値の名前。values.py が作る
+    # 値の名前。usecase/form_values.py が作る
     value: str | None = None
     # 損益の report_line。2 つ以上なら合計する
     lines: tuple[str, ...] = ()
