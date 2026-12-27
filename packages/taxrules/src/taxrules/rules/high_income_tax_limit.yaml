@@ -1,0 +1,19 @@
+# 総所得金額等がこの額を超えると、追加の課税がある
+code: high_income_tax_limit
+name: 特定の基準所得金額の課税の特例の境界額
+date_basis: TAX_YEAR
+sets:
+  - valid_from: 2025-01-01
+    valid_to: 2026-12-31
+    source:
+      title: 租税特別措置法 第41条の19
+      url: https://laws.e-gov.go.jp/law/332AC0000000026
+    rows:
+      - {amount: 330000000}
+  - valid_from: 2027-01-01
+    valid_to: OPEN
+    source:
+      title: 租税特別措置法 第41条の19
+      url: https://laws.e-gov.go.jp/law/332AC0000000026
+    rows:
+      - {amount: 165000000}

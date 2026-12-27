@@ -6,6 +6,7 @@ requires-python = "==3.14.*"
 members = [
     "arithmetic",
     "books",
+    "filing",
     "kakuteishinkoku",
     "service-platform",
     "taxrules",
@@ -283,6 +284,21 @@ wheels = [
 ]
 
 [[package]]
+name = "filing"
+version = "0.0.0"
+source = { editable = "services/filing" }
+dependencies = [
+    { name = "arithmetic" },
+    { name = "taxrules" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "arithmetic", editable = "packages/arithmetic" },
+    { name = "taxrules", editable = "packages/taxrules" },
+]
+
+[[package]]
 name = "graphql-core"
 version = "3.3.2"
 source = { registry = "https://pypi.org/simple" }
@@ -551,6 +567,7 @@ source = { virtual = "." }
 dev = [
     { name = "arithmetic" },
     { name = "books" },
+    { name = "filing" },
     { name = "httpx" },
     { name = "hypothesis" },
     { name = "mypy" },
@@ -568,6 +585,7 @@ dev = [
 dev = [
     { name = "arithmetic", editable = "packages/arithmetic" },
     { name = "books", editable = "services/books" },
+    { name = "filing", editable = "services/filing" },
     { name = "httpx" },
     { name = "hypothesis" },
     { name = "mypy" },

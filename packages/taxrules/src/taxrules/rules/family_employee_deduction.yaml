@@ -1,6 +1,8 @@
 code: family_employee_deduction
 name: 事業専従者控除の上限額
 date_basis: TAX_YEAR
+rounding: FLOOR
+rounding_unit: 1
 sets:
   - valid_from: 2025-01-01
     valid_to: OPEN

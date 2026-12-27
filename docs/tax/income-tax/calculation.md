@@ -40,9 +40,14 @@
 
 `税額 = 課税所得 × 税率 − 控除額`
 
-基準所得金額が3億3,000万円を超える人には、追加の課税がある。計算は[国税庁 No.2260](https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2260.htm)から参照する。
+基準所得金額（総所得金額等と、申告しない配当などの合計）が次の額を超える人には、追加の課税がある。計算は[国税庁 No.2270](https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2270.htm)に従う。
 
-出典：[国税庁 No.2260](https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2260.htm)
+| 年分 | 基準所得金額 |
+|---|---|
+| 令和7年分・令和8年分 | 3億3,000万円 |
+| 令和9年分以後 | 1億6,500万円 |
+
+出典：[国税庁 No.2260](https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2260.htm)、[租税特別措置法 第41条の19](https://laws.e-gov.go.jp/law/332AC0000000026)
 
 ## 復興特別所得税と防衛特別所得税
 
