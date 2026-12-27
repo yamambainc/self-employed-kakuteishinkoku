@@ -1,7 +1,7 @@
 # 繰越損失
 
 ある年分に控除しきれなかった損失と、翌年以後に差し引いた額を持つテーブルです。
-繰り越せる損失と順序は[損失](../../tax/income-tax/losses.md)、白色と青色の切り替わりは[白色と青色の切替](../../tax/white-return/switching.md)に従います。
+繰り越せる損失と順序は[損失](../../tax/income-tax/losses.md)に従います。
 
 ## loss_carryover
 
