@@ -93,6 +93,17 @@ def get_tax_options(
 
 
 @router.get(
+    "/tax-status",
+    operation_id="getTaxStatus",
+    summary="答えから求めた納税義務と、それに合う設定",
+)
+def get_tax_status(
+    ctx: ReadContext, query: Annotated[consumption_tax.TaxStatusQuery, Query()]
+) -> consumption_tax.TaxStatus:
+    return consumption_tax.status(ctx, query)
+
+
+@router.get(
     "/fiscal-years/{year}/consumption-tax",
     operation_id="getConsumptionTax",
     summary="消費税の計算結果、根拠、方法の比較",

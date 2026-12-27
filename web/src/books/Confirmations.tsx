@@ -62,7 +62,7 @@ export function ConfirmationList() {
       <ErrorNote error={save.error} />
       {missing > 0 && (
         <div className="note wa">
-          答えていない確認が {missing} つあります。答えるまで、決算を締められません。
+          答えるまで決算を締められない確認が、{missing} つ残っています。
         </div>
       )}
       {data.some((x) => x.answer === 'EXISTS') && (

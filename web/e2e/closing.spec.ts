@@ -274,7 +274,7 @@ test('決算の仕訳と、内訳と、確認を済ませる', async () => {
 
   await page.getByRole('tab', { name: '1 設定' }).click()
   const questions = page.getByRole('region', { name: '確認が要ること' })
-  await expect(questions).toContainText('答えていない確認が 3 つあります')
+  await expect(questions).toContainText('決算を締められない確認が、3 つ残っています')
   const answers = [
     [/青色申告の承認/, 'はい'],
     [/消費税の設定/, 'はい'],
@@ -300,7 +300,7 @@ test('決算を締め、解除して直し、締め直す', async () => {
   await expect(figures).toContainText('控除前の所得3,150,000')
   await expect(row(page, '証憑の無い経費')).toContainText('締められる')
   await page.getByRole('button', { name: '決算を締める' }).click()
-  await expect(page.getByText('2026 年分の決算は、締めてあります。')).toBeVisible({
+  await expect(page.getByText('2026 年分の決算は締めてあります。')).toBeVisible({
     timeout: 30_000,
   })
   await expect(page.locator('.state')).toContainText('締め済み')

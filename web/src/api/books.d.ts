@@ -1094,6 +1094,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books/v1/tax-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 答えから求めた納税義務と、それに合う設定 */
+        get: operations["getTaxStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/books/v1/fiscal-years/{year}/consumption-tax": {
         parameters: {
             query?: never;
@@ -3757,6 +3774,8 @@ export interface components {
             private_amount: number;
             /** Basis Note */
             basis_note: string;
+            /** Tax Note */
+            tax_note: string;
         };
         /** ProfessionalFeeInput */
         ProfessionalFeeInput: {
@@ -4373,6 +4392,21 @@ export interface components {
             date_basis: "TAX_YEAR" | "TRANSACTION_DATE" | "PAYMENT_DATE" | "ACQUISITION_DATE";
             /** Rounding Text */
             rounding_text: string | null;
+        };
+        /** TaxStatus */
+        TaxStatus: {
+            /** Is Taxable */
+            is_taxable: boolean | null;
+            /** Reasons */
+            reasons: string[];
+            /** Consumption Tax Method */
+            consumption_tax_method: ("EXEMPT" | "SIMPLIFIED" | "STANDARD") | null;
+            /** Taxable From */
+            taxable_from: string | null;
+            /** Special Code */
+            special_code: string | null;
+            /** Sales Limit Amount */
+            sales_limit_amount: number;
         };
         /** TaxStep */
         TaxStep: {
@@ -8401,6 +8435,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaxOptions"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    getTaxStatus: {
+        parameters: {
+            query: {
+                year: number;
+                is_registered?: boolean;
+                registered_on?: string | null;
+                has_taxable_election?: boolean;
+                has_simplified_notice?: boolean;
+                is_exemption_restricted?: boolean;
+                base_period_sales_amount?: number | null;
+                specified_period_sales_amount?: number | null;
+                specified_period_salary_amount?: number | null;
+            };
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxStatus"];
                 };
             };
             /** @description 要る接続先が止まっている */
