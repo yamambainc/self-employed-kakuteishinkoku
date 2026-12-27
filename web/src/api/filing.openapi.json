@@ -2664,6 +2664,117 @@
         }
       }
     },
+    "/api/filing/v1/tax-rules": {
+      "get": {
+        "tags": [
+          "税マスタ"
+        ],
+        "summary": "使う税マスタの種類の一覧",
+        "operationId": "listTaxRules",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxRuleList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/tax-rules/{code}": {
+      "get": {
+        "tags": [
+          "税マスタ"
+        ],
+        "summary": "1 つの種類の、適用期間ごとの値と出典",
+        "description": "date を付けると、その日に使う適用期間だけを返す。",
+        "operationId": "getTaxRule",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxRule"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/filing/v1/health": {
       "get": {
         "tags": [
@@ -3226,7 +3337,7 @@
           },
           "rules": {
             "items": {
-              "$ref": "#/components/schemas/RuleSource"
+              "$ref": "#/components/schemas/RuleUse"
             },
             "type": "array",
             "title": "Rules"
@@ -5209,11 +5320,19 @@
         ],
         "title": "ReportList"
       },
-      "RuleSource": {
+      "RuleUse": {
         "properties": {
           "code": {
             "type": "string",
             "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
           },
           "values": {
             "additionalProperties": {
@@ -5231,10 +5350,12 @@
           },
           "valid_from": {
             "type": "string",
+            "format": "date",
             "title": "Valid From"
           },
           "valid_to": {
             "type": "string",
+            "format": "date",
             "title": "Valid To"
           },
           "source_title": {
@@ -5250,13 +5371,16 @@
         "type": "object",
         "required": [
           "code",
+          "name",
+          "text",
           "values",
           "valid_from",
           "valid_to",
           "source_title",
           "source_url"
         ],
-        "title": "RuleSource"
+        "title": "RuleUse",
+        "description": "計算の根拠に出す、使った税マスタの値。"
       },
       "SavedReport": {
         "properties": {
@@ -5330,6 +5454,302 @@
         ],
         "title": "SourceAsset",
         "description": "譲渡所得のもとにした、決算の固定資産の売却。"
+      },
+      "TaxRule": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "date_basis": {
+            "type": "string",
+            "enum": [
+              "TAX_YEAR",
+              "TRANSACTION_DATE",
+              "PAYMENT_DATE",
+              "ACQUISITION_DATE"
+            ],
+            "title": "Date Basis"
+          },
+          "rounding_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rounding Text"
+          },
+          "sets": {
+            "items": {
+              "$ref": "#/components/schemas/TaxRuleSet"
+            },
+            "type": "array",
+            "title": "Sets"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "note",
+          "date_basis",
+          "rounding_text",
+          "sets"
+        ],
+        "title": "TaxRule"
+      },
+      "TaxRuleList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TaxRuleSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "TaxRuleList"
+      },
+      "TaxRuleRate": {
+        "properties": {
+          "num": {
+            "type": "integer",
+            "title": "Num"
+          },
+          "den": {
+            "type": "integer",
+            "title": "Den"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "num",
+          "den"
+        ],
+        "title": "TaxRuleRate"
+      },
+      "TaxRuleRow": {
+        "properties": {
+          "key1": {
+            "type": "string",
+            "title": "Key1"
+          },
+          "key2": {
+            "type": "string",
+            "title": "Key2"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "lower_amount": {
+            "type": "integer",
+            "title": "Lower Amount"
+          },
+          "upper_amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upper Amount"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaxRuleRate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "offset_amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offset Amount"
+          },
+          "pre_divisor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pre Divisor"
+          },
+          "pre_unit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pre Unit"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key1",
+          "key2",
+          "name",
+          "lower_amount",
+          "upper_amount",
+          "amount",
+          "rate",
+          "offset_amount",
+          "pre_divisor",
+          "pre_unit",
+          "text"
+        ],
+        "title": "TaxRuleRow"
+      },
+      "TaxRuleSet": {
+        "properties": {
+          "valid_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Valid From"
+          },
+          "valid_to": {
+            "type": "string",
+            "format": "date",
+            "title": "Valid To"
+          },
+          "source_title": {
+            "type": "string",
+            "title": "Source Title"
+          },
+          "source_url": {
+            "type": "string",
+            "title": "Source Url"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/TaxRuleRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "valid_from",
+          "valid_to",
+          "source_title",
+          "source_url",
+          "rows"
+        ],
+        "title": "TaxRuleSet"
+      },
+      "TaxRuleSummary": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "date_basis": {
+            "type": "string",
+            "enum": [
+              "TAX_YEAR",
+              "TRANSACTION_DATE",
+              "PAYMENT_DATE",
+              "ACQUISITION_DATE"
+            ],
+            "title": "Date Basis"
+          },
+          "rounding_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rounding Text"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "note",
+          "date_basis",
+          "rounding_text"
+        ],
+        "title": "TaxRuleSummary"
       },
       "TaxpayerInput": {
         "properties": {

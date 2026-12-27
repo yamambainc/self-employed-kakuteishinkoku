@@ -21,7 +21,7 @@
 | `GET /fiscal-years/{year}/opening-balances`、`PUT` 同じ | 最初の年分の期首残高 |
 | `GET /fiscal-years/{year}/confirmations`、`POST` 同じ | 確認の一覧、登録 |
 | `GET /fiscal-years/{year}/statement-details`、`POST`、`PUT`、`DELETE` | [決算書の内訳](../data-model/statement-details.md) |
-| `GET /tax-rules`、`GET /tax-rules/{code}?date=` | 決算に使う税マスタの参照 |
+| `GET /tax-rules`、`GET /tax-rules/{code}?date=` | 決算に使う[税マスタの参照](../../shared/tax-master.md#参照) |
 
 ## 科目と取引先
 
@@ -58,6 +58,7 @@
 | `GET /journal-entries`、`POST`、`GET /journal-entries/{id}` | [仕訳](journal-entries.md) |
 | `POST /journal-entries/{id}/correct`、`POST /journal-entries/{id}/reverse` | 訂正、取り消し |
 | `GET /invoices?as_of=`、`POST`、`PATCH /invoices/{id}` | 請求の一覧、登録、[変更](../data-model/receivables.md#invoice)。`as_of` の日の残高を返す |
+| `GET /invoices/{id}` | 1 つの請求と、その消込 |
 | `POST /invoices/{id}/void` | 請求の取り消し |
 | `GET /transactions/{id}/settlement-suggestions` | 消込の候補 |
 | `GET /settlements/receipts` | 請求への入金と思われる、未仕訳の入金 |
@@ -69,7 +70,7 @@
 
 | メソッドとパス | 内容 |
 |---|---|
-| `POST /documents`、`GET /documents`、`PATCH /documents/{id}` | 登録、検索、検索項目の変更 |
+| `POST /documents`、`GET /documents`、`GET /documents/{id}`、`PATCH` 同じ | 登録、検索、1 件の取得、検索項目の変更 |
 | `GET /documents/{id}/content` | ファイルの取得 |
 | `POST /documents/{id}/links`、`DELETE /documents/{id}/links/{linkId}` | 結び付け |
 | `POST /documents/{id}/void` | 無効にする |

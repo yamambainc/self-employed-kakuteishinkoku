@@ -10,6 +10,7 @@ from service_platform.api import Input, Output
 from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import conflict, not_found, unprocessable
+from service_platform.tax_rules import RuleUse
 from sqlalchemy import func, select
 from taxrules import RuleMissingError
 
@@ -491,16 +492,7 @@ class TaxStep(Output):
     formula: str
     inputs: dict[str, int | str]
     result: int
-    rules: list[TaxRule]
-
-
-class TaxRule(Output):
-    code: str
-    values: dict[str, int | str]
-    valid_from: date
-    valid_to: date
-    source_title: str
-    source_url: str
+    rules: list[RuleUse]
 
 
 class TaxTotals(Output):
@@ -593,17 +585,7 @@ def _step(step: Step) -> TaxStep:
         formula=step.formula,
         inputs=dict(step.inputs),
         result=step.result,
-        rules=[
-            TaxRule(
-                code=r.code,
-                values=dict(r.values),
-                valid_from=r.valid_from,
-                valid_to=r.valid_to,
-                source_title=r.source_title,
-                source_url=r.source_url,
-            )
-            for r in step.rules
-        ],
+        rules=[RuleUse.of(r) for r in step.rules],
     )
 
 

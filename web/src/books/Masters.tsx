@@ -14,23 +14,26 @@ import {
   useYears,
 } from '../api/hooks'
 import { AccountSelect, TaxCategorySelect } from '../components/selects'
+import { TaxRules } from '../components/TaxRules'
 import { Dialog, ErrorNote, Field, Loading, Tabs } from '../components/ui'
 import { parseYen, yen } from '../format'
 import { useYear } from '../year'
 import { ApportionmentRules } from './Apportionment'
 import { RuleForm } from './RuleForm'
 
-type Tab = 'accounts' | 'partners' | 'rules' | 'apportionment' | 'sources'
+type Tab = 'accounts' | 'partners' | 'rules' | 'apportionment' | 'sources' | 'tax-rules'
 const OPEN_END = '9999-12-31'
 
 export function MastersPage() {
   const [params, setParams] = useSearchParams()
+  const { year } = useYear()
   const requested = params.get('tab')
   const tab: Tab =
     requested === 'partners' ||
     requested === 'rules' ||
     requested === 'apportionment' ||
-    requested === 'sources'
+    requested === 'sources' ||
+    requested === 'tax-rules'
       ? requested
       : 'accounts'
   return (
@@ -45,6 +48,7 @@ export function MastersPage() {
           ['rules', '仕訳ルール'],
           ['apportionment', '按分の割合'],
           ['sources', '取込元'],
+          ['tax-rules', '税マスタ'],
         ]}
       />
       {tab === 'accounts' && <Accounts />}
@@ -52,6 +56,7 @@ export function MastersPage() {
       {tab === 'rules' && <Rules />}
       {tab === 'apportionment' && <ApportionmentRules />}
       {tab === 'sources' && <Sources />}
+      {tab === 'tax-rules' && <TaxRules service="books" year={year.year} />}
     </>
   )
 }

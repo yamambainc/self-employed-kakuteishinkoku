@@ -470,6 +470,16 @@ test('口座番号の無い形式とカードの利用明細から、店名を�
   await expect(row(page, '3,300').first()).toContainText('KAKU')
 })
 
+test('決算に使う税マスタの値と出典を見る', async () => {
+  await menu(page, 'マスタ')
+  await page.getByRole('tab', { name: '税マスタ' }).click()
+  await page.getByLabel('種類の検索').fill('消費税率')
+  await page.getByRole('button', { name: '消費税率' }).click()
+  const rule = page.getByRole('region', { name: '消費税率' })
+  await expect(rule.getByRole('row', { name: '標準税率、合計 10%' }).first()).toBeVisible()
+  await expect(rule.getByRole('link', { name: /国税庁|財務省/ }).first()).toBeVisible()
+})
+
 test('バックアップを保存する', async () => {
   await page.getByRole('button', { name: 'バックアップ' }).click()
   const dialog = page.getByRole('dialog')

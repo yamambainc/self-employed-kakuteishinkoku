@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Any
 
 from arithmetic import Ratio, Rounding
-from sqlalchemy import Connection, select
+from sqlalchemy import Connection, Row, select
 
 from taxrules.basis import Basis
 from taxrules.codes import RuleCode
-from taxrules.model import RuleMissingError, RuleRow, RuleSet
+from taxrules.model import Rule, RuleMissingError, RuleRow, RuleSet
 from taxrules.store import TABLES
 
 
@@ -29,7 +30,7 @@ def find_optional[B: Basis](connection: Connection, code: RuleCode[B], on: B) ->
     ).one_or_none()
     if rule is None:
         raise RuleMissingError(code.code, on.day)
-    sets, rows = TABLES.rule_set, TABLES.rule_row
+    sets = TABLES.rule_set
     day = on.day.isoformat()
     found = connection.execute(
         select(sets).where(
@@ -38,8 +39,34 @@ def find_optional[B: Basis](connection: Connection, code: RuleCode[B], on: B) ->
     ).one_or_none()
     if found is None:
         return None
+    return _rule_set(connection, rule, found)
+
+
+def list_rules(connection: Connection) -> list[Rule]:
+    """取り込んである種類と、そのすべての適用期間。種類の名前の順に返す。"""
+    sets = TABLES.rule_set
+    return [
+        Rule(
+            code=rule.code,
+            name=rule.name,
+            date_basis=rule.date_basis,
+            rounding=Rounding(rule.rounding) if rule.rounding else None,
+            rounding_unit=rule.rounding_unit,
+            sets=tuple(
+                _rule_set(connection, rule, found)
+                for found in connection.execute(
+                    select(sets).where(sets.c.rule_code == rule.code).order_by(sets.c.valid_from)
+                ).all()
+            ),
+        )
+        for rule in connection.execute(select(TABLES.rule).order_by(TABLES.rule.c.name)).all()
+    ]
+
+
+def _rule_set(connection: Connection, rule: Row[Any], found: Row[Any]) -> RuleSet:
+    rows = TABLES.rule_row
     return RuleSet(
-        code=code.code,
+        code=rule.code,
         valid_from=date.fromisoformat(found.valid_from),
         valid_to=date.fromisoformat(found.valid_to),
         source_title=found.source_title,

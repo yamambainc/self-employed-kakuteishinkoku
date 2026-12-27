@@ -42,6 +42,7 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: null },
       { path: 'years/:year', element: <FilingYearPage /> },
+      { path: 'tax-rules', element: null },
     ],
   },
   { path: '*', element: <Navigate to="/books" replace /> },

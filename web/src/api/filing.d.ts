@@ -410,6 +410,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/filing/v1/tax-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 使う税マスタの種類の一覧 */
+        get: operations["listTaxRules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/filing/v1/tax-rules/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 1 つの種類の、適用期間ごとの値と出典
+         * @description date を付けると、その日に使う適用期間だけを返す。
+         */
+        get: operations["getTaxRule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/filing/v1/health": {
         parameters: {
             query?: never;
@@ -608,7 +645,7 @@ export interface components {
             /** Result */
             result: number;
             /** Rules */
-            rules: components["schemas"]["RuleSource"][];
+            rules: components["schemas"]["RuleUse"][];
         };
         /**
          * CheckItem
@@ -1338,17 +1375,30 @@ export interface components {
             not_made: components["schemas"]["NotMade"][];
             consumption_tax: components["schemas"]["ConsumptionTaxReport"] | null;
         };
-        /** RuleSource */
-        RuleSource: {
+        /**
+         * RuleUse
+         * @description 計算の根拠に出す、使った税マスタの値。
+         */
+        RuleUse: {
             /** Code */
             code: string;
+            /** Name */
+            name: string;
+            /** Text */
+            text: string;
             /** Values */
             values: {
                 [key: string]: number | string;
             };
-            /** Valid From */
+            /**
+             * Valid From
+             * Format: date
+             */
             valid_from: string;
-            /** Valid To */
+            /**
+             * Valid To
+             * Format: date
+             */
             valid_to: string;
             /** Source Title */
             source_title: string;
@@ -1385,6 +1435,95 @@ export interface components {
             book_amount: number;
             /** Expense Amount */
             expense_amount: number;
+        };
+        /** TaxRule */
+        TaxRule: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Note */
+            note: string | null;
+            /**
+             * Date Basis
+             * @enum {string}
+             */
+            date_basis: "TAX_YEAR" | "TRANSACTION_DATE" | "PAYMENT_DATE" | "ACQUISITION_DATE";
+            /** Rounding Text */
+            rounding_text: string | null;
+            /** Sets */
+            sets: components["schemas"]["TaxRuleSet"][];
+        };
+        /** TaxRuleList */
+        TaxRuleList: {
+            /** Items */
+            items: components["schemas"]["TaxRuleSummary"][];
+        };
+        /** TaxRuleRate */
+        TaxRuleRate: {
+            /** Num */
+            num: number;
+            /** Den */
+            den: number;
+        };
+        /** TaxRuleRow */
+        TaxRuleRow: {
+            /** Key1 */
+            key1: string;
+            /** Key2 */
+            key2: string;
+            /** Name */
+            name: string;
+            /** Lower Amount */
+            lower_amount: number;
+            /** Upper Amount */
+            upper_amount: number | null;
+            /** Amount */
+            amount: number | null;
+            rate: components["schemas"]["TaxRuleRate"] | null;
+            /** Offset Amount */
+            offset_amount: number | null;
+            /** Pre Divisor */
+            pre_divisor: number | null;
+            /** Pre Unit */
+            pre_unit: number | null;
+            /** Text */
+            text: string;
+        };
+        /** TaxRuleSet */
+        TaxRuleSet: {
+            /**
+             * Valid From
+             * Format: date
+             */
+            valid_from: string;
+            /**
+             * Valid To
+             * Format: date
+             */
+            valid_to: string;
+            /** Source Title */
+            source_title: string;
+            /** Source Url */
+            source_url: string;
+            /** Rows */
+            rows: components["schemas"]["TaxRuleRow"][];
+        };
+        /** TaxRuleSummary */
+        TaxRuleSummary: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Note */
+            note: string | null;
+            /**
+             * Date Basis
+             * @enum {string}
+             */
+            date_basis: "TAX_YEAR" | "TRANSACTION_DATE" | "PAYMENT_DATE" | "ACQUISITION_DATE";
+            /** Rounding Text */
+            rounding_text: string | null;
         };
         /** TaxpayerInput */
         TaxpayerInput: {
@@ -2919,6 +3058,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EtaxStatus"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    listTaxRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxRuleList"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    getTaxRule: {
+        parameters: {
+            query?: {
+                date?: string | null;
+            };
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxRule"];
                 };
             };
             /** @description 要る接続先が止まっている */
