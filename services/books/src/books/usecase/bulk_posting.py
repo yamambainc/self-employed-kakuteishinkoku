@@ -385,16 +385,19 @@ def _create_rule(
             )
     name = _name(transaction)
     assert name is not None
-    return masters.create_rule(
-        ctx,
-        masters.PostingRuleInput(
-            name=(transaction.counterparty or name)[:100],
-            direction=transaction.direction,
-            counterparty_pattern=name[:100],
-            account_code=data.account_code,
-            partner_id=data.partner_id,
-            tax_category_code=data.tax_category_code,
-            description=data.description,
-            auto_post=data.rule.auto_post,
-        ),
+    wanted = masters.PostingRuleInput(
+        name=(transaction.counterparty or name)[:100],
+        direction=transaction.direction,
+        counterparty_pattern=name[:100],
+        account_code=data.account_code,
+        partner_id=data.partner_id,
+        tax_category_code=data.tax_category_code,
+        description=data.description,
+        auto_post=data.rule.auto_post,
     )
+    # 同じルールがあれば、増やさない。名前と順番の違いは、内容の違いとしない
+    ignored = {"id", "name", "priority"}
+    for rule in masters.list_rules(ctx, active_only=True).items:
+        if rule.model_dump(exclude=ignored) == wanted.model_dump(exclude=ignored):
+            return rule
+    return masters.create_rule(ctx, wanted)

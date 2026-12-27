@@ -106,7 +106,7 @@ export function BulkPosting({ range, q }: { range: Range; q: string }) {
               onDone={(count, isEmpty, rule) => {
                 setDone(
                   `${readable(current.counterparty) ?? ''}の ${count} 件を仕訳しました。` +
-                    (rule ? `仕訳ルール「${readable(rule.name) ?? ''}」を作りました。` : ''),
+                    (rule ? `仕訳ルール「${readable(rule.name) ?? ''}」を使います。` : ''),
                 )
                 setSelected(isEmpty && following ? keyOf(following) : keyOf(current))
               }}

@@ -607,11 +607,16 @@ def receipts(ctx: Context) -> ReceiptList:
     )
 
 
-def is_receipt(book: Book, transaction: transactions.Transaction) -> bool:
-    """残高のある請求への入金と思われるか。額が合うか、相手が請求先のとき。"""
-    if transaction.direction != "IN":
-        return False
+def has_open_invoice(book: Book, transaction: transactions.Transaction) -> bool:
+    """相手が、残高のある請求を持つ取引先か。返金などの出金でも調べる。"""
     partners = partners_of(book, transaction)
     return any(
         x.partner_id in partners and x.accrual_date <= transaction.line_date for x in book.invoices
-    ) or any(True for _ in _matches(book, transaction, set()))
+    )
+
+
+def is_receipt(book: Book, transaction: transactions.Transaction) -> bool:
+    """残高のある請求への入金と思われるか。額が合うか、相手が請求先のとき。"""
+    return transaction.direction == "IN" and (
+        has_open_invoice(book, transaction) or any(True for _ in _matches(book, transaction, set()))
+    )

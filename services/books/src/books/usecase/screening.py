@@ -79,6 +79,8 @@ def find_obstacle(
         return Obstacle(code="PAYABLE", message="計上済みの未払金などの支払いの可能性があります")
     if settlements.is_receipt(facts.book, transaction):
         return Obstacle(code="RECEIVABLE", message="請求への入金の可能性があります")
+    if settlements.has_open_invoice(facts.book, transaction):
+        return Obstacle(code="RECEIVABLE", message="請求の残っている取引先への出金です")
     return None
 
 

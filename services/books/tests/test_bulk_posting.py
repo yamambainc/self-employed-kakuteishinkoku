@@ -210,3 +210,32 @@ def test_rule_for_the_shop(api: Api, account: str, shop: list[Any]) -> None:
     api.post(BULK, body(shop[1:]))
     content = bank(("20260601", card(SHOP, "200001"), -700), opening=87399)
     assert api.upload(content, source_id=account)["auto_posted_count"] == 1
+
+
+def test_same_rule_is_not_made_twice(api: Api, shop: list[Any]) -> None:
+    first = api.post(BULK, body(shop[:1], rule={"auto_post": False}))["rule"]
+    second = api.post(BULK, body(shop[1:2], rule={"auto_post": False}))["rule"]
+    assert second == first
+    other = api.post(BULK, body(shop[2:], "books", rule={"auto_post": False}))["rule"]
+    assert other["id"] != first["id"]
+
+
+def test_payment_to_an_invoiced_partner_is_left_out(api: Api, account: str) -> None:
+    """請求の残る取引先への出金は、返金などのことがあるので、確認なしで経費にしない。"""
+    partner = api.post("/partners", {"name": "架空商事", "aliases": ["カクウシヨウジ"]})
+    api.post(
+        "/invoices",
+        {
+            "partner_id": partner["id"],
+            "accrual_date": "2026-04-01",
+            "total_amount": 110000,
+            "sales_lines": [{"account_code": "sales", "amount": 110000}],
+        },
+    )
+    rule = {"name": "外注", "counterparty_pattern": "カクウシヨウジ", "account_code": "supplies"}
+    api.post("/posting-rules", {**rule, "auto_post": True})
+    content = bank(("20260410", "振込 カ)カクウシヨウジ", -5000))
+    assert api.upload(content, source_id=account)["auto_posted_count"] == 0
+    [item] = members(api)
+    assert item["obstacle"]["code"] == "RECEIVABLE"
+    assert "出金" in item["obstacle"]["message"]
