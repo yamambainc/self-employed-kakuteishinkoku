@@ -63,5 +63,6 @@
 - 帳簿では、売却益を事業主借、売却損を事業主貸とし、事業所得の収入や経費に入れない。
 - 譲渡所得の計算は[総合課税の譲渡所得](../other-income/aggregate.md#総合課税の譲渡所得)に従う。
 - 消費税の課税事業者は、売却額を課税売上げに含める。
+- 事業と家事の両方に使っていた資産では、売却額を合理的に区分し、事業の部分だけを課税売上げにする。
 
-出典：[所得税法施行令 第81条](https://laws.e-gov.go.jp/law/340CO0000000096)、[国税庁 No.1460](https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1460.htm)、[国税庁 青色申告者のための貸借対照表作成の手引き](https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2026/pdf/046.pdf)、[所得税基本通達 49-54](https://www.nta.go.jp/law/tsutatsu/kihon/shotoku/08/13.htm)
+出典：[所得税法施行令 第81条](https://laws.e-gov.go.jp/law/340CO0000000096)、[国税庁 No.1460](https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1460.htm)、[国税庁 青色申告者のための貸借対照表作成の手引き](https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2026/pdf/046.pdf)、[所得税基本通達 49-54](https://www.nta.go.jp/law/tsutatsu/kihon/shotoku/08/13.htm)、[消費税法基本通達 10-1-19](https://www.nta.go.jp/law/tsutatsu/kihon/shohi/10/01.htm)
