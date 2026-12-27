@@ -15,6 +15,7 @@ const NAV = [
   ['/books/journal-entries', '仕訳帳'],
   ['/books/invoices', '売掛金'],
   ['/books/documents', '証憑'],
+  ['/books/assets', '固定資産'],
   ['/books/reports', '帳票'],
   ['/books/years', '年分の決算'],
   ['/books/masters', 'マスタ'],

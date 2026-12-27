@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
 
 import { ApiError } from './api/client'
+import { AssetsPage } from './books/Assets'
 import { DocumentsPage } from './books/Documents'
 import { HomePage } from './books/Home'
 import { ImportsPage } from './books/Imports'
@@ -27,6 +28,7 @@ const router = createBrowserRouter([
       { path: 'invoices', element: <InvoicesPage /> },
       { path: 'settlements', element: <SettlementPage /> },
       { path: 'documents', element: <DocumentsPage /> },
+      { path: 'assets', element: <AssetsPage /> },
       { path: 'reports', element: <ReportsPage /> },
       { path: 'years/:year', element: <YearPage /> },
       { path: 'masters', element: <MastersPage /> },

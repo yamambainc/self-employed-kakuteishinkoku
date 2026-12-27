@@ -15,7 +15,7 @@ _APPLY = {"depreciation": assets.apply, "apportionment": apportionment.apply}
 @router.get(
     "/apportionment-rules", operation_id="listApportionmentRules", summary="按分の割合の一覧"
 )
-def list_rules(ctx: ReadContext) -> apportionment.RuleList:
+def list_rules(ctx: ReadContext) -> apportionment.ApportionmentRuleList:
     return apportionment.list_rules(ctx)
 
 
@@ -24,10 +24,12 @@ def list_rules(ctx: ReadContext) -> apportionment.RuleList:
     operation_id="createApportionmentRule",
     summary="按分の割合の登録",
     status_code=201,
-    response_model=apportionment.Rule,
+    response_model=apportionment.ApportionmentRule,
 )
 def create_rule(
-    body: apportionment.RuleFields, commands: CommandsDep, idempotency_key: IdempotencyKey
+    body: apportionment.ApportionmentRuleInput,
+    commands: CommandsDep,
+    idempotency_key: IdempotencyKey,
 ) -> Any:
     return commands.post(idempotency_key, body, lambda ctx: apportionment.create_rule(ctx, body))
 
@@ -38,8 +40,8 @@ def create_rule(
     summary="按分の割合の変更",
 )
 def update_rule(
-    rule_id: str, body: apportionment.RulePatch, commands: CommandsDep
-) -> apportionment.Rule:
+    rule_id: str, body: apportionment.ApportionmentRulePatch, commands: CommandsDep
+) -> apportionment.ApportionmentRule:
     return commands.write(lambda ctx: apportionment.update_rule(ctx, rule_id, body))
 
 
@@ -48,7 +50,7 @@ def update_rule(
     operation_id="getAdjustment",
     summary="決算の仕訳の計算と、登録の状態",
 )
-def get_plan(year: Year, kind: Kind, ctx: ReadContext) -> adjustments.Plan:
+def get_plan(year: Year, kind: Kind, ctx: ReadContext) -> adjustments.AdjustmentPlan:
     return _PLANS[kind](ctx, year)
 
 
@@ -57,7 +59,7 @@ def get_plan(year: Year, kind: Kind, ctx: ReadContext) -> adjustments.Plan:
     operation_id="applyAdjustment",
     summary="決算の仕訳の登録と作り直し",
     status_code=201,
-    response_model=adjustments.Plan,
+    response_model=adjustments.AdjustmentPlan,
 )
 def apply(
     year: Year,

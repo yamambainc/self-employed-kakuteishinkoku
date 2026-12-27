@@ -10,17 +10,26 @@
 - 列の組み合わせの誤りは `invalid_setting`（422）とし、保存しない。
 - 利用者の確認が要る条件は、保存したうえで `findings` に返す。
 
-## POST /fiscal-years/{year}/adjustments/{種類}
+## GET、POST /fiscal-years/{year}/adjustments/{種類}
 
 種類は `depreciation`、`apportionment`、`consumption-tax` とする。
 
-- 計算の結果から決算の仕訳を作る。すでにあれば作り直す。
-- 入力は `expected_input_hash` とし、`dry_run` の応答の値を入れる。
+- `GET` は、計算から作る仕訳、登録済みの仕訳、計算できない理由、登録の状態、`input_hash` を返す。
+- `POST` は、計算の結果から決算の仕訳を作る。登録済みの仕訳のうち、計算と違うものだけを置き換える。
+- 入力は `expected_input_hash` とし、`GET` の応答の `input_hash` を入れる。
   - 確認した内容と違う仕訳が登録されることを防ぐため。
+
+| `status` | 意味 |
+|---|---|
+| `NONE` | 対象が無い |
+| `MISSING` | 登録していない |
+| `STALE` | 計算が変わり、作り直しが要る |
+| `CURRENT` | 計算と同じ内容で登録してある |
 
 | `code` | 状態コード | 条件 |
 |---|---|---|
 | `calculation_changed` | 409 | 計算の入力が変わっている |
+| `calculation_not_possible` | 409 | 前の年分の償却の結果が無いなど、計算できない資産がある |
 | `consumption_tax_not_calculable` | 409 | 消費税の計算を止めている。理由を返す |
 
 ## GET /fiscal-years/{year}/closing-check

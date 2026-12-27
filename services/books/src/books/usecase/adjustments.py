@@ -41,7 +41,7 @@ class PlannedEntry(Output):
     lines: list[PlannedLine]
 
 
-class Problem(Output):
+class CalculationProblem(Output):
     """計算できない理由。"""
 
     code: str
@@ -50,14 +50,14 @@ class Problem(Output):
     target_id: str | None = None
 
 
-class Plan(Output):
+class AdjustmentPlan(Output):
     year: int
     status: Status
     # 登録するときに送る値。確かめた内容と違う仕訳が登録されることを防ぐ
     input_hash: str
     entries: list[PlannedEntry]
     registered: list[journal.JournalEntry]
-    problems: list[Problem]
+    problems: list[CalculationProblem]
 
 
 class ApplyInput(Input):
@@ -69,9 +69,9 @@ def plan(
     year: int,
     kind: journal.AdjustmentType,
     entries: Sequence[PlannedEntry],
-    problems: Sequence[Problem] = (),
+    problems: Sequence[CalculationProblem] = (),
     basis: object = None,
-) -> Plan:
+) -> AdjustmentPlan:
     """basis は、仕訳に現れない計算の結果。変わったら、確かめ直しを求める。"""
     registered = active(ctx, year, kind)
     _, stale, missing = _compare(entries, registered)
@@ -85,7 +85,7 @@ def plan(
     content = json.dumps(
         [[e.model_dump(mode="json") for e in entries], basis], ensure_ascii=False, sort_keys=True
     )
-    return Plan(
+    return AdjustmentPlan(
         year=year,
         status=status,
         input_hash=hashlib.sha256(content.encode()).hexdigest(),
@@ -95,7 +95,7 @@ def plan(
     )
 
 
-def apply(ctx: Context, planned: Plan, kind: journal.AdjustmentType) -> dict[str, str]:
+def apply(ctx: Context, planned: AdjustmentPlan, kind: journal.AdjustmentType) -> dict[str, str]:
     """計算と違う仕訳だけを置き換え、key ごとの仕訳の ID を返す。"""
     if get_year(ctx, planned.year).state == "CLOSED":
         raise year_closed(planned.year)
@@ -123,7 +123,7 @@ def apply(ctx: Context, planned: Plan, kind: journal.AdjustmentType) -> dict[str
     return ids
 
 
-def check_hash(planned: Plan, data: ApplyInput) -> None:
+def check_hash(planned: AdjustmentPlan, data: ApplyInput) -> None:
     if planned.input_hash != data.expected_input_hash:
         raise conflict(
             "calculation_changed", "計算の内容が変わっています。もう一度確かめてください"

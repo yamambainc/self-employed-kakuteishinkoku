@@ -15,7 +15,9 @@
 | `treatment` | 処理の方法。下の表 |
 | `useful_life_years` | 耐用年数 |
 | `useful_life_note` | 耐用年数を選んだ根拠。中古資産では計算の内訳 |
+| `is_rental`、`is_short_lived` | 主要な業務でない貸付け用か、使用可能期間が 1 年未満か。[少額の資産](../../../tax/depreciation/small-assets.md#選べる方法)の判定に使う |
 | `acquisition_entry_id` | 取得の仕訳 |
+| `is_converted` | 家事用から転用した資産か |
 | `private_use_reduction_amount` | 家事用から転用した資産の、転用日までの減価の額 |
 | `opening_year`、`opening_book_amount` | 帳簿の開始より前に取得した資産の、期首の未償却残高 |
 | `opening_revised_cost_amount` | 引き継いだ資産が、すでに改定償却率を使っているときの改定取得価額。使っていなければ空 |
@@ -37,11 +39,16 @@
 - 選べる償却方法と既定は、`asset_class` と取得日から[償却方法](../../../tax/depreciation/methods.md)に従って決める。償却の終わりの残高も `asset_class` で決める。
 - `asset_class` は `account_code` から推測しない。科目は利用者が追加できるため。
 - 取得の仕訳では、資産の科目を、事業の分と家事の分の 2 行に分ける。家事の分は不課税とする。根拠は[事業と家事の両方に使う支出](../../../tax/consumption-tax/purchase-credit.md#事業と家事の両方に使う支出)に従う。
-- `treatment` は、償却を計上した後は変えられない。
+- 転用した資産では、登録のときに減価の額を計算し、転用日の未償却残高を事業主借から入れる仕訳を作る。
+- 取得の仕訳の資産の額より多く、台帳に登録できない。台帳に無い取得は、固定資産の画面に示す。
+- 計算に使う値は、締めた年分で償却を計上した後と、除却や売却をした後は変えられない。締めていない年分では、変えると償却の仕訳の作り直しを求める。
+- 誤って登録した資産は取り消せる。締めていない年分の償却を打ち消す。
 
 ## fixed_asset_usage
 
 事業で使う割合を、適用期間とともに持つ。列は `business_num`、`business_den`、`valid_from`、`valid_to` とする。
+
+開業費では、任意償却の年分ごとの額を `fixed_asset_optional_amount` に持つ。
 
 ## fixed_asset_disposal
 
@@ -50,9 +57,10 @@
 | `disposed_on` | 除却または売却の日 |
 | `kind` | `RETIRED`（除却）、`SOLD`（売却）、`PRIVATE_USE`（家事への転用） |
 | `proceeds_amount`、`expense_amount` | 売却の額と、譲渡にかかった費用。どちらも、家事の分を含む資産全体の額 |
-| `journal_entry_id` | 帳簿から除く仕訳 |
 | `voided_at` | 取り消した日時 |
 
+- 帳簿価額、売却の額、譲渡費用を、別の仕訳にする。口座の入出金と、1 件ずつ対応させるため。仕訳は `fixed_asset_disposal_entry` で結び付ける。
+- 開業費では使わない。廃業した日は、[年分](fiscal-year.md#fiscal_year)から取る。
 - 除却損は、事業で使う割合の分だけを経費にする。残りは事業主貸とする。
 - 売却の所得の区分は、`treatment` から[売却](../../../tax/depreciation/use-and-disposal.md#売却)の表に従って決める。
   - 譲渡所得になる資産では、次の 2 組の行で記帳する。差額だけの行にしない。売却の額を、消費税の売上として集計するため。
@@ -81,4 +89,5 @@
 | `closing_book_amount` | 期末の未償却残高 |
 | `journal_entry_id` | 決算の仕訳 |
 
+- 償却の額が 0 円の年分も保存する。後の年分が、前の年分の結果から計算するため。
 - 決算の前は、計算結果を保存せずに画面へ返す。決算の仕訳を作るときに保存する。

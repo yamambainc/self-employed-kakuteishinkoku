@@ -5,8 +5,9 @@ import { api, toApiError, unwrap, type Schemas } from '../api/client'
 import { useCommand, useInvoice, useInvoices, useReceipts, useWithholdings } from '../api/hooks'
 import { DocumentPicker } from '../components/DocumentPicker'
 import { PartnerCreator } from '../components/PartnerCreator'
+import { ReasonDialog } from '../components/Reason'
 import { AccountSelect, PartnerSelect, TaxCategorySelect } from '../components/selects'
-import { Dialog, ErrorNote, Field, Loading, Tabs } from '../components/ui'
+import { ErrorNote, Loading, Tabs } from '../components/ui'
 import { dayInYear, parseYen, readable, yen } from '../format'
 import { useYear } from '../year'
 import { LedgerFiles } from './Reports'
@@ -88,7 +89,7 @@ export function InvoicesPage() {
             <div className="note wa">
               請求の残高の合計が、帳簿の売掛金 {yen(data.ledger_balance)} 円と{' '}
               {yen(Math.abs(data.total_balance - data.ledger_balance))}{' '}
-              円違います。請求を使わずに登録した売掛金の仕訳か、期首から残る請求の登録漏れがあります。{' '}
+              円違います。請求を使わずに登録した売掛金の仕訳か、期首残高の売掛金の入力漏れ、期首から残る請求の登録漏れがあります。{' '}
               <Link
                 to={`/books/reports?tab=ledger&account=accounts_receivable&from=${year.year}-01-01&to=${day}`}
               >
@@ -344,54 +345,6 @@ function VoidSettlementDialog({ id, onClose }: { id: string; onClose: () => void
       onClose={onClose}
       onSubmit={(reason) => run.mutate(reason, { onSuccess: onClose })}
     />
-  )
-}
-
-function ReasonDialog({
-  title,
-  text,
-  pending,
-  error,
-  onClose,
-  onSubmit,
-}: {
-  title: string
-  text: string
-  pending: boolean
-  error: unknown
-  onClose: () => void
-  onSubmit: (reason: string) => void
-}) {
-  const [reason, setReason] = useState('')
-  return (
-    <Dialog title={title} onClose={onClose}>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          onSubmit(reason.trim())
-        }}
-      >
-        <p>{text}</p>
-        <Field label="取り消しの理由（必須）">
-          <input
-            className="in"
-            required
-            maxLength={200}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-        </Field>
-        <ErrorNote error={error} />
-        <div className="row end" style={{ marginTop: 14 }}>
-          <button type="button" className="btn" onClick={onClose}>
-            やめる
-          </button>
-          <button type="submit" className="btn pri" disabled={!reason.trim() || pending}>
-            取り消す
-          </button>
-        </div>
-      </form>
-    </Dialog>
   )
 }
 

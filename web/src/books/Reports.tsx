@@ -437,7 +437,12 @@ function LedgerTab() {
   )
 }
 
-const FILES = { journal: '仕訳帳', ledger: '総勘定元帳', 'receivable-ledger': '売掛帳' }
+const FILES = {
+  journal: '仕訳帳',
+  ledger: '総勘定元帳',
+  'receivable-ledger': '売掛帳',
+  'fixed-asset-register': '固定資産台帳',
+}
 
 /** 帳簿の 1 年分のファイル。 */
 export function LedgerFiles({ name }: { name: keyof typeof FILES }) {

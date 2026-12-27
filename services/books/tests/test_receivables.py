@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 from books.usecase import integrity, receivables, settlements
 from books.usecase.context import Context
+from books.usecase.values import VoidInput
 from conftest import Api
 from hypothesis import given
 from hypothesis import strategies as st
@@ -265,6 +266,9 @@ def test_opening_invoice_has_no_sale(api: Api, partner: str) -> None:
     loss = {"bad_debt_amount": 110000, "settled_on": "2026-06-30"}
     problem = _settle(api, invoice, 422, **loss)
     assert problem["code"] == "bad_debt_tax_category_required"
+    for wrong in ("purchase_taxable_standard", "sale_taxable_standard"):
+        problem = _settle(api, invoice, 422, **loss, bad_debt_tax_category_code=wrong)
+        assert problem["code"] == "invalid_bad_debt_tax_category"
     result = _settle(api, invoice, **loss, bad_debt_tax_category_code="purchase_out_of_scope")
     assert result["invoices"][0]["balance_amount"] == 0
 
@@ -292,6 +296,38 @@ def test_bad_debt_is_split_by_tax_rate(api: Api, partner: str) -> None:
     assert result["invoices"][0]["balance_amount"] == 25000
 
 
+def test_accounts_that_break_the_ledger_are_rejected(api: Api, partner: str, invoice: Any) -> None:
+    for code in ("accounts_receivable", "cash", "supplies"):
+        lines = [{"account_code": code, "amount": 110000}]
+        body = _invoice(partner, invoice_no="x", sales_lines=lines)
+        problem = api.post("/invoices", body, 422)
+        assert problem["errors"][0]["pointer"] == "/sales_lines/0/account_code"
+    problem = _settle(
+        api,
+        invoice,
+        422,
+        cash_amount=1000,
+        cash_account_code="cash",
+        extra_lines=[{"account_code": "accounts_receivable", "amount": 500}],
+    )
+    assert problem["code"] == "invalid_extra_line"
+
+
+def test_fee_is_a_purchase_from_the_payer(api: Api, partner: str, invoice: Any) -> None:
+    def fee(**extra: Any) -> Any:
+        result = _settle(api, invoice, fee_amount=100, cash_account_code="cash", **extra)
+        return result["entry"]["lines"][0]
+
+    line = fee()
+    assert (line["account_code"], line["partner_id"]) == ("fees", partner)
+    assert line["invoice_status"] == "TRANSITIONAL"
+    registration = {"registration_no": "T1234567890123", "valid_from": "2023-10-01"}
+    api.patch(f"/partners/{partner}", {"invoice_registrations": [registration]})
+    # 登録番号があるだけでは、控除できるとはみなさない
+    assert fee()["invoice_status"] == "NONE"
+    assert fee(fee_invoice_status="QUALIFIED")["invoice_status"] == "QUALIFIED"
+
+
 def test_fee_can_be_a_discount(api: Api, invoice: Any) -> None:
     result = _settle(
         api,
@@ -314,6 +350,10 @@ def test_withholdings(api: Api, partner: str, invoice: Any) -> None:
     # 一部だけ入金した
     _settle(api, invoice, cash_amount=40000, withholding_amount=4084, cash_account_code="cash")
     assert total() == (110000, 10210, 6126)
+    # 見込みの残りは、残高を超えない
+    extra = _settle(api, invoice, cash_amount=62000, cash_account_code="cash")
+    assert total() == (110000, 8000, 3916)
+    api.post(f"/settlements/{extra['settlement']['id']}/void", {"reason": "x"})
     # 翌年の入金でも、発生した年分の額になる。実際の額が見込みと違えば示す
     api.post("/fiscal-years", {"year": 2027})
     last = _settle(
@@ -580,12 +620,10 @@ def test_balances_agree_after_any_operations(api: Api, steps: list[Any]) -> None
                     )
                     settled.append(result.settlement.id)
                 elif action == "void_settlement" and settled:
-                    settlements.void(
-                        ctx, settled[target % len(settled)], receivables.VoidInput(reason="x")
-                    )
+                    settlements.void(ctx, settled[target % len(settled)], VoidInput(reason="x"))
                 elif action == "void_invoice" and invoices:
                     receivables.void_invoice(
-                        ctx, invoices[target % len(invoices)], receivables.VoidInput(reason="x")
+                        ctx, invoices[target % len(invoices)], VoidInput(reason="x")
                     )
             except Problem:
                 # 残高を超えるなど、決まりに合わない操作は、何も変えずに断る

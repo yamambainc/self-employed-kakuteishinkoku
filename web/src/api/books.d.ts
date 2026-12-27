@@ -22,6 +22,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books/v1/fiscal-years/{year}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** 廃業した日の変更 */
+        patch: operations["updateFiscalYear"];
+        trace?: never;
+    };
     "/api/books/v1/fiscal-years/{year}/settings": {
         parameters: {
             query?: never;
@@ -765,6 +782,214 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books/v1/fixed-assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 固定資産の一覧 */
+        get: operations["listFixedAssets"];
+        put?: never;
+        /** 固定資産の登録 */
+        post: operations["createFixedAsset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/fixed-assets/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 選べる償却の処理と、その理由 */
+        get: operations["listTreatments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/fixed-assets/unregistered": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 台帳に無い、固定資産の取得 */
+        get: operations["listUnregisteredAssets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/fixed-assets/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 登録する前の、償却の予定 */
+        post: operations["previewFixedAsset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/fixed-assets/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 固定資産の取得 */
+        get: operations["getFixedAsset"];
+        /** 固定資産の変更 */
+        put: operations["updateFixedAsset"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/fixed-assets/{asset_id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 誤って登録した固定資産の取り消し */
+        post: operations["voidFixedAsset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/fixed-assets/{asset_id}/disposal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 除却、売却、家事への転用 */
+        post: operations["disposeFixedAsset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/fixed-assets/{asset_id}/disposal/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 除却、売却、家事への転用の取り消し */
+        post: operations["voidFixedAssetDisposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/fiscal-years/{year}/depreciation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 償却の計算結果 */
+        get: operations["getDepreciation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/apportionment-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 按分の割合の一覧 */
+        get: operations["listApportionmentRules"];
+        put?: never;
+        /** 按分の割合の登録 */
+        post: operations["createApportionmentRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/apportionment-rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** 按分の割合の変更 */
+        patch: operations["updateApportionmentRule"];
+        trace?: never;
+    };
+    "/api/books/v1/fiscal-years/{year}/adjustments/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 決算の仕訳の計算と、登録の状態 */
+        get: operations["getAdjustment"];
+        put?: never;
+        /** 決算の仕訳の登録と作り直し */
+        post: operations["applyAdjustment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/books/v1/reports/balance-sheet": {
         parameters: {
             query?: never;
@@ -927,6 +1152,20 @@ export interface components {
             /** Amount */
             amount: number;
         };
+        /**
+         * AccountCheck
+         * @description 台帳の期末の未償却残高と、科目の残高の比べ。
+         */
+        AccountCheck: {
+            /** Account Code */
+            account_code: string;
+            /** Account Name */
+            account_name: string;
+            /** Register Amount */
+            register_amount: number;
+            /** Ledger Amount */
+            ledger_amount: number;
+        };
         /** AccountInput */
         AccountInput: {
             /** Code */
@@ -953,6 +1192,24 @@ export interface components {
             default_tax_category?: string | null;
             /** Is Active */
             is_active?: boolean | null;
+        };
+        /** AdjustmentPlan */
+        AdjustmentPlan: {
+            /** Year */
+            year: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "NONE" | "MISSING" | "STALE" | "CURRENT";
+            /** Input Hash */
+            input_hash: string;
+            /** Entries */
+            entries: components["schemas"]["PlannedEntry"][];
+            /** Registered */
+            registered: components["schemas"]["JournalEntry"][];
+            /** Problems */
+            problems: components["schemas"]["CalculationProblem"][];
         };
         /**
          * Allocated
@@ -1000,6 +1257,171 @@ export interface components {
              * @default 0
              */
             bad_debt_amount: number;
+        };
+        /** ApplyInput */
+        ApplyInput: {
+            /** Expected Input Hash */
+            expected_input_hash: string;
+        };
+        /** ApportionmentRule */
+        ApportionmentRule: {
+            /** Account Code */
+            account_code: string;
+            /** Partner Id */
+            partner_id?: string | null;
+            /** Business Num */
+            business_num: number;
+            /** Business Den */
+            business_den: number;
+            /**
+             * Timing
+             * @enum {string}
+             */
+            timing: "ENTRY" | "YEAR_END";
+            /** Basis Note */
+            basis_note: string;
+            /**
+             * Valid From
+             * Format: date
+             */
+            valid_from: string;
+            /**
+             * Valid To
+             * Format: date
+             * @default 9999-12-31
+             */
+            valid_to: string;
+            /** Id */
+            id: string;
+            /** Account Name */
+            account_name: string;
+            /** Partner Name */
+            partner_name: string | null;
+        };
+        /** ApportionmentRuleInput */
+        ApportionmentRuleInput: {
+            /** Account Code */
+            account_code: string;
+            /** Partner Id */
+            partner_id?: string | null;
+            /** Business Num */
+            business_num: number;
+            /** Business Den */
+            business_den: number;
+            /**
+             * Timing
+             * @enum {string}
+             */
+            timing: "ENTRY" | "YEAR_END";
+            /** Basis Note */
+            basis_note: string;
+            /**
+             * Valid From
+             * Format: date
+             */
+            valid_from: string;
+            /**
+             * Valid To
+             * Format: date
+             * @default 9999-12-31
+             */
+            valid_to: string;
+        };
+        /** ApportionmentRuleList */
+        ApportionmentRuleList: {
+            /** Items */
+            items: components["schemas"]["ApportionmentRule"][];
+        };
+        /** ApportionmentRulePatch */
+        ApportionmentRulePatch: {
+            /** Business Num */
+            business_num?: number | null;
+            /** Business Den */
+            business_den?: number | null;
+            /** Timing */
+            timing?: ("ENTRY" | "YEAR_END") | null;
+            /** Basis Note */
+            basis_note?: string | null;
+            /** Valid From */
+            valid_from?: string | null;
+            /** Valid To */
+            valid_to?: string | null;
+        };
+        /** AssetInput */
+        AssetInput: {
+            /** Name */
+            name: string;
+            /**
+             * Quantity
+             * @default 1
+             */
+            quantity: number;
+            /** Account Code */
+            account_code: string;
+            /**
+             * Asset Class
+             * @enum {string}
+             */
+            asset_class: "BUILDING" | "BUILDING_FIXTURES" | "STRUCTURE" | "MACHINERY" | "VEHICLE" | "TOOLS" | "INTANGIBLE" | "DEFERRED";
+            /**
+             * Acquired On
+             * Format: date
+             */
+            acquired_on: string;
+            /**
+             * Service Started On
+             * Format: date
+             */
+            service_started_on: string;
+            /** Acquisition Amount */
+            acquisition_amount: number;
+            /**
+             * Treatment
+             * @enum {string}
+             */
+            treatment: "EXPENSE" | "LUMP_SUM_3Y" | "SMALL_ASSET_SPECIAL" | "STRAIGHT_LINE" | "DECLINING_BALANCE" | "DEFERRED_EQUAL" | "DEFERRED_OPTIONAL";
+            /** Useful Life Years */
+            useful_life_years?: number | null;
+            /** Useful Life Note */
+            useful_life_note?: string | null;
+            /**
+             * Is Rental
+             * @default false
+             */
+            is_rental: boolean;
+            /**
+             * Is Short Lived
+             * @default false
+             */
+            is_short_lived: boolean;
+            /** Acquisition Entry Id */
+            acquisition_entry_id?: string | null;
+            /**
+             * Is Converted
+             * @default false
+             */
+            is_converted: boolean;
+            /** Opening Year */
+            opening_year?: number | null;
+            /** Opening Book Amount */
+            opening_book_amount?: number | null;
+            /** Opening Revised Cost Amount */
+            opening_revised_cost_amount?: number | null;
+            /**
+             * Usages
+             * @default []
+             */
+            usages: components["schemas"]["UsagePeriod"][];
+            /**
+             * Optional Amounts
+             * @default []
+             */
+            optional_amounts: components["schemas"]["OptionalAmount"][];
+        };
+        /** AssetList */
+        AssetList: {
+            /** Items */
+            items: components["schemas"]["FixedAsset"][];
         };
         /** AssetTrend */
         AssetTrend: {
@@ -1105,6 +1527,36 @@ export interface components {
             source_id?: string | null;
         };
         /**
+         * CalculationProblem
+         * @description 計算できない理由。
+         */
+        CalculationProblem: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /** Target Id */
+            target_id?: string | null;
+        };
+        /**
+         * CalculationStep
+         * @description 計算の 1 つの段階の、式、入力、結果、根拠の税マスタ。
+         */
+        CalculationStep: {
+            /** Formula */
+            formula: string;
+            /** Inputs */
+            inputs: {
+                [key: string]: number | string;
+            };
+            /** Result */
+            result: number;
+            /** Target */
+            target: string;
+            /** Sources */
+            sources: components["schemas"]["RuleSource"][];
+        };
+        /**
          * Candidate
          * @description 入金の額に一致する、請求の組。
          */
@@ -1155,6 +1607,72 @@ export interface components {
         CorrectionResult: {
             reversal: components["schemas"]["JournalEntry"];
             entry: components["schemas"]["JournalEntry"];
+        };
+        /** DepreciationItem */
+        DepreciationItem: {
+            asset: components["schemas"]["FixedAsset"];
+            result: components["schemas"]["YearDepreciation"];
+        };
+        /** DepreciationReport */
+        DepreciationReport: {
+            plan: components["schemas"]["AdjustmentPlan"];
+            /** Items */
+            items: components["schemas"]["DepreciationItem"][];
+            /** Accounts */
+            accounts: components["schemas"]["AccountCheck"][];
+            /** Special Limit Amount */
+            special_limit_amount: number;
+            /** Special Used Amount */
+            special_used_amount: number;
+        };
+        /** Disposal */
+        Disposal: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "RETIRED" | "SOLD" | "PRIVATE_USE";
+            /**
+             * Disposed On
+             * Format: date
+             */
+            disposed_on: string;
+            /** Proceeds Amount */
+            proceeds_amount: number;
+            /** Expense Amount */
+            expense_amount: number;
+            /** Entries */
+            entries: components["schemas"]["EntryRef"][];
+        };
+        /** DisposalInput */
+        DisposalInput: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "RETIRED" | "SOLD" | "PRIVATE_USE";
+            /**
+             * Disposed On
+             * Format: date
+             */
+            disposed_on: string;
+            /**
+             * Proceeds Amount
+             * @default 0
+             */
+            proceeds_amount: number;
+            /**
+             * Expense Amount
+             * @default 0
+             */
+            expense_amount: number;
+            /** Cash Account Code */
+            cash_account_code?: string | null;
+            /**
+             * Tax Category Code
+             * @default sale_taxable_standard
+             */
+            tax_category_code: string;
         };
         /** Document */
         Document: {
@@ -1286,7 +1804,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "OPENING" | "INVOICE" | "SETTLEMENT";
+            kind: "OPENING" | "INVOICE" | "SETTLEMENT" | "ASSET" | "DISPOSAL" | "DEPRECIATION" | "APPORTIONMENT";
             /** Id */
             id: string;
         };
@@ -1351,6 +1869,91 @@ export interface components {
         FiscalYearList: {
             /** Items */
             items: components["schemas"]["FiscalYear"][];
+        };
+        /** FixedAsset */
+        FixedAsset: {
+            /** Name */
+            name: string;
+            /**
+             * Quantity
+             * @default 1
+             */
+            quantity: number;
+            /** Account Code */
+            account_code: string;
+            /**
+             * Asset Class
+             * @enum {string}
+             */
+            asset_class: "BUILDING" | "BUILDING_FIXTURES" | "STRUCTURE" | "MACHINERY" | "VEHICLE" | "TOOLS" | "INTANGIBLE" | "DEFERRED";
+            /**
+             * Acquired On
+             * Format: date
+             */
+            acquired_on: string;
+            /**
+             * Service Started On
+             * Format: date
+             */
+            service_started_on: string;
+            /** Acquisition Amount */
+            acquisition_amount: number;
+            /**
+             * Treatment
+             * @enum {string}
+             */
+            treatment: "EXPENSE" | "LUMP_SUM_3Y" | "SMALL_ASSET_SPECIAL" | "STRAIGHT_LINE" | "DECLINING_BALANCE" | "DEFERRED_EQUAL" | "DEFERRED_OPTIONAL";
+            /** Useful Life Years */
+            useful_life_years?: number | null;
+            /** Useful Life Note */
+            useful_life_note?: string | null;
+            /**
+             * Is Rental
+             * @default false
+             */
+            is_rental: boolean;
+            /**
+             * Is Short Lived
+             * @default false
+             */
+            is_short_lived: boolean;
+            /** Acquisition Entry Id */
+            acquisition_entry_id?: string | null;
+            /**
+             * Is Converted
+             * @default false
+             */
+            is_converted: boolean;
+            /** Opening Year */
+            opening_year?: number | null;
+            /** Opening Book Amount */
+            opening_book_amount?: number | null;
+            /** Opening Revised Cost Amount */
+            opening_revised_cost_amount?: number | null;
+            /**
+             * Usages
+             * @default []
+             */
+            usages: components["schemas"]["UsagePeriod"][];
+            /**
+             * Optional Amounts
+             * @default []
+             */
+            optional_amounts: components["schemas"]["OptionalAmount"][];
+            /** Id */
+            id: string;
+            /** Account Name */
+            account_name: string;
+            /** Private Use Reduction Amount */
+            private_use_reduction_amount: number;
+            acquisition_entry: components["schemas"]["EntryRef"] | null;
+            /** History */
+            history: components["schemas"]["YearDepreciation"][];
+            disposal: components["schemas"]["Disposal"] | null;
+            /** Is Fixed */
+            is_fixed: boolean;
+            /** Voided At */
+            voided_at: string | null;
         };
         /** Health */
         Health: {
@@ -1957,6 +2560,25 @@ export interface components {
             /** Amount */
             amount: number;
         };
+        /** OptionList */
+        OptionList: {
+            /** Items */
+            items: components["schemas"]["TreatmentOption"][];
+            /** Special Limit Amount */
+            special_limit_amount: number;
+            /** Special Used Amount */
+            special_used_amount: number;
+        };
+        /**
+         * OptionalAmount
+         * @description 開業費の、利用者が決めた年分ごとの償却の額。
+         */
+        OptionalAmount: {
+            /** Year */
+            year: number;
+            /** Amount */
+            amount: number;
+        };
         /** Partner */
         Partner: {
             /** Name */
@@ -2046,6 +2668,43 @@ export interface components {
              * Format: date
              */
             to: string;
+        };
+        /**
+         * PlannedEntry
+         * @description 計算の結果から作る仕訳。key は、同じ対象の仕訳を見分ける値。
+         */
+        PlannedEntry: {
+            /** Key */
+            key: string;
+            /**
+             * Entry Date
+             * Format: date
+             */
+            entry_date: string;
+            /** Description */
+            description: string;
+            /** Lines */
+            lines: components["schemas"]["PlannedLine"][];
+        };
+        /** PlannedLine */
+        PlannedLine: {
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "DEBIT" | "CREDIT";
+            /** Account Code */
+            account_code: string;
+            /** Amount */
+            amount: number;
+            /** Partner Id */
+            partner_id?: string | null;
+            /** Tax Category Code */
+            tax_category_code?: string | null;
+            /** Tax Date */
+            tax_date?: string | null;
+            /** Invoice Status */
+            invoice_status?: ("QUALIFIED" | "LEDGER_ONLY" | "TRANSITIONAL" | "NONE") | null;
         };
         /**
          * PostingInput
@@ -2211,6 +2870,13 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** RuleSource */
+        RuleSource: {
+            /** Title */
+            title: string;
+            /** Url */
+            url: string;
+        };
         /** SalesLine */
         SalesLine: {
             /**
@@ -2222,6 +2888,15 @@ export interface components {
             amount: number;
             /** Tax Category Code */
             tax_category_code?: string | null;
+        };
+        /**
+         * Schedule
+         * @description 登録する前に示す、償却の予定。
+         */
+        Schedule: {
+            asset: components["schemas"]["FixedAsset"];
+            /** Years */
+            years: components["schemas"]["YearDepreciation"][];
         };
         /** Settings */
         Settings: {
@@ -2297,6 +2972,8 @@ export interface components {
              * @default false
              */
             fee_is_discount: boolean;
+            /** Fee Invoice Status */
+            fee_invoice_status?: ("QUALIFIED" | "LEDGER_ONLY" | "TRANSITIONAL" | "NONE") | null;
             /** Bad Debt Tax Category Code */
             bad_debt_tax_category_code?: string | null;
             /**
@@ -2517,6 +3194,20 @@ export interface components {
             items: components["schemas"]["Transaction"][];
             counts: components["schemas"]["StatusCounts"];
         };
+        /** TreatmentOption */
+        TreatmentOption: {
+            /**
+             * Treatment
+             * @enum {string}
+             */
+            treatment: "EXPENSE" | "LUMP_SUM_3Y" | "SMALL_ASSET_SPECIAL" | "STRAIGHT_LINE" | "DECLINING_BALANCE" | "DEFERRED_EQUAL" | "DEFERRED_OPTIONAL";
+            /** Name */
+            name: string;
+            /** Is Available */
+            is_available: boolean;
+            /** Note */
+            note: string | null;
+        };
         /** TrendAccount */
         TrendAccount: {
             /** Account Code */
@@ -2542,7 +3233,46 @@ export interface components {
             /** Net Amount */
             net_amount: number;
         };
-        /** VoidInput */
+        /**
+         * UnregisteredEntry
+         * @description 固定資産の科目を増やしたのに、台帳に無い取得。
+         */
+        UnregisteredEntry: {
+            entry: components["schemas"]["JournalEntry"];
+            /** Account Code */
+            account_code: string;
+            /** Account Name */
+            account_name: string;
+            /** Amount */
+            amount: number;
+        };
+        /** UnregisteredList */
+        UnregisteredList: {
+            /** Items */
+            items: components["schemas"]["UnregisteredEntry"][];
+        };
+        /** UsagePeriod */
+        UsagePeriod: {
+            /** Business Num */
+            business_num: number;
+            /** Business Den */
+            business_den: number;
+            /**
+             * Valid From
+             * Format: date
+             */
+            valid_from: string;
+            /**
+             * Valid To
+             * Format: date
+             * @default 9999-12-31
+             */
+            valid_to: string;
+        };
+        /**
+         * VoidInput
+         * @description 取り消しの理由。
+         */
         VoidInput: {
             /** Reason */
             reason: string;
@@ -2572,6 +3302,28 @@ export interface components {
             /** Unreceived Total */
             unreceived_total: number;
         };
+        /** YearDepreciation */
+        YearDepreciation: {
+            /** Year */
+            year: number;
+            /** Opening Book Amount */
+            opening_book_amount: number;
+            /** Months */
+            months: number;
+            /** Depreciation Amount */
+            depreciation_amount: number;
+            /** Business Num */
+            business_num: number;
+            /** Business Den */
+            business_den: number;
+            /** Expense Amount */
+            expense_amount: number;
+            /** Closing Book Amount */
+            closing_book_amount: number;
+            /** Steps */
+            steps: components["schemas"]["CalculationStep"][];
+            entry: components["schemas"]["EntryRef"] | null;
+        };
         /**
          * YearInput
          * @description 最初の年分では settings と book_start_date を必須とする。次からは直前の年分を写す。
@@ -2587,6 +3339,14 @@ export interface components {
              * @default false
              */
             is_opening_year: boolean;
+        };
+        /**
+         * YearPatch
+         * @description 廃業した日。空にすると、廃業を取り消す。
+         */
+        YearPatch: {
+            /** Closed Business On */
+            closed_business_on: string | null;
         };
         /** LinkInput */
         books__usecase__documents__LinkInput: {
@@ -2693,6 +3453,52 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FiscalYear"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    updateFiscalYear: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["YearPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5195,6 +6001,722 @@ export interface operations {
             };
         };
     };
+    listFixedAssets: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetList"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    createFixedAsset: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixedAsset"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    listTreatments: {
+        parameters: {
+            query: {
+                asset_class: "BUILDING" | "BUILDING_FIXTURES" | "STRUCTURE" | "MACHINERY" | "VEHICLE" | "TOOLS" | "INTANGIBLE" | "DEFERRED";
+                acquired_on: string;
+                service_started_on: string;
+                acquisition_amount: number;
+                is_rental?: boolean;
+                is_short_lived?: boolean;
+                asset_id?: string | null;
+            };
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OptionList"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    listUnregisteredAssets: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnregisteredList"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    previewFixedAsset: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    getFixedAsset: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixedAsset"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    updateFixedAsset: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixedAsset"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    voidFixedAsset: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-actor"?: string | null;
+            };
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixedAsset"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    disposeFixedAsset: {
+        parameters: {
+            query?: {
+                /** @description 検査と結果だけを返し、何も保存しない */
+                dry_run?: boolean;
+            };
+            header: {
+                "idempotency-key": string;
+                "x-actor"?: string | null;
+            };
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DisposalInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixedAsset"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    voidFixedAssetDisposal: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-actor"?: string | null;
+            };
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixedAsset"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    getDepreciation: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepreciationReport"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    listApportionmentRules: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApportionmentRuleList"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    createApportionmentRule: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApportionmentRuleInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApportionmentRule"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    updateApportionmentRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApportionmentRulePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApportionmentRule"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    getAdjustment: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                year: number;
+                kind: "depreciation" | "apportionment";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdjustmentPlan"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    applyAdjustment: {
+        parameters: {
+            query?: {
+                /** @description 検査と結果だけを返し、何も保存しない */
+                dry_run?: boolean;
+            };
+            header: {
+                "idempotency-key": string;
+                "x-actor"?: string | null;
+            };
+            path: {
+                year: number;
+                kind: "depreciation" | "apportionment";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdjustmentPlan"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
     getBalanceSheet: {
         parameters: {
             query: {
@@ -5381,7 +6903,7 @@ export interface operations {
             };
             path: {
                 year: number;
-                name: "journal" | "ledger" | "receivable-ledger";
+                name: "journal" | "ledger" | "receivable-ledger" | "fixed-asset-register";
             };
             cookie?: never;
         };

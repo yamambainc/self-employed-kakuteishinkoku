@@ -59,7 +59,8 @@ def test_schedule_is_shown_before_registering(api: Api) -> None:
         (y["year"], y["depreciation_amount"], y["expense_amount"], y["closing_book_amount"])
         for y in schedule["years"][:3]
     ] == [(2026, 5025, 4020, 144975), (2027, 10050, 8040, 134925), (2028, 10050, 8040, 124875)]
-    assert schedule["years"][-1]["closing_book_amount"] == 1
+    last = schedule["years"][-1]
+    assert (last["year"], last["closing_book_amount"]) == (2041, 1)
     assert schedule["years"][0]["steps"][0]["sources"][0]["url"].startswith("https://")
     assert api.get("/fixed-assets")["items"] == []
 
@@ -189,11 +190,14 @@ def test_registration_is_checked(api: Api) -> None:
         ({"useful_life_years": None}, "/useful_life_years"),
         ({"treatment": "LUMP_SUM_3Y", "acquisition_amount": 200000}, "/treatment"),
         ({"acquired_on": "2020-01-01", "service_started_on": "2020-01-01"}, "/opening_year"),
-        ({"acquisition_entry_id": entry["id"], "acquisition_amount": 150001}, None),  # type: ignore[list-item]
+        (
+            {"acquisition_entry_id": entry["id"], "acquisition_amount": 150001},
+            "/acquisition_entry_id",
+        ),
     ]
     for change, pointer in cases:
         problem = api.post("/fixed-assets", _asset(**change), 422)
-        assert problem["errors"][0]["pointer"] == (pointer or "/acquisition_entry_id"), change
+        assert problem["errors"][0]["pointer"] == (pointer), change
     # 1 つの仕訳の額を、2 つの資産に重ねて使えない
     api.post("/fixed-assets", _asset(acquisition_entry_id=entry["id"]))
     problem = api.post("/fixed-assets", _asset(acquisition_entry_id=entry["id"]), 422)

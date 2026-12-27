@@ -15,7 +15,7 @@ from sqlalchemy import ColumnElement, Row, and_, func, select
 from books.store import schema
 from books.usecase import balances, journal, masters
 from books.usecase.context import Context
-from books.usecase.values import MAX_AMOUNT
+from books.usecase.values import MAX_AMOUNT, VoidInput
 from books.usecase.years import first_book_day, get_year, year_closed
 
 
@@ -50,10 +50,6 @@ class InvoicePatch(Input):
     withholding_amount: int | None = Field(default=None, ge=0, le=MAX_AMOUNT)
     description: str | None = Field(default=None, max_length=200)
     sales_lines: list[SalesLine] | None = Field(default=None, max_length=20)
-
-
-class VoidInput(Input):
-    reason: str = Field(min_length=1, max_length=200)
 
 
 class Allocated(Output):
@@ -275,6 +271,16 @@ def _check(ctx: Context, data: InvoiceFields, invoice_id: str | None = None) -> 
             "源泉徴収の見込みの額が、請求の額より大きくなっています",
             [("/withholding_amount", "請求の額以下にしてください")],
         )
+    for i, line in enumerate(data.sales_lines):
+        account = masters.check_account_code(
+            ctx, line.account_code, f"/sales_lines/{i}/account_code"
+        )
+        if account.category != "REVENUE":
+            raise unprocessable(
+                "invalid_invoice",
+                "売上の科目を確かめてください",
+                [(f"/sales_lines/{i}/account_code", "売上などの、収益の科目を選んでください")],
+            )
     v = schema.invoice
     if (
         data.invoice_no
@@ -452,7 +458,7 @@ def withholdings(ctx: Context, year: int) -> WithholdingList:
         if x.is_opening:
             continue
         settled = sum(a.withholding_amount for a in x.allocations)
-        rest = max(0, x.withholding_amount - settled) if x.balance_amount else 0
+        rest = expected_withholding(x)
         if settled + rest:
             total = totals[x.partner_id]
             total[0] += x.total_amount
@@ -483,6 +489,12 @@ def withholdings(ctx: Context, year: int) -> WithholdingList:
         withheld_total=sum(x.withheld_amount for x in items),
         unreceived_total=sum(x.unreceived_amount for x in items),
     )
+
+
+def expected_withholding(invoice: Invoice) -> int:
+    """見込みの源泉徴収の額のうち、まだ消し込んでいない額。残高より多くはならない。"""
+    done = sum(a.withholding_amount for a in invoice.allocations)
+    return min(invoice.balance_amount, max(0, invoice.withholding_amount - done))
 
 
 def _direct(ctx: Context, year: int) -> list[tuple[str, int, int]]:

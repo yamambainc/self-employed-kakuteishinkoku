@@ -1,9 +1,10 @@
 """入金と請求の消込。"""
 
+import heapq
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from datetime import date
-from itertools import combinations
 from typing import Self
 
 from pydantic import Field, model_validator
@@ -17,13 +18,21 @@ from books.domain.names import normalize_or_none
 from books.store import schema
 from books.usecase import journal, masters, receivables, transactions
 from books.usecase.context import Context
-from books.usecase.values import MAX_AMOUNT
+from books.usecase.values import MAX_AMOUNT, VoidInput
 
 # 振込手数料とみなす差額の上限。一般的な振込手数料を含み、請求の誤りを見逃しにくい額とする
 MAX_FEE = 1000
 MAX_CANDIDATES = 5
 # 組み合わせを探す請求の数の上限。これより多ければ、古いものから選ぶ
 MAX_COMBINED = 12
+
+# 貸倒れの行に付けられる税区分
+BAD_DEBT_CATEGORIES = {
+    "bad_debt_taxable_standard",
+    "bad_debt_taxable_reduced_food",
+    "bad_debt_taxable_reduced_news",
+    "purchase_out_of_scope",
+}
 
 Amount = Field(default=0, ge=0, le=MAX_AMOUNT)
 
@@ -65,6 +74,8 @@ class SettlementInput(Input):
     extra_lines: list[ExtraLine] = Field(default=[], max_length=20)
     # 差し引かれた振込手数料を、支払手数料でなく、売上の値引きとして扱う
     fee_is_discount: bool = False
+    # 支払手数料にするときの、控除の根拠。省くと、適格請求書は無いものとする
+    fee_invoice_status: journal.InvoiceStatus | None = None
     # 帳簿の開始より前の請求を貸倒れにするときの、税区分
     bad_debt_tax_category_code: str | None = None
     # この入金と同じ動きを表さないと確認した、登録済みの仕訳
@@ -128,6 +139,14 @@ class CandidateList(Output):
 
 
 def settle(ctx: Context, data: SettlementInput) -> SettlementResult:
+    receivable = masters.role_account(ctx, "RECEIVABLE").code
+    for i, line in enumerate(data.extra_lines):
+        if line.account_code == receivable:
+            raise unprocessable(
+                "invalid_extra_line",
+                "請求より多い入金の科目を確かめてください",
+                [(f"/extra_lines/{i}/account_code", "売掛金は、請求の割り当てで減らしてください")],
+            )
     invoices = _invoices(ctx, data)
     account, received = _received(ctx, data)
     allocated = sum(a.cash_amount for a in data.allocations)
@@ -272,7 +291,7 @@ def _lines(
                 )
             )
         if a.fee_amount:
-            debits += _fee_lines(data, a.fee_amount, invoice)
+            debits += _fee_lines(ctx, data, a.fee_amount, invoice)
         if a.bad_debt_amount:
             debits += _bad_debt_lines(ctx, data, a.bad_debt_amount, invoice)
         credits.append(
@@ -289,10 +308,26 @@ def _lines(
 
 
 def _fee_lines(
-    data: SettlementInput, amount: int, invoice: receivables.Invoice
+    ctx: Context, data: SettlementInput, amount: int, invoice: receivables.Invoice
 ) -> list[journal.LineInput]:
     if not data.fee_is_discount:
-        return [journal.LineInput(side="DEBIT", account_code="fees", amount=amount)]
+        # 請求先に立て替えてもらった手数料なので、請求先からの仕入になる
+        status = data.fee_invoice_status or journal.default_invoice_status(
+            ctx, invoice.partner_id, data.settled_on
+        )
+        if data.fee_invoice_status is None and status == "QUALIFIED":
+            # 登録番号があるだけでは、請求先の適格請求書を受け取ったことにならない
+            status = "NONE"
+        return [
+            journal.LineInput(
+                side="DEBIT",
+                account_code="fees",
+                amount=amount,
+                partner_id=invoice.partner_id,
+                tax_category_code="purchase_taxable_standard",
+                invoice_status=status,
+            )
+        ]
     if invoice.is_opening:
         raise unprocessable(
             "discount_not_allowed",
@@ -341,6 +376,12 @@ def _bad_debt_lines(
                 "bad_debt_tax_category_required",
                 "帳簿の開始日より前の請求です。貸倒れの税区分を選んでください",
                 [("/bad_debt_tax_category_code", "必須です")],
+            )
+        if data.bad_debt_tax_category_code not in BAD_DEBT_CATEGORIES:
+            raise unprocessable(
+                "invalid_bad_debt_tax_category",
+                "貸倒れに使えない税区分です",
+                [("/bad_debt_tax_category_code", "課税売上の貸倒れか、不課税を選んでください")],
             )
         parts[data.bad_debt_tax_category_code] = amount
     else:
@@ -399,7 +440,7 @@ def _result(ctx: Context, settlement_id: str) -> SettlementResult:
     )
 
 
-def void(ctx: Context, settlement_id: str, data: receivables.VoidInput) -> SettlementResult:
+def void(ctx: Context, settlement_id: str, data: VoidInput) -> SettlementResult:
     """反対仕訳を作り、割り当てを無効にする。もとの取引は、未仕訳に戻る。"""
     s = schema.settlement
     row = ctx.connection.execute(select(s).where(s.c.id == settlement_id)).one_or_none()
@@ -417,94 +458,142 @@ def void(ctx: Context, settlement_id: str, data: receivables.VoidInput) -> Settl
 # 候補
 
 
-def matched_partners(ctx: Context, transaction: transactions.Transaction) -> set[str]:
-    """相手の名前が、名前か別名と一致する取引先。"""
+@dataclass(frozen=True)
+class _Book:
+    """候補を探すために、1 回だけ読むデータ。"""
+
+    invoices: list[receivables.Invoice]
+    # 正規化した名前から、取引先の ID
+    partners: dict[str, set[str]]
+
+
+def _read(ctx: Context) -> _Book:
+    a, p = schema.partner_alias, schema.partner
+    partners: dict[str, set[str]] = defaultdict(set)
+    for partner_id, alias in ctx.connection.execute(select(a.c.partner_id, a.c.alias_norm)):
+        partners[alias].add(partner_id)
+    for r in ctx.connection.execute(select(p.c.id, p.c.name, p.c.name_kana)):
+        for name in (normalize_or_none(r.name), normalize_or_none(r.name_kana)):
+            if name:
+                partners[name].add(r.id)
+    return _Book(receivables.open_invoices(ctx, date.max), partners)
+
+
+def _matched(book: _Book, transaction: transactions.Transaction) -> set[str]:
     raw = [n for x in transaction.ledger_lines for n in (x.counterparty, x.description)]
     raw += [n for x in transaction.detail_lines for n in (x.counterparty, x.description)]
     names = {n for n in map(normalize_or_none, raw) if n}
-    if not names:
-        return set()
-    a, p = schema.partner_alias, schema.partner
-    c = ctx.connection
-    found = set(c.execute(select(a.c.partner_id).where(a.c.alias_norm.in_(names))).scalars())
-    for r in c.execute(select(p.c.id, p.c.name, p.c.name_kana)):
-        if names & {normalize_or_none(r.name), normalize_or_none(r.name_kana)}:
-            found.add(r.id)
-    return found
+    return {partner for name in names for partner in book.partners.get(name, ())}
+
+
+def matched_partners(ctx: Context, transaction: transactions.Transaction) -> set[str]:
+    """相手の名前が、名前か別名と一致する取引先。"""
+    return _matched(_read(ctx), transaction)
 
 
 def suggest(ctx: Context, transaction_id: str) -> CandidateList:
-    transaction = transactions.get(ctx, transaction_id)
-    return candidates(ctx, transaction)
+    return candidates(ctx, transactions.get(ctx, transaction_id))
 
 
 def candidates(ctx: Context, transaction: transactions.Transaction) -> CandidateList:
     """入金の額と一致する、同じ取引先の請求の組。"""
-    if transaction.entry or transaction.direction != "IN" or transaction.is_merged:
-        return CandidateList(partner_id=None, candidates=[])
-    matched = matched_partners(ctx, transaction)
-    by_partner: dict[str, list[receivables.Invoice]] = defaultdict(list)
-    for invoice in receivables.open_invoices(ctx, transaction.line_date):
-        by_partner[invoice.partner_id].append(invoice)
-    found = [
-        candidate
-        for partner_id, invoices in by_partner.items()
-        for candidate in _combine(
-            invoices[:MAX_COMBINED], transaction.amount, partner_id in matched
+    return _candidates(_read(ctx), transaction)
+
+
+@dataclass(frozen=True)
+class _Match:
+    """入金の額に合う、1 つの取引先の請求の組。"""
+
+    invoices: Sequence[receivables.Invoice]
+    # 請求ごとに引く、源泉徴収の額
+    taxes: Sequence[int]
+    fee: int
+    is_name_matched: bool
+
+    def output(self) -> Candidate:
+        rests = [x.balance_amount - t for x, t in zip(self.invoices, self.taxes, strict=True)]
+        # 手数料は、額の最も大きい請求から引く
+        largest = rests.index(max(rests))
+        return Candidate(
+            partner_id=self.invoices[0].partner_id,
+            partner_name=self.invoices[0].partner_name,
+            allocations=[
+                CandidateAllocation(
+                    invoice_id=x.id,
+                    invoice_no=x.invoice_no,
+                    accrual_date=x.accrual_date,
+                    cash_amount=rests[i] - (self.fee if i == largest else 0),
+                    withholding_amount=self.taxes[i],
+                    fee_amount=self.fee if i == largest else 0,
+                )
+                for i, x in enumerate(self.invoices)
+            ],
+            has_fee=self.fee > 0,
+            is_name_matched=self.is_name_matched,
         )
-    ]
-    found.sort(
-        key=lambda c: (
-            not c.is_name_matched,
-            c.has_fee,
-            len(c.allocations),
-            [a.accrual_date for a in c.allocations],
-        )
+
+
+def _candidates(book: _Book, transaction: transactions.Transaction) -> CandidateList:
+    matched = _matched(book, transaction)
+    found = heapq.nsmallest(
+        MAX_CANDIDATES,
+        _matches(book, transaction, matched),
+        key=lambda m: (
+            not m.is_name_matched,
+            m.fee > 0,
+            len(m.invoices),
+            [x.accrual_date for x in m.invoices],
+        ),
     )
     return CandidateList(
         partner_id=next(iter(matched)) if len(matched) == 1 else None,
-        candidates=found[:MAX_CANDIDATES],
+        candidates=[m.output() for m in found],
     )
 
 
-def _combine(
-    invoices: Sequence[receivables.Invoice], received: int, is_name_matched: bool
-) -> Iterable[Candidate]:
-    for size in range(1, len(invoices) + 1):
-        for group in combinations(invoices, size):
-            for with_tax in (True, False):
-                taxes = [_expected(x) if with_tax else 0 for x in group]
-                if with_tax and not any(taxes):
+def _matches(
+    book: _Book, transaction: transactions.Transaction, matched: set[str]
+) -> Iterable[_Match]:
+    if transaction.entry or transaction.direction != "IN" or transaction.is_merged:
+        return
+    by_partner: dict[str, list[receivables.Invoice]] = defaultdict(list)
+    for invoice in book.invoices:
+        if invoice.accrual_date <= transaction.line_date:
+            by_partner[invoice.partner_id].append(invoice)
+    for partner_id, found in by_partner.items():
+        invoices = found[:MAX_COMBINED]
+        withheld = [receivables.expected_withholding(x) for x in invoices]
+        for with_tax in (True, False) if any(withheld) else (False,):
+            taxes = withheld if with_tax else [0] * len(invoices)
+            rests = [x.balance_amount - tax for x, tax in zip(invoices, taxes, strict=True)]
+            for group in _groups(rests, transaction.amount):
+                if with_tax and not any(taxes[i] for i in group):
+                    # 源泉徴収の無い組は、もう一方の探し方で見つける
                     continue
-                rest = sum(x.balance_amount for x in group) - sum(taxes)
-                fee = rest - received
-                # 手数料は、額の最も大きい請求から引く
-                largest = max(range(size), key=lambda i: group[i].balance_amount - taxes[i])
-                if not 0 <= fee <= MAX_FEE or fee >= group[largest].balance_amount - taxes[largest]:
-                    continue
-                yield Candidate(
-                    partner_id=group[0].partner_id,
-                    partner_name=group[0].partner_name,
-                    allocations=[
-                        CandidateAllocation(
-                            invoice_id=x.id,
-                            invoice_no=x.invoice_no,
-                            accrual_date=x.accrual_date,
-                            cash_amount=x.balance_amount - tax - (fee if i == largest else 0),
-                            withholding_amount=tax,
-                            fee_amount=fee if i == largest else 0,
-                        )
-                        for i, (x, tax) in enumerate(zip(group, taxes, strict=True))
-                    ],
-                    has_fee=fee > 0,
-                    is_name_matched=is_name_matched,
-                )
+                fee = sum(rests[i] for i in group) - transaction.amount
+                if fee < max(rests[i] for i in group):
+                    yield _Match(
+                        [invoices[i] for i in group],
+                        [taxes[i] for i in group],
+                        fee,
+                        partner_id in matched,
+                    )
 
 
-def _expected(invoice: receivables.Invoice) -> int:
-    """見込みの源泉徴収の額のうち、まだ消し込んでいない額。"""
-    done = sum(a.withholding_amount for a in invoice.allocations)
-    return min(invoice.balance_amount, max(0, invoice.withholding_amount - done))
+def _groups(rests: Sequence[int], received: int) -> Iterable[tuple[int, ...]]:
+    """合計が、入金の額から手数料の上限を足した額までに入る組。届かない枝は調べない。"""
+    remaining = [sum(rests[i:]) for i in range(len(rests) + 1)]
+
+    def walk(start: int, total: int, chosen: tuple[int, ...]) -> Iterable[tuple[int, ...]]:
+        if chosen and received <= total <= received + MAX_FEE:
+            yield chosen
+        for i in range(start, len(rests)):
+            if total + remaining[i] < received:
+                return
+            if total + rests[i] <= received + MAX_FEE:
+                yield from walk(i + 1, total + rests[i], (*chosen, i))
+
+    return walk(0, 0, ())
 
 
 class ReceiptList(Output):
@@ -513,18 +602,26 @@ class ReceiptList(Output):
 
 def receipts(ctx: Context) -> ReceiptList:
     """残高のある請求への入金と思われる、未仕訳の入金。"""
-    invoices = receivables.open_invoices(ctx, date.max)
-    if not invoices:
+    book = _read(ctx)
+    if not book.invoices:
         return ReceiptList(items=[])
     query = transactions.TransactionQuery(status="unposted", direction="IN")
-    found = transactions.search_all(ctx, query)
     return ReceiptList(
-        items=[x for x in found if candidates(ctx, x).candidates or has_open_invoice(ctx, x)]
+        items=[
+            x
+            for x in transactions.search_all(ctx, query)
+            if _has_open_invoice(book, x) or any(True for _ in _matches(book, x, set()))
+        ]
     )
 
 
 def has_open_invoice(ctx: Context, transaction: transactions.Transaction) -> bool:
-    partners = matched_partners(ctx, transaction)
+    """相手が、残高のある請求を持つ取引先か。"""
+    return _has_open_invoice(_read(ctx), transaction)
+
+
+def _has_open_invoice(book: _Book, transaction: transactions.Transaction) -> bool:
+    partners = _matched(book, transaction)
     return any(
-        x.partner_id in partners for x in receivables.open_invoices(ctx, transaction.line_date)
+        x.partner_id in partners and x.accrual_date <= transaction.line_date for x in book.invoices
     )

@@ -9,14 +9,14 @@
 - 仕訳の登録、訂正、取り消し
 - 請求の登録、取り消し
 - 消込、消込の取り消し
-- 固定資産の登録、除却、売却、転用と、その取り消し
+- 除却、売却、転用
 - 決算の仕訳
 
 ## 年分と税マスタ
 
 | メソッドとパス | 内容 |
 |---|---|
-| `GET /fiscal-years`、`POST /fiscal-years` | 年分の一覧、作成 |
+| `GET /fiscal-years`、`POST /fiscal-years`、`PATCH /fiscal-years/{year}` | 年分の一覧、作成、廃業した日の変更 |
 | `GET /fiscal-years/{year}/settings`、`PUT` 同じ | 設定の取得、[変更](fiscal-years.md) |
 | `GET /fiscal-years/{year}/opening-balances`、`PUT` 同じ | 最初の年分の期首残高 |
 | `POST /fiscal-years/{year}/confirmations` | 確認の登録 |
@@ -73,7 +73,11 @@
 | `GET /documents/{id}/content` | ファイルの取得 |
 | `POST /documents/{id}/links`、`DELETE /documents/{id}/links/{linkId}` | 結び付け |
 | `POST /documents/{id}/void` | 無効にする |
-| `GET /fixed-assets`、`POST`、`PATCH /fixed-assets/{id}` | 固定資産 |
+| `GET /fixed-assets`、`POST`、`GET /fixed-assets/{id}`、`PUT` 同じ | 固定資産 |
+| `GET /fixed-assets/options` | 選べる処理と、選べない理由 |
+| `POST /fixed-assets/schedule` | 登録する前の、償却の予定 |
+| `GET /fixed-assets/unregistered` | 台帳に無い取得の仕訳 |
+| `POST /fixed-assets/{id}/void` | 誤って登録した資産の取り消し |
 | `POST /fixed-assets/{id}/disposal` | 除却、売却、転用 |
 | `POST /fixed-assets/{id}/disposal/void` | 除却、売却、転用の取り消し |
 | `GET /fiscal-years/{year}/depreciation` | 償却の計算結果 |
@@ -91,7 +95,7 @@
 | `GET /reports/income-statement?from=&to=&include_adjustments=` | 損益計算書 |
 | `GET /reports/asset-trend?from=&to=&include_adjustments=` | 資産推移 |
 | `GET /reports/ledger?account=&from=&to=` | 総勘定元帳 |
-| `POST /fiscal-years/{year}/adjustments/{種類}` | [決算の仕訳](fiscal-years.md) |
+| `GET /fiscal-years/{year}/adjustments/{種類}`、`POST` 同じ | [決算の仕訳](fiscal-years.md) |
 | `GET /fiscal-years/{year}/closing-check` | 締めの前の検査 |
 | `POST /fiscal-years/{year}/close`、`POST /fiscal-years/{year}/reopen` | 締め、締めの解除 |
 | `GET /fiscal-years/{year}/snapshots` ほか | [決算スナップショット](fiscal-years.md#決算スナップショット) |

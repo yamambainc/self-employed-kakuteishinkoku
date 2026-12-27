@@ -6,6 +6,7 @@ from service_platform.clock import today_jst
 
 from books.api.deps import CommandsDep, DryRun, IdempotencyKey, ReadContext, Year
 from books.usecase import liabilities, receivables, settlements
+from books.usecase.values import VoidInput
 
 router = APIRouter(tags=["売掛金"])
 
@@ -60,7 +61,7 @@ def update_invoice(
 )
 def void_invoice(
     invoice_id: str,
-    body: receivables.VoidInput,
+    body: VoidInput,
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
     dry_run: DryRun = False,
@@ -118,7 +119,7 @@ def settle(
 )
 def void_settlement(
     settlement_id: str,
-    body: receivables.VoidInput,
+    body: VoidInput,
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
     dry_run: DryRun = False,

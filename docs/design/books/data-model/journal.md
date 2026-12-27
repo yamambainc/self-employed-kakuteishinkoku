@@ -34,7 +34,6 @@
 | `tax_parent_line_no` | 仮受消費税と仮払消費税の行のとき、本体の行 |
 | `invoice_status` | 仕入の行の控除の根拠。`QUALIFIED`（適格請求書）、`LEDGER_ONLY`（帳簿だけでよい取引）、`TRANSITIONAL`（経過措置）、`NONE`（控除なし） |
 | `simplified_category` | 売上の行の、簡易課税の事業区分 |
-| `apportionment_rule_id` | 按分して作った行のとき、使った割合 |
 | `settles_line_id` | 負債の支払いの行のとき、計上した行。貸倒れの回収の行のとき、貸倒れの行 |
 | `memo` | 行の補足 |
 

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Query
 
 from books.api.deps import CommandsDep, DryRun, IdempotencyKey, ReadContext, Year
 from books.usecase import assets
-from books.usecase.values import MAX_AMOUNT
+from books.usecase.values import MAX_AMOUNT, VoidInput
 
 router = APIRouter(tags=["固定資産"])
 
@@ -86,7 +86,7 @@ def update(asset_id: str, body: assets.AssetInput, commands: CommandsDep) -> ass
     response_model=assets.FixedAsset,
 )
 def void(
-    asset_id: str, body: assets.VoidInput, commands: CommandsDep, idempotency_key: IdempotencyKey
+    asset_id: str, body: VoidInput, commands: CommandsDep, idempotency_key: IdempotencyKey
 ) -> Any:
     return commands.post(
         idempotency_key, body, lambda ctx: assets.void_asset(ctx, asset_id, body), status=200
@@ -119,7 +119,7 @@ def dispose(
     response_model=assets.FixedAsset,
 )
 def void_disposal(
-    asset_id: str, body: assets.VoidInput, commands: CommandsDep, idempotency_key: IdempotencyKey
+    asset_id: str, body: VoidInput, commands: CommandsDep, idempotency_key: IdempotencyKey
 ) -> Any:
     return commands.post(
         idempotency_key, body, lambda ctx: assets.void_disposal(ctx, asset_id, body), status=200

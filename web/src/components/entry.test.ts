@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 
-import { isComplete, newLine, splitLine, toContent, totals, type Draft } from './entry'
+import { apportion, isComplete, newLine, splitLine, toContent, totals, type Draft } from './entry'
 
 const draft: Draft = {
   date: '2026-04-10',
@@ -40,4 +40,17 @@ test('空の項目は null で送る', () => {
     invoice_status: null,
     tax_amount: null,
   })
+})
+
+test('家事の分を、事業主貸の行に分ける', () => {
+  const line = newLine('DEBIT', { account: 'communication', amount: '5,500' })
+  const before = { ...draft, lines: [line, newLine('CREDIT', { amount: '5,500' })] }
+  const after = apportion(before, line.key, 4400, 'owner_draw')
+  expect(after.lines.map((l) => [l.account, l.amount])).toEqual([
+    ['communication', '4,400'],
+    ['owner_draw', '1,100'],
+    ['', '5,500'],
+  ])
+  // 100% なら分けない
+  expect(apportion(before, line.key, 5500, 'owner_draw')).toBe(before)
 })

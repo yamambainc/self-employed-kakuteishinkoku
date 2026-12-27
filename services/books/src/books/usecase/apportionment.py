@@ -22,7 +22,7 @@ Timing = Literal["ENTRY", "YEAR_END"]
 KIND: Literal["APPORTIONMENT"] = "APPORTIONMENT"
 
 
-class RuleFields(Input):
+class ApportionmentRuleInput(Input):
     account_code: str
     # 空なら、科目のすべての支払いに当てはめる
     partner_id: str | None = None
@@ -43,7 +43,7 @@ class RuleFields(Input):
         return self
 
 
-class RulePatch(Input):
+class ApportionmentRulePatch(Input):
     business_num: int | None = Field(default=None, ge=0, le=1_000_000)
     business_den: int | None = Field(default=None, gt=0, le=1_000_000)
     timing: Timing | None = None
@@ -52,17 +52,17 @@ class RulePatch(Input):
     valid_to: date | None = Field(default=None, strict=False)
 
 
-class Rule(RuleFields):
+class ApportionmentRule(ApportionmentRuleInput):
     id: str
     account_name: str
     partner_name: str | None
 
 
-class RuleList(Output):
-    items: list[Rule]
+class ApportionmentRuleList(Output):
+    items: list[ApportionmentRule]
 
 
-def list_rules(ctx: Context) -> RuleList:
+def list_rules(ctx: Context) -> ApportionmentRuleList:
     t, a, p = schema.apportionment_rule, schema.account, schema.partner
     rows = ctx.connection.execute(
         select(t, a.c.name.label("account_name"), p.c.name.label("partner_name"))
@@ -70,12 +70,17 @@ def list_rules(ctx: Context) -> RuleList:
         .outerjoin(p, p.c.id == t.c.partner_id)
         .order_by(a.c.sort_order, p.c.name, t.c.valid_from)
     )
-    return RuleList(
-        items=[Rule.model_validate({n: r._mapping[n] for n in Rule.model_fields}) for r in rows]
+    return ApportionmentRuleList(
+        items=[
+            ApportionmentRule.model_validate(
+                {n: r._mapping[n] for n in ApportionmentRule.model_fields}
+            )
+            for r in rows
+        ]
     )
 
 
-def create_rule(ctx: Context, data: RuleFields) -> Rule:
+def create_rule(ctx: Context, data: ApportionmentRuleInput) -> ApportionmentRule:
     account = masters.check_account_code(ctx, data.account_code, "/account_code")
     if account.category != "EXPENSE" or account.system_role == "DEPRECIATION":
         raise unprocessable(
@@ -101,17 +106,17 @@ def create_rule(ctx: Context, data: RuleFields) -> Rule:
     return _get(ctx, rule_id)
 
 
-def update_rule(ctx: Context, rule_id: str, patch: RulePatch) -> Rule:
+def update_rule(ctx: Context, rule_id: str, patch: ApportionmentRulePatch) -> ApportionmentRule:
     before = _get(ctx, rule_id)
     changes = {k: v for k, v in patch.model_dump().items() if v is not None}
-    values = {**before.model_dump(include=set(RuleFields.model_fields)), **changes}
+    values = {**before.model_dump(include=set(ApportionmentRuleInput.model_fields)), **changes}
     if values["business_num"] > values["business_den"] or values["valid_from"] > values["valid_to"]:
         raise unprocessable(
             "invalid_apportionment_rule",
             "割合と適用期間を確かめてください",
             [("/business_num", "100% まで"), ("/valid_to", "始まりの日以後")],
         )
-    data = RuleFields(**values)
+    data = ApportionmentRuleInput(**values)
     _check(ctx, data, before)
     t = schema.apportionment_rule
     after = data.model_dump(mode="json")
@@ -126,14 +131,14 @@ def update_rule(ctx: Context, rule_id: str, patch: RulePatch) -> Rule:
     return _get(ctx, rule_id)
 
 
-def _get(ctx: Context, rule_id: str) -> Rule:
+def _get(ctx: Context, rule_id: str) -> ApportionmentRule:
     for rule in list_rules(ctx).items:
         if rule.id == rule_id:
             return rule
     raise not_found("按分の割合")
 
 
-def _check(ctx: Context, data: RuleFields, before: Rule | None) -> None:
+def _check(ctx: Context, data: ApportionmentRuleInput, before: ApportionmentRule | None) -> None:
     for other in list_rules(ctx).items:
         if (
             (before is None or other.id != before.id)
@@ -171,8 +176,12 @@ def _check(ctx: Context, data: RuleFields, before: Rule | None) -> None:
 
 
 def find(
-    rules: Sequence[Rule], timing: Timing, account_code: str, partner_id: str | None, day: date
-) -> Rule | None:
+    rules: Sequence[ApportionmentRule],
+    timing: Timing,
+    account_code: str,
+    partner_id: str | None,
+    day: date,
+) -> ApportionmentRule | None:
     """取引先を指定した割合を優先する。どちらの割合も、timing が違えば使わない。"""
     found = [
         r
@@ -187,7 +196,7 @@ def find(
     return best if best.timing == timing else None
 
 
-def business_part(amount: int, rule: Rule) -> int:
+def business_part(amount: int, rule: ApportionmentRule) -> int:
     """事業の分。経費を多く見積もらないように、端数を切り捨てる。"""
     return multiply(amount, Ratio(rule.business_num, rule.business_den), Rounding.FLOOR)
 
@@ -195,26 +204,25 @@ def business_part(amount: int, rule: Rule) -> int:
 # 年末の按分
 
 
-def plan(ctx: Context, year: int) -> adjustments.Plan:
+def plan(ctx: Context, year: int) -> adjustments.AdjustmentPlan:
     settings = get_year(ctx, year).settings
     rules = list_rules(ctx).items
     x, a, e = schema.posted_line, schema.account, schema.journal_entry
+    undone = e.alias()
     groups: dict[tuple[Any, ...], list[Any]] = defaultdict(list)
     rows = ctx.connection.execute(
         select(x)
         .join(a, a.c.code == x.c.account_code)
         .join(e, e.c.id == x.c.entry_id)
-        .outerjoin(
-            # 反対仕訳は、打ち消した仕訳と同じ種類として扱う
-            (origin := e.alias("origin")),
-            origin.c.id == e.c.reverses_entry_id,
-        )
+        .outerjoin(undone, undone.c.reverses_entry_id == x.c.entry_id)
         .where(
             x.c.year == year,
             a.c.category == "EXPENSE",
-            x.c.base_kind != "OPENING",
+            # 打ち消した仕訳と反対仕訳は、合計で 0 円になる
+            x.c.kind != "REVERSAL",
+            undone.c.id.is_(None),
+            # 計算から作った仕訳は、もう一度按分しない
             e.c.adjustment_type.is_(None),
-            origin.c.adjustment_type.is_(None),
         )
         .order_by(x.c.entry_date, x.c.entry_no, x.c.line_no)
     )
@@ -289,7 +297,7 @@ def plan(ctx: Context, year: int) -> adjustments.Plan:
     return adjustments.plan(ctx, year, KIND, entries)
 
 
-def apply(ctx: Context, year: int, data: adjustments.ApplyInput) -> adjustments.Plan:
+def apply(ctx: Context, year: int, data: adjustments.ApplyInput) -> adjustments.AdjustmentPlan:
     planned = plan(ctx, year)
     adjustments.check_hash(planned, data)
     adjustments.apply(ctx, planned, KIND)

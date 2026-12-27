@@ -4,6 +4,35 @@ export function yen(amount: number): string {
   return amount < 0 ? `△ ${text}` : text
 }
 
+/** 事業で使う割合。割り切れなければ、分数のまま示す。 */
+export function percent({
+  business_num,
+  business_den,
+}: {
+  business_num: number
+  business_den: number
+}): string {
+  const value = (business_num * 100) / business_den
+  return Number.isInteger(value * 100) ? `${value}%` : `${business_num}/${business_den}`
+}
+
+/** 入力欄の割合。「80」「80%」「37.5」「5/12」を読む。 */
+export function parseRatio(text: string): { business_num: number; business_den: number } | null {
+  const plain = text.normalize('NFKC').replace(/[\s%]/g, '')
+  const fraction = /^(\d{1,6})\/(\d{1,6})$/.exec(plain)
+  const decimal = /^(\d{1,3})(?:\.(\d{1,2}))?$/.exec(plain)
+  let num: number, den: number
+  if (fraction) {
+    ;[num, den] = [Number(fraction[1]), Number(fraction[2])]
+  } else if (decimal) {
+    const digits = decimal[2] ?? ''
+    ;[num, den] = [Number(`${decimal[1] ?? ''}${digits}`), 100 * 10 ** digits.length]
+  } else {
+    return null
+  }
+  return den > 0 && num <= den ? { business_num: num, business_den: den } : null
+}
+
 /** 入力欄の金額。空と、数字でない文字は null にする。 */
 export function parseYen(text: string): number | null {
   const plain = text.normalize('NFKC').replace(/[,\s円]/g, '')

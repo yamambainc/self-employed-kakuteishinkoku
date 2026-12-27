@@ -10,7 +10,7 @@ import {
   useSettlementPreview,
   useTransaction,
 } from '../api/hooks'
-import { AccountSelect, PartnerSelect, TaxCategorySelect } from '../components/selects'
+import { AccountSelect, PartnerSelect } from '../components/selects'
 import { ErrorNote, Loading } from '../components/ui'
 import { dayInYear, parseYen, readable, yen } from '../format'
 import { useYear } from '../year'
@@ -25,6 +25,12 @@ const LABELS: Record<Part, string> = {
   fee_amount: '手数料',
   bad_debt_amount: '貸倒れ',
 }
+const LOSS_TAXES = [
+  ['bad_debt_taxable_standard', '課税売上だった（標準税率）'],
+  ['bad_debt_taxable_reduced_food', '課税売上だった（軽減税率、飲食料品）'],
+  ['bad_debt_taxable_reduced_news', '課税売上だった（軽減税率、新聞）'],
+  ['purchase_out_of_scope', '課税売上でなかった、または免税の年の売上'],
+] as const
 const EMPTY: Row = { cash_amount: '', withholding_amount: '', fee_amount: '', bad_debt_amount: '' }
 
 /** 入金の取引の消込と、取引の無い現金の受取や貸倒れ。 */
@@ -108,7 +114,12 @@ function Allocate({
   const [account, setAccount] = useState('cash')
   const [rows, setRows] = useState(firstRows)
   const [extra, setExtra] = useState('')
-  const [feeAs, setFeeAs] = useState<'fees' | 'discount'>('fees')
+  // 課税事業者は、値引きにすると、書類が無くても元の売上の税率で差し引ける
+  const { year } = useYear()
+  const [feeAs, setFeeAs] = useState<'fees' | 'discount'>(
+    year.settings.consumption_tax_method === 'EXEMPT' ? 'fees' : 'discount',
+  )
+  const [feeStatus, setFeeStatus] = useState<Schemas['SettlementInput']['fee_invoice_status']>(null)
   const [lossTax, setLossTax] = useState('')
   const [acknowledged, setAcknowledged] = useState<string[]>([])
   const { data, error } = useInvoices(
@@ -148,6 +159,7 @@ function Allocate({
     })),
     extra_lines: extraLines,
     fee_is_discount: feeAs === 'discount',
+    fee_invoice_status: feeAs === 'fees' ? (feeStatus ?? null) : null,
     bad_debt_tax_category_code: needsLossTax ? lossTax : null,
     acknowledged_entry_ids: acknowledged,
   }
@@ -333,18 +345,38 @@ function Allocate({
               <option value="discount">売上の値引き</option>
             </select>
           </label>
+          {feeAs === 'fees' && (
+            <label className="row">
+              消費税の控除の根拠
+              <select
+                className="in"
+                value={feeStatus ?? ''}
+                onChange={(e) => setFeeStatus((e.target.value || null) as typeof feeStatus)}
+              >
+                <option value="">請求先の適格請求書は無い</option>
+                <option value="QUALIFIED">請求先の適格請求書あり</option>
+                <option value="LEDGER_ONLY">帳簿だけでよい取引（少額特例）</option>
+              </select>
+            </label>
+          )}
         </div>
       )}
       {needsLossTax && (
         <div className="row" style={{ marginBottom: 10 }}>
           <span className="lb">帳簿の開始日より前の請求の、貸倒れの税区分</span>
-          <TaxCategorySelect
-            label="貸倒れの税区分"
-            category="EXPENSE"
-            empty="選んでください"
+          <select
+            className="in"
+            aria-label="貸倒れの税区分"
             value={lossTax}
-            onChange={setLossTax}
-          />
+            onChange={(e) => setLossTax(e.target.value)}
+          >
+            <option value="">選んでください</option>
+            {LOSS_TAXES.map(([code, name]) => (
+              <option key={code} value={code}>
+                {name}
+              </option>
+            ))}
+          </select>
         </div>
       )}
       {ready && preview.data && (

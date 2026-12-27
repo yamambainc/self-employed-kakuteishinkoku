@@ -22,7 +22,7 @@ from books.store import schema
 from books.store.tax import DatabaseRules
 from books.usecase import adjustments, balances, journal, masters
 from books.usecase.context import Context
-from books.usecase.values import MAX_AMOUNT
+from books.usecase.values import MAX_AMOUNT, VoidInput
 from books.usecase.years import FiscalYear, first_book_day, get_year, list_years, year_closed
 
 KIND: Literal["DEPRECIATION"] = "DEPRECIATION"
@@ -143,10 +143,6 @@ class DisposalInput(Input):
         return self
 
 
-class VoidInput(Input):
-    reason: str = Field(min_length=1, max_length=200)
-
-
 class RuleSource(Output):
     title: str
     url: str
@@ -237,7 +233,7 @@ class AccountCheck(Output):
 
 
 class DepreciationReport(Output):
-    plan: adjustments.Plan
+    plan: adjustments.AdjustmentPlan
     items: list[DepreciationItem]
     accounts: list[AccountCheck]
     special_limit_amount: int
@@ -544,7 +540,9 @@ class _Computed:
     result: calc.YearResult
 
 
-def _compute(ctx: Context, year: int) -> tuple[list[_Computed], list[adjustments.Problem]]:
+def _compute(
+    ctx: Context, year: int
+) -> tuple[list[_Computed], list[adjustments.CalculationProblem]]:
     computed = []
     problems = []
     for asset in list_assets(ctx).items:
@@ -552,7 +550,7 @@ def _compute(ctx: Context, year: int) -> tuple[list[_Computed], list[adjustments
             result = _calculate(ctx, asset, year)
         except (calc.DepreciationInputError, RuleMissingError) as error:
             problems.append(
-                adjustments.Problem(
+                adjustments.CalculationProblem(
                     code=getattr(error, "code", "tax_rule_missing"),
                     message=f"{asset.name}：{error}",
                     target_id=asset.id,
@@ -565,8 +563,11 @@ def _compute(ctx: Context, year: int) -> tuple[list[_Computed], list[adjustments
 
 
 def _plan(
-    ctx: Context, year: int, computed: Sequence[_Computed], problems: Sequence[adjustments.Problem]
-) -> adjustments.Plan:
+    ctx: Context,
+    year: int,
+    computed: Sequence[_Computed],
+    problems: Sequence[adjustments.CalculationProblem],
+) -> adjustments.AdjustmentPlan:
     entries = [e for x in computed if (e := _planned(ctx, x.asset, x.result))]
     found = adjustments.plan(
         ctx,
@@ -580,10 +581,13 @@ def _plan(
         # 仕訳が無いか同じでも、保存した計算の結果が違えば、登録し直す
         status: adjustments.Status = "STALE" if _saved(ctx, year) else "MISSING"
         return found.model_copy(update={"status": status})
+    if found.status == "NONE" and computed:
+        # 償却の額が 0 円でも、計算した結果は登録してある
+        return found.model_copy(update={"status": "CURRENT"})
     return found
 
 
-def plan(ctx: Context, year: int) -> adjustments.Plan:
+def plan(ctx: Context, year: int) -> adjustments.AdjustmentPlan:
     get_year(ctx, year)
     return _plan(ctx, year, *_compute(ctx, year))
 
@@ -609,7 +613,7 @@ def report(ctx: Context, year: int) -> DepreciationReport:
     )
 
 
-def apply(ctx: Context, year: int, data: adjustments.ApplyInput) -> adjustments.Plan:
+def apply(ctx: Context, year: int, data: adjustments.ApplyInput) -> adjustments.AdjustmentPlan:
     computed, problems = _compute(ctx, year)
     planned = _plan(ctx, year, computed, problems)
     adjustments.check_hash(planned, data)
@@ -618,7 +622,7 @@ def apply(ctx: Context, year: int, data: adjustments.ApplyInput) -> adjustments.
 
 
 def _register(
-    ctx: Context, year: int, computed: Sequence[_Computed], planned: adjustments.Plan
+    ctx: Context, year: int, computed: Sequence[_Computed], planned: adjustments.AdjustmentPlan
 ) -> None:
     ids = adjustments.apply(ctx, planned, KIND)
     p = schema.depreciation
@@ -863,6 +867,9 @@ def preview(ctx: Context, data: AssetInput) -> Schedule:
         made.service_started_on.year + SCHEDULE_YEARS,
         DatabaseRules(ctx.connection),
     )
+    # 償却を終えた後の、0 円の年は示さない
+    while results and results[-1].depreciation == 0:
+        results.pop()
     return Schedule(asset=made, years=[_year_output(r, None) for r in results])
 
 

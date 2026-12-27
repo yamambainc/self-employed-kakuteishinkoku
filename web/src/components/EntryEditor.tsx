@@ -1,10 +1,15 @@
 import { useState } from 'react'
 
 import { type ApiError } from '../api/client'
-import { useAccounts, useOpenLiabilities, useTaxCategories } from '../api/hooks'
-import { parseYen, yen } from '../format'
+import {
+  useAccounts,
+  useApportionmentRules,
+  useOpenLiabilities,
+  useTaxCategories,
+} from '../api/hooks'
+import { parseYen, percent, yen } from '../format'
 import { DocumentPicker } from './DocumentPicker'
-import { lineError, splitLine, totals, type Draft, type DraftLine } from './entry'
+import { apportion, lineError, splitLine, totals, type Draft, type DraftLine } from './entry'
 import { AccountSelect, PartnerSelect, TaxCategorySelect } from './selects'
 
 const SIDES = [
@@ -25,6 +30,8 @@ interface Props {
 export function EntryEditor({ draft, onChange, error, fixedDate = false, prefix = '' }: Props) {
   const [picking, setPicking] = useState(false)
   const { difference } = totals(draft.lines)
+  const { data: accounts = [] } = useAccounts()
+  const ownerDraw = accounts.find((a) => a.system_role === 'OWNER_DRAW')?.code ?? ''
   const setLine = (key: string, values: Partial<DraftLine>) =>
     onChange({
       ...draft,
@@ -61,6 +68,10 @@ export function EntryEditor({ draft, onChange, error, fixedDate = false, prefix 
                 error={lineError(index, at)}
                 onChange={(values) => setLine(line.key, values)}
                 onSplit={() => onChange(splitLine(draft, side))}
+                day={draft.date}
+                onApportion={(business) =>
+                  onChange(apportion(draft, line.key, business, ownerDraw))
+                }
                 onRemove={() =>
                   onChange({ ...draft, lines: draft.lines.filter((l) => l.key !== line.key) })
                 }
@@ -136,6 +147,8 @@ function LineEditor({
   onChange,
   onSplit,
   onRemove,
+  day,
+  onApportion,
 }: {
   line: DraftLine
   name: string
@@ -145,6 +158,9 @@ function LineEditor({
   onChange: (values: Partial<DraftLine>) => void
   onSplit: () => void
   onRemove: () => void
+  day: string
+  /** 事業の分の額を渡す。残りを、事業主貸の行に分ける。 */
+  onApportion: (business: number) => void
 }) {
   const [details, setDetails] = useState(line.taxDate !== '' || line.taxAmount !== '')
   const { data: accounts = [] } = useAccounts()
@@ -160,6 +176,20 @@ function LineEditor({
   const { data: liabilities = [] } = useOpenLiabilities(isPayment)
   const payables = liabilities.filter((x) => x.account_code === line.account)
   const payable = isPayment && (payables.length > 0 || line.settles !== '')
+
+  // 支払いのときに按分する科目。まだ分けていない額だけを対象にする
+  const { data: rules = [] } = useApportionmentRules()
+  const rule = rules
+    .filter(
+      (r) =>
+        r.account_code === line.account &&
+        (r.partner_id === null || r.partner_id === line.partner) &&
+        r.valid_from <= day &&
+        day <= r.valid_to,
+    )
+    .toSorted((a, b) => Number(a.partner_id === null) - Number(b.partner_id === null))[0]
+  const amount = parseYen(line.amount) ?? 0
+  const canApportion = rule?.timing === 'ENTRY' && amount > 0 && line.side === 'DEBIT'
 
   const mustChoose =
     (account?.category === 'EXPENSE' || account?.category === 'REVENUE') &&
@@ -244,6 +274,17 @@ function LineEditor({
             <option value="TRANSITIONAL">経過措置（適格請求書なし）</option>
             <option value="NONE">控除しない</option>
           </select>
+        )}
+        {canApportion && (
+          <button
+            type="button"
+            className="btn s"
+            onClick={() =>
+              onApportion(Math.floor((amount * rule.business_num) / rule.business_den))
+            }
+          >
+            家事の分を分ける（事業 {percent(rule)}）
+          </button>
         )}
         {payable && (
           <select

@@ -142,6 +142,86 @@
         }
       }
     },
+    "/api/books/v1/fiscal-years/{year}": {
+      "patch": {
+        "tags": [
+          "年分"
+        ],
+        "summary": "廃業した日の変更",
+        "operationId": "updateFiscalYear",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/YearPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalYear"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/books/v1/fiscal-years/{year}/settings": {
       "get": {
         "tags": [
@@ -5033,6 +5113,1321 @@
         }
       }
     },
+    "/api/books/v1/fixed-assets": {
+      "get": {
+        "tags": [
+          "固定資産"
+        ],
+        "summary": "固定資産の一覧",
+        "operationId": "listFixedAssets",
+        "parameters": [
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "固定資産"
+        ],
+        "summary": "固定資産の登録",
+        "operationId": "createFixedAsset",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FixedAsset"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/fixed-assets/options": {
+      "get": {
+        "tags": [
+          "固定資産"
+        ],
+        "summary": "選べる償却の処理と、その理由",
+        "operationId": "listTreatments",
+        "parameters": [
+          {
+            "name": "asset_class",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "BUILDING",
+                "BUILDING_FIXTURES",
+                "STRUCTURE",
+                "MACHINERY",
+                "VEHICLE",
+                "TOOLS",
+                "INTANGIBLE",
+                "DEFERRED"
+              ],
+              "type": "string",
+              "title": "Asset Class"
+            }
+          },
+          {
+            "name": "acquired_on",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Acquired On"
+            }
+          },
+          {
+            "name": "service_started_on",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Service Started On"
+            }
+          },
+          {
+            "name": "acquisition_amount",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000000000000,
+              "exclusiveMinimum": 0,
+              "title": "Acquisition Amount"
+            }
+          },
+          {
+            "name": "is_rental",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Is Rental"
+            }
+          },
+          {
+            "name": "is_short_lived",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Is Short Lived"
+            }
+          },
+          {
+            "name": "asset_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OptionList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/fixed-assets/unregistered": {
+      "get": {
+        "tags": [
+          "固定資産"
+        ],
+        "summary": "台帳に無い、固定資産の取得",
+        "operationId": "listUnregisteredAssets",
+        "parameters": [
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnregisteredList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/fixed-assets/schedule": {
+      "post": {
+        "tags": [
+          "固定資産"
+        ],
+        "summary": "登録する前の、償却の予定",
+        "operationId": "previewFixedAsset",
+        "parameters": [
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Schedule"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/fixed-assets/{asset_id}": {
+      "get": {
+        "tags": [
+          "固定資産"
+        ],
+        "summary": "固定資産の取得",
+        "operationId": "getFixedAsset",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FixedAsset"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "固定資産"
+        ],
+        "summary": "固定資産の変更",
+        "operationId": "updateFixedAsset",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FixedAsset"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/fixed-assets/{asset_id}/void": {
+      "post": {
+        "tags": [
+          "固定資産"
+        ],
+        "summary": "誤って登録した固定資産の取り消し",
+        "operationId": "voidFixedAsset",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoidInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FixedAsset"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/fixed-assets/{asset_id}/disposal": {
+      "post": {
+        "tags": [
+          "固定資産"
+        ],
+        "summary": "除却、売却、家事への転用",
+        "operationId": "disposeFixedAsset",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "dry_run",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "検査と結果だけを返し、何も保存しない",
+              "default": false,
+              "title": "Dry Run"
+            },
+            "description": "検査と結果だけを返し、何も保存しない"
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisposalInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FixedAsset"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/fixed-assets/{asset_id}/disposal/void": {
+      "post": {
+        "tags": [
+          "固定資産"
+        ],
+        "summary": "除却、売却、家事への転用の取り消し",
+        "operationId": "voidFixedAssetDisposal",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoidInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FixedAsset"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/fiscal-years/{year}/depreciation": {
+      "get": {
+        "tags": [
+          "固定資産"
+        ],
+        "summary": "償却の計算結果",
+        "operationId": "getDepreciation",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepreciationReport"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/apportionment-rules": {
+      "get": {
+        "tags": [
+          "決算の仕訳"
+        ],
+        "summary": "按分の割合の一覧",
+        "operationId": "listApportionmentRules",
+        "parameters": [
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApportionmentRuleList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "決算の仕訳"
+        ],
+        "summary": "按分の割合の登録",
+        "operationId": "createApportionmentRule",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApportionmentRuleInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApportionmentRule"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/apportionment-rules/{rule_id}": {
+      "patch": {
+        "tags": [
+          "決算の仕訳"
+        ],
+        "summary": "按分の割合の変更",
+        "operationId": "updateApportionmentRule",
+        "parameters": [
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Rule Id"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApportionmentRulePatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApportionmentRule"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/fiscal-years/{year}/adjustments/{kind}": {
+      "get": {
+        "tags": [
+          "決算の仕訳"
+        ],
+        "summary": "決算の仕訳の計算と、登録の状態",
+        "operationId": "getAdjustment",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "depreciation",
+                "apportionment"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdjustmentPlan"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "決算の仕訳"
+        ],
+        "summary": "決算の仕訳の登録と作り直し",
+        "operationId": "applyAdjustment",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "depreciation",
+                "apportionment"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "dry_run",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "検査と結果だけを返し、何も保存しない",
+              "default": false,
+              "title": "Dry Run"
+            },
+            "description": "検査と結果だけを返し、何も保存しない"
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdjustmentPlan"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/books/v1/reports/balance-sheet": {
       "get": {
         "tags": [
@@ -5399,7 +6794,8 @@
               "enum": [
                 "journal",
                 "ledger",
-                "receivable-ledger"
+                "receivable-ledger",
+                "fixed-asset-register"
               ],
               "type": "string",
               "title": "Name"
@@ -5712,6 +7108,36 @@
         ],
         "title": "AccountAmount"
       },
+      "AccountCheck": {
+        "properties": {
+          "account_code": {
+            "type": "string",
+            "title": "Account Code"
+          },
+          "account_name": {
+            "type": "string",
+            "title": "Account Name"
+          },
+          "register_amount": {
+            "type": "integer",
+            "title": "Register Amount"
+          },
+          "ledger_amount": {
+            "type": "integer",
+            "title": "Ledger Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_code",
+          "account_name",
+          "register_amount",
+          "ledger_amount"
+        ],
+        "title": "AccountCheck",
+        "description": "台帳の期末の未償却残高と、科目の残高の比べ。"
+      },
       "AccountInput": {
         "properties": {
           "code": {
@@ -5820,6 +7246,60 @@
         "type": "object",
         "title": "AccountPatch"
       },
+      "AdjustmentPlan": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "MISSING",
+              "STALE",
+              "CURRENT"
+            ],
+            "title": "Status"
+          },
+          "input_hash": {
+            "type": "string",
+            "title": "Input Hash"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/PlannedEntry"
+            },
+            "type": "array",
+            "title": "Entries"
+          },
+          "registered": {
+            "items": {
+              "$ref": "#/components/schemas/JournalEntry"
+            },
+            "type": "array",
+            "title": "Registered"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/CalculationProblem"
+            },
+            "type": "array",
+            "title": "Problems"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "year",
+          "status",
+          "input_hash",
+          "entries",
+          "registered",
+          "problems"
+        ],
+        "title": "AdjustmentPlan"
+      },
       "Allocated": {
         "properties": {
           "settlement_id": {
@@ -5906,6 +7386,481 @@
           "invoice_id"
         ],
         "title": "AllocationInput"
+      },
+      "ApplyInput": {
+        "properties": {
+          "expected_input_hash": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 64,
+            "title": "Expected Input Hash"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_input_hash"
+        ],
+        "title": "ApplyInput"
+      },
+      "ApportionmentRule": {
+        "properties": {
+          "account_code": {
+            "type": "string",
+            "title": "Account Code"
+          },
+          "partner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partner Id"
+          },
+          "business_num": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Business Num"
+          },
+          "business_den": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Business Den"
+          },
+          "timing": {
+            "type": "string",
+            "enum": [
+              "ENTRY",
+              "YEAR_END"
+            ],
+            "title": "Timing"
+          },
+          "basis_note": {
+            "type": "string",
+            "maxLength": 400,
+            "minLength": 1,
+            "title": "Basis Note"
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Valid From"
+          },
+          "valid_to": {
+            "type": "string",
+            "format": "date",
+            "title": "Valid To",
+            "default": "9999-12-31"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "account_name": {
+            "type": "string",
+            "title": "Account Name"
+          },
+          "partner_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partner Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_code",
+          "business_num",
+          "business_den",
+          "timing",
+          "basis_note",
+          "valid_from",
+          "id",
+          "account_name",
+          "partner_name"
+        ],
+        "title": "ApportionmentRule"
+      },
+      "ApportionmentRuleInput": {
+        "properties": {
+          "account_code": {
+            "type": "string",
+            "title": "Account Code"
+          },
+          "partner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partner Id"
+          },
+          "business_num": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Business Num"
+          },
+          "business_den": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Business Den"
+          },
+          "timing": {
+            "type": "string",
+            "enum": [
+              "ENTRY",
+              "YEAR_END"
+            ],
+            "title": "Timing"
+          },
+          "basis_note": {
+            "type": "string",
+            "maxLength": 400,
+            "minLength": 1,
+            "title": "Basis Note"
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Valid From"
+          },
+          "valid_to": {
+            "type": "string",
+            "format": "date",
+            "title": "Valid To",
+            "default": "9999-12-31"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_code",
+          "business_num",
+          "business_den",
+          "timing",
+          "basis_note",
+          "valid_from"
+        ],
+        "title": "ApportionmentRuleInput"
+      },
+      "ApportionmentRuleList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApportionmentRule"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ApportionmentRuleList"
+      },
+      "ApportionmentRulePatch": {
+        "properties": {
+          "business_num": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Num"
+          },
+          "business_den": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Den"
+          },
+          "timing": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ENTRY",
+                  "YEAR_END"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timing"
+          },
+          "basis_note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 400,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Basis Note"
+          },
+          "valid_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid From"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ApportionmentRulePatch"
+      },
+      "AssetInput": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "quantity": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Quantity",
+            "default": 1
+          },
+          "account_code": {
+            "type": "string",
+            "title": "Account Code"
+          },
+          "asset_class": {
+            "type": "string",
+            "enum": [
+              "BUILDING",
+              "BUILDING_FIXTURES",
+              "STRUCTURE",
+              "MACHINERY",
+              "VEHICLE",
+              "TOOLS",
+              "INTANGIBLE",
+              "DEFERRED"
+            ],
+            "title": "Asset Class"
+          },
+          "acquired_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Acquired On"
+          },
+          "service_started_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Service Started On"
+          },
+          "acquisition_amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Acquisition Amount"
+          },
+          "treatment": {
+            "type": "string",
+            "enum": [
+              "EXPENSE",
+              "LUMP_SUM_3Y",
+              "SMALL_ASSET_SPECIAL",
+              "STRAIGHT_LINE",
+              "DECLINING_BALANCE",
+              "DEFERRED_EQUAL",
+              "DEFERRED_OPTIONAL"
+            ],
+            "title": "Treatment"
+          },
+          "useful_life_years": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 2.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Useful Life Years"
+          },
+          "useful_life_note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 400
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Useful Life Note"
+          },
+          "is_rental": {
+            "type": "boolean",
+            "title": "Is Rental",
+            "default": false
+          },
+          "is_short_lived": {
+            "type": "boolean",
+            "title": "Is Short Lived",
+            "default": false
+          },
+          "acquisition_entry_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acquisition Entry Id"
+          },
+          "is_converted": {
+            "type": "boolean",
+            "title": "Is Converted",
+            "default": false
+          },
+          "opening_year": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9999.0,
+                "minimum": 1900.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Year"
+          },
+          "opening_book_amount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Book Amount"
+          },
+          "opening_revised_cost_amount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000000000000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Revised Cost Amount"
+          },
+          "usages": {
+            "items": {
+              "$ref": "#/components/schemas/UsagePeriod"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Usages",
+            "default": []
+          },
+          "optional_amounts": {
+            "items": {
+              "$ref": "#/components/schemas/OptionalAmount"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Optional Amounts",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "account_code",
+          "asset_class",
+          "acquired_on",
+          "service_started_on",
+          "acquisition_amount",
+          "treatment"
+        ],
+        "title": "AssetInput"
+      },
+      "AssetList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FixedAsset"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "AssetList"
       },
       "AssetTrend": {
         "properties": {
@@ -6208,6 +8163,85 @@
         ],
         "title": "Body_createImport"
       },
+      "CalculationProblem": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "target_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "CalculationProblem",
+        "description": "計算できない理由。"
+      },
+      "CalculationStep": {
+        "properties": {
+          "formula": {
+            "type": "string",
+            "title": "Formula"
+          },
+          "inputs": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Inputs"
+          },
+          "result": {
+            "type": "integer",
+            "title": "Result"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/RuleSource"
+            },
+            "type": "array",
+            "title": "Sources"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "formula",
+          "inputs",
+          "result",
+          "target",
+          "sources"
+        ],
+        "title": "CalculationStep",
+        "description": "計算の 1 つの段階の、式、入力、結果、根拠の税マスタ。"
+      },
       "Candidate": {
         "properties": {
           "partner_id": {
@@ -6358,6 +8392,160 @@
           "entry"
         ],
         "title": "CorrectionResult"
+      },
+      "DepreciationItem": {
+        "properties": {
+          "asset": {
+            "$ref": "#/components/schemas/FixedAsset"
+          },
+          "result": {
+            "$ref": "#/components/schemas/YearDepreciation"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "asset",
+          "result"
+        ],
+        "title": "DepreciationItem"
+      },
+      "DepreciationReport": {
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/AdjustmentPlan"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DepreciationItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/AccountCheck"
+            },
+            "type": "array",
+            "title": "Accounts"
+          },
+          "special_limit_amount": {
+            "type": "integer",
+            "title": "Special Limit Amount"
+          },
+          "special_used_amount": {
+            "type": "integer",
+            "title": "Special Used Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "plan",
+          "items",
+          "accounts",
+          "special_limit_amount",
+          "special_used_amount"
+        ],
+        "title": "DepreciationReport"
+      },
+      "Disposal": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "RETIRED",
+              "SOLD",
+              "PRIVATE_USE"
+            ],
+            "title": "Kind"
+          },
+          "disposed_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Disposed On"
+          },
+          "proceeds_amount": {
+            "type": "integer",
+            "title": "Proceeds Amount"
+          },
+          "expense_amount": {
+            "type": "integer",
+            "title": "Expense Amount"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/EntryRef"
+            },
+            "type": "array",
+            "title": "Entries"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "disposed_on",
+          "proceeds_amount",
+          "expense_amount",
+          "entries"
+        ],
+        "title": "Disposal"
+      },
+      "DisposalInput": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "RETIRED",
+              "SOLD",
+              "PRIVATE_USE"
+            ],
+            "title": "Kind"
+          },
+          "disposed_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Disposed On"
+          },
+          "proceeds_amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "minimum": 0.0,
+            "title": "Proceeds Amount",
+            "default": 0
+          },
+          "expense_amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "minimum": 0.0,
+            "title": "Expense Amount",
+            "default": 0
+          },
+          "cash_account_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cash Account Code"
+          },
+          "tax_category_code": {
+            "type": "string",
+            "title": "Tax Category Code",
+            "default": "sale_taxable_standard"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "disposed_on"
+        ],
+        "title": "DisposalInput"
       },
       "Document": {
         "properties": {
@@ -6710,7 +8898,11 @@
             "enum": [
               "OPENING",
               "INVOICE",
-              "SETTLEMENT"
+              "SETTLEMENT",
+              "ASSET",
+              "DISPOSAL",
+              "DEPRECIATION",
+              "APPORTIONMENT"
             ],
             "title": "Kind"
           },
@@ -6913,6 +9105,252 @@
           "items"
         ],
         "title": "FiscalYearList"
+      },
+      "FixedAsset": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "quantity": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Quantity",
+            "default": 1
+          },
+          "account_code": {
+            "type": "string",
+            "title": "Account Code"
+          },
+          "asset_class": {
+            "type": "string",
+            "enum": [
+              "BUILDING",
+              "BUILDING_FIXTURES",
+              "STRUCTURE",
+              "MACHINERY",
+              "VEHICLE",
+              "TOOLS",
+              "INTANGIBLE",
+              "DEFERRED"
+            ],
+            "title": "Asset Class"
+          },
+          "acquired_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Acquired On"
+          },
+          "service_started_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Service Started On"
+          },
+          "acquisition_amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Acquisition Amount"
+          },
+          "treatment": {
+            "type": "string",
+            "enum": [
+              "EXPENSE",
+              "LUMP_SUM_3Y",
+              "SMALL_ASSET_SPECIAL",
+              "STRAIGHT_LINE",
+              "DECLINING_BALANCE",
+              "DEFERRED_EQUAL",
+              "DEFERRED_OPTIONAL"
+            ],
+            "title": "Treatment"
+          },
+          "useful_life_years": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 2.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Useful Life Years"
+          },
+          "useful_life_note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 400
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Useful Life Note"
+          },
+          "is_rental": {
+            "type": "boolean",
+            "title": "Is Rental",
+            "default": false
+          },
+          "is_short_lived": {
+            "type": "boolean",
+            "title": "Is Short Lived",
+            "default": false
+          },
+          "acquisition_entry_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acquisition Entry Id"
+          },
+          "is_converted": {
+            "type": "boolean",
+            "title": "Is Converted",
+            "default": false
+          },
+          "opening_year": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9999.0,
+                "minimum": 1900.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Year"
+          },
+          "opening_book_amount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Book Amount"
+          },
+          "opening_revised_cost_amount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000000000000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Revised Cost Amount"
+          },
+          "usages": {
+            "items": {
+              "$ref": "#/components/schemas/UsagePeriod"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Usages",
+            "default": []
+          },
+          "optional_amounts": {
+            "items": {
+              "$ref": "#/components/schemas/OptionalAmount"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Optional Amounts",
+            "default": []
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "account_name": {
+            "type": "string",
+            "title": "Account Name"
+          },
+          "private_use_reduction_amount": {
+            "type": "integer",
+            "title": "Private Use Reduction Amount"
+          },
+          "acquisition_entry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EntryRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/YearDepreciation"
+            },
+            "type": "array",
+            "title": "History"
+          },
+          "disposal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Disposal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "is_fixed": {
+            "type": "boolean",
+            "title": "Is Fixed"
+          },
+          "voided_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voided At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "account_code",
+          "asset_class",
+          "acquired_on",
+          "service_started_on",
+          "acquisition_amount",
+          "treatment",
+          "id",
+          "account_name",
+          "private_use_reduction_amount",
+          "acquisition_entry",
+          "history",
+          "disposal",
+          "is_fixed",
+          "voided_at"
+        ],
+        "title": "FixedAsset"
       },
       "Health": {
         "properties": {
@@ -8835,6 +11273,57 @@
         ],
         "title": "OpeningLine"
       },
+      "OptionList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TreatmentOption"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "special_limit_amount": {
+            "type": "integer",
+            "title": "Special Limit Amount"
+          },
+          "special_used_amount": {
+            "type": "integer",
+            "title": "Special Used Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "special_limit_amount",
+          "special_used_amount"
+        ],
+        "title": "OptionList"
+      },
+      "OptionalAmount": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "maximum": 9999.0,
+            "minimum": 1900.0,
+            "title": "Year"
+          },
+          "amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "minimum": 0.0,
+            "title": "Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "year",
+          "amount"
+        ],
+        "title": "OptionalAmount",
+        "description": "開業費の、利用者が決めた年分ごとの償却の額。"
+      },
       "Partner": {
         "properties": {
           "name": {
@@ -9153,6 +11642,119 @@
           "to"
         ],
         "title": "Period"
+      },
+      "PlannedEntry": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "entry_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Entry Date"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PlannedLine"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "entry_date",
+          "description",
+          "lines"
+        ],
+        "title": "PlannedEntry",
+        "description": "計算の結果から作る仕訳。key は、同じ対象の仕訳を見分ける値。"
+      },
+      "PlannedLine": {
+        "properties": {
+          "side": {
+            "type": "string",
+            "enum": [
+              "DEBIT",
+              "CREDIT"
+            ],
+            "title": "Side"
+          },
+          "account_code": {
+            "type": "string",
+            "title": "Account Code"
+          },
+          "amount": {
+            "type": "integer",
+            "title": "Amount"
+          },
+          "partner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partner Id"
+          },
+          "tax_category_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Category Code"
+          },
+          "tax_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Date"
+          },
+          "invoice_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "QUALIFIED",
+                  "LEDGER_ONLY",
+                  "TRANSITIONAL",
+                  "NONE"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "side",
+          "account_code",
+          "amount"
+        ],
+        "title": "PlannedLine"
       },
       "PostingInput": {
         "properties": {
@@ -9802,6 +12404,25 @@
         ],
         "title": "ReversalInput"
       },
+      "RuleSource": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "title",
+          "url"
+        ],
+        "title": "RuleSource"
+      },
       "SalesLine": {
         "properties": {
           "account_code": {
@@ -9833,6 +12454,28 @@
           "amount"
         ],
         "title": "SalesLine"
+      },
+      "Schedule": {
+        "properties": {
+          "asset": {
+            "$ref": "#/components/schemas/FixedAsset"
+          },
+          "years": {
+            "items": {
+              "$ref": "#/components/schemas/YearDepreciation"
+            },
+            "type": "array",
+            "title": "Years"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "asset",
+          "years"
+        ],
+        "title": "Schedule",
+        "description": "登録する前に示す、償却の予定。"
       },
       "Settings": {
         "properties": {
@@ -10076,6 +12719,23 @@
             "type": "boolean",
             "title": "Fee Is Discount",
             "default": false
+          },
+          "fee_invoice_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "QUALIFIED",
+                  "LEDGER_ONLY",
+                  "TRANSITIONAL",
+                  "NONE"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fee Invoice Status"
           },
           "bad_debt_tax_category_code": {
             "anyOf": [
@@ -10783,6 +13443,51 @@
         ],
         "title": "TransactionPage"
       },
+      "TreatmentOption": {
+        "properties": {
+          "treatment": {
+            "type": "string",
+            "enum": [
+              "EXPENSE",
+              "LUMP_SUM_3Y",
+              "SMALL_ASSET_SPECIAL",
+              "STRAIGHT_LINE",
+              "DECLINING_BALANCE",
+              "DEFERRED_EQUAL",
+              "DEFERRED_OPTIONAL"
+            ],
+            "title": "Treatment"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "is_available": {
+            "type": "boolean",
+            "title": "Is Available"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "treatment",
+          "name",
+          "is_available",
+          "note"
+        ],
+        "title": "TreatmentOption"
+      },
       "TrendAccount": {
         "properties": {
           "account_code": {
@@ -10851,6 +13556,87 @@
         ],
         "title": "TrendPoint"
       },
+      "UnregisteredEntry": {
+        "properties": {
+          "entry": {
+            "$ref": "#/components/schemas/JournalEntry"
+          },
+          "account_code": {
+            "type": "string",
+            "title": "Account Code"
+          },
+          "account_name": {
+            "type": "string",
+            "title": "Account Name"
+          },
+          "amount": {
+            "type": "integer",
+            "title": "Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "entry",
+          "account_code",
+          "account_name",
+          "amount"
+        ],
+        "title": "UnregisteredEntry",
+        "description": "固定資産の科目を増やしたのに、台帳に無い取得。"
+      },
+      "UnregisteredList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UnregisteredEntry"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "UnregisteredList"
+      },
+      "UsagePeriod": {
+        "properties": {
+          "business_num": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Business Num"
+          },
+          "business_den": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Business Den"
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Valid From"
+          },
+          "valid_to": {
+            "type": "string",
+            "format": "date",
+            "title": "Valid To",
+            "default": "9999-12-31"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "business_num",
+          "business_den",
+          "valid_from"
+        ],
+        "title": "UsagePeriod"
+      },
       "VoidInput": {
         "properties": {
           "reason": {
@@ -10865,7 +13651,8 @@
         "required": [
           "reason"
         ],
-        "title": "VoidInput"
+        "title": "VoidInput",
+        "description": "取り消しの理由。"
       },
       "Withholding": {
         "properties": {
@@ -10929,6 +13716,74 @@
         ],
         "title": "WithholdingList"
       },
+      "YearDepreciation": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "opening_book_amount": {
+            "type": "integer",
+            "title": "Opening Book Amount"
+          },
+          "months": {
+            "type": "integer",
+            "title": "Months"
+          },
+          "depreciation_amount": {
+            "type": "integer",
+            "title": "Depreciation Amount"
+          },
+          "business_num": {
+            "type": "integer",
+            "title": "Business Num"
+          },
+          "business_den": {
+            "type": "integer",
+            "title": "Business Den"
+          },
+          "expense_amount": {
+            "type": "integer",
+            "title": "Expense Amount"
+          },
+          "closing_book_amount": {
+            "type": "integer",
+            "title": "Closing Book Amount"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/CalculationStep"
+            },
+            "type": "array",
+            "title": "Steps"
+          },
+          "entry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EntryRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "year",
+          "opening_book_amount",
+          "months",
+          "depreciation_amount",
+          "business_num",
+          "business_den",
+          "expense_amount",
+          "closing_book_amount",
+          "steps",
+          "entry"
+        ],
+        "title": "YearDepreciation"
+      },
       "YearInput": {
         "properties": {
           "year": {
@@ -10972,6 +13827,29 @@
         ],
         "title": "YearInput",
         "description": "最初の年分では settings と book_start_date を必須とする。次からは直前の年分を写す。"
+      },
+      "YearPatch": {
+        "properties": {
+          "closed_business_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed Business On"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "closed_business_on"
+        ],
+        "title": "YearPatch",
+        "description": "廃業した日。空にすると、廃業を取り消す。"
       },
       "books__usecase__documents__LinkInput": {
         "properties": {

@@ -616,3 +616,15 @@ fieldset.plain {
   margin: 0;
   min-width: 0;
 }
+
+/* 固定資産 */
+.form.two {
+  grid-template-columns: 130px 1fr 130px 1fr;
+}
+.pick.off {
+  color: var(--faint);
+  cursor: default;
+}
+.pick {
+  flex-wrap: wrap;
+}

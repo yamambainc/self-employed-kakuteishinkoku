@@ -273,6 +273,65 @@ export const useOpenLiabilities = (enabled: boolean) =>
     queryFn: async () => (await unwrap(api.GET('/api/books/v1/open-liabilities'))).items,
   })
 
+export const useAssets = () =>
+  useQuery({
+    queryKey: ['assets'],
+    queryFn: async () => (await unwrap(api.GET('/api/books/v1/fixed-assets'))).items,
+  })
+
+export const useUnregisteredAssets = () =>
+  useQuery({
+    queryKey: ['unregistered-assets'],
+    queryFn: async () => (await unwrap(api.GET('/api/books/v1/fixed-assets/unregistered'))).items,
+  })
+
+export const useTreatments = (
+  query: Query<'/api/books/v1/fixed-assets/options'>,
+  enabled: boolean,
+) =>
+  useQuery({
+    queryKey: ['treatments', query],
+    enabled,
+    placeholderData: keepPreviousData,
+    queryFn: () => unwrap(api.GET('/api/books/v1/fixed-assets/options', { params: { query } })),
+  })
+
+/** 登録する前の、償却の予定。 */
+export const useAssetSchedule = (body: Schemas['AssetInput'], enabled: boolean) =>
+  useQuery({
+    queryKey: ['asset-schedule', body],
+    enabled,
+    queryFn: () => unwrap(api.POST('/api/books/v1/fixed-assets/schedule', { body })),
+  })
+
+export const useDepreciation = (year: number) =>
+  useQuery({
+    queryKey: ['depreciation', year],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/books/v1/fiscal-years/{year}/depreciation', { params: { path: { year } } }),
+      ),
+  })
+
+export type AdjustmentKind = 'depreciation' | 'apportionment'
+
+export const useAdjustment = (year: number, kind: AdjustmentKind) =>
+  useQuery({
+    queryKey: ['adjustment', year, kind],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/books/v1/fiscal-years/{year}/adjustments/{kind}', {
+          params: { path: { year, kind } },
+        }),
+      ),
+  })
+
+export const useApportionmentRules = () =>
+  useQuery({
+    queryKey: ['apportionment-rules'],
+    queryFn: async () => (await unwrap(api.GET('/api/books/v1/apportionment-rules'))).items,
+  })
+
 export const useBalanceSheet = (date: string) =>
   useQuery({
     queryKey: ['balance-sheet', date],

@@ -15,16 +15,20 @@ import {
 import { AccountSelect, TaxCategorySelect } from '../components/selects'
 import { Dialog, ErrorNote, Field, Loading, Tabs } from '../components/ui'
 import { yen } from '../format'
+import { ApportionmentRules } from './Apportionment'
 import { RuleForm } from './RuleForm'
 
-type Tab = 'accounts' | 'partners' | 'rules' | 'sources'
+type Tab = 'accounts' | 'partners' | 'rules' | 'apportionment' | 'sources'
 const OPEN_END = '9999-12-31'
 
 export function MastersPage() {
   const [params, setParams] = useSearchParams()
   const requested = params.get('tab')
   const tab: Tab =
-    requested === 'partners' || requested === 'rules' || requested === 'sources'
+    requested === 'partners' ||
+    requested === 'rules' ||
+    requested === 'apportionment' ||
+    requested === 'sources'
       ? requested
       : 'accounts'
   return (
@@ -37,12 +41,14 @@ export function MastersPage() {
           ['accounts', '勘定科目'],
           ['partners', '取引先'],
           ['rules', '仕訳ルール'],
+          ['apportionment', '按分の割合'],
           ['sources', '取込元'],
         ]}
       />
       {tab === 'accounts' && <Accounts />}
       {tab === 'partners' && <Partners />}
       {tab === 'rules' && <Rules />}
+      {tab === 'apportionment' && <ApportionmentRules />}
       {tab === 'sources' && <Sources />}
     </>
   )

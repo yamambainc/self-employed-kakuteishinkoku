@@ -98,6 +98,19 @@ export function splitLine(draft: Draft, side: Side): Draft {
   return { ...draft, lines }
 }
 
+/** 1 つの行を、事業の分と、事業主貸にする家事の分に分ける。 */
+export function apportion(draft: Draft, key: string, business: number, ownerDraw: string): Draft {
+  const index = draft.lines.findIndex((l) => l.key === key)
+  const line = draft.lines[index]
+  const total = parseYen(line?.amount ?? '') ?? 0
+  if (!line || business >= total) return draft
+  const lines = [...draft.lines]
+  const rest = newLine(line.side, { account: ownerDraw, amount: yen(total - business) })
+  const kept = business > 0 ? [{ ...line, amount: yen(business), taxAmount: '' }] : []
+  lines.splice(index, 1, ...kept, rest)
+  return { ...draft, lines }
+}
+
 export function toContent(draft: Draft): Schemas['EntryContent'] {
   return {
     entry_date: draft.date,

@@ -32,7 +32,10 @@ export function JournalPage() {
   const [account, setAccount] = useState('')
   const [text, setText] = useState('')
   const [effective, setEffective] = useState(true)
-  const [mode, setMode] = useState<'new' | 'correct' | 'reverse' | null>(null)
+  const isAdjustment = params.get('new') === 'adjustment'
+  const [mode, setMode] = useState<'new' | 'correct' | 'reverse' | null>(
+    isAdjustment ? 'new' : null,
+  )
   const undocumented = params.get('undocumented') === '1'
   const id = params.get('id') ?? undefined
   const q = useDeferredValue(text.trim())
@@ -61,9 +64,10 @@ export function JournalPage() {
   if (mode === 'new') {
     return (
       <EntryForm
-        title="仕訳を登録"
+        title={isAdjustment ? '決算の仕訳を登録' : '仕訳を登録'}
+        adjustment={isAdjustment}
         initial={{
-          date: '',
+          date: isAdjustment ? `${year.year}-12-31` : '',
           description: '',
           documents: [],
           lines: [newLine('DEBIT'), newLine('CREDIT')],
@@ -227,6 +231,13 @@ function ManagerLink({ manager }: { manager: Schemas['EntryManager'] }) {
       return <Link to={`/books/invoices?tab=all&id=${manager.id}`}>請求の画面で直す</Link>
     case 'SETTLEMENT':
       return <Link to="/books/invoices?tab=all">売掛金の画面で、消込を取り消して直す</Link>
+    case 'ASSET':
+      return <Link to={`/books/assets?id=${manager.id}`}>固定資産の画面で直す</Link>
+    case 'DISPOSAL':
+      return <Link to={`/books/assets?id=${manager.id}`}>固定資産の画面で、取り消して直す</Link>
+    case 'DEPRECIATION':
+    case 'APPORTIONMENT':
+      return <Link to={`/books/years/${manager.id}?tab=adjustments`}>年分の決算で作り直す</Link>
   }
 }
 
@@ -333,21 +344,25 @@ function EntryDetail({
 
 function EntryForm({
   title,
+  adjustment: isAdjustment,
   initial,
   onDone,
   onCancel,
 }: {
   title: string
+  /** 決算の仕訳として登録する。月ごとの比較から除ける。 */
+  adjustment: boolean
   initial: Draft
   onDone: (entry: Entry) => void
   onCancel: () => void
 }) {
   const [draft, setDraft] = useState(initial)
+  const [adjustment, setAdjustment] = useState(isAdjustment)
   const create = useCommand((body: Schemas['EntryContent'], key) =>
     unwrap(
       api.POST('/api/books/v1/journal-entries', {
         params: { header: key },
-        body: { ...body, kind: 'NORMAL' },
+        body: { ...body, kind: adjustment ? 'ADJUSTMENT' : 'NORMAL' },
       }),
     ),
   )
@@ -365,6 +380,14 @@ function EntryForm({
         onChange={setDraft}
         error={create.error ? toApiError(create.error) : null}
       />
+      <label className="plain">
+        <input
+          type="checkbox"
+          checked={adjustment}
+          onChange={(e) => setAdjustment(e.target.checked)}
+        />
+        決算の仕訳にする（年末の修正や、貸倒引当金など）
+      </label>
       <ErrorNote error={create.error} inline={INLINE_ERRORS} />
       <div className="row end actions">
         <button type="button" className="btn" onClick={onCancel}>
