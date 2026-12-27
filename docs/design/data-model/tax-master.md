@@ -20,7 +20,7 @@
 | 値 | 引く日付 | 例 |
 |---|---|---|
 | `TAX_YEAR` | 年分 | 所得控除、所得税率 |
-| `TRANSACTION_DATE` | 取引日 | 消費税率、仕入税額控除の経過措置 |
+| `TRANSACTION_DATE` | 取引日。仕訳行では `tax_date` | 消費税率、仕入税額控除の経過措置 |
 | `PAYMENT_DATE` | 支払日 | 源泉徴収税率 |
 | `ACQUISITION_DATE` | 取得日 | 償却率、少額の資産の境界額 |
 

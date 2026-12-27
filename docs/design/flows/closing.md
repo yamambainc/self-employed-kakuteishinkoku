@@ -40,7 +40,7 @@ sequenceDiagram
   - 残高を持たない形式では、年末の日付の[残高の確認](../data-model/source-lines.md#source_balance_confirmation)と比べる。確認が無ければ締められない。
 - 登録していない減価償却、按分、消費税の仕訳
 - 貸借対照表の貸借の不一致
-- [設定](../data-model/tax-year.md#設定の検査)と合わない仕訳、または確認していない設定
+- [設定](../data-model/tax-year.md#設定の検査)と合わない仕訳、または答えていない[確認](../data-model/tax-year.md#tax_year_confirmation)
 - 締めていない前の年分
 - 計算に要る税マスタの欠け
 
@@ -49,6 +49,7 @@ sequenceDiagram
 - 未結付の `DETAIL` の明細
 - 証憑が結び付いていない経費
 - 残高が 0 でない資金移動中の科目
+- 対応していない所得や税額控除があるという答え。この場合は所得税の書類を保存しない
 - 届出や提出方法など、利用者の確認が要る税制の条件
 
 ## 締めの処理

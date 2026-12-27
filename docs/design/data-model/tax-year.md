@@ -50,6 +50,10 @@
 設定の写しの確認と、利用者だけが判断できる条件への答えを持つ。
 
 - 列は `year`、`code`（確認の種類）、`answer`、`confirmed_at`、`actor`、`invalidated_at` とする。
+- 対応していないものの有無は、次の 2 つの `code` で確認する。`answer` は `NONE`（なし）、`EXISTS`（あり）とする。
+  - `UNSUPPORTED_INCOME`：[対応しない所得](../../requirements/README.md#対応しないこと)
+  - `UNSUPPORTED_TAX_CREDIT`：配当控除を除く税額控除
+- 上の 2 つは、前の年分の答えを写さない。年ごとに事情が変わるため。
 - 確認の対象にした設定を変えたら、`invalidated_at` を入れて、もう一度確認を求める。
 
 ## 設定の検査

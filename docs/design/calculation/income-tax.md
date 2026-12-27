@@ -14,7 +14,7 @@
 | 分離課税の所得 | `other_income` | [分離課税の所得](../../tax/other-income/separate.md) |
 | 損益通算と繰越 | 各所得、[繰越損失](../data-model/loss-carryovers.md) | [損失](../../tax/income-tax/losses.md) |
 | 所得控除 | `deduction_item`、`family_member`、合計所得金額 | [人に関する控除](../../tax/income-tax/personal-deductions.md)、[保険料などの控除](../../tax/income-tax/insurance-and-other-deductions.md)、[基礎控除](../../tax/income-tax/basic-deduction.md) |
-| 税額 | 課税所得 | [計算の流れ](../../tax/income-tax/calculation.md) |
+| 税額 | 課税所得、配当所得 | [計算の流れ](../../tax/income-tax/calculation.md)、[配当控除](../../tax/other-income/aggregate.md#配当控除) |
 | 納付額 | 税額、源泉徴収税額、予定納税額 | [源泉徴収](../../tax/income-tax/withholding.md) |
 
 - 事業所得の段階は、決算書の値をそのまま受け取る。申告書のために計算し直さない。

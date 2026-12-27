@@ -43,6 +43,7 @@
 ## GET /tax-years/{year}/calculation
 
 - 欄ごとの値と、計算の段階ごとの根拠を返す。
+- 対応していないものの確認が済んでいないか、「あり」のときも計算は返す。`filing_blocked` に理由を入れる。
 - 計算できないときは、`tax_rule_missing` または `unsupported_condition`（422）とし、足りないものをすべて返す。
 
 ## GET /tax-years/{year}/reports/{書類}.pdf
@@ -55,6 +56,8 @@
 
 | `code` | 状態コード | 条件 |
 |---|---|---|
+| `unsupported_items_unconfirmed` | 409 | 対応していないものの有無に答えていない |
+| `unsupported_items_exist` | 409 | 対応していないものがあると答えた |
 | `report_not_applicable` | 409 | 年分の設定では使わない書類 |
 | `form_not_installed` | 409 | 様式またはスキーマのファイルを取り込んでいない |
 | `verification_failed` | 422 | 検算に合わない |
@@ -64,6 +67,7 @@
 [e-Tax データ](../output/etax-data.md)のファイルを返す。
 
 - `?dry_run=true` では、ファイルの代わりに、検査の結果と、利用者が補う項目を返す。
+- 対応していないものの確認のエラーは、書類の PDF と同じとする。転記の一覧も同じ。
 - 締めていない年分では `year_not_closed`（409）とする。途中の金額を送信することを防ぐため。`dry_run` は使える。
 
 | `code` | 状態コード | 条件 |
