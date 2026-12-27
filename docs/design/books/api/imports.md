@@ -44,5 +44,6 @@
 | `file_already_imported` | 409 | 同じ内容のファイルを取込済み |
 | `statement_conflict` | 409 | 取込済みの明細と食い違う。日付を返す |
 | `balance_discontinuity` | 409 | 直前の期間の残高とつながらない |
+| `object_store_unavailable` | 503 | 元のファイルを保存できない |
 
 - エラーのときは、明細もファイルも保存しない。

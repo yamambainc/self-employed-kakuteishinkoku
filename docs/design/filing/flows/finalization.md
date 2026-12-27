@@ -26,7 +26,7 @@ sequenceDiagram
 - 取り込んだ決算が無い、または `TRIAL` である
 - [照合](closing-import.md#決算サービスとの照合)の結果が「最新」でない
   - 決算サービスに接続できないときも確定しない。古い決算で確定することを防ぐため。
-- 答えていない[確認](../data-model/filing-year.md#filing_year_confirmation)、または対応していない所得や税額控除があるという答え
+- 答えていない[確認](../data-model/filing-year.md#filing_year_confirmation)、または[対応していない条件](../README.md#対応していない条件)があるという答え
 - 書類の必須の欄に値が無い
 - 計算の[検算](../calculation/income-tax.md#検算)の不一致
 - 確定していない前の年分

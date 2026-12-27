@@ -21,7 +21,9 @@
 }
 ```
 
-- `transaction_id` を省くときは、`cash_account_code` に入金した科目を指定する。
+- 口座への入金では、`transaction_id` を指定する。
+- 現金の受取では、`transaction_id` を省き、`cash_account_code` に入金した科目を指定する。
+- 貸倒れだけの消込では、`transaction_id` と `cash_account_code` の両方を省く。`cash_amount` はすべて 0 とする。
 - `extra_lines` には、請求より多い入金の相手科目を入れる。
 - 応答（201）は、消込、作られた仕訳、請求ごとの残高とする。
 
@@ -31,7 +33,7 @@
 | `over_allocated` | 422 | 割り当てが請求の残高を超える |
 | `already_posted` | 409 | 入金の取引に有効な仕訳がある |
 | `invoice_voided` | 409 | 請求が取り消されている |
-| `year_closed` | 409 | 入金日の年分が締められている |
+| `year_closed` | 409 | `settled_on` の年分が締められている |
 
 ## POST /settlements/{id}/void
 

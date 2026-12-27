@@ -18,7 +18,7 @@
 | `POST /filing-years/{year}/finalize`、`POST /filing-years/{year}/unfinalize` | 申告の確定、確定の解除 |
 | `GET /filing-years/{year}/reports/{書類}.pdf` | 書類の PDF |
 | `GET /filing-years/{year}/etax-data` | `.xtx` の出力 |
-| `GET /filing-years/{year}/transcription` | 転記の一覧 |
+| `GET /filing-years/{year}/transcription/{書類}` | 書類ごとの[転記の一覧](filing-years.md#書類の出力) |
 | `POST /documents`、`GET /documents`、`PATCH /documents/{id}` | 証憑の登録、検索、検索項目の変更 |
 | `GET /documents/{id}/content` | ファイルの取得 |
 | `POST /documents/{id}/links`、`DELETE /documents/{id}/links/{linkId}` | 結び付け |

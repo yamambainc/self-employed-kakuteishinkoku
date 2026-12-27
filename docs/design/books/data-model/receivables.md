@@ -23,12 +23,12 @@
 
 ## settlement
 
-1 回の入金による消込。
+1 回の入金、または貸倒れによる消込。
 
 | 列 | 内容 |
 |---|---|
-| `transaction_id` | 入金の取引。現金の受取では空 |
-| `settled_on` | 入金日 |
+| `transaction_id` | 入金の取引。現金の受取と、貸倒れだけの消込では空 |
+| `settled_on` | 入金日。貸倒れだけの消込では、貸倒れにした日 |
 | `journal_entry_id` | 消込の仕訳 |
 | `voided_at` | 取り消した日時 |
 
@@ -48,7 +48,7 @@
 - 割り当ての合計が請求の残高を超えると、エラーにする。
 - `cash_amount` の合計は、入金の額と一致させる。請求より多い入金の差額は、前受金などの科目を利用者が選ぶ。
 - `bad_debt_amount` は、貸倒れの税区分を付けた行で計上する。`tax_date` は `accrual_date` とする。税率が複数の請求では、税率ごとに行を分ける。
-- 貸倒れの条件は[計上時期](../../../tax/business-income/recognition.md)に従う。貸倒れだけの消込では `transaction_id` を空にする。
+- 貸倒れの条件は[計上時期](../../../tax/business-income/recognition.md)に従う。
 
 ## 消込の仕訳
 

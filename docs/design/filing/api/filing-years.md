@@ -49,6 +49,8 @@
 
 `GET /filing-years/{year}/reports/{書類}.pdf` の書類は、`blue-return`、`income-expense-statement`、`income-tax-return`、`consumption-tax-return` とする。
 
+`GET /filing-years/{year}/transcription/{書類}` は、同じ書類の[転記の一覧](../output/README.md#転記の一覧)を返す。
+
 `GET /filing-years/{year}/etax-data` は、[e-Tax データ](../output/etax-data.md)のファイルを返す。
 
 - `?dry_run=true` では、ファイルの代わりに、検査の結果と、利用者が補う項目を返す。
@@ -59,13 +61,13 @@
 | `unsupported_items_unconfirmed` | 409 | 対応していないものの有無に答えていない |
 | `unsupported_items_exist` | 409 | 対応していないものがあると答えた |
 | `report_not_applicable` | 409 | 年分の設定では使わない書類 |
-| `consumption_tax_not_calculated` | 409 | 決算で消費税の計算を止めている |
+| `consumption_tax_not_calculated` | 409 | 決算で消費税の計算を止めている。消費税の申告書だけに使う |
 | `filing_not_finalized` | 409 | 申告が確定していない。`.xtx` だけに使う。`dry_run` では返さない |
 | `form_not_installed` | 409 | 様式またはスキーマのファイルを取り込んでいない |
 | `required_field_missing` | 422 | 必須の欄に値が無い。欄の一覧を返す |
 | `schema_validation_failed` | 422 | スキーマの検証に通らない |
-| `verification_failed` | 422 | 検算、または帳票の間の一致に合わない |
+| `verification_failed` | 422 | 検算、または帳票の間の一致に合わない。所得税の書類だけに使う |
 
 - 提出用の書類の照合の結果が「最新」でも「確認できない」でもないときは、`acknowledged_closing_status` に結果の値を入れなければ `closing_outdated`（409）とする。保存した書類の取得も同じとする。
 - 照合の結果は、応答ヘッダ `X-Closing-Status` で返す。
-- 転記の一覧のエラーも、対応していないものの確認までは同じとする。
+- 転記の一覧のエラーは、同じ書類の PDF と同じとする。ただし、様式を使わないので `form_not_installed` は返さない。

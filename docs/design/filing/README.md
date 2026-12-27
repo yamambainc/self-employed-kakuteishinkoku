@@ -35,10 +35,12 @@
 
 次のものに当たる年分では、[所得税の書類を出力しない](output/README.md#出力できる状態)。
 
-- [対応しない所得](../../requirements/README.md#対応しないこと)と、配当控除を除く税額控除
-  - 入力からは分からないので、利用者に[確認](data-model/filing-year.md#filing_year_confirmation)する。
+- [対応しない所得](../../requirements/README.md#対応しないこと)
+- 配当控除を除く税額控除
 - 特定非常災害による繰越期間の延長
 - 純損失の繰戻しによる還付の請求
+
+入力からは分からないので、利用者に[確認](data-model/filing-year.md#filing_year_confirmation)する。
 
 対応していない所得や控除が入力から分かるときは、計算を止めて理由を示す。0 円として進めない。
 修正申告書と更正の請求書は作らない。

@@ -45,12 +45,21 @@
 設定の写しの確認と、利用者だけが判断できる条件への答えを持つ。
 
 - 列は `year`、`code`（確認の種類）、`answer`、`confirmed_at`、`actor`、`invalidated_at` とする。
-- `OTHER_TAXABLE_SALES` で、帳簿に無い課税売上げ（事務所や駐車場の賃貸など）の有無を確認する。`answer` は `NONE`（なし）、`EXISTS`（あり）とする。
+
+| `code` | 確認すること | 確認する年分 |
+|---|---|---|
+| `COPIED_SETTINGS` | 前の年分から写した設定 | 写して作った年分 |
+| `PRIOR_TAXABLE_PERIOD` | 帳簿の開始より前に課税事業者だった期間 | 最初の年分 |
+| `OTHER_TAXABLE_SALES` | 帳簿に無い課税売上げ（事務所や駐車場の賃貸など）の有無 | すべての年分 |
+| `BLUE_RETURN_APPROVAL` | 青色申告の承認 | `return_type` が `BLUE` の年分 |
+| `CONSUMPTION_TAX_NOTICE` | 消費税の届出 | 選んだ設定に届出が要る年分 |
+
+- 未回答のときに締められるかは、[締めの前の検査](../flows/closing.md#締めの前の検査)に従う。
+- `OTHER_TAXABLE_SALES` の `answer` は `NONE`（なし）、`EXISTS`（あり）とする。
   - 消費税は、[その人のすべての課税売上げ](../../../tax/consumption-tax/taxable-status.md#課税売上高)を合わせて計算するため。
   - 前の年分の答えを写さない。年ごとに事情が変わるため。
   - 「あり」と未回答の扱いは[消費税の計算を止める条件](../calculation/consumption-tax.md#計算を止める条件)に従う。
-- 最初の年分では、`PRIOR_TAXABLE_PERIOD` として、帳簿の開始より前に課税事業者だった期間を確認する。
-- 確認の対象にした設定を変えたら、`invalidated_at` を入れて、もう一度確認を求める。
+- 確認の対象にした設定を変えたら、`invalidated_at` を入れて未回答に戻し、もう一度確認を求める。
 
 ## 設定の検査
 
@@ -58,7 +67,7 @@
 
 - 特例と簡易課税は、選んだ年に適用期間があるかを税マスタで確認する。
 - 免税を選べるか、簡易と特例の条件に合うかは、過去の課税売上高から[納税義務](../../../tax/consumption-tax/taxable-status.md)に従って示す。
-- 青色申告の承認と、消費税の届出の有無は、利用者に確認を求める。
+- 青色申告の承認と、消費税の届出の有無は、利用者に[確認](#fiscal_year_confirmation)を求める。
 
 ## 設定で変わるもの
 
