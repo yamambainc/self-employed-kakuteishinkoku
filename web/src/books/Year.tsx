@@ -130,6 +130,8 @@ function SettingsTab() {
   )
 }
 
+const MISMATCHED = '/books/journal-entries?mismatched=1'
+
 /** 設定と合わない登録と、税制の条件。保存は止めず、直す場所を示す。 */
 function Problems() {
   const { year, isOpen } = useYear()
@@ -145,14 +147,14 @@ function Problems() {
             {data?.items.map((x) => (
               <li key={x.code}>
                 {x.name}：{x.message}{' '}
-                {x.link && !x.link.endsWith('tab=settings') && <Link to={x.link}>確認する</Link>}
+                {x.link && !x.link.endsWith('tab=settings') && x.link !== MISMATCHED && (
+                  <Link to={x.link}>確認する</Link>
+                )}
               </li>
             ))}
           </ul>
           {(data?.mismatched_entry_count ?? 0) > 0 && (
-            <Link to="/books/journal-entries?mismatched=1">
-              合わない仕訳 {data?.mismatched_entry_count} 件を見る
-            </Link>
+            <Link to={MISMATCHED}>合わない仕訳 {data?.mismatched_entry_count} 件を見る</Link>
           )}
         </div>
       )}

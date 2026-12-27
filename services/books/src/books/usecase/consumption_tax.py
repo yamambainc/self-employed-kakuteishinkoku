@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Literal
+from typing import Any, Literal
 
 from arithmetic import Step
 from pydantic import Field
@@ -11,8 +11,8 @@ from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import conflict, not_found, unprocessable
 from service_platform.tax_rules import RuleUse
-from sqlalchemy import func, select
-from taxrules import RuleMissingError
+from sqlalchemy import Row, func, select
+from taxrules import RuleMissingError, TransactionDate, codes
 
 from books.domain import consumption_tax as tax
 from books.store import schema
@@ -344,6 +344,15 @@ def remaining_balances(ctx: Context, year: FiscalYear) -> list[str]:
     return [f"{a.name} {abs(current[a.code]):,} 円" for a in found if current.get(a.code)]
 
 
+def _split_is_zero(ctx: Context, line: Row[Any]) -> bool:
+    """控除の割合が小さく、分ける額が 0 円になる行か。分けていなくてよい。"""
+    if line.invoice_status != "TRANSITIONAL":
+        return False
+    day = TransactionDate(date.fromisoformat(line.tax_date))
+    ratio = DatabaseRules(ctx.connection).find(codes.TRANSITIONAL_CREDIT_RATIO, day).ratio()
+    return bool(line.tax_amount * ratio.num < ratio.den)
+
+
 def unmatched_entries(ctx: Context, year: FiscalYear) -> set[str]:
     """経理方式と、消費税の行の分け方が合わない仕訳。経理方式を変えた後に残る。"""
     x, t, e = schema.posted_line, schema.tax_category, schema.journal_entry
@@ -371,8 +380,7 @@ def unmatched_entries(ctx: Context, year: FiscalYear) -> set[str]:
             and r.tax_amount > 0
         )
         is_split = r.gross_amount != r.amount
-        # 控除の割合が小さく、分ける額が 0 円になる行は、分けていなくてよい
-        if is_split != should and not (should and r.invoice_status == "TRANSITIONAL"):
+        if is_split != should and not (should and _split_is_zero(ctx, r)):
             found.add(r.entry_id)
     return found
 

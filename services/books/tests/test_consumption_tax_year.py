@@ -334,3 +334,14 @@ def test_settings_check_explains_the_conditions(api: Api) -> None:
     assert found["unusable_report_line"] == "専従者給与"
     assert "課税事業者になる条件" in found["tax_liability_suspected"]
     assert api.get("/journal-entries", mismatched_year=2026)["total"] == 1
+
+
+def test_purchase_without_an_invoice_is_also_checked(api: Api) -> None:
+    """経過措置の仕入れも、分ける額があれば、登録し直す仕訳に入れる。"""
+    api.put(f"{YEAR}/settings", TAXABLE)
+    _enter(api, "supplies", "cash", 11_000, invoice_status="TRANSITIONAL")
+    # 消費税 1 円の 80% は、切り捨てで 0 円になる
+    _enter(api, "supplies", "cash", 11, invoice_status="TRANSITIONAL")
+    api.put(f"{YEAR}/settings", EXCLUDED)
+    [entry] = api.get("/journal-entries", mismatched_year=2026)["items"]
+    assert entry["amount"] == 11_000
