@@ -19,6 +19,8 @@
 
 - 年分は `entry_date` から決める。
 - `kind` は `NORMAL` か `ADJUSTMENT` だけを受け付ける。
+- 消費税の精算の仕訳を利用者が登録するときは、`kind` を `ADJUSTMENT`、`adjustment_type` を `CONSUMPTION_TAX` とし、`target_year` を必須とする。
+  - 償却と按分の `adjustment_type` は受け付けない。[決算の仕訳の API](fiscal-years.md#post-fiscal-yearsyearadjustments種類)だけで作る。
 - `tax_amount` を省くと、税込の額から計算した値を入れる。
 - 税抜経理の年分では、`expand_tax: true` を付けると、税込の額から本体と消費税の行を作る。
 - 応答（201）は、`entry_no` と作られた行を含む仕訳とする。
@@ -29,6 +31,7 @@
 | `unknown_account` | 422 | 科目が無い、または使えない |
 | `tax_rule_missing` | 422 | `tax_date` の消費税率が無い |
 | `tax_date_year_mismatch` | 422 | 売上または仕入の行の `tax_date` が、`entry_date` と違う年である |
+| `adjustment_type_not_allowed` | 422 | 利用者が登録できない種類の `adjustment_type` である |
 | `not_allowed_by_setting` | 422 | 年分の設定で使えない |
 | `year_not_found` | 422 | 年分を作成していない |
 | `year_closed` | 409 | 年分が締められている |

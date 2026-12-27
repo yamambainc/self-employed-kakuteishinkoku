@@ -17,3 +17,16 @@
 - 決算の金額の根拠は、決算スナップショットの `tax_rules` と `traces` を示す。
 - `TRIAL` の決算を使った結果は、`is_final` にできない。`CHECK` とトリガーで守る。
 - `is_final` の行の変更と削除は、トリガーで拒否する。
+
+## generated_report
+
+保存した提出用の書類ごとに 1 行を持つ。
+
+| 列 | 内容 |
+|---|---|
+| `document_id` | 保存した[ファイル](../../shared/documents.md) |
+| `report` | 書類の種類 |
+| `closing_import_id` | もとにした決算 |
+| `calculation_run_id` | もとにした計算。消費税の申告書では空 |
+
+- 行の変更と削除は、トリガーで拒否する。

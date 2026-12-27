@@ -66,6 +66,6 @@
 | `schema_validation_failed` | 422 | スキーマの検証に通らない |
 | `verification_failed` | 422 | 検算、または帳票の間の一致に合わない |
 
-- 確定した年分で照合の結果が「最新」でも「確認できない」でもないときは、`acknowledged_closing_status` に結果の値を入れなければ `closing_outdated`（409）とする。保存した書類の取得も同じとする。
+- 提出用の書類の照合の結果が「最新」でも「確認できない」でもないときは、`acknowledged_closing_status` に結果の値を入れなければ `closing_outdated`（409）とする。保存した書類の取得も同じとする。
 - 照合の結果は、応答ヘッダ `X-Closing-Status` で返す。
 - 転記の一覧のエラーも、対応していないものの確認までは同じとする。
