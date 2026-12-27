@@ -13,7 +13,7 @@ from service_platform.files import receive
 from service_platform.ids import new_id
 from service_platform.problems import Problem, conflict, unprocessable
 from service_platform.sheets import Column, Section, Sheet, to_pdf
-from sqlalchemy import Connection, Row, select
+from sqlalchemy import Connection, Row, func, select
 
 from filing.etax import procedures
 from filing.etax.procedures import Kind
@@ -46,11 +46,11 @@ class SavedReport(Output):
 
 
 class EtaxStatus(Output):
-    """確定した年分の、保存したデータ。"""
+    """保存したデータ。"""
 
     document_id: str | None
     procedure_version: str | None
-    # 今日受け付けている版で作ったものか
+    # 今日受け付けている版と、今の申告情報で作ったものか
     is_current: bool
 
 
@@ -65,6 +65,7 @@ class ConsumptionTaxReport(Output):
     name: str
     # 申告を確定したときに保存した控え
     document_id: str | None
+    etax: EtaxStatus
     # 作れない理由
     blocked: list[calculation.FilingNotice]
     not_made: list[NotMade]
@@ -201,6 +202,7 @@ def _consumption_tax(
     return ConsumptionTaxReport(
         name=NAMES[consumption_tax.REPORT],
         document_id=saved.get(consumption_tax.REPORT),
+        etax=etax_status(ctx, year, "consumption-tax"),
         blocked=[calculation.FilingNotice(code=problem.code, message=problem.title)]
         if problem
         else [],
@@ -229,32 +231,78 @@ def _saved(connection: Connection, run_id: str) -> dict[str, str]:
     }
 
 
-def saved_etax(connection: Connection, year: int, kind: Kind) -> Row[Any] | None:
-    """最後の確定で保存した e-Tax のデータ。版を変えて作り直したときは、新しい方。"""
-    event = latest_event(connection, year)
-    if event is None or event.kind != "FINALIZE":
+@dataclass(frozen=True)
+class EtaxOrigin:
+    """データのもとにする決算と計算。"""
+
+    closing_import_id: str
+    # 消費税を、申告の確定の前に作るときは空
+    calculation_run_id: str | None
+
+
+def etax_origin(ctx: Context, year: int, kind: Kind) -> EtaxOrigin | None:
+    event = latest_event(ctx.connection, year)
+    if event is not None and event.kind == "FINALIZE":
+        return EtaxOrigin(event.closing_import_id, event.calculation_run_id)
+    active = closings.active_row(ctx, year)
+    if kind == "income-tax" or active is None:
+        return None
+    return EtaxOrigin(active.id, None)
+
+
+def saved_etax(ctx: Context, year: int, kind: Kind) -> Row[Any] | None:
+    """今の決算か計算から保存した、最後の e-Tax のデータ。"""
+    origin = etax_origin(ctx, year, kind)
+    if origin is None:
         return None
     g, d = schema.generated_report, schema.document
-    return connection.execute(
-        select(d, g.c.procedure_version)
+    # 消費税は決算と見出しだけで決まるので、確定の前に作ったものも、そのまま使える
+    source = (
+        g.c.calculation_run_id == origin.calculation_run_id
+        if kind == "income-tax"
+        else g.c.closing_import_id == origin.closing_import_id
+    )
+    return ctx.connection.execute(
+        select(d, g.c.procedure_version, g.c.created_at.label("made_at"))
         .join(g, g.c.document_id == d.c.id)
-        .where(
-            g.c.calculation_run_id == event.calculation_run_id,
-            g.c.report == kind,
-            g.c.format == "XTX",
-        )
+        .where(source, g.c.report == kind, g.c.format == "XTX")
         .order_by(g.c.created_at.desc(), g.c.id.desc())
         .limit(1)
     ).one_or_none()
 
 
 def etax_status(ctx: Context, year: int, kind: Kind) -> EtaxStatus:
-    saved = saved_etax(ctx.connection, year, kind)
-    procedure = procedures.find(kind, year, today_jst())
+    saved = saved_etax(ctx, year, kind)
+    found = closings.active(ctx, year)
+    form = found[1].consumption_tax.form if found and kind == "consumption-tax" else None
+    procedure = procedures.find(kind, year, today_jst(), form)
     return EtaxStatus(
         document_id=saved.id if saved else None,
         procedure_version=saved.procedure_version if saved else None,
-        is_current=bool(saved and procedure and saved.procedure_version == procedure.version),
+        is_current=bool(
+            saved
+            and procedure
+            and saved.procedure_version == procedure.version
+            and not _heading_changed(ctx, saved.made_at)
+        ),
+    )
+
+
+def _heading_changed(ctx: Context, since: str) -> bool:
+    """氏名などの見出しに使う申告情報を、その後に変えたか。"""
+    a = schema.audit_log
+    kind = func.json_extract(func.coalesce(a.c.after_json, a.c.before_json), "$.type")
+    return (
+        ctx.connection.execute(
+            select(a.c.id)
+            .where(
+                a.c.table_name == "filing_input",
+                a.c.occurred_at > since,
+                kind.in_(("TAXPAYER", "BUSINESS")),
+            )
+            .limit(1)
+        ).first()
+        is not None
     )
 
 
@@ -459,9 +507,14 @@ def save(services: Services, actor: str, year: int) -> None:
                 )
 
 
+def has_consumption_tax(ctx: Context, year: int) -> bool:
+    """消費税の申告書を作れる年分か。"""
+    return consumption_tax.problem(ctx, year) is None
+
+
 def _to_save(ctx: Context, year: int, content: contract.ClosingContent) -> Iterator[Report]:
     yield from names(content.settings.return_type)
-    if consumption_tax.problem(ctx, year) is None:
+    if has_consumption_tax(ctx, year):
         yield consumption_tax.REPORT
 
 

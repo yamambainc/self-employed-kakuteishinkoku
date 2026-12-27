@@ -412,14 +412,14 @@ def _disposals(ctx: Context, year: int) -> list[m.AssetDisposal]:
 
 
 def _without_tax(ctx: Context, entry_ids: list[str], side: str, amount: int) -> int:
-    """税抜経理で分けた消費税を、資産全体の額から除く。分けていなければ、そのまま返す。"""
+    """税抜経理で分けた消費税を、資産全体の額から除く。家事の分には、消費税が無い。"""
     x, t = schema.posted_line, schema.tax_category
     gross, net = ctx.connection.execute(
         select(func.sum(x.c.gross_amount), func.sum(x.c.amount))
         .join(t, t.c.code == x.c.tax_category_code)
         .where(x.c.entry_id.in_(entry_ids), t.c.side == side)
     ).one()
-    return amount - (gross - net) * amount // gross if gross else amount
+    return amount - ((gross or 0) - (net or 0))
 
 
 def _consumption_tax(ctx: Context, year: FiscalYear) -> tuple[m.ConsumptionTax, Sequence[Step]]:

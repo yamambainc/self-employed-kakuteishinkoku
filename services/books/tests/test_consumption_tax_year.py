@@ -4,7 +4,7 @@ from typing import Any
 
 import closing_contract as contract
 import pytest
-from conftest import SETTINGS, Api
+from conftest import SETTINGS, SYNTHETIC, Api
 
 YEAR = "/fiscal-years/2026"
 PLAN = f"{YEAR}/adjustments/consumption-tax"
@@ -239,7 +239,9 @@ def test_special_rules_of_a_year(api: Api, year: int, expected: list[str]) -> No
     assert api.get("/tax-options", year=year)["special_codes"] == expected
 
 
-def test_sold_asset_is_reported_without_the_tax(api: Api) -> None:
+# 80% の資産では、税込 88,000 円の分だけに、消費税 8,000 円がかかる
+@pytest.mark.parametrize(("business", "expected"), [(100, 100_000), (80, 102_000)])
+def test_sold_asset_is_reported_without_the_tax(api: Api, business: int, expected: int) -> None:
     """税抜経理では、譲渡所得の収入に消費税を入れない。"""
     _books(api, tax_accounting="EXCLUDED")
     _enter(api, "tools", "cash", 220_000, invoice_status="QUALIFIED")
@@ -254,6 +256,7 @@ def test_sold_asset_is_reported_without_the_tax(api: Api) -> None:
             "acquisition_amount": 200_000,
             "treatment": "STRAIGHT_LINE",
             "useful_life_years": 5,
+            "usages": [{"business_num": business, "business_den": 100, "valid_from": "2026-05-01"}],
         },
     )
     api.post(
@@ -270,4 +273,29 @@ def test_sold_asset_is_reported_without_the_tax(api: Api) -> None:
     for kind in ("depreciation", "consumption-tax"):
         api.adjust(kind)
     [sold] = _content(api).asset_disposals
-    assert sold.proceeds_amount == 100_000
+    assert (sold.business_num, sold.proceeds_amount) == (business, expected)
+
+
+@pytest.mark.parametrize("accounting", ["INCLUDED", "EXCLUDED"])
+def test_changing_to_exempt_shows_the_remaining_entries(api: Api, accounting: str) -> None:
+    _books(api, tax_accounting=accounting)
+    api.adjust("consumption-tax")
+    api.put(f"{YEAR}/settings", SETTINGS)
+    api.answer_all()
+    assert "consumption_tax_outdated" in _codes(api, "BLOCKER")
+    # 登録すると、前の精算を打ち消す
+    assert api.adjust("consumption-tax")["status"] == "NONE"
+    left = {"tax_lines_mismatch", "consumption_tax_accounts_remain"}
+    assert _codes(api, "BLOCKER") == (left if accounting == "EXCLUDED" else set())
+
+
+def test_past_sales_need_every_transaction_to_be_posted(api: Api, source: Any) -> None:
+    """未仕訳の取引があると、売上高が少なく出るので、判定に使わない。"""
+    api.answer_all()
+    _enter(api, "cash", "sales", 10_000_001)
+    api.post("/fiscal-years", {"year": 2027})
+    api.post("/fiscal-years", {"year": 2028})
+    path = "/fiscal-years/2028/consumption-tax"
+    assert api.get(path)["base_period_sales_amount"] == 10_000_001
+    api.upload((SYNTHETIC / "gmo_aozora_2026-04_05.csv").read_bytes())
+    assert api.get(path)["base_period_sales_amount"] is None

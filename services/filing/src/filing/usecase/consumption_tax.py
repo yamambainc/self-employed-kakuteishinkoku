@@ -4,7 +4,7 @@ from collections import defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 import closing_contract as contract
 from closing_contract import model as m
@@ -28,6 +28,13 @@ class Return:
     title: str
     forms: tuple[Form, ...]
     rendered: Rendered
+    # 決算の申告書の種類。使う手続が変わる
+    closing_form: Literal["GENERAL", "SIMPLIFIED"] | None
+    values: dict[str, Any]
+    given: Inputs
+    is_refund: bool
+    # 要るが作らない書類の、名前と理由
+    not_made: tuple[tuple[str, str], ...]
 
 
 def load(ctx: Context, year: int) -> Return:
@@ -50,7 +57,8 @@ def load(ctx: Context, year: int) -> Return:
             "form_not_available",
             f"{year} 年分の消費税の申告書の様式に、まだ対応していません",
         )
-    values = _values(year, content, Inputs.of(inputs.load(ctx, year)))
+    given = Inputs.of(inputs.load(ctx, year))
+    values = _values(year, content, given)
     # 申告書を先に、付表を後に並べる
     forms = tuple(sorted(forms, key=lambda f: f.form))
     pages: list[RenderedPage] = []
@@ -59,7 +67,22 @@ def load(ctx: Context, year: int) -> Return:
         rendered = render(form, values)
         pages += rendered.pages
         missing += rendered.missing
-    return Return(year, content.kind == "TRIAL", forms[0].title, forms, Rendered(pages, missing))
+    return Return(
+        year=year,
+        is_trial=content.kind == "TRIAL",
+        title=forms[0].title,
+        forms=forms,
+        rendered=Rendered(pages, missing),
+        closing_form=tax.form,
+        values=values,
+        given=given,
+        is_refund=_is_refund(tax),
+        not_made=tuple(not_made(tax)),
+    )
+
+
+def _is_refund(tax: m.ConsumptionTax) -> bool:
+    return (tax.balance_amount or 0) < 0
 
 
 def _form_id(sheet: str) -> str:
@@ -83,18 +106,15 @@ def check_complete(found: Return) -> None:
 
 def _values(year: int, content: contract.ClosingContent, given: Inputs) -> dict[str, Any]:
     tax = content.consumption_tax
-    head = form_values.heading(given, is_refund=(tax.balance_amount or 0) < 0)
+    head = form_values.heading(given, is_refund=_is_refund(tax))
     # 決算は、値の無い欄を省いて渡す
     sheets: dict[str, dict[str, int | str | None]] = defaultdict(lambda: defaultdict(lambda: None))
     for name, cells in tax.values.items():
         sheets[name].update(cells)
     return {
         **head,
-        # 年の途中で課税事業者になった年分では、その日から
-        "period": {
-            "start": content.settings.taxable_from or date(year, 1, 1),
-            "end": date(year, 12, 31),
-        },
+        # 年の途中で課税事業者になった年分でも、個人事業者は暦年を書く
+        "period": {"start": date(year, 1, 1), "end": date(year, 12, 31)},
         "sheets": sheets,
     }
 

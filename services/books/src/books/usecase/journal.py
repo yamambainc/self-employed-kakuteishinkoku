@@ -347,6 +347,8 @@ class _TaxSplitter:
         self._is_on = (
             settings.tax_accounting == "EXCLUDED" and starts is not None and entry_date >= starts
         )
+        self._periods = taxable_periods(ctx) if self._is_on else ()
+        self._rules = tax.DatabaseRules(ctx.connection)
 
     def split(
         self, values: dict[str, Any], line: LineInput, category: Row[Any]
@@ -356,14 +358,14 @@ class _TaxSplitter:
             return None
         tax_date = line.tax_date or self._entry_date
         # 免税だった時の取引の返品や貸倒れでは、消費税を動かさない
-        if not covers(taxable_periods(self._ctx), tax_date):
+        if not covers(self._periods, tax_date):
             return None
         is_purchase = category.side in ("PURCHASE", "PURCHASE_RETURN")
         parts = split_line(
             line.amount,
             category.rate_kind,
             tax_date,
-            tax.DatabaseRules(self._ctx.connection),
+            self._rules,
             invoice_status=values["invoice_status"] if is_purchase else None,
             stated_tax=line.tax_amount,
         )

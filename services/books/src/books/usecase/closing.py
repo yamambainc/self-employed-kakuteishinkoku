@@ -218,6 +218,7 @@ def _consumption_tax(ctx: Context, year: FiscalYear, found: Checks) -> None:
     outcome = consumption_tax.calculate(ctx, year)
     if outcome is None:
         found.add("consumption_tax_not_registered", "消費税", 0, "", link, passed="免税の年分です")
+        _consumption_tax_entries(ctx, year, found, link)
         return
     errors = outcome.errors
     found.add(
@@ -249,11 +250,29 @@ def _consumption_tax(ctx: Context, year: FiscalYear, found: Checks) -> None:
         link,
         passed="対象なし" if plan.status == "NONE" else "登録済み",
     )
+    _consumption_tax_entries(ctx, year, found, link)
+    s = year.settings
+    due = (s.interim_national_amount or 0) + (s.interim_local_amount or 0)
+    paid = consumption_tax.interim_paid(ctx, year)
+    found.add(
+        "interim_tax_mismatch",
+        "消費税の中間納付",
+        int(due != paid),
+        f"設定の額は {due:,} 円、帳簿の額は {paid:,} 円です",
+        f"/books/years/{year.year}?tab=settings",
+        passed="一致",
+        is_notice=True,
+    )
+
+
+def _consumption_tax_entries(ctx: Context, year: FiscalYear, found: Checks, link: str) -> None:
+    """設定を変えた後に残った仕訳。免税に変えた年分でも確かめる。"""
+    plan = consumption_tax.plan(ctx, year.year)
     found.add(
         "consumption_tax_outdated",
         "消費税の精算の仕訳の作り直し",
         int(plan.status == "STALE"),
-        "計算が変わったので、作り直してください",
+        "計算か設定が変わったので、作り直してください",
         link,
         passed="要りません",
     )
@@ -277,18 +296,6 @@ def _consumption_tax(ctx: Context, year: FiscalYear, found: Checks) -> None:
         "、".join(rest) + "を、0 円にしてください",
         "/books/reports",
         passed="0 円" if year.settings.tax_accounting == "EXCLUDED" else "対象なし",
-    )
-    s = year.settings
-    due = (s.interim_national_amount or 0) + (s.interim_local_amount or 0)
-    paid = consumption_tax.interim_paid(ctx, year)
-    found.add(
-        "interim_tax_mismatch",
-        "消費税の中間納付",
-        int(due != paid),
-        f"設定の額は {due:,} 円、帳簿の額は {paid:,} 円です",
-        f"/books/years/{year.year}?tab=settings",
-        passed="一致",
-        is_notice=True,
     )
 
 

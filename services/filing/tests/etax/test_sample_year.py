@@ -262,7 +262,7 @@ def make(api: Any, procedure: Procedure, schemas: Path) -> Make:
         with api.services.database.read() as connection:
             calculated = calculation.run(api.services_context(connection), 2026)
         assert not calculated.result.problems
-        return etax.make(calculated, "income-tax", procedure, schemas)
+        return etax.make(etax.income_tax(calculated), procedure, schemas)
 
     return run
 

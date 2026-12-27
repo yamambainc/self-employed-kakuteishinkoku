@@ -18,13 +18,14 @@ from filing.etax import cross_checks, procedures
 from filing.etax import values as v
 from filing.etax.builder import FieldError, Form, Submission, build, read_fields
 from filing.etax.characters import ForbiddenCharacterError, convert
-from filing.etax.procedures import Kind, Procedure
+from filing.etax.procedures import ClosingForm, Kind, Procedure
 from filing.etax.schema import Node, find_violations, load_form, tax_offices
 from filing.forms.definition import Cell, Rows
+from filing.forms.definition import Form as Definition
 from filing.forms.render import cell_value, used_pages
 from filing.services import Services
 from filing.store import schema
-from filing.usecase import calculation, form_values, reports
+from filing.usecase import calculation, closings, consumption_tax, form_values, reports
 from filing.usecase.context import Context
 from filing.usecase.input_types import RefundAccount
 from filing.usecase.years import get_year
@@ -32,7 +33,17 @@ from filing.usecase.years import get_year
 SOFTWARE: Final = "self-employed-kakuteishinkoku"
 MEDIA_TYPE: Final = "application/xml"
 INSTALL_COMMAND: Final = "docker compose run --rm filing python -m filing.schemas install"
-FILE_NAMES: Final[dict[Kind, str]] = {"income-tax": "所得税の申告"}
+FILE_NAMES: Final[dict[Kind, str]] = {
+    "income-tax": "所得税の申告",
+    "consumption-tax": "消費税の申告",
+}
+# 参照先を選べる欄で使う、個人の場合の指定。消費税の申告書だけにある
+_REFERENCES: Final = {
+    "person.name": "NOZEISHA_NM",
+    "person.name_kana": "NOZEISHA_NM_KN",
+    "business.trade_name": "NOZEISHA_YAGO",
+    "business.trade_name_kana": "NOZEISHA_YAGO_KN",
+}
 _IT_LABELS: Final = {
     "ZEIMUSHO": "提出先の税務署",
     "NOZEISHA_ID": "利用者識別番号",
@@ -45,6 +56,8 @@ _IT_LABELS: Final = {
     "NOZEISHA_YAGO": "屋号",
     "NOZEISHA_TEL": "電話番号",
     "SHOKUGYO": "職業",
+    "KAZEI_KIKAN_FROM": "課税期間（自）",
+    "KAZEI_KIKAN_TO": "課税期間（至）",
     "KANPU_KINYUKIKAN": "還付金の受取口座",
     "DAIRI_NM": "依頼している税理士",
 }
@@ -67,6 +80,26 @@ class EtaxCheck(Output):
     empty_fields: list[str]
     # 画面の値と違う形で入る欄
     notes: list[str]
+
+
+@dataclass(frozen=True)
+class Source:
+    """データにする 1 つの申告。所得税と消費税で、作り方が同じになるようにそろえたもの。"""
+
+    year: int
+    kind: Kind
+    forms: tuple[Definition, ...]
+    # 値の無い、必須の欄の名前
+    missing: list[str]
+    # 様式の定義が指す値
+    values: dict[str, Any]
+    given: calculation.Inputs
+    is_refund: bool
+    # 手続だけにある、共通の項目
+    shared: dict[str, v.Scalar]
+    # データに入れない項目と、値の違いの知らせ
+    empty: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -95,9 +128,11 @@ def file_name(year: int, kind: Kind) -> str:
     return f"{year}年分_{FILE_NAMES[kind]}.xtx"
 
 
-def ready(root: Path, kind: Kind, year: int) -> tuple[Procedure, Path]:
+def ready(
+    root: Path, kind: Kind, year: int, closing_form: ClosingForm | None = None
+) -> tuple[Procedure, Path]:
     """使う版の組と、取り込んだスキーマの場所。"""
-    procedure = procedures.find(kind, year, today_jst())
+    procedure = procedures.find(kind, year, today_jst(), closing_form)
     if procedure is None:
         raise conflict(
             "etax_not_supported",
@@ -116,27 +151,54 @@ def ready(root: Path, kind: Kind, year: int) -> tuple[Procedure, Path]:
 # 組み立て
 
 
-def make(calculated: calculation.Calculated, kind: Kind, procedure: Procedure, path: Path) -> Made:
-    """データを作って検査する。問題があれば document を空にし、見つかったものをすべて返す。"""
+def income_tax(calculated: calculation.Calculated) -> Source:
     prepared = [
         reports.build(calculated, name, "FINAL")
         for name in reports.names(calculated.closing.return_type)
     ]
-    findings = _Findings()
-    values = form_values.build(calculated)
-    it = _it(calculated, procedure, tax_offices(path), findings)
+    given = calculated.inputs
+    person = given.taxpayer
+    assert person is not None
+    family = "、親族" if given.family else ""
+    empty = [f"マイナンバー（本人{family}）"]
+    if any(x.kind == "REAL_ESTATE" for x in given.other_incomes):
+        # 帳簿の付け方の番号。このツールの外の帳簿なので分からない
+        empty.append("第一表 収入 不動産の区分")
+    return Source(
+        year=calculated.year,
+        kind="income-tax",
+        forms=tuple(f for p in prepared for f in p.forms),
+        missing=[name for p in prepared for name in p.rendered.missing],
+        values=form_values.build(calculated),
+        given=given,
+        is_refund=bool(calculated.result.settlement.refundable),
+        shared={
+            "ICHIGATSUIPPI_ADR": person.january_address or person.address,
+            # 決算書の業種名の欄も、この項目を指す
+            "SHOKUGYO": person.occupation or given.business.business_type,
+            "BIRTHDAY": person.birth_date,
+            "NENBUN": v.TaxYear(calculated.year),
+        },
+        empty=empty,
+    )
+
+
+def make(source: Source, procedure: Procedure, path: Path, created_on: date | None = None) -> Made:
+    """データを作って検査する。問題があれば document を空にし、見つかったものをすべて返す。"""
+    findings = _Findings(notes=list(source.notes))
+    values = source.values
+    it = _it(source, procedure, tax_offices(path), findings)
+    findings.problems += [
+        EtaxProblem(code="required_field_missing", field=name, message="値がありません")
+        for name in source.missing
+    ]
     labels = dict(_IT_LABELS)
     forms: list[Form] = []
     amounts: dict[cross_checks.Key, list[str]] = {}
     # 帳票の順は、手続のスキーマの順とする
-    for found in sorted(prepared, key=lambda p: list(procedure.forms).index(p.forms[0].form)):
-        form = found.forms[0]
+    for form in sorted(source.forms, key=lambda f: list(procedure.forms).index(f.form)):
         if procedure.forms[form.form] != form.version:
             raise conflict("etax_not_supported", f"{form.title}の版が、e-Tax の版と合いません")
-        findings.problems += [
-            EtaxProblem(code="required_field_missing", field=name, message="値がありません")
-            for name in found.rendered.missing
-        ]
         tree = load_form(path, procedure.namespace, form.form, form.version)
         converter = _Converter({n.tag: n for n in tree.walk()}, it, findings)
         converted: v.Values = {}
@@ -156,10 +218,16 @@ def make(calculated: calculation.Calculated, kind: Kind, procedure: Procedure, p
                     labels |= {c.tag: f"{prefix} {c.label}" for c in item.fields}
                 else:
                     converted |= converter.row([item], values, page.title)
+                    # 参照の欄の名前は、共通の項目の名前とそろえる
                     labels[item.tag] = prefix
         forms.append(Form(form.form, form.version, converted))
         amounts |= {(form.form, tag): texts for tag, texts in converter.amounts.items()}
-    _empty_fields(calculated, it, findings)
+    findings.empty = [
+        *source.empty,
+        *findings.empty,
+        *([] if it["NOZEISHA_ID"] else ["利用者識別番号"]),
+        "提出年月日",
+    ]
     submission = Submission(
         namespace=procedure.namespace,
         procedure_id=procedure.id,
@@ -167,14 +235,14 @@ def make(calculated: calculation.Calculated, kind: Kind, procedure: Procedure, p
         it=it,
         forms=tuple(forms),
         software=SOFTWARE,
-        created_on=today_jst(),
+        created_on=created_on or today_jst(),
     )
     document = None
     if not findings.problems:
         document = _build(submission, path, procedure, labels, amounts, findings)
     return Made(
         document=None if findings.problems else document,
-        file_name=file_name(calculated.year, kind),
+        file_name=file_name(source.year, source.kind),
         procedure=procedure,
         problems=findings.problems,
         empty_fields=findings.empty,
@@ -200,7 +268,7 @@ def _build(
         findings.invalid(labels.get(violation.tag, violation.tag), violation.reason)
     fields = read_fields(document)
     for left, right in cross_checks.find_mismatches(
-        fields, {f.form_id for f in submission.forms}, cross_checks.PAIRS[procedure.id]
+        fields, {f.form_id for f in submission.forms}, cross_checks.CHECKS[procedure.id]
     ):
         findings.problems.append(
             EtaxProblem(
@@ -239,6 +307,11 @@ class _Converter:
                 continue
             label = f"{prefix} {cell.label}"
             node = self.nodes[cell.tag]
+            if len(node.ref_targets) > 1:
+                target = _REFERENCES[cell.value or ""]
+                if target in self.it:
+                    found[cell.tag] = v.Ref(target)
+                continue
             if node.ref_targets:
                 self._compare(node.ref_targets[0], value, label)
                 continue
@@ -295,13 +368,13 @@ def _text(text: str, label: str, findings: _Findings) -> str:
 
 
 def _it(
-    calculated: calculation.Calculated,
+    source: Source,
     procedure: Procedure,
     offices: dict[str, str],
     findings: _Findings,
 ) -> dict[str, v.Scalar]:
     """帳票に共通の項目。"""
-    person, business = calculated.inputs.taxpayer, calculated.inputs.business
+    person, business = source.given.taxpayer, source.given.business
     assert person is not None
     office = person.tax_office.strip().removesuffix("税務署")
     if office not in offices:
@@ -313,12 +386,10 @@ def _it(
         "NOZEISHA_NM_KN": person.name_kana,
         "NOZEISHA_NM": person.name,
         "NOZEISHA_ADR": person.address,
-        "ICHIGATSUIPPI_ADR": person.january_address or person.address,
         "NOZEISHA_YAGO": business.trade_name,
         "NOZEISHA_YAGO_KN": business.trade_name_kana if business.trade_name else "",
-        # 決算書の業種名の欄も、この項目を指す
-        "SHOKUGYO": person.occupation or business.business_type,
         "DAIRI_NM": business.accountant_name,
+        **{name: x for name, x in source.shared.items() if isinstance(x, str)},
     }
     first, last = person.postal_code.split("-")
     found: dict[str, v.Scalar] = {
@@ -329,16 +400,15 @@ def _it(
     found |= {
         "ZEIMUSHO": v.TaxOffice(offices.get(office, ""), office),
         "NOZEISHA_ZIP": v.ZipCode(first, last),
-        "BIRTHDAY": person.birth_date,
         "TETSUZUKI": v.Procedure(procedure.id, procedure.name),
-        "NENBUN": v.TaxYear(calculated.year),
         "SHINKOKU_KBN": v.Code(1, "確定"),
+        **{name: x for name, x in source.shared.items() if not isinstance(x, str)},
     }
     if person.phone:
         found["NOZEISHA_TEL"] = v.Phone(*person.phone.split("-"))
     if (
         person.refund_account
-        and calculated.result.settlement.refundable
+        and source.is_refund
         and (account := _account(person.refund_account, findings))
     ):
         found["KANPU_KINYUKIKAN"] = account
@@ -393,25 +463,73 @@ def _account(account: RefundAccount, findings: _Findings) -> v.BankAccount | v.P
     )
 
 
-def _empty_fields(
-    calculated: calculation.Calculated, it: dict[str, v.Scalar], findings: _Findings
-) -> None:
-    family = "、親族" if calculated.inputs.family else ""
-    findings.empty.insert(0, f"マイナンバー（本人{family}）")
-    if any(x.kind == "REAL_ESTATE" for x in calculated.inputs.other_incomes):
-        # 帳簿の付け方の番号。このツールの外の帳簿なので分からない
-        findings.empty.append("第一表 収入 不動産の区分")
-    if not it["NOZEISHA_ID"]:
-        findings.empty.append("利用者識別番号")
-    findings.empty.append("提出年月日")
-
-
 # 検査の結果、保存、取り出し
 
 
+# 申告書と付表の組。スキーマは、付表が無くても通る
+_SCHEDULES: Final = (
+    {"SHA010", "SHB017", "SHB033"},
+    {"SHA010", "SHB070"},
+    {"SHA020", "SHB047", "SHB067"},
+    {"SHA020", "SHB070"},
+)
+
+
+def consumption_tax_source(found: consumption_tax.Return) -> Source:
+    consumption_tax.check_complete(found)
+    period = found.values["period"]
+    # 率の欄は、小数で書く
+    values = {
+        **found.values,
+        "sheets": {
+            sheet: {
+                code: Decimal(x) if code.startswith("C") and isinstance(x, str) else x
+                for code, x in cells.items()
+            }
+            for sheet, cells in found.values["sheets"].items()
+        },
+    }
+    ids = {f.form for f in found.forms}
+    if ids not in _SCHEDULES:
+        raise unprocessable(
+            "verification_failed", f"付表がそろっていません（{'、'.join(sorted(ids))}）"
+        )
+    notes = []
+    if schedule := values["sheets"].get("SHB033"):
+        # 様式では小数第 1 位まで、データでは第 2 位まで書く。どちらも切り捨てる
+        taxable, whole = schedule.get("G44") or 0, schedule.get("G47") or 0
+        ratio = Decimal(taxable * 10_000 // whole if whole else 0) / 100
+        schedule["C01"] = ratio
+        notes.append(f"課税売上割合には、小数第 2 位までの {ratio:.2f}% が入ります")
+    notes += [
+        f"{name}は、データに入れていません。別に作ってください（{reason}）"
+        for name, reason in found.not_made
+    ]
+    return Source(
+        year=found.year,
+        kind="consumption-tax",
+        forms=found.forms,
+        missing=found.rendered.missing,
+        values=values,
+        given=found.given,
+        is_refund=found.is_refund,
+        shared={"KAZEI_KIKAN_FROM": period["start"], "KAZEI_KIKAN_TO": period["end"]},
+        empty=["マイナンバー（本人）"],
+        notes=notes,
+    )
+
+
+def _make(ctx: Context, root: Path, year: int, kind: Kind) -> Made:
+    if kind == "income-tax":
+        procedure, path = ready(root, kind, year)
+        return make(income_tax(reports.checked(ctx, year)[0]), procedure, path)
+    found = consumption_tax.load(ctx, year)
+    procedure, path = ready(root, kind, year, found.closing_form)
+    return make(consumption_tax_source(found), procedure, path)
+
+
 def check(ctx: Context, root: Path, year: int, kind: Kind) -> EtaxCheck:
-    procedure, path = ready(root, kind, year)
-    made = make(reports.checked(ctx, year)[0], kind, procedure, path)
+    made = _make(ctx, root, year, kind)
     return EtaxCheck(
         file_name=made.file_name,
         procedure_version=made.procedure.version,
@@ -422,24 +540,36 @@ def check(ctx: Context, root: Path, year: int, kind: Kind) -> EtaxCheck:
     )
 
 
-def require_finalized(ctx: Context, year: int) -> None:
-    if get_year(ctx, year).state != "FINALIZED":
+def require_final(ctx: Context, year: int, kind: Kind, status: closings.Status | None) -> None:
+    """保存と取り出しができる状態であること。status は、決算サービスとの照合の結果。"""
+    if get_year(ctx, year).state == "FINALIZED":
+        return
+    if kind == "income-tax":
         raise conflict(
             "filing_not_finalized", f"{year} 年分の申告は確定していません。先に確定してください"
         )
+    found = closings.active(ctx, year)
+    if found is None or found[0].kind != "FINAL" or status not in closings.LATEST:
+        raise conflict(
+            "closing_not_final", "締めた最新の決算を取り込んでから、データを作ってください"
+        )
 
 
-def save(services: Services, actor: str, year: int, kind: Kind) -> None:
-    """確定した年分のデータを作って保存する。今の版で保存済みなら、何もしない。"""
+def save(
+    services: Services,
+    actor: str,
+    year: int,
+    kind: Kind,
+    status: closings.Status | None = None,
+) -> None:
+    """データを作って保存する。今の版と内容で保存済みなら、何もしない。"""
     with services.database.read() as connection:
         ctx = Context(connection, actor)
-        require_finalized(ctx, year)
-        event = reports.latest_event(connection, year)
-        assert event is not None
+        require_final(ctx, year, kind, status)
+        origin = reports.etax_origin(ctx, year, kind)
         if reports.etax_status(ctx, year, kind).is_current:
             return
-        procedure, path = ready(services.schema_dir, kind, year)
-        made = make(reports.checked(ctx, year)[0], kind, procedure, path)
+        made = _make(ctx, services.schema_dir, year, kind)
     if made.document is None:
         first = made.problems[0]
         raise unprocessable(
@@ -451,11 +581,11 @@ def save(services: Services, actor: str, year: int, kind: Kind) -> None:
         received = replace(plain, media_type=MEDIA_TYPE)
         services.store.put(received.object_key, received.body)
         with services.database.write() as connection:
-            now = reports.latest_event(connection, year)
-            # 保存の間に確定を解除したか、同じものを保存し終えていたら、何もしない
-            if now is None or now.id != event.id:
+            ctx = Context(connection, actor)
+            # 保存の間に、確定を解除したか決算を取り込み直したら、保存しない
+            if origin is None or reports.etax_origin(ctx, year, kind) != origin:
                 return
-            if reports.etax_status(Context(connection, actor), year, kind).is_current:
+            if reports.etax_status(ctx, year, kind).is_current:
                 return
             document_id = stored.insert(
                 connection,
@@ -472,8 +602,8 @@ def save(services: Services, actor: str, year: int, kind: Kind) -> None:
                     document_id=document_id,
                     report=kind,
                     format="XTX",
-                    closing_import_id=event.closing_import_id,
-                    calculation_run_id=event.calculation_run_id,
+                    closing_import_id=origin.closing_import_id,
+                    calculation_run_id=origin.calculation_run_id,
                     procedure_version=made.procedure.version,
                     created_at=now_utc(),
                 )

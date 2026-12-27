@@ -16,7 +16,14 @@ from taxrules import RuleMissingError
 from books.domain import consumption_tax as tax
 from books.store import schema
 from books.store.tax import DatabaseRules, special_codes
-from books.usecase import adjustments, balances, confirmations, journal, masters
+from books.usecase import (
+    adjustments,
+    balances,
+    confirmations,
+    journal,
+    masters,
+    transactions,
+)
 from books.usecase.context import Context
 from books.usecase.tax_periods import taxable_periods
 from books.usecase.values import MAX_AMOUNT
@@ -106,6 +113,10 @@ def _past_sales(ctx: Context, start: date, end: date) -> int | None:
     if year is None or (year.book_start_date > start and not year.is_opening_year):
         return None
     if confirmations.answer(ctx, start.year, "OTHER_TAXABLE_SALES") != "NONE":
+        return None
+    unposted = transactions.TransactionQuery(status="unposted", date_from=start, date_to=end)
+    if transactions.search(ctx, unposted, None, 1).total:
+        # 仕訳していない売上があると、少なく出る
         return None
     lines = _lines(ctx, start, end, None)
     return tax.taxable_sales(
@@ -325,9 +336,7 @@ def apply(ctx: Context, year: int, data: adjustments.ApplyInput) -> adjustments.
 
 
 def remaining_balances(ctx: Context, year: FiscalYear) -> list[str]:
-    """税抜経理の年分の終わりに、0 になっていない消費税の科目。"""
-    if year.settings.tax_accounting != "EXCLUDED":
-        return []
+    """年分の終わりに、0 になっていない消費税の科目。税込経理では、使わない科目。"""
     current = balances.at(ctx, date(year.year, 12, 31), balances.openings(ctx)[year.year])
     roles: tuple[masters.ReadOnlyRole, ...] = ("OUTPUT_TAX", "INPUT_TAX", "INTERIM_TAX_ASSET")
     found = [masters.role_account(ctx, role) for role in roles]

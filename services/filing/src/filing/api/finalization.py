@@ -73,6 +73,13 @@ def finalize(
     return response
 
 
+def _save_consumption_tax(commands: Commands, year: int) -> None:
+    with commands.services.database.read() as connection:
+        if not reports.has_consumption_tax(commands.context(connection), year):
+            return
+    etax.save(commands.services, commands.actor, year, "consumption-tax")
+
+
 def _save(commands: Commands, year: int) -> None:
     """控えとバックアップを保存する。失敗しても確定は有効で、画面からやり直せる。"""
     services = commands.services
@@ -80,6 +87,7 @@ def _save(commands: Commands, year: int) -> None:
         ("reports", lambda: reports.save(services, commands.actor, year)),
         # スキーマを取り込んでいなければ、ここで止まる。画面が案内する
         ("etax data", lambda: etax.save(services, commands.actor, year, "income-tax")),
+        ("consumption tax data", lambda: _save_consumption_tax(commands, year)),
         (
             "backup",
             lambda: services.backups.create(
@@ -240,8 +248,9 @@ def etax_data(
         return Response(checked.model_dump_json(), media_type="application/json")
     status = _passable_status(commands, year, acknowledged_closing_status)
     with commands.services.database.read() as connection:
-        etax.require_finalized(commands.context(connection), year)
-        saved = reports.saved_etax(connection, year, kind)
+        ctx = commands.context(connection)
+        etax.require_final(ctx, year, kind, status)
+        saved = reports.saved_etax(ctx, year, kind)
         if saved is None:
             raise Problem(409, "report_not_saved", "e-Tax のデータを、まだ保存していません")
         response = stored.stream(commands.services.store, saved)
@@ -252,10 +261,12 @@ def etax_data(
 @router.post(
     "/filing-years/{year}/etax-data/{kind}",
     operation_id="saveEtaxData",
-    summary="確定した年分の、e-Tax のデータの保存",
+    summary="e-Tax のデータの作成と保存",
+    description="所得税は申告を確定した年分だけ、消費税は締めた最新の決算があれば作れる。",
     status_code=201,
 )
 def save_etax_data(year: Year, kind: Kind, commands: CommandsDep) -> reports.EtaxStatus:
-    etax.save(commands.services, commands.actor, year, kind)
+    status = _status(commands, year) if kind == "consumption-tax" else None
+    etax.save(commands.services, commands.actor, year, kind, status)
     with commands.services.database.read() as connection:
         return reports.etax_status(commands.context(connection), year, kind)

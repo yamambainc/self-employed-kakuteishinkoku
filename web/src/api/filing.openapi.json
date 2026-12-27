@@ -2467,7 +2467,10 @@
             "in": "path",
             "required": true,
             "schema": {
-              "const": "income-tax",
+              "enum": [
+                "income-tax",
+                "consumption-tax"
+              ],
               "type": "string",
               "title": "Kind"
             }
@@ -2582,7 +2585,8 @@
         "tags": [
           "確定と書類"
         ],
-        "summary": "確定した年分の、e-Tax のデータの保存",
+        "summary": "e-Tax のデータの作成と保存",
+        "description": "所得税は申告を確定した年分だけ、消費税は締めた最新の決算があれば作れる。",
         "operationId": "saveEtaxData",
         "parameters": [
           {
@@ -2601,7 +2605,10 @@
             "in": "path",
             "required": true,
             "schema": {
-              "const": "income-tax",
+              "enum": [
+                "income-tax",
+                "consumption-tax"
+              ],
               "type": "string",
               "title": "Kind"
             }
@@ -3521,6 +3528,9 @@
             ],
             "title": "Document Id"
           },
+          "etax": {
+            "$ref": "#/components/schemas/EtaxStatus"
+          },
           "blocked": {
             "items": {
               "$ref": "#/components/schemas/FilingNotice"
@@ -3541,6 +3551,7 @@
         "required": [
           "name",
           "document_id",
+          "etax",
           "blocked",
           "not_made"
         ],
@@ -3992,7 +4003,7 @@
           "is_current"
         ],
         "title": "EtaxStatus",
-        "description": "確定した年分の、保存したデータ。"
+        "description": "保存したデータ。"
       },
       "FamilyInput": {
         "properties": {

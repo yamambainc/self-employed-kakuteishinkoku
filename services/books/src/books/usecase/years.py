@@ -219,7 +219,7 @@ def _check_settings(ctx: Context, settings: Settings, year: int) -> None:
     errors = []
     exempt = settings.consumption_tax_method == "EXEMPT"
     if not exempt and settings.taxable_from is None:
-        errors.append(("/taxable_from", "課税事業者の年は、課税期間の開始日が要ります"))
+        errors.append(("/taxable_from", "課税事業者の年は、課税事業者になった日が要ります"))
     if settings.taxable_from and settings.taxable_from.year != year:
         errors.append(("/taxable_from", "その年の日にしてください"))
     special = settings.consumption_tax_special_code

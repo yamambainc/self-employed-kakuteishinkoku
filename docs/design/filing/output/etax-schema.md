@@ -10,6 +10,7 @@
 |---|---|
 | `id`、`version`、`name` | 手続の ID、版、名前 |
 | `schema` | 手続のスキーマのパス |
+| `closing_form` | 消費税だけ。決算の[申告書の種類](../../books/snapshot/tax-items.md#消費税)（`GENERAL`、`SIMPLIFIED`） |
 | `forms` | 含める帳票の ID と版 |
 | `year_from`、`year_to` | 使う年分 |
 | `accepted_from`、`accepted_to` | 国税庁が受け付ける期間。終わりが決まっていなければ空 |

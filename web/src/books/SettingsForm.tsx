@@ -87,7 +87,7 @@ export function SettingsFields({
       </span>
       {!exempt && (
         <>
-          <label htmlFor="taxable-from">課税期間の開始日</label>
+          <label htmlFor="taxable-from">課税事業者になった日</label>
           <span className="row">
             <input
               id="taxable-from"
@@ -96,7 +96,9 @@ export function SettingsFields({
               value={value.taxable_from ?? ''}
               onChange={(e) => set({ taxable_from: e.target.value || null })}
             />
-            <span className="sub sm">年の途中で登録した年は、登録日</span>
+            <span className="sub sm">
+              この年の初めから課税事業者なら 1 月 1 日。年の途中で登録した年は、登録日
+            </span>
           </span>
           {value.consumption_tax_method === 'SIMPLIFIED' && (
             <>

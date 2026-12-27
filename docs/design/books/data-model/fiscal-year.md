@@ -22,7 +22,7 @@
 | `return_type` | `BLUE`（青色）、`WHITE`（白色） |
 | `consumption_tax_method` | `EXEMPT`（免税）、`SIMPLIFIED`（簡易）、`STANDARD`（本則） |
 | `consumption_tax_special_code` | 2 割特例などの特例。使わなければ空。税マスタにある特例から選ぶ |
-| `taxable_from` | その年の課税期間の開始日。年の途中の登録では登録日 |
+| `taxable_from` | その年に課税事業者になった日。前の年から続いていれば 1 月 1 日、年の途中の登録では登録日。計算の対象の始まりに使う |
 | `base_period_sales_amount`、`specified_period_sales_amount` | 納税義務の判定に使う過去の課税売上高。帳簿だけでは分からない年に入力する。その人のすべての事業の合計とする |
 | `specified_period_salary_amount` | 特定期間に払った給与。課税売上高の代わりに判定に使える |
 | `has_taxable_election` | 課税事業者選択届出書の効力がある |
@@ -74,7 +74,7 @@
 
 - 特例と簡易課税は、選んだ年に適用期間があるかを税マスタで確認する。
 - 免税を選べるか、簡易と特例の条件に合うかは、過去の課税売上高から[納税義務](../../../tax/consumption-tax/taxable-status.md)に従って示す。
-  - 過去の課税売上高が空なら、帳簿から求める。その期間の全体の帳簿があり、その年分の `OTHER_TAXABLE_SALES` が「なし」のときに限る。
+  - 過去の課税売上高が空なら、帳簿から求める。その期間の全体の帳簿があり、未仕訳の取引が無く、その年分の `OTHER_TAXABLE_SALES` が「なし」のときに限る。
 - 青色申告の承認と、消費税の届出と登録は、利用者に[確認](#fiscal_year_confirmation)を求める。
 
 ## inventory_adjustment

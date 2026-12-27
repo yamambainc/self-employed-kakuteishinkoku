@@ -238,3 +238,13 @@ def test_every_value_of_the_closing_has_a_field(
     for sheet, cells in tax.sheets(result).items():
         for code in cells:
             assert f"sheets.{sheet}.{code}" in placed
+
+
+def test_period_is_the_calendar_year_even_when_registered_midway(api: Any, books: Any) -> None:
+    """国税庁の 2 割特例用の手引きの記載例。集計は登録日からでも、欄には暦年を書く。"""
+    _import(api, books, taxable_from="2026-05-01")
+    api.post(f"{YEAR}/filing-inputs", TAXPAYER)
+    found = _values(api)
+    assert (found["課税期間（自）"], found["課税期間（至）"]) == ("2026年1月1日", "2026年12月31日")
+    # 4 月の売上 3,000,000 円は入らない
+    assert found["① 課税標準額"] == "272000"

@@ -120,4 +120,8 @@ test('消費税の申告書を、申告の確定を待たずに確定版で開�
   const link = documents.getByRole('link', { name: '消費税の申告書と付表の控え' })
   const response = await page.request.get((await link.getAttribute('href')) ?? '')
   expect(response.headers()['content-type']).toBe('application/pdf')
+
+  // 国税庁のスキーマは配布物に無いので、取り込むコマンドを示す
+  const etax = page.getByRole('region', { name: '消費税の e-Tax のデータ' })
+  await expect(etax).toContainText('python -m filing.schemas install')
 })

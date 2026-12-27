@@ -49,6 +49,7 @@
 
 - 所得税の書類の値は、[`calculation_run`](../data-model/calculation-run.md) と取り込んだ決算から作る。
 - 消費税の申告書の値は、決算の[消費税の項目](../../books/snapshot/tax-items.md#消費税)から作る。計算し直さない。
+  - 課税期間は、いつも 1 月 1 日から 12 月 31 日とする。個人事業者は、[年の途中で課税事業者になった年](../../../tax/forms/consumption-tax-return.md)でも暦年を書くため。
   - 決算の値がある帳票だけを使う。欄は、帳票の ID とページ、項目コードで指す。
 - 氏名や納税地などの見出しは、[申告情報](../data-model/filing-inputs.md)から作る。
 
