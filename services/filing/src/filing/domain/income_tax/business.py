@@ -58,9 +58,7 @@ def calculate_business(ctx: Context, data: ReturnInput, real_estate_before: int)
 def blue_deduction_keys(data: ReturnInput, *, simple_revenue_limit: int | None) -> tuple[str, str]:
     """税マスタを引く区分。simple_revenue_limit は、簡易な記帳の収入の境界額。"""
     if data.closing.double_entry and data.closing.balanced:
-        if data.on_time:
-            return "E_FILED", data.electronic_books.value
-        return "LATE", "NONE"
+        return "E_FILED", data.electronic_books.value
     if simple_revenue_limit is not None:
         if data.revenue_two_years_ago is None:
             raise InputError("revenue_two_years_ago", "前々年分の収入の入力が要る")
@@ -74,9 +72,10 @@ def _blue_limit(ctx: Context, data: ReturnInput) -> int:
     keys = blue_deduction_keys(data, simple_revenue_limit=simple.amount() if simple else None)
     rule = ctx.rule(codes.BLUE_SPECIAL_DEDUCTION)
     row = rule.row(*keys)
+    premise = "（期限内に e-Tax で申告する前提）" if keys[0] == "E_FILED" else ""
     return ctx.step(
-        "青色申告特別控除の上限額",
-        {"記帳と提出": keys[0], "電子帳簿": keys[1]},
+        f"青色申告特別控除の上限額{premise}",
+        {"記帳": keys[0], "電子帳簿": keys[1]},
         row.require_amount(),
         rule.reference(row),
     )

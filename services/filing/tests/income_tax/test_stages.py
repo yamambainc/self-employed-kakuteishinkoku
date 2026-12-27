@@ -25,12 +25,9 @@ from filing.domain.income_tax import (
     Relation,
     ReturnInput,
     ReturnType,
-    Sent,
     Taxpayer,
     UnsupportedError,
     calculate,
-    filing_due_on,
-    is_filed_on_time,
 )
 from taxrules import RuleBook
 
@@ -59,30 +56,36 @@ def make(
 
 
 @pytest.mark.parametrize(
-    ("year", "books", "on_time", "double_entry", "expected"),
+    ("year", "books", "double_entry", "expected"),
     [
-        (2026, ElectronicBooks.NONE, True, True, 650_000),
-        (2026, ElectronicBooks.SUPERIOR, True, True, 650_000),
-        (2026, ElectronicBooks.NONE, False, True, 100_000),
-        (2026, ElectronicBooks.NONE, True, False, 100_000),
-        (2027, ElectronicBooks.NONE, True, True, 650_000),
-        (2027, ElectronicBooks.SUPERIOR, True, True, 750_000),
-        (2027, ElectronicBooks.SEAMLESS, True, True, 750_000),
-        (2027, ElectronicBooks.SUPERIOR, False, True, 100_000),
+        (2026, ElectronicBooks.NONE, True, 650_000),
+        (2026, ElectronicBooks.SUPERIOR, True, 650_000),
+        (2026, ElectronicBooks.NONE, False, 100_000),
+        (2027, ElectronicBooks.NONE, True, 650_000),
+        (2027, ElectronicBooks.SUPERIOR, True, 750_000),
+        (2027, ElectronicBooks.SEAMLESS, True, 750_000),
+        (2027, ElectronicBooks.SUPERIOR, False, 100_000),
     ],
 )
 def test_blue_deduction_limit(
-    run: Run, year: int, books: ElectronicBooks, on_time: bool, double_entry: bool, expected: int
+    run: Run, year: int, books: ElectronicBooks, double_entry: bool, expected: int
 ) -> None:
     data = make(3_000_000, year=year, return_type=BLUE)
     data = replace(
         data,
         closing=replace(data.closing, double_entry=double_entry),
         electronic_books=books,
-        on_time=on_time,
         revenue_two_years_ago=1,
     )
     assert run(data).incomes.blue_special_deduction == expected
+
+
+@pytest.mark.parametrize("double_entry", [True, False])
+def test_blue_deduction_shows_its_premise(run: Run, double_entry: bool) -> None:
+    data = make(3_000_000, return_type=BLUE)
+    data = replace(data, closing=replace(data.closing, double_entry=double_entry))
+    premises = [s for s in run(data).steps if "期限内に e-Tax で申告する前提" in s.formula]
+    assert len(premises) == double_entry
 
 
 @pytest.mark.parametrize(("revenue", "expected"), [(10_000_000, 100_000), (10_000_001, 0)])
@@ -115,35 +118,6 @@ def test_blue_deduction_takes_real_estate_first(
     incomes = run(make(business, other, return_type=BLUE)).incomes
     assert incomes.blue_special_deduction == deduction
     assert (incomes.business, incomes.real_estate) == after
-
-
-@pytest.mark.parametrize(
-    ("year", "due"),
-    [
-        (2025, date(2026, 3, 16)),  # 3/15 は日曜日
-        (2026, date(2027, 3, 15)),
-        (2029, date(2030, 3, 15)),
-        (2031, date(2032, 3, 15)),
-        (2024 + 0, date(2025, 3, 17)),  # 3/15 は土曜日
-    ],
-)
-def test_due_date(year: int, due: date) -> None:
-    assert filing_due_on(year) == due
-    assert filing_due_on(year, date(2027, 5, 1)) == date(2027, 5, 1)
-
-
-@pytest.mark.parametrize(
-    ("today", "sent", "expected"),
-    [
-        (date(2027, 3, 15), None, True),
-        (date(2027, 3, 16), None, False),
-        (date(2027, 3, 16), Sent.NOT_SENT, False),
-        (date(2027, 6, 1), Sent.ON_TIME, True),
-        (date(2027, 6, 1), Sent.LATE, False),
-    ],
-)
-def test_filed_on_time(today: date, sent: Sent | None, expected: bool) -> None:
-    assert is_filed_on_time(today, filing_due_on(2026), sent) is expected
 
 
 # 白色の事業専従者控除

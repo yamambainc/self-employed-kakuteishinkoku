@@ -64,7 +64,6 @@ def returns(draw: st.DrawFn) -> ReturnInput:
             withheld=draw(money),
         ),
         taxpayer=Taxpayer(draw(st.dates(date(1940, 1, 1), date(2005, 12, 31)))),
-        on_time=draw(st.booleans()),
         electronic_books=draw(st.sampled_from(ElectronicBooks)),
         other_incomes=tuple(draw(st.lists(others(), max_size=6))),
         carryovers=tuple(

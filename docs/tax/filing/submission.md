@@ -32,6 +32,8 @@
 
 `.xtx` は、申告書などのデータをXMLで記録したファイルとする。構造はe-Tax仕様書で公開されている。
 
+- 所得税と消費税は手続が別なので、別のファイルにする。1つのファイルには、1つの手続の帳票だけが入る。
+- 消費税の[還付申告に関する明細書](../forms/consumption-tax-return.md#使う様式)は、申告書と同じファイルに入れる。
 - 帳票ごとの項目は「XML構造設計書及び帳票フィールド仕様書」に、形式は「XMLスキーマ」にある。
 
 令和8年分の所得税のXMLスキーマは次のとおりとする。
@@ -61,26 +63,9 @@
 
 出典：[e-Tax仕様書一覧](https://www.e-tax.nta.go.jp/shiyo/ksk2/ksk2_shiyo3.htm)、[令和9年1月の更新対象帳票](https://www.e-tax.nta.go.jp/shiyo/chohyo/topics_20260924_chohyo.htm)、[令和9年5月の更新対象帳票](https://www.e-tax.nta.go.jp/shiyo/chohyo/topics_20261030_chohyo_shohihikisage.htm)
 
-## 電子申告データの読込みと送信
+## 電子申告データの文字
 
-e-Taxソフト（WEB版）
-- WEB版の画面で作成できない手続でも、作成済みの `.xtx` があれば、内容の表示と送信ができる。
-- 送信する帳票を選び、電子署名を付けて送信する。
-
-e-Taxソフト
-- パソコンにインストールして使う。
-- `.xtx` を組み込み、電子署名を付けて送信する。
-- 他の利用者の申告データを組み込んだ場合は、署名と参照だけができ、編集はできない。
-
-所得税と消費税
-- 手続が別なので、`.xtx` も別のファイルにする。1つのファイルには、1つの手続の帳票だけが入る。
-- e-Taxソフトでは、1つの利用者ファイルに複数の申告を組み込める。まとめて選んで署名し、続けて送信できる。
-- 消費税の[還付申告に関する明細書](../forms/consumption-tax-return.md#使う様式)は、申告書と同じファイルに入れる。
-
-共通の決まり
-- 送信の後に届く受信通知で、受付の結果とエラーを確認する。エラーがあれば直して送り直す。
-- 電子署名には、マイナンバーカードなどの電子証明書を使う。
 - 使える文字は、国税庁の利用可能文字一覧に従う。
 - 丸付き文字やかっこ付き文字が含まれると、組み込みができないことがある。
 
-出典：[e-Tax WEB版での読込と送信](https://www.e-tax.nta.go.jp/toiawase/qa/e-taxweb/49.htm)、[e-Tax WEB版で作成できる手続](https://www.e-tax.nta.go.jp/toiawase/faq/gaiyo/04.htm)、[作成コーナー `.xtx` の利用](https://www.keisan.nta.go.jp/r7yokuaru/cat1/cat15/cid179.html)、[e-Tax 利用可能文字一覧](https://www.e-tax.nta.go.jp/tetsuzuki/mojiichiran.pdf)、[e-Taxソフト操作マニュアル 95・113・181・191ページ](https://www.e-tax.nta.go.jp/manual/clientmanual_all.pdf)
+出典：[e-Tax 利用可能文字一覧](https://www.e-tax.nta.go.jp/tetsuzuki/mojiichiran.pdf)、[e-Taxソフト操作マニュアル](https://www.e-tax.nta.go.jp/manual/clientmanual_all.pdf)

@@ -21,12 +21,6 @@ class ElectronicBooks(StrEnum):
     SEAMLESS = "SEAMLESS"
 
 
-class Sent(StrEnum):
-    NOT_SENT = "NOT_SENT"
-    ON_TIME = "ON_TIME"
-    LATE = "LATE"
-
-
 @dataclass(frozen=True)
 class Closing:
     """決算スナップショットのうち、所得税の計算に使う値。
@@ -194,8 +188,6 @@ class ReturnInput:
     year: int
     closing: Closing
     taxpayer: Taxpayer
-    on_time: bool = True
-    """申告書と決算書を、期限内に e-Tax で送信する、または送信したか。"""
     electronic_books: ElectronicBooks = ElectronicBooks.NONE
     revenue_two_years_ago: int | None = None
     """前々年分の事業所得と不動産所得の総収入金額のうち、大きい方。"""

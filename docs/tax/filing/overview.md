@@ -53,13 +53,3 @@
 消費税の届出の期限は、[消費税の届出](../consumption-tax/elections.md)に従う。
 
 出典：[国税庁 No.2090](https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2090.htm)、[所得税法 第144条・第151条](https://laws.e-gov.go.jp/law/340AC0000000033)
-
-## 申告を直すとき
-
-| 時期と内容 | 手続 |
-|---|---|
-| 申告期限までに誤りに気付いた | 正しい申告書を出し直す |
-| 期限後、税額が少なすぎた | 修正申告 |
-| 期限後、税額が多すぎた | 更正の請求。原則として法定申告期限から5年以内 |
-
-出典：[国税庁 No.2026](https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2026.htm)

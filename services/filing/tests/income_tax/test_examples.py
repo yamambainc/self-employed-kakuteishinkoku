@@ -40,7 +40,7 @@ Run = Callable[[ReturnInput], IncomeTaxResult]
 def guide_example() -> ReturnInput:
     """手引きの「国税太郎」。
 
-    手引きは書面で提出するので、青色申告特別控除が 55 万円になる。このツールは e-Tax で送信する
+    手引きは書面で提出するので、青色申告特別控除が 55 万円になる。このツールは e-Tax で申告する
     前提で 65 万円を引くので、不動産の経費を 10 万円減らして、所得を手引きと同じにする。
     """
     return ReturnInput(
