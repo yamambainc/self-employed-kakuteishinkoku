@@ -52,10 +52,11 @@
 | `PRIOR_TAXABLE_PERIOD` | 帳簿の開始より前に課税事業者だった期間 | 最初の年分 |
 | `OTHER_TAXABLE_SALES` | 帳簿に無い課税売上げ（事務所や駐車場の賃貸など）の有無 | すべての年分 |
 | `BLUE_RETURN_APPROVAL` | 青色申告の承認を受けていること | `return_type` が `BLUE` の年分 |
-| `CONSUMPTION_TAX_NOTICE` | 消費税の設定が、課税事業者や簡易課税の選択の[届出](../../../tax/consumption-tax/elections.md)の効力と合うこと | `consumption_tax_method` が `EXEMPT` でない年分 |
+| `CONSUMPTION_TAX_NOTICE` | 消費税の設定が、課税事業者や簡易課税の選択の[届出](../../../tax/consumption-tax/elections.md)の効力、適格請求書発行事業者の登録と合うこと | すべての年分 |
 
 - 未回答のときや、答えと設定が合わないときに締められるかは、[締めの前の検査](../flows/closing.md#締めの前の検査)に従う。
 - `BLUE_RETURN_APPROVAL` と `CONSUMPTION_TAX_NOTICE` の `answer` は `YES`（はい）、`NO`（いいえ）とする。
+- `CONSUMPTION_TAX_NOTICE` を免税の年分でも確認するのは、届出や登録が有効なら、課税売上高が少なくても[課税事業者になる](../../../tax/consumption-tax/taxable-status.md)ため。
 - `OTHER_TAXABLE_SALES` の `answer` は `NONE`（なし）、`EXISTS`（あり）とする。
   - 消費税は、[その人のすべての課税売上げ](../../../tax/consumption-tax/taxable-status.md#課税売上高)を合わせて計算するため。
   - 前の年分の答えを写さない。年ごとに事情が変わるため。
@@ -68,7 +69,7 @@
 
 - 特例と簡易課税は、選んだ年に適用期間があるかを税マスタで確認する。
 - 免税を選べるか、簡易と特例の条件に合うかは、過去の課税売上高から[納税義務](../../../tax/consumption-tax/taxable-status.md)に従って示す。
-- 青色申告の承認と、消費税の届出は、利用者に[確認](#fiscal_year_confirmation)を求める。
+- 青色申告の承認と、消費税の届出と登録は、利用者に[確認](#fiscal_year_confirmation)を求める。
 
 ## 設定で変わるもの
 

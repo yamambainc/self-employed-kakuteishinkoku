@@ -65,7 +65,7 @@ sequenceDiagram
 - 残高が 0 でない資金移動中の科目
 - 設定の中間納付の額と、帳簿の[中間納付](../calculation/consumption-tax.md#中間納付)の額の差
 - `OTHER_TAXABLE_SALES` の未回答と、「あり」の答え。消費税の計算だけを止めるため
-- `BLUE_RETURN_APPROVAL` と `CONSUMPTION_TAX_NOTICE` の未回答。承認と届出の有無は、帳簿からは確かめられないため
+- `BLUE_RETURN_APPROVAL` と `CONSUMPTION_TAX_NOTICE` の未回答。承認、届出、登録の有無は、帳簿からは確かめられないため
 - [設定の検査](../data-model/fiscal-year.md#設定の検査)で見つかった、税制の条件に合わない設定
 - 証憑のファイルの欠け、または `objectstore` の停止で有無を確かめられないこと
 
