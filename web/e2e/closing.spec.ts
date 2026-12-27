@@ -313,6 +313,10 @@ test('決算を締め、解除して直し、締め直す', async () => {
   ])
   expect(file.suggestedFilename()).toBe('2026年分_仕訳帳.pdf')
 
+  // 次は申告に進むことを、ホームにも示す
+  await menu(page, 'ホーム')
+  await expect(page.getByRole('link', { name: '申告へ進む' })).toBeVisible()
+
   // 締めた年分は、直せない
   await menu(page, '仕訳帳')
   await expect(page.getByRole('button', { name: '仕訳を登録' })).toBeDisabled()
