@@ -4,7 +4,14 @@ import { Link, useSearchParams } from 'react-router'
 import { api, toApiError, unwrap, type Schemas } from '../api/client'
 import { useCommand, useEntries, useEntry, useSources } from '../api/hooks'
 import { EntryEditor } from '../components/EntryEditor'
-import { fromEntry, isComplete, newLine, toContent, type Draft } from '../components/entry'
+import {
+  fromEntry,
+  INLINE_ERRORS,
+  isComplete,
+  newLine,
+  toContent,
+  type Draft,
+} from '../components/entry'
 import { AccountSelect, PartnerSelect } from '../components/selects'
 import { DateRange, Dialog, ErrorNote, Field, Loading } from '../components/ui'
 import { actorName, dateTime, parseYen, yen } from '../format'
@@ -97,7 +104,7 @@ export function JournalPage() {
         <span className="lb">金額</span>
         <input
           className="in num"
-          style={{ width: 90 }}
+          style={{ width: 80 }}
           aria-label="金額の下限"
           value={min}
           onChange={(e) => setMin(e.target.value)}
@@ -105,20 +112,24 @@ export function JournalPage() {
         <span className="sub">〜</span>
         <input
           className="in num"
-          style={{ width: 90 }}
+          style={{ width: 80 }}
           aria-label="金額の上限"
           value={max}
           onChange={(e) => setMax(e.target.value)}
         />
-        <span className="lb">取引先</span>
-        <PartnerSelect label="取引先" empty="すべて" value={partner} onChange={setPartner} />
-        <span className="lb">科目</span>
-        <AccountSelect label="科目" empty="すべて" value={account} onChange={setAccount} />
+        <PartnerSelect
+          label="取引先"
+          empty="取引先: すべて"
+          value={partner}
+          onChange={setPartner}
+        />
+        <AccountSelect label="科目" empty="科目: すべて" value={account} onChange={setAccount} />
         <input
           className="in"
           type="search"
           aria-label="摘要の検索"
           placeholder="摘要"
+          style={{ flex: '1 1 90px', maxWidth: 230 }}
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
@@ -180,9 +191,7 @@ export function JournalPage() {
                   <td>{accountNames(e, 'CREDIT')}</td>
                   <td className="n">{yen(e.amount)}</td>
                   <td>
-                    {e.description}{' '}
-                    {e.kind === 'REVERSAL' && <span className="tag wa">反対仕訳</span>}
-                    {e.reversed_by && <span className="tag wa">訂正前</span>}
+                    {e.description} <StateTag entry={e} />
                   </td>
                   <td className="n">{e.documents.length || ''}</td>
                 </tr>
@@ -205,6 +214,12 @@ export function JournalPage() {
       )}
     </>
   )
+}
+
+function StateTag({ entry }: { entry: Entry }) {
+  if (entry.kind === 'REVERSAL') return <span className="tag wa">反対仕訳</span>
+  if (!entry.reversed_by) return null
+  return <span className="tag wa">{entry.corrected_by ? '訂正前' : '取り消し済み'}</span>
 }
 
 function accountNames(entry: Entry, side: 'DEBIT' | 'CREDIT'): string {
@@ -238,6 +253,7 @@ function EntryDetail({
         <b className="big">
           仕訳 {entry.entry_no}　{entry.entry_date}
         </b>
+        <StateTag entry={entry} />
         <span className="grow" />
         <span className="sub sm">
           入力 {dateTime(entry.posted_at)}　{actorName(entry.actor)}
@@ -337,7 +353,7 @@ function EntryForm({
         onChange={setDraft}
         error={create.error ? toApiError(create.error) : null}
       />
-      <ErrorNote error={create.error} />
+      <ErrorNote error={create.error} inline={INLINE_ERRORS} />
       <div className="row end actions">
         <button type="button" className="btn" onClick={onCancel}>
           やめる
@@ -350,16 +366,25 @@ function EntryForm({
   )
 }
 
-function CorrectForm({
-  entry,
-  onDone,
-  onCancel,
-}: {
+interface CorrectProps {
   entry: Entry
   onDone: (entry: Entry) => void
   onCancel: () => void
-}) {
-  const { data: sources = [] } = useSources()
+}
+
+/** 固定する行が決まるまで、入力を始めない。 */
+function CorrectForm(props: CorrectProps) {
+  const { data, error } = useSources()
+  if (error) return <ErrorNote error={error} />
+  return data ? <CorrectFields {...props} sources={data} /> : <Loading />
+}
+
+function CorrectFields({
+  entry,
+  sources,
+  onDone,
+  onCancel,
+}: CorrectProps & { sources: Schemas['ImportSource'][] }) {
   // 取引から作った仕訳では、口座の行を明細の金額のままにする
   const names = entry.transactions.map((t) => t.source_name)
   const fixed = sources
@@ -408,7 +433,7 @@ function CorrectForm({
           onChange={(e) => setReason(e.target.value)}
         />
       </Field>
-      <ErrorNote error={correct.error} />
+      <ErrorNote error={correct.error} inline={INLINE_ERRORS} />
       <div className="row end actions">
         <button type="button" className="btn" onClick={onCancel}>
           やめる

@@ -21,7 +21,7 @@ test('行を分けると、残りの額が入る', () => {
   const split = splitLine(draft, 'DEBIT')
   expect(split.lines.map((l) => [l.side, l.amount])).toEqual([
     ['DEBIT', '3,000'],
-    ['DEBIT', '2500'],
+    ['DEBIT', '2,500'],
     ['CREDIT', '5,500'],
   ])
   const second = split.lines[1]

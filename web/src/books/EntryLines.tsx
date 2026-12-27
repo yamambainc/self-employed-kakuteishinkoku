@@ -17,7 +17,7 @@ export function EntryLines({ entry }: { entry: Schemas['JournalEntry'] }) {
       <tbody>
         {lines.map((l, i) => (
           <tr key={l.id}>
-            <td className="sub" style={{ width: 60 }}>
+            <td className="sub nowrap" style={{ width: 60 }}>
               {lines.findIndex((x) => x.side === l.side) === i
                 ? l.side === 'DEBIT'
                   ? '借方'

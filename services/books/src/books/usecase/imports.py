@@ -161,6 +161,16 @@ def run(
     )
 
 
+def change_source(
+    ctx: Context, source_id: str, patch: sources.ImportSourcePatch
+) -> sources.ImportSource:
+    """取込元を変える。取引を作り始める日を早めたら、抜けていた取引を作る。"""
+    sources.update_source(ctx, source_id, patch)
+    for line_id in sources.unbooked_lines(ctx, source_id):
+        suggestions.auto_post(ctx, transactions.create_for_line(ctx, line_id))
+    return sources.get_source(ctx, source_id)
+
+
 def _find_source(
     ctx: Context, statement: Statement, adapter: Adapter, source_id: str | None
 ) -> Row[Any]:

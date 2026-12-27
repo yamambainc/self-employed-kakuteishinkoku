@@ -23,21 +23,25 @@ export function LinkPanel({ line, onDone }: { line: Schemas['SourceLine']; onDon
     { source_id: parent ?? '', ...(from && { from }), ...(to && { to }) },
     Boolean(parent),
   )
-  const link = useCommand((transaction_id: string, key) =>
-    unwrap(
-      api.POST('/api/books/v1/source-lines/{line_id}/link', {
-        params: { path: { line_id: line.id }, header: key },
-        body: { transaction_id },
-      }),
-    ),
+  const link = useCommand(
+    (transaction_id: string, key) =>
+      unwrap(
+        api.POST('/api/books/v1/source-lines/{line_id}/link', {
+          params: { path: { line_id: line.id }, header: key },
+          body: { transaction_id },
+        }),
+      ),
+    onDone,
   )
-  const exclude = useCommand((text: string, key) =>
-    unwrap(
-      api.POST('/api/books/v1/source-lines/{line_id}/exclude', {
-        params: { path: { line_id: line.id }, header: key },
-        body: { reason: text },
-      }),
-    ),
+  const exclude = useCommand(
+    (text: string, key) =>
+      unwrap(
+        api.POST('/api/books/v1/source-lines/{line_id}/exclude', {
+          params: { path: { line_id: line.id }, header: key },
+          body: { reason: text },
+        }),
+      ),
+    onDone,
   )
   const name = readable(line.counterparty ?? line.description)
   // 金額の差が小さいもの、日付が近いものを先に並べる
@@ -119,7 +123,7 @@ export function LinkPanel({ line, onDone }: { line: Schemas['SourceLine']; onDon
           className="btn"
           disabled={!isOpen || exclude.isPending || (excluding && !reason.trim())}
           onClick={() => {
-            if (excluding) exclude.mutate(reason.trim(), { onSuccess: onDone })
+            if (excluding) exclude.mutate(reason.trim())
             else setExcluding(true)
           }}
         >
@@ -129,7 +133,7 @@ export function LinkPanel({ line, onDone }: { line: Schemas['SourceLine']; onDon
           type="button"
           className="btn pri"
           disabled={!picked || !isOpen || link.isPending}
-          onClick={() => link.mutate(choice, { onSuccess: onDone })}
+          onClick={() => link.mutate(choice)}
         >
           結び付ける
         </button>

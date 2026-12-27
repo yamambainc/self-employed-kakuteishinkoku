@@ -178,7 +178,6 @@ def source(api: Api, april: bytes) -> Any:
             "name": "事業用口座",
             "nature": "LEDGER",
             "ledger_account_code": "ordinary_deposit",
-            "booking_started_on": "2026-04-01",
             "external_account_hash": detected["external_account_hash"],
             "account_label": detected["account_label"],
         },

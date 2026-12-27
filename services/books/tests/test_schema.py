@@ -80,6 +80,8 @@ POSTED = [
     "UPDATE source_line SET occurrence_no = 9",
     "UPDATE import_source SET ledger_account_code = 'cash'",
     "UPDATE import_source SET booking_started_on = '2026-06-01'",
+    "INSERT OR REPLACE INTO audit_log (rowid, id, table_name, row_id, action, actor, occurred_at) "
+    "SELECT rowid, 'x', 'x', 'x', 'VOID', 'x', 'x' FROM audit_log",
     "DELETE FROM source_line_origin",
     "DELETE FROM import_file",
     "UPDATE import_file SET period_to = '2026-05-31'",

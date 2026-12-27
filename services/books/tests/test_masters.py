@@ -130,7 +130,6 @@ def test_source_account_is_not_shared(api: Api, source: Any) -> None:
         "name": "別名",
         "nature": "LEDGER",
         "ledger_account_code": "ordinary_deposit",
-        "booking_started_on": "2026-01-01",
     }
     assert api.post("/import-sources", body, 409)["code"] == "import_source_exists"
     assert api.post("/import-sources", {**body, "nature": "DETAIL"}, 400)["code"] == (
@@ -138,14 +137,10 @@ def test_source_account_is_not_shared(api: Api, source: Any) -> None:
     )
 
 
-def test_booking_start_is_fixed_after_the_first_import(api: Api, source: Any, april: bytes) -> None:
-    path = f"/import-sources/{source['id']}"
-    assert api.patch(path, {"booking_started_on": "2026-03-01"})["has_imports"] is False
+def test_missing_periods_start_with_the_books(api: Api, source: Any, april: bytes) -> None:
     api.upload(april)
-    problem = api.patch(path, {"booking_started_on": "2026-04-01"}, 409)
-    assert problem["code"] == "import_source_in_use"
     missing = api.get("/import-sources")["items"][0]["missing_periods"]
-    assert missing[0] == {"from": "2026-03-01", "to": "2026-03-31"}
+    assert missing[0] == {"from": "2026-01-01", "to": "2026-03-31"}
 
 
 def test_actor_header(api: Api) -> None:

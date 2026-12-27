@@ -9,7 +9,7 @@ from pydantic import Field, model_validator
 from service_platform.api import Input, Output
 from service_platform.clock import now_utc
 from service_platform.ids import new_id
-from service_platform.problems import conflict, not_found, unprocessable
+from service_platform.problems import conflict, errors_under, not_found, unprocessable
 from sqlalchemy import ColumnElement, Row, and_, exists, func, or_, select
 
 from books.domain.statement import Direction, KindCode
@@ -289,7 +289,8 @@ def post(ctx: Context, transaction_id: str, data: PostingInput) -> PostingResult
                 "同じ動きを表す仕訳が、すでに登録されている可能性があります",
                 entry_ids=duplicates,
             )
-        entry_id = journal.post(ctx, data.entry, kind="NORMAL")
+        with errors_under("/entry"):
+            entry_id = journal.post(ctx, data.entry, kind="NORMAL")
     else:
         entry_id = str(data.existing_entry_id)
         entry = journal.get_entry(ctx, entry_id)
@@ -433,13 +434,14 @@ def correct_entry(
         )
     reversal_id = journal.reverse(ctx, entry_id, data.reason)
     documents = [d.id for d in before.documents]
-    new_entry_id = journal.post(
-        ctx,
-        data.entry.model_copy(update={"document_ids": documents + data.entry.document_ids}),
-        kind="NORMAL" if before.kind == "NORMAL" else "ADJUSTMENT",
-        corrects=entry_id,
-        reason=data.reason,
-    )
+    with errors_under("/entry"):
+        new_entry_id = journal.post(
+            ctx,
+            data.entry.model_copy(update={"document_ids": documents + data.entry.document_ids}),
+            kind="NORMAL" if before.kind == "NORMAL" else "ADJUSTMENT",
+            corrects=entry_id,
+            reason=data.reason,
+        )
     if posting:
         attach(ctx, posting.transaction_id, new_entry_id, created=bool(posting.is_entry_created))
     return journal.CorrectionResult(

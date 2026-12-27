@@ -120,11 +120,31 @@ test('証憑を登録し、候補から仕訳する', async () => {
   await expect(unposted(page)).toContainText('6 件')
   // 次の未仕訳の取引に移る
   await expect(page.getByText('2026-04-10　出金 3,300 円')).toBeVisible()
+  // 候補が無いので、科目から入力を続けられる
+  await expect(page.getByLabel('借方の科目')).toBeFocused()
+})
+
+test('検索や期間の欄の Enter では、確定しない', async () => {
+  await menu(page, '取引の仕訳')
+  await pick(page, '12,000')
+  await page.getByLabel('借方の科目').selectOption({ label: '消耗品費' })
+  await expect(page.getByRole('button', { name: '確定する' })).toBeEnabled()
+  const posted: string[] = []
+  page.on('request', (q) => {
+    if (q.method() === 'POST') posted.push(q.url())
+  })
+  await page.getByLabel('検索').press('Enter')
+  await page.getByLabel('期間の始まり').press('Enter')
+  await page.waitForTimeout(300)
+  expect(posted).toEqual([])
+  await expect(unposted(page)).toContainText('6 件')
 })
 
 test('仕訳帳で訂正する', async () => {
   await menu(page, '仕訳帳')
   await row(page, '4 月分 通信料').click()
+  // 読み直した後でも、口座の行は固定する
+  await page.reload()
   const detail = page.getByRole('region', { name: '仕訳 2' })
   await expect(detail).toContainText('消耗品費')
   await expect(detail).toContainText('事業用口座')
@@ -174,7 +194,7 @@ test('住宅の家賃は、税区分を選んでから、家事の分と分け�
   await page.getByLabel('借方の金額').fill('24,000')
   await expect(page.getByRole('button', { name: '確定する' })).toBeDisabled()
   await page.getByRole('button', { name: '行を分ける' }).first().click()
-  await expect(page.getByLabel('借方の金額').nth(1)).toHaveValue('36000')
+  await expect(page.getByLabel('借方の金額').nth(1)).toHaveValue('36,000')
   await page.getByLabel('借方の科目').nth(1).selectOption({ label: '事業主貸' })
   await page.getByRole('button', { name: '確定する' }).click()
   await expect(unposted(page)).toContainText('5 件')
@@ -223,6 +243,8 @@ test('同じ動きを表す仕訳を、2 回計上しない', async () => {
   await page.getByRole('radio', { name: /登録済みの仕訳/ }).check()
   await page.getByRole('button', { name: 'この仕訳に対応させる' }).click()
   await expect(unposted(page)).toContainText('7 件')
+  // 一覧の先頭ではなく、隣の取引に移る
+  await expect(page.locator('tbody tr.pick-row').first()).toHaveAttribute('aria-current', 'false')
 })
 
 test('バックアップを保存する', async () => {

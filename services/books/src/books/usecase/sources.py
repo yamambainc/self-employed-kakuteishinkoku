@@ -26,6 +26,7 @@ class ImportSourceInput(Input):
     nature: Nature
     ledger_account_code: str | None = None
     parent_source_id: str | None = None
+    # クレジットカードだけで指定する。省くと、最初の年分の帳簿の開始日にする
     booking_started_on: date | None = Field(default=None, strict=False)
     opened_on: date | None = Field(default=None, strict=False)
     closed_on: date | None = Field(default=None, strict=False)
@@ -36,8 +37,8 @@ class ImportSourceInput(Input):
     @model_validator(mode="after")
     def _matches_nature(self) -> Self:
         if self.nature == "LEDGER":
-            if not self.ledger_account_code or not self.booking_started_on:
-                raise ValueError("口座やカードには、科目と、取引を作り始める日が要ります")
+            if not self.ledger_account_code:
+                raise ValueError("口座やカードには、残高を持つ科目が要ります")
             if self.parent_source_id:
                 raise ValueError("口座やカードには、親の取込元を指定できません")
         elif not self.parent_source_id or self.ledger_account_code or self.booking_started_on:
@@ -49,7 +50,7 @@ class ImportSourcePatch(Input):
     name: str | None = Field(default=None, min_length=1, max_length=60)
     opened_on: date | None = Field(default=None, strict=False)
     closed_on: date | None = Field(default=None, strict=False)
-    # 最初の取込の前だけ変えられる
+    # クレジットカードだけで変えられる。取り込んだ後は、早める方向だけに変えられる
     booking_started_on: date | None = Field(default=None, strict=False)
 
 
@@ -72,6 +73,10 @@ class ImportSource(Output):
     closed_on: date | None
     account_label: str | None
     has_imports: bool
+    # 取引を作り始める日より前で、取引を作っていない明細
+    before_booking_count: int
+    # 取引を作り始める日以後で、取引になっていない明細。いつも 0 になる
+    unbooked_count: int
     # 先月末までの、明細の無い期間
     missing_periods: list[Period]
 
@@ -115,12 +120,57 @@ def _source(ctx: Context, row: Row[Any]) -> ImportSource:
     if row.closed_on:
         end = min(end, date.fromisoformat(row.closed_on))
     missing = missing_periods(found, max(starts, default=None), end) if found else []
-    names = set(ImportSource.model_fields) - {"has_imports", "missing_periods"}
+    computed = {"has_imports", "missing_periods", "before_booking_count", "unbooked_count"}
+    names = set(ImportSource.model_fields) - computed
     return ImportSource(
         **{n: row._mapping[n] for n in names},
         has_imports=bool(found),
+        before_booking_count=_before_booking(ctx, row),
+        unbooked_count=len(unbooked_lines(ctx, row.id)),
         missing_periods=periods(missing),
     )
+
+
+def _before_booking(ctx: Context, row: Row[Any]) -> int:
+    if row.nature != "LEDGER":
+        return 0
+    x = schema.source_line
+    return ctx.connection.execute(
+        select(func.count()).where(x.c.source_id == row.id, x.c.line_date < row.booking_started_on)
+    ).scalar_one()
+
+
+def _first_book_day(ctx: Context) -> date:
+    y = schema.fiscal_year
+    found = ctx.connection.execute(select(func.min(y.c.book_start_date))).scalar()
+    if found is None:
+        raise unprocessable("year_not_found", "先に、最初の年分を作成してください")
+    return date.fromisoformat(found)
+
+
+def _booking_start(ctx: Context, account_category: str, chosen: date | None) -> date:
+    """取引を作り始める日。
+
+    資産の口座の残高は期首残高から続くので、帳簿の開始日から始める。
+    カードは、引き落としの仕訳で内訳を計上していた分と重ならないように、利用者が決められる。
+    """
+    first = _first_book_day(ctx)
+    pointer = "/booking_started_on"
+    if chosen is None or chosen == first:
+        return first
+    if account_category == "ASSET":
+        raise unprocessable(
+            "invalid_import_source",
+            "預金などの口座では、取引を作り始める日を選べません",
+            [(pointer, f"帳簿の開始日（{first}）から始めます")],
+        )
+    if chosen < first:
+        raise unprocessable(
+            "invalid_import_source",
+            "取引を作り始める日が、帳簿の開始日より前です",
+            [(pointer, f"{first} 以後の日にしてください")],
+        )
+    return chosen
 
 
 def get_source(ctx: Context, source_id: str) -> ImportSource:
@@ -132,6 +182,7 @@ def get_source(ctx: Context, source_id: str) -> ImportSource:
 
 def create_source(ctx: Context, data: ImportSourceInput) -> ImportSource:
     c, s = ctx.connection, schema.import_source
+    start: date | None = None
     if data.ledger_account_code:
         account = masters.check_account_code(ctx, data.ledger_account_code, "/ledger_account_code")
         if account.category not in ("ASSET", "LIABILITY"):
@@ -140,6 +191,7 @@ def create_source(ctx: Context, data: ImportSourceInput) -> ImportSource:
                 "残高を持つ科目を選んでください",
                 [("/ledger_account_code", "資産か負債の科目を選んでください")],
             )
+        start = _booking_start(ctx, account.category, data.booking_started_on)
     if data.parent_source_id and get_source(ctx, data.parent_source_id).nature != "LEDGER":
         raise unprocessable(
             "invalid_import_source",
@@ -151,14 +203,17 @@ def create_source(ctx: Context, data: ImportSourceInput) -> ImportSource:
         (
             s.c.ledger_account_code,
             data.ledger_account_code,
-            "この科目は、ほかの取込元が使っています",
+            "この科目は、ほかの取込元が使っています。マスタで、この口座の科目を追加してください",
         ),
         (s.c.external_account_hash, data.external_account_hash, "この口座は登録済みです"),
     ):
         if value and c.execute(select(s.c.id).where(column == value)).first():
             raise conflict("import_source_exists", title)
     source_id = new_id()
-    values = data.model_dump(mode="json")
+    values = {
+        **data.model_dump(mode="json"),
+        "booking_started_on": start.isoformat() if start else None,
+    }
     c.execute(s.insert().values(id=source_id, **values))
     ctx.audit("import_source", source_id, "CREATE", None, values)
     return get_source(ctx, source_id)
@@ -173,20 +228,45 @@ def update_source(ctx: Context, source_id: str, patch: ImportSourcePatch) -> Imp
         if values["name"] is None or ctx.connection.execute(same).first():
             raise conflict("import_source_exists", "同じ名前の取込元があります")
     if "booking_started_on" in values:
-        if before.nature == "DETAIL" or values["booking_started_on"] is None:
-            raise unprocessable(
-                "invalid_import_source",
-                "取引を作り始める日が正しくありません",
-                [("/booking_started_on", "口座かカードに、日付を指定してください")],
-            )
-        if before.has_imports:
-            raise conflict(
-                "import_source_in_use", "取引を作り始める日は、最初の取込の前だけ変えられます"
-            )
+        _check_new_start(ctx, before, patch.booking_started_on)
     if values:
         ctx.connection.execute(s.update().where(s.c.id == source_id).values(**values))
         ctx.audit("import_source", source_id, "UPDATE", before.model_dump(mode="json"), values)
     return get_source(ctx, source_id)
+
+
+def _check_new_start(ctx: Context, source: ImportSource, chosen: date | None) -> None:
+    if source.ledger_account_code is None or chosen is None:
+        raise unprocessable(
+            "invalid_import_source",
+            "取引を作り始める日が正しくありません",
+            [("/booking_started_on", "カードに、日付を指定してください")],
+        )
+    account = masters.check_account_code(ctx, source.ledger_account_code, "/booking_started_on")
+    _booking_start(ctx, account.category, chosen)
+    if source.has_imports and source.booking_started_on and chosen > source.booking_started_on:
+        raise conflict(
+            "import_source_in_use", "取り込んだ後は、取引を作り始める日を早めることだけができます"
+        )
+
+
+def unbooked_lines(ctx: Context, source_id: str) -> list[str]:
+    """取引を作り始める日以後で、まだ取引になっていない明細。"""
+    x, i, k = schema.source_line, schema.import_source, schema.transaction_link
+    return list(
+        ctx.connection.execute(
+            select(x.c.id)
+            .join(i, i.c.id == x.c.source_id)
+            .where(
+                i.c.id == source_id,
+                i.c.nature == "LEDGER",
+                x.c.state == "CONFIRMED",
+                x.c.line_date >= i.c.booking_started_on,
+                ~exists().where(k.c.source_line_id == x.c.id, k.c.unlinked_at.is_(None)),
+            )
+            .order_by(x.c.line_date, x.c.id)
+        ).scalars()
+    )
 
 
 # 明細

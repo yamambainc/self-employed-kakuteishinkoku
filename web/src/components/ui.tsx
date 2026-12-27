@@ -3,10 +3,21 @@ import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { toApiError } from '../api/client'
 
 /** 画面の入力欄に出せないエラー。 */
-export function ErrorNote({ error, hide = [] }: { error: unknown; hide?: string[] }) {
+export function ErrorNote({
+  error,
+  hide = [],
+  inline,
+}: {
+  error: unknown
+  hide?: string[]
+  /** 入力欄のそばに出している誤り。すべてこれに当たれば、ここには何も出さない。 */
+  inline?: RegExp
+}) {
   if (!error) return null
   const { body } = toApiError(error)
-  const items = body.errors.filter((e) => !hide.includes(e.pointer))
+  if (inline && body.errors.length > 0 && body.errors.every((e) => inline.test(e.pointer)))
+    return null
+  const items = body.errors.filter((e) => !hide.includes(e.pointer) && !inline?.test(e.pointer))
   const dates = Array.isArray(body.dates) ? (body.dates as string[]) : []
   return (
     <div className="note bad" role="alert">

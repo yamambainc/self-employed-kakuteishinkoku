@@ -121,8 +121,9 @@ export const useTransactionCounts = (year: number | undefined) =>
       ).counts,
   })
 
-export const useSuggestions = (id: string) =>
+export const useSuggestions = (id: string, enabled = true) =>
   useQuery({
+    enabled,
     queryKey: ['suggestions', id],
     queryFn: () =>
       unwrap(
@@ -223,7 +224,11 @@ export interface Key {
  * 応答を受け取れなかったときに同じ操作をやり直しても 2 回登録されないように、
  * API が結果を返すまで、同じ内容には同じキーを使う。
  */
-export function useCommand<I, O>(run: (input: I, key: Key) => Promise<O>) {
+export function useCommand<I, O>(
+  run: (input: I, key: Key) => Promise<O>,
+  /** 一覧を読み直す前にする処理。読み直した一覧から消えるものを、先に画面から外す。 */
+  onSaved?: (result: O) => void,
+) {
   const client = useQueryClient()
   const pending = useRef<{ content: string; key: string } | null>(null)
   return useMutation<O, unknown, I>({
@@ -241,7 +246,10 @@ export function useCommand<I, O>(run: (input: I, key: Key) => Promise<O>) {
         throw error
       }
     },
-    onSuccess: () => client.invalidateQueries(),
+    onSuccess: (result) => {
+      onSaved?.(result)
+      return client.invalidateQueries()
+    },
   })
 }
 

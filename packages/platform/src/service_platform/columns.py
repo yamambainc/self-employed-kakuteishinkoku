@@ -108,7 +108,14 @@ def reject_replace(table: Table) -> list[str]:
     found = f"EXISTS (SELECT 1 FROM {name} o WHERE {{}}({same}))"
     message = f"{table.name}_already_exists"
     return [
-        reject(f"{table.name}_no_replace_insert", name, "INSERT", message, found.format("")),
+        # rowid だけを合わせた書き込みでも、その行が消える
+        reject(
+            f"{table.name}_no_replace_insert",
+            name,
+            "INSERT",
+            message,
+            found.format("o.rowid = NEW.rowid OR "),
+        ),
         reject(
             f"{table.name}_no_replace_update",
             name,

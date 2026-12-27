@@ -1,10 +1,9 @@
 import { useState } from 'react'
 
 import { api, unwrap, type Schemas } from '../api/client'
-import { useCommand, useSources } from '../api/hooks'
+import { useAccounts, useCommand, useSources, useYears } from '../api/hooks'
 import { AccountSelect } from '../components/selects'
 import { ErrorNote } from '../components/ui'
-import { useYear } from '../year'
 
 export interface Detected {
   format_name: string
@@ -21,15 +20,16 @@ export function SourceForm({
   detected: Detected
   onDone: (source: Schemas['ImportSource']) => void
 }) {
-  const { year } = useYear()
   const { data: sources = [] } = useSources()
+  const { data: accounts = [] } = useAccounts()
+  const { data: years } = useYears()
+  const firstDay = years?.items[0]?.book_start_date ?? ''
   const [name, setName] = useState('')
   const [nature, setNature] = useState<'LEDGER' | 'DETAIL'>('LEDGER')
   const [account, setAccount] = useState('ordinary_deposit')
   const [parent, setParent] = useState('')
-  const [start, setStart] = useState(
-    detected.period.from > year.book_start_date ? detected.period.from : year.book_start_date,
-  )
+  const [start, setStart] = useState('')
+  const isCard = accounts.find((a) => a.code === account)?.category === 'LIABILITY'
   const ledgers = sources.filter((s) => s.nature === 'LEDGER')
   const create = useCommand((input: Schemas['ImportSourceInput'], key) =>
     unwrap(api.POST('/api/books/v1/import-sources', { params: { header: key }, body: input })),
@@ -46,7 +46,11 @@ export function SourceForm({
         }
         create.mutate(
           nature === 'LEDGER'
-            ? { ...base, ledger_account_code: account, booking_started_on: start }
+            ? {
+                ...base,
+                ledger_account_code: account,
+                ...(isCard && start && { booking_started_on: start }),
+              }
             : { ...base, parent_source_id: parent },
           { onSuccess: onDone },
         )
@@ -103,20 +107,25 @@ export function SourceForm({
                 onChange={setAccount}
               />
             </span>
-            <label htmlFor="source-start">取引を作り始める日</label>
-            <span className="row">
-              <input
-                id="source-start"
-                type="date"
-                className="in"
-                required
-                value={start}
-                onChange={(e) => setStart(e.target.value)}
-              />
-              <span className="sub sm">
-                この日より前の明細からは、仕訳を作りません。最初の取込の後は変えられません。
-              </span>
-            </span>
+            {isCard && (
+              <>
+                <label htmlFor="source-start">取引を作り始める日</label>
+                <span>
+                  <input
+                    id="source-start"
+                    type="date"
+                    className="in"
+                    required
+                    min={firstDay}
+                    value={start || firstDay}
+                    onChange={(e) => setStart(e.target.value)}
+                  />
+                  <span className="sub sm" style={{ display: 'block' }}>
+                    この日より前の明細からは、仕訳を作りません。引き落としの日に経費を計上していた期間があるときだけ、その期間の後の日にします。
+                  </span>
+                </span>
+              </>
+            )}
           </>
         ) : (
           <>

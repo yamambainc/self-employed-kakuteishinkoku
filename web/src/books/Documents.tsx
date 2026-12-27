@@ -38,7 +38,23 @@ export function DocumentsPage() {
 
   return (
     <>
-      <h1>証憑</h1>
+      <div className="row">
+        <h1>証憑</h1>
+        <span className="grow" />
+        <label className="btn pri">
+          ファイルを登録
+          <input
+            type="file"
+            multiple
+            hidden
+            data-testid="document-files"
+            onChange={(e) => {
+              setFiles([...(e.target.files ?? [])])
+              e.target.value = ''
+            }}
+          />
+        </label>
+      </div>
       <div className="row" style={{ marginBottom: 14 }}>
         <DateRange
           label="取引日"
@@ -81,20 +97,6 @@ export function DocumentsPage() {
           <option value="unlinked">仕訳に結び付いていない</option>
           <option value="voided">無効にした</option>
         </select>
-        <span className="grow" />
-        <label className="btn pri">
-          ファイルを登録
-          <input
-            type="file"
-            multiple
-            hidden
-            data-testid="document-files"
-            onChange={(e) => {
-              setFiles([...(e.target.files ?? [])])
-              e.target.value = ''
-            }}
-          />
-        </label>
       </div>
       <ErrorNote error={error} />
       {!data && !error && <Loading />}
@@ -126,7 +128,10 @@ export function DocumentsPage() {
                         {d.transaction_date ?? 'なし'}
                       </button>
                     </td>
-                    <td>{d.partner_name ?? d.file_name}</td>
+                    <td>
+                      {d.partner_name ?? d.file_name}{' '}
+                      {d.has_same_file && <span className="tag wa">同じ内容あり</span>}
+                    </td>
                     <td className="n">{d.amount === null ? '' : yen(d.amount)}</td>
                     <td>{DOCUMENT_KINDS[d.kind]}</td>
                     <td>{RECEIVED_AS[d.received_as]}</td>
@@ -202,6 +207,11 @@ function Preview({ document: d }: { document: Document }) {
         )
       ) : (
         <p className="sub">この種類のファイルは、画面では表示できません。</p>
+      )}
+      {d.has_same_file && (
+        <div className="note wa">
+          同じ内容のファイルを、ほかにも登録しています。二重に登録したものは、無効にしてください。
+        </div>
       )}
       {d.voided_at && <div className="note wa">無効にした理由: {d.void_reason}</div>}
       {d.links.map((l) => (

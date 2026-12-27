@@ -4801,6 +4801,10 @@
             "type": "boolean",
             "title": "Can Preview"
           },
+          "has_same_file": {
+            "type": "boolean",
+            "title": "Has Same File"
+          },
           "links": {
             "items": {
               "$ref": "#/components/schemas/DocumentLink"
@@ -4826,6 +4830,7 @@
           "voided_at",
           "void_reason",
           "can_preview",
+          "has_same_file",
           "links"
         ],
         "title": "Document"
@@ -5472,6 +5477,14 @@
             "type": "boolean",
             "title": "Has Imports"
           },
+          "before_booking_count": {
+            "type": "integer",
+            "title": "Before Booking Count"
+          },
+          "unbooked_count": {
+            "type": "integer",
+            "title": "Unbooked Count"
+          },
           "missing_periods": {
             "items": {
               "$ref": "#/components/schemas/Period"
@@ -5494,6 +5507,8 @@
           "closed_on",
           "account_label",
           "has_imports",
+          "before_booking_count",
+          "unbooked_count",
           "missing_periods"
         ],
         "title": "ImportSource"

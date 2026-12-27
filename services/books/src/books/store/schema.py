@@ -559,7 +559,7 @@ TRIGGERS = [
         "import_source",
         "UPDATE",
         "import_source_is_in_use",
-        "NEW.booking_started_on IS NOT OLD.booking_started_on "
+        "NEW.booking_started_on > OLD.booking_started_on "
         "AND EXISTS (SELECT 1 FROM import_file f WHERE f.source_id = OLD.id)",
     ),
     reject("import_source_no_delete", "import_source", "DELETE", "import_source_is_not_deletable"),

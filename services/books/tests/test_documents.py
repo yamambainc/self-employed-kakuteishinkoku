@@ -129,3 +129,12 @@ def test_document_is_free_again_after_the_entry_is_reversed(api: Api, partner: s
     assert api.get("/documents", linked=False)["items"][0]["links"] == []
     # 打ち消した仕訳からは、証憑をたどれる
     assert api.get(f"/journal-entries/{entry['id']}")["documents"][0]["id"] == created["id"]
+
+
+def test_same_file_is_pointed_out(api: Api) -> None:
+    first = api.document(PDF, kind="OTHER")
+    assert not first["has_same_file"]
+    second = api.document(PDF, kind="OTHER")
+    assert second["has_same_file"]
+    api.post(f"/documents/{second['id']}/void", {"reason": "二重に登録"})
+    assert not api.get(f"/documents/{first['id']}")["has_same_file"]

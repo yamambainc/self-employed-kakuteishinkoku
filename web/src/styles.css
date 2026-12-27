@@ -20,7 +20,7 @@
 }
 body {
   margin: 0;
-  min-width: 1100px;
+  min-width: 1000px;
   background: #fff;
   color: var(--ink);
   font:
@@ -264,6 +264,9 @@ td {
   text-align: right;
   white-space: nowrap;
 }
+.nowrap {
+  white-space: nowrap;
+}
 th.n {
   text-align: right;
 }
@@ -401,6 +404,14 @@ tr.pick-row.on:hover td {
 .split > .l.wide {
   width: 660px;
 }
+@media (max-width: 1200px) {
+  .split > .l {
+    width: 370px;
+  }
+  .split > .l.wide {
+    width: 540px;
+  }
+}
 .split > .r {
   flex: 1;
   padding: 16px 22px 22px;
@@ -491,7 +502,7 @@ dialog h2 {
 /* 仕訳の行 */
 .entry-line {
   display: grid;
-  grid-template-columns: 40px 200px 120px 1fr;
+  grid-template-columns: 40px minmax(110px, 200px) minmax(80px, 120px) minmax(max-content, 1fr);
   gap: 8px 12px;
   align-items: start;
   margin-bottom: 10px;

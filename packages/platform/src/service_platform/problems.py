@@ -1,7 +1,8 @@
 """RFC 9457 の形式のエラー。"""
 
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from http import HTTPStatus
 from typing import Any
 
@@ -65,6 +66,16 @@ def unprocessable(
     code: str, title: str, errors: Sequence[tuple[str, str]] = (), **extra: Any
 ) -> Problem:
     return Problem(HTTPStatus.UNPROCESSABLE_ENTITY, code, title, errors, **extra)
+
+
+@contextmanager
+def errors_under(pointer: str) -> Iterator[None]:
+    """要求の一部として受け取った値を調べるとき、誤りの位置を要求の全体から見た位置にする。"""
+    try:
+        yield
+    except Problem as problem:
+        problem.errors = [(pointer + p, detail) for p, detail in problem.errors]
+        raise
 
 
 def _response(problem: Problem) -> JSONResponse:

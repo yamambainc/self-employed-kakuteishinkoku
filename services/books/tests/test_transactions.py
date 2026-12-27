@@ -51,6 +51,17 @@ def test_reversal_returns_the_transaction_to_unposted(api: Api, imported: list[A
     api.post(path, {"entry": _entry("books", 5500, "2026-04-10")})
 
 
+def test_errors_point_into_the_request(api: Api, imported: list[Any]) -> None:
+    path = f"/transactions/{imported[0]['id']}/posting"
+    rent = {"entry": _entry("rent", 5500, "2026-04-10")}
+    pointers = [e["pointer"] for e in api.post(path, rent, 422)["errors"]]
+    assert pointers == ["/entry/lines/0/tax_category_code"]
+    entry = api.post(path, {"entry": _entry("books", 5500, "2026-04-10")})["entry"]
+    correct = f"/journal-entries/{entry['id']}/correct"
+    problem = api.post(correct, {"reason": "科目", **rent}, 422)
+    assert problem["errors"][0]["pointer"] == "/entry/lines/0/tax_category_code"
+
+
 def test_correction_keeps_the_transaction_posted(api: Api, imported: list[Any]) -> None:
     path = f"/transactions/{imported[0]['id']}/posting"
     entry = api.post(path, {"entry": _entry("communication", 5500, "2026-04-10")})["entry"]
@@ -241,7 +252,6 @@ def savings(api: Api, imported: list[Any], april: bytes, edit: Any) -> dict[str,
             "name": "積立口座",
             "nature": "LEDGER",
             "ledger_account_code": "time_deposit",
-            "booking_started_on": "2026-04-01",
             "external_account_hash": detected["external_account_hash"],
         },
     )

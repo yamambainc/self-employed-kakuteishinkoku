@@ -3,7 +3,7 @@ from typing import Any
 from fastapi import APIRouter
 
 from books.api.deps import CommandsDep, IdempotencyKey, ReadContext
-from books.usecase import masters, sources
+from books.usecase import imports, masters, sources
 
 router = APIRouter(tags=["マスタ"])
 
@@ -117,4 +117,4 @@ def create_source(
 def update_source(
     source_id: str, body: sources.ImportSourcePatch, commands: CommandsDep
 ) -> sources.ImportSource:
-    return commands.write(lambda ctx: sources.update_source(ctx, source_id, body))
+    return commands.write(lambda ctx: imports.change_source(ctx, source_id, body))

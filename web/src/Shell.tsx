@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { NavLink, Outlet } from 'react-router'
+import { NavLink, Outlet, useMatch, useNavigate } from 'react-router'
 
 import { toApiError } from './api/client'
 import { useHealth, useTransactionCounts, useYears } from './api/hooks'
@@ -28,17 +28,23 @@ function storedYear(): number | null {
 
 export function Shell() {
   const [selected, setSelected] = useState(storedYear)
+  // 年分の決算の画面では、URL の年分を選んだ年分にする
+  const opened = Number(useMatch('/books/years/:year')?.params.year) || null
+  const navigate = useNavigate()
   const [backup, setBackup] = useState(false)
   const years = useYears()
   const health = useHealth()
   const items = years.data?.items ?? []
+  if (opened !== null && opened !== selected && items.some((y) => y.year === opened))
+    setSelected(opened)
   const year = items.find((y) => y.year === selected) ?? items.at(-1)
   const counts = useTransactionCounts(year?.year)
   const unposted = counts.data?.unposted ?? 0
 
   const setYear = (value: number) => {
     localStorage.setItem(STORED, String(value))
-    setSelected(value)
+    if (opened !== null) void navigate(`/books/years/${value}`)
+    else setSelected(value)
   }
 
   return (

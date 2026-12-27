@@ -101,7 +101,9 @@ export function ImportsPage() {
       {confirm.data && (
         <div className="note in2" role="status">
           <b>取り込みました。</b>新しい明細 {confirm.data.new_count} 件、自動の確定{' '}
-          {confirm.data.auto_posted_count} 件。{' '}
+          {confirm.data.auto_posted_count} 件。
+          {confirm.data.before_booking_count > 0 &&
+            `${confirm.data.before_booking_count} 件は、取引を作り始める日より前なので仕訳しません。`}{' '}
           <Link to="/books/transactions">未仕訳の取引を見る</Link>
         </div>
       )}

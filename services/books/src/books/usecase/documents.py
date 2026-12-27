@@ -67,6 +67,8 @@ class Document(Output):
     voided_at: str | None
     void_reason: str | None
     can_preview: bool
+    # 同じ内容のファイルを、ほかにも登録しているか
+    has_same_file: bool
     # 打ち消されていない仕訳との結び付け
     links: list[DocumentLink]
 
@@ -193,10 +195,17 @@ def load(ctx: Context, ids: list[str]) -> list[Document]:
                 description=r.description,
             )
         )
+    twin = d.alias()
+    has_same_file = exists().where(
+        twin.c.sha256 == d.c.sha256,
+        twin.c.id != d.c.id,
+        twin.c.voided_at.is_(None),
+        twin.c.kind != "IMPORT_FILE",
+    )
     rows = {
         r.id: r
         for r in c.execute(
-            select(d, p.c.name.label("partner_name"))
+            select(d, p.c.name.label("partner_name"), has_same_file.label("has_same_file"))
             .outerjoin(p, p.c.id == d.c.counterparty)
             .where(d.c.id.in_(ids))
         )
@@ -217,6 +226,7 @@ def load(ctx: Context, ids: list[str]) -> list[Document]:
             voided_at=r.voided_at,
             void_reason=r.void_reason,
             can_preview=r.media_type in INLINE_TYPES,
+            has_same_file=bool(r.has_same_file),
             links=links[r.id],
         )
         for r in (rows[i] for i in ids if i in rows)

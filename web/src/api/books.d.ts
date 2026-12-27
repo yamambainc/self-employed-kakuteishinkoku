@@ -815,6 +815,8 @@ export interface components {
             void_reason: string | null;
             /** Can Preview */
             can_preview: boolean;
+            /** Has Same File */
+            has_same_file: boolean;
             /** Links */
             links: components["schemas"]["DocumentLink"][];
         };
@@ -1043,6 +1045,10 @@ export interface components {
             account_label: string | null;
             /** Has Imports */
             has_imports: boolean;
+            /** Before Booking Count */
+            before_booking_count: number;
+            /** Unbooked Count */
+            unbooked_count: number;
             /** Missing Periods */
             missing_periods: components["schemas"]["Period"][];
         };

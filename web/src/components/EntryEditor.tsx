@@ -4,7 +4,7 @@ import { type ApiError } from '../api/client'
 import { useAccounts, useTaxCategories } from '../api/hooks'
 import { parseYen, yen } from '../format'
 import { DocumentPicker } from './DocumentPicker'
-import { splitLine, totals, type Draft, type DraftLine } from './entry'
+import { lineError, splitLine, totals, type Draft, type DraftLine } from './entry'
 import { AccountSelect, PartnerSelect, TaxCategorySelect } from './selects'
 
 const SIDES = [
@@ -58,14 +58,7 @@ export function EntryEditor({ draft, onChange, error, fixedDate = false, prefix 
                 name={name}
                 isFirst={draft.lines.findIndex((l) => l.side === side) === index}
                 canRemove={draft.lines.filter((l) => l.side === side).length > 1}
-                error={
-                  at(`lines/${index}/account_code`) ??
-                  at(`lines/${index}/tax_category_code`) ??
-                  at(`lines/${index}/invoice_status`) ??
-                  at(`lines/${index}/tax_date`) ??
-                  at(`lines/${index}/tax_amount`) ??
-                  at(`lines/${index}/partner_id`)
-                }
+                error={lineError(index, at)}
                 onChange={(values) => setLine(line.key, values)}
                 onSplit={() => onChange(splitLine(draft, side))}
                 onRemove={() =>
@@ -238,7 +231,7 @@ function LineEditor({
             value={line.invoice}
             onChange={(e) => onChange({ invoice: e.target.value as DraftLine['invoice'] })}
           >
-            <option value="">控除の根拠: 取引先の登録から判定</option>
+            <option value="">控除の根拠: 自動</option>
             <option value="QUALIFIED">適格請求書あり</option>
             <option value="LEDGER_ONLY">帳簿だけでよい取引</option>
             <option value="TRANSITIONAL">経過措置（適格請求書なし）</option>
@@ -276,7 +269,11 @@ function LineEditor({
             )}
           </>
         )}
-        {error && <span className="err">{error}</span>}
+        {error && (
+          <span className="err" role="alert">
+            {error}
+          </span>
+        )}
       </div>
     </div>
   )

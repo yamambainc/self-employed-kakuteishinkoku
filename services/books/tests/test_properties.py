@@ -11,7 +11,7 @@ from books.adapters import ADAPTERS
 from books.domain.coverage import Coverage, missing_periods
 from books.domain.names import normalize
 from books.domain.statement import Statement, StatementLine
-from books.usecase import imports, journal, sources, transactions
+from books.usecase import imports, integrity, journal, sources, transactions
 from books.usecase.context import Context
 from conftest import Api
 from hypothesis import HealthCheck, given, settings
@@ -82,7 +82,6 @@ def account(api: Api) -> Api:
             "name": "口座",
             "nature": "LEDGER",
             "ledger_account_code": "ordinary_deposit",
-            "booking_started_on": "2026-04-01",
             "external_account_hash": hashlib.sha256(b"test").hexdigest(),
         },
     )
@@ -111,6 +110,7 @@ def test_any_order_of_overlapping_files_gives_the_same_lines(
         assert Counter(tuple(r) for r in stored) == Counter(wanted)
         page = transactions.search(ctx, transactions.TransactionQuery(), None, 200)
         assert page.total == len(rows)
+        assert "missing_transaction" not in integrity.check(connection)
         missing = missing_periods(sources.coverages(ctx, sources.list_sources(ctx).items[0].id))
         assert missing == []
 

@@ -40,6 +40,14 @@ export function HomePage() {
     )
   if (sources.data?.length === 0)
     add('明細', 'まだ取り込んでいません', '/books/imports', '取り込む')
+  for (const s of sources.data ?? [])
+    if (s.unbooked_count > 0)
+      add(
+        '取引になっていない明細',
+        `${s.name}　${s.unbooked_count} 件`,
+        '/books/masters?tab=sources',
+        '取込元を保存し直す',
+      )
   if (counts.data?.unposted)
     add('未仕訳の取引', `${counts.data.unposted} 件`, '/books/transactions', '仕訳する')
   if (lines.data?.total)

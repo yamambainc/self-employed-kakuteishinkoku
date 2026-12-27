@@ -1,8 +1,27 @@
 import type { Schemas } from '../api/client'
-import { parseYen } from '../format'
+import { parseYen, yen } from '../format'
 
 type Side = 'DEBIT' | 'CREDIT'
 type InvoiceStatus = 'QUALIFIED' | 'LEDGER_ONLY' | 'TRANSITIONAL' | 'NONE'
+
+/** 行のそばに出す誤り。 */
+const LINE_FIELDS = [
+  'account_code',
+  'tax_category_code',
+  'invoice_status',
+  'tax_date',
+  'tax_amount',
+  'partner_id',
+]
+export const INLINE_ERRORS = new RegExp(`/lines/\\d+/(${LINE_FIELDS.join('|')})$`)
+
+export function lineError(
+  index: number,
+  at: (path: string) => string | undefined,
+): string | undefined {
+  const found = LINE_FIELDS.map((f) => at(`lines/${index}/${f}`)).filter(Boolean)
+  return found.length > 0 ? [...new Set(found)].join('、') : undefined
+}
 
 /** 入力の途中の仕訳行。 */
 export interface DraftLine {
@@ -68,7 +87,7 @@ export function isComplete(draft: Draft): boolean {
 export function splitLine(draft: Draft, side: Side): Draft {
   const { difference } = totals(draft.lines)
   const rest = side === 'DEBIT' ? -difference : difference
-  const line = newLine(side, { amount: rest > 0 ? String(rest) : '' })
+  const line = newLine(side, { amount: rest > 0 ? yen(rest) : '' })
   const last = draft.lines.findLastIndex((l) => l.side === side)
   const lines = [...draft.lines]
   lines.splice(last < 0 ? lines.length : last + 1, 0, line)
@@ -104,12 +123,12 @@ export function fromEntry(entry: Schemas['JournalEntry'], fixedAccounts: string[
       entry.lines.map((l) =>
         newLine(l.side, {
           account: l.account_code,
-          amount: String(l.amount),
+          amount: yen(l.amount),
           partner: l.partner_id ?? '',
           tax: l.tax_category_code ?? '',
           invoice: l.invoice_status ?? '',
           taxDate: l.tax_date && l.tax_date !== entry.entry_date ? l.tax_date : '',
-          taxAmount: l.tax_amount === null ? '' : String(l.tax_amount),
+          taxAmount: l.tax_amount === null ? '' : yen(l.tax_amount),
           memo: l.memo ?? '',
           fixed: fixedAccounts.includes(l.account_code),
         }),

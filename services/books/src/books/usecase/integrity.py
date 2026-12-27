@@ -29,6 +29,13 @@ CHECKS = {
         "OR x.tax_category_code IS NOT y.tax_category_code OR x.tax_date IS NOT y.tax_date "
         "OR x.tax_amount IS NOT y.tax_amount))"
     ),
+    # 取引を作り始める日以後の口座の明細は、必ず取引になる
+    "missing_transaction": (
+        "SELECT count(*) FROM source_line s JOIN import_source i ON i.id = s.source_id "
+        "WHERE i.nature = 'LEDGER' AND s.state = 'CONFIRMED' "
+        "AND s.line_date >= i.booking_started_on AND NOT EXISTS (SELECT 1 FROM "
+        "transaction_link k WHERE k.source_line_id = s.id AND k.unlinked_at IS NULL)"
+    ),
     "posting_amount_mismatch": (
         "SELECT count(*) FROM transaction_posting p "
         'JOIN "transaction" t ON t.id = p.transaction_id OR t.merged_into_id = p.transaction_id '

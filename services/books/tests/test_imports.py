@@ -40,22 +40,67 @@ def test_import_creates_transactions_from_the_booking_start(
     ]
 
 
-def test_lines_before_the_booking_start_have_no_transaction(api: Api, april: bytes) -> None:
-    detected = api.upload(april, 422)["detected"]
-    api.post(
+def _card(api: Api, content: bytes, start: str) -> Any:
+    detected = api.upload(content, 422)["detected"]
+    return api.post(
         "/import-sources",
         {
-            "name": "口座",
+            "name": "カード",
             "nature": "LEDGER",
-            "ledger_account_code": "ordinary_deposit",
-            "booking_started_on": "2026-04-18",
+            "ledger_account_code": "accrued_liabilities",
+            "booking_started_on": start,
             "external_account_hash": detected["external_account_hash"],
         },
     )
+
+
+def test_lines_before_the_booking_start_have_no_transaction(api: Api, april: bytes) -> None:
+    card = _card(api, april, "2026-04-18")
     result = api.upload(april)
     assert (result["new_count"], result["before_booking_count"]) == (7, 4)
     assert api.get("/transactions")["total"] == 3
     assert api.get("/source-lines")["total"] == 7
+    assert api.get("/import-sources")["items"][0]["before_booking_count"] == 4
+
+    path = f"/import-sources/{card['id']}"
+    later = api.patch(path, {"booking_started_on": "2026-04-20"}, 409)
+    assert later["code"] == "import_source_in_use"
+    # 早めると、抜けていた取引が作られる
+    changed = api.patch(path, {"booking_started_on": "2026-04-10"})
+    assert changed["before_booking_count"] == 0
+    assert api.get("/transactions")["total"] == 7
+    assert api.services.inspect() == {}
+
+
+def test_bank_account_starts_with_the_books(api: Api, source: Any, april: bytes) -> None:
+    assert source["booking_started_on"] == "2026-01-01"
+    path = f"/import-sources/{source['id']}"
+    problem = api.patch(path, {"booking_started_on": "2026-02-01"}, 422)
+    assert problem["code"] == "invalid_import_source"
+
+
+@pytest.mark.parametrize("order", [("may", "april"), ("may", "april_may"), ("april_may", "may")])
+def test_older_statements_can_come_later(
+    api: Api, source: Any, order: tuple[str, str], request: pytest.FixtureRequest
+) -> None:
+    for name in order:
+        assert api.upload(request.getfixturevalue(name))["before_booking_count"] == 0
+    assert api.get("/transactions")["total"] == 11
+    assert api.services.inspect() == {}
+
+
+def test_missing_transaction_is_reported(api: Api, source: Any, april: bytes) -> None:
+    api.upload(april)
+    with api.services.database.write() as c:
+        c.exec_driver_sql(
+            "UPDATE transaction_link SET unlinked_at = 'x', unlinked_by = 'x' "
+            "WHERE id = (SELECT min(id) FROM transaction_link)"
+        )
+    assert api.services.inspect() == {"missing_transaction": 1}
+    assert api.get("/import-sources")["items"][0]["unbooked_count"] == 1
+    # 取込元を保存し直すと、抜けていた取引を作る
+    assert api.patch(f"/import-sources/{source['id']}", {})["unbooked_count"] == 0
+    assert api.services.inspect() == {}
 
 
 def test_overlapping_file_adds_only_new_lines(

@@ -103,6 +103,8 @@ function TransactionSplit({
   selected: string | null
   onSelect: (id: string) => void
 }) {
+  // 確定やまとめで移ってきた取引
+  const [advanced, setAdvanced] = useState<string | null>(null)
   const index = items.findIndex((t) => t.id === selected)
   const current = items[index] ?? items[0]
   if (!current) {
@@ -161,8 +163,14 @@ function TransactionSplit({
           <PostingPanel
             key={current.id}
             transaction={current}
+            takesFocus={advanced !== null}
             onDone={() => {
+              setAdvanced(current.id)
               if (following) onSelect(following.id)
+            }}
+            onMerged={(id) => {
+              setAdvanced(current.id)
+              onSelect(id)
             }}
           />
         ) : (

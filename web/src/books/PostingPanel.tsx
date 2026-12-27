@@ -1,10 +1,17 @@
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Link } from 'react-router'
 
 import { api, toApiError, unwrap, type Schemas } from '../api/client'
 import { useAccounts, useCommand, useEntry, useSuggestions } from '../api/hooks'
 import { EntryEditor } from '../components/EntryEditor'
-import { debitFirst, isComplete, newLine, toContent, type Draft } from '../components/entry'
+import {
+  debitFirst,
+  INLINE_ERRORS,
+  isComplete,
+  newLine,
+  toContent,
+  type Draft,
+} from '../components/entry'
 import { Dialog, ErrorNote, Loading } from '../components/ui'
 import { KINDS, readable, yen } from '../format'
 import { useYear } from '../year'
@@ -120,34 +127,49 @@ interface PostInput {
 
 export function PostingPanel({
   transaction,
+  takesFocus,
   onDone,
+  onMerged,
 }: {
   transaction: Transaction
+  /** 前の取引を確定して移ってきたときに、最初の候補か科目へ、入力の位置を移す。 */
+  takesFocus: boolean
   onDone: () => void
+  /** まとめた後に残る取引を渡す。 */
+  onMerged: (id: string) => void
 }) {
   const { isOpen } = useYear()
-  const { data, error: loadError } = useSuggestions(transaction.id)
+  const root = useRef<HTMLDivElement>(null)
   const { data: accounts = [] } = useAccounts()
   const [draft, setDraft] = useState(() => blank(transaction))
   const [choice, setChoice] = useState('')
   const [dialog, setDialog] = useState<'rule' | null>(null)
   const path = { transaction_id: transaction.id }
-  const post = useCommand((input: PostInput, key) =>
-    unwrap(
-      api.POST('/api/books/v1/transactions/{transaction_id}/posting', {
-        params: { path, header: key },
-        body: input.body,
-      }),
-    ),
+  const post = useCommand(
+    (input: PostInput, key) =>
+      unwrap(
+        api.POST('/api/books/v1/transactions/{transaction_id}/posting', {
+          params: { path, header: key },
+          body: input.body,
+        }),
+      ),
+    onDone,
   )
-  const merge = useCommand((other: string, key) =>
-    unwrap(
-      api.POST('/api/books/v1/transactions/{transaction_id}/merge', {
-        params: { path, header: key },
-        body: { other_transaction_id: other },
-      }),
-    ),
+  const merge = useCommand(
+    (other: string, key) =>
+      unwrap(
+        api.POST('/api/books/v1/transactions/{transaction_id}/merge', {
+          params: { path, header: key },
+          body: { other_transaction_id: other },
+        }),
+      ),
+    (left) => {
+      if (left.status === 'unposted') onMerged(left.id)
+      else onDone()
+    },
   )
+  // まとめると、この取引は無くなることがある
+  const { data, error: loadError } = useSuggestions(transaction.id, !merge.isPending)
   const unmerge = useCommand((_: null, key) =>
     unwrap(
       api.POST('/api/books/v1/transactions/{transaction_id}/unmerge', {
@@ -169,16 +191,15 @@ export function PostingPanel({
 
   const save = () => {
     if (!ready || mustConfirm || !isOpen || post.isPending) return
-    post.mutate(
-      {
-        body: { entry: toContent(draft), acknowledged_entry_ids: existing.map((e) => e.id) },
-      },
-      { onSuccess: onDone },
-    )
+    post.mutate({
+      body: { entry: toContent(draft), acknowledged_entry_ids: existing.map((e) => e.id) },
+    })
   }
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     const target = e.target instanceof HTMLElement ? e.target : null
     if (e.key !== 'Enter' || e.isComposing || dialog) return
+    // 検索や期間など、仕訳の外の入力欄の Enter では確定しない
+    if (target !== document.body && !root.current?.contains(target)) return
     // ボタンやリンクの Enter は、そのボタンの動作にする
     if (target?.closest('button, a, select, dialog, textarea')) return
     e.preventDefault()
@@ -190,6 +211,15 @@ export function PostingPanel({
     return () => document.removeEventListener('keydown', listener)
   }, [])
 
+  const isLoaded = data !== undefined
+  useEffect(() => {
+    // 利用者が、読み込みの間にほかの場所を選んでいたら動かさない
+    if (!takesFocus || !isLoaded || document.activeElement !== document.body) return
+    root.current
+      ?.querySelector<HTMLElement>('input[type=radio], .entry-line select:enabled')
+      ?.focus()
+  }, [takesFocus, isLoaded])
+
   const ownerAccount = accounts.find(
     (a) => a.system_role === (transaction.direction === 'IN' ? 'OWNER_CONTRIBUTION' : 'OWNER_DRAW'),
   )
@@ -199,7 +229,7 @@ export function PostingPanel({
   ].some(Boolean)
 
   return (
-    <div>
+    <div ref={root}>
       <TransactionTitle transaction={transaction} />
       <h2>候補</h2>
       <ErrorNote error={loadError} />
@@ -281,7 +311,7 @@ export function PostingPanel({
                 type="button"
                 className="btn pri"
                 disabled={!isOpen || merge.isPending}
-                onClick={() => merge.mutate(other.id, { onSuccess: onDone })}
+                onClick={() => merge.mutate(other.id)}
               >
                 口座間の移動としてまとめる
               </button>
@@ -292,10 +322,9 @@ export function PostingPanel({
                 className="btn pri"
                 disabled={!isOpen || post.isPending}
                 onClick={() =>
-                  post.mutate(
-                    { body: { existing_entry_id: picked.id, acknowledged_entry_ids: [] } },
-                    { onSuccess: onDone },
-                  )
+                  post.mutate({
+                    body: { existing_entry_id: picked.id, acknowledged_entry_ids: [] },
+                  })
                 }
               >
                 この仕訳に対応させる
@@ -326,7 +355,7 @@ export function PostingPanel({
         <>
           <h2>仕訳</h2>
           <EntryEditor draft={draft} onChange={setDraft} fixedDate prefix="/entry" error={error} />
-          <ErrorNote error={post.error} />
+          <ErrorNote error={post.error} inline={INLINE_ERRORS} />
           <div className="row actions">
             {!transaction.is_merged && ownerAccount && (
               <button

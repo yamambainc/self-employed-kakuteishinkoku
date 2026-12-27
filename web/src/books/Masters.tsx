@@ -10,6 +10,7 @@ import {
   useRules,
   useSources,
   useTaxCategories,
+  useYears,
 } from '../api/hooks'
 import { AccountSelect, TaxCategorySelect } from '../components/selects'
 import { Dialog, ErrorNote, Field, Loading, Tabs } from '../components/ui'
@@ -622,7 +623,10 @@ function SourceDialog({
   const [start, setStart] = useState(source.booking_started_on ?? '')
   const [opened, setOpened] = useState(source.opened_on ?? '')
   const [closed, setClosed] = useState(source.closed_on ?? '')
-  const startIsOpen = source.nature === 'LEDGER' && !source.has_imports
+  const { data: accounts = [] } = useAccounts()
+  const { data: years } = useYears()
+  const isCard =
+    accounts.find((a) => a.code === source.ledger_account_code)?.category === 'LIABILITY'
   const save = useCommand((body: Schemas['ImportSourcePatch']) =>
     unwrap(
       api.PATCH('/api/books/v1/import-sources/{source_id}', {
@@ -641,7 +645,7 @@ function SourceDialog({
               name: name.trim(),
               opened_on: opened || null,
               closed_on: closed || null,
-              ...(startIsOpen && { booking_started_on: start }),
+              ...(start !== (source.booking_started_on ?? '') && { booking_started_on: start }),
             },
             { onSuccess: onClose },
           )
@@ -663,7 +667,9 @@ function SourceDialog({
                 type="date"
                 className="in"
                 required
-                disabled={!startIsOpen}
+                disabled={!isCard}
+                min={years?.items[0]?.book_start_date}
+                max={source.has_imports ? (source.booking_started_on ?? '') : undefined}
                 value={start}
                 onChange={(e) => setStart(e.target.value)}
               />
@@ -686,6 +692,11 @@ function SourceDialog({
             />
           </Field>
         </div>
+        {isCard && source.has_imports && (
+          <p className="sub sm">
+            取引を作り始める日は、早めることだけができます。早めると、その日以後の明細の取引を作ります。
+          </p>
+        )}
         <p className="sub sm">使い始めた日と使い終えた日は、明細の無い期間の判定に使います。</p>
         <ErrorNote error={save.error} />
         <DialogButtons pending={save.isPending} onClose={onClose} />
