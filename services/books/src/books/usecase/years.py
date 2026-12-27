@@ -116,7 +116,13 @@ def create_year(ctx: Context, data: YearInput) -> FiscalYear:
         if data.year != last + 1:
             raise unprocessable("year_not_consecutive", f"先に {last + 1} 年分を作成してください")
         copied = get_year(ctx, last).settings.model_copy(
-            update={"interim_national_amount": None, "interim_local_amount": None}
+            # 年分ごとに変わる額は写さない
+            update={
+                "interim_national_amount": None,
+                "interim_local_amount": None,
+                "base_period_sales_amount": None,
+                "specified_period_sales_amount": None,
+            }
         )
         settings, start = data.settings or _next_year(ctx, copied, data.year), date(data.year, 1, 1)
     _check_settings(ctx, settings, data.year)

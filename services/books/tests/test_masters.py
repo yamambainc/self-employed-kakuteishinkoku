@@ -160,3 +160,10 @@ def test_special_rules_are_checked_for_each_year(api: Api) -> None:
 def test_only_an_opening_year_can_start_midway(empty: Api) -> None:
     body = {"year": 2026, "settings": SETTINGS, "book_start_date": "2026-05-01"}
     assert empty.post("/fiscal-years", body, 400)["code"] == "invalid_request"
+
+
+def test_yearly_amounts_are_not_copied(api: Api) -> None:
+    settings = {**SETTINGS, "base_period_sales_amount": 9000000}
+    api.put("/fiscal-years/2026/settings", settings)
+    made = api.post("/fiscal-years", {"year": 2027})
+    assert made["settings"]["base_period_sales_amount"] is None
