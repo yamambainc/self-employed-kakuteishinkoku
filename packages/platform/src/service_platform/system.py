@@ -8,7 +8,7 @@ from pydantic import Field
 
 from service_platform.api import Input, Output
 from service_platform.backup import Backup as StoredBackup
-from service_platform.backup import BackupDirectory, BackupError, new_name
+from service_platform.backup import BackupDirectory, BackupError
 from service_platform.database import Database
 from service_platform.objectstore import ObjectStore
 from service_platform.problems import Problem
@@ -88,7 +88,9 @@ def create_router(services: Callable[..., Any]) -> APIRouter:
     def create_backup(body: BackupInput, found: Found) -> BackupResult:
         problems = found.inspect()
         try:
-            backup = found.backups.create(found.database.path, found.store, body.name or new_name())
+            backup = found.backups.create(
+                found.database.path, found.store, body.name or found.backups.unused_name()
+            )
         except BackupError as error:
             raise Problem(409, "backup_failed", str(error)) from error
         except OSError as error:

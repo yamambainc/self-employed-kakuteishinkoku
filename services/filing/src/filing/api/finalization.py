@@ -4,7 +4,6 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Query, Response
 from service_platform import documents as stored
-from service_platform.backup import new_name
 from service_platform.problems import Problem
 
 from filing.api.deps import Commands, CommandsDep, IdempotencyKey, ReadContext, Year
@@ -80,7 +79,9 @@ def _save(commands: Commands, year: int) -> None:
         ("reports", lambda: reports.save(services, commands.actor, year)),
         (
             "backup",
-            lambda: services.backups.create(services.database.path, services.store, new_name()),
+            lambda: services.backups.create(
+                services.database.path, services.store, services.backups.unused_name()
+            ),
         ),
     ):
         try:

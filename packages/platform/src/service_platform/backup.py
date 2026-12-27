@@ -54,9 +54,12 @@ class BackupDirectory:
             raise BackupError("バックアップの名前が正しくありません")
         return self._root / name / self._service
 
-    def unused_name(self, suffix: str) -> str:
-        """自動で取るバックアップの名前。同じ秒に 2 回取るときは、次の秒を待つ。"""
-        while self._path(name := new_name(suffix)).exists():
+    def unused_name(self, suffix: str = "") -> str:
+        """自動で取るバックアップの名前。同じ秒に取ったものがあれば、次の秒を待つ。
+
+        同じ名前のバックアップは、2 つのサービスの組とみなすため。
+        """
+        while (self._root / (name := new_name(suffix))).exists():
             time.sleep(0.1)
         return name
 
