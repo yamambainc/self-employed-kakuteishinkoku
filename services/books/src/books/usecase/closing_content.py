@@ -10,8 +10,17 @@ from closing_contract import REPORT_LINES, VERSION, ClosingContent
 from closing_contract import model as m
 from sqlalchemy import func, select
 
+from books.domain import consumption_tax as tax
 from books.store import schema
-from books.usecase import assets, balances, confirmations, details, receivables, reports
+from books.usecase import (
+    assets,
+    balances,
+    confirmations,
+    consumption_tax,
+    details,
+    receivables,
+    reports,
+)
 from books.usecase.context import Context
 from books.usecase.years import FiscalYear, get_year
 
@@ -41,6 +50,9 @@ def build(
         ctx, date(year, 1, 1), date(year, 12, 31), include_adjustments=True
     )
     partners = _Partners(ctx, year)
+    tax_item, tax_steps = _consumption_tax(ctx, fiscal_year)
+    if tax_steps:
+        traces.append(m.Trace(kind="CONSUMPTION_TAX", index=None, steps=rules.add(tax_steps)))
     return ClosingContent(
         contract_version=VERSION,
         year=year,
@@ -67,7 +79,7 @@ def build(
             for x in receivables.withholdings(ctx, year).items
         ],
         asset_disposals=_disposals(ctx, year),
-        consumption_tax=_consumption_tax(ctx, fiscal_year),
+        consumption_tax=tax_item,
         tax_rules=rules.items,
         traces=traces,
     )
@@ -380,6 +392,7 @@ def _disposals(ctx: Context, year: int) -> list[m.AssetDisposal]:
         ):
             continue
         ratio = assets.ratio_at_disposal(ctx, asset)
+        ids = [e.id for e in sold.entries]
         found.append(
             m.AssetDisposal(
                 name=asset.name,
@@ -389,8 +402,8 @@ def _disposals(ctx: Context, year: int) -> list[m.AssetDisposal]:
                 disposed_on=sold.disposed_on,
                 acquisition_amount=asset.acquisition_amount,
                 book_amount=asset.history[-1].closing_book_amount if asset.history else 0,
-                proceeds_amount=sold.proceeds_amount,
-                expense_amount=sold.expense_amount,
+                proceeds_amount=_without_tax(ctx, ids, "SALE", sold.proceeds_amount),
+                expense_amount=_without_tax(ctx, ids, "PURCHASE", sold.expense_amount),
                 business_num=ratio.num,
                 business_den=ratio.den,
             )
@@ -398,25 +411,57 @@ def _disposals(ctx: Context, year: int) -> list[m.AssetDisposal]:
     return found
 
 
-def _consumption_tax(ctx: Context, year: FiscalYear) -> m.ConsumptionTax:
+def _without_tax(ctx: Context, entry_ids: list[str], side: str, amount: int) -> int:
+    """税抜経理で分けた消費税を、資産全体の額から除く。分けていなければ、そのまま返す。"""
+    x, t = schema.posted_line, schema.tax_category
+    gross, net = ctx.connection.execute(
+        select(func.sum(x.c.gross_amount), func.sum(x.c.amount))
+        .join(t, t.c.code == x.c.tax_category_code)
+        .where(x.c.entry_id.in_(entry_ids), t.c.side == side)
+    ).one()
+    return amount - (gross - net) * amount // gross if gross else amount
+
+
+def _consumption_tax(ctx: Context, year: FiscalYear) -> tuple[m.ConsumptionTax, Sequence[Step]]:
     s = year.settings
-    is_exempt = s.consumption_tax_method == "EXEMPT"
-    other = confirmations.answer(ctx, year.year, "OTHER_TAXABLE_SALES")
-    reason: str | None = None
-    if not is_exempt:
-        reason = "消費税の計算に未対応"
-    elif other is None:
-        reason = "帳簿に無い課税売上げの有無を確かめていない"
-    elif other == "EXISTS":
-        reason = "帳簿に無い課税売上げがある"
+    judged = consumption_tax.judge(ctx, year)
+    outcome = consumption_tax.calculate(ctx, year)
+    result = outcome.result if outcome else None
+    if outcome is None:
+        reason = _unchecked_reason(ctx, year, judged)
     else:
-        # 過去の課税売上高からの判定は、消費税の計算と一緒に作る
-        reason = "過去の課税売上高からの納税義務の判定に未対応"
+        reason = "。".join((*outcome.errors, *outcome.stopped)) or None
+    values: dict[str, dict[str, int | str]] = {}
+    if result and result.year <= tax.LAST_SHEET_YEAR:
+        values = tax.sheets(result)
     return m.ConsumptionTax(
-        status="EXEMPT" if is_exempt else "NOT_CALCULATED",
+        status="EXEMPT" if outcome is None else "CALCULATED" if result else "NOT_CALCULATED",
         reason=reason,
-        liability_checked=False,
-        base_period_sales_amount=s.base_period_sales_amount,
+        liability_checked=reason is None if outcome is None else judged.is_taxable is not None,
+        base_period_sales_amount=judged.past.base,
         interim_national_amount=s.interim_national_amount,
         interim_local_amount=s.interim_local_amount,
-    )
+        form=("SIMPLIFIED" if result.method is tax.Method.SIMPLIFIED else "GENERAL")
+        if result
+        else None,
+        special_code=result.detail.code
+        if result and isinstance(result.detail, tax.SpecialDetail)
+        else None,
+        annual_amount=result.totals.annual if result else None,
+        balance_amount=result.totals.balance if result else None,
+        values=values,
+    ), result.steps if result else ()
+
+
+def _unchecked_reason(
+    ctx: Context, year: FiscalYear, judged: consumption_tax.Judgement
+) -> str | None:
+    """免税でよいかを、判定できていない理由。"""
+    other = confirmations.answer(ctx, year.year, "OTHER_TAXABLE_SALES")
+    if other is None:
+        return "帳簿に無い課税売上げの有無を確かめていない"
+    if other == "EXISTS":
+        return "帳簿に無い課税売上げがある"
+    if judged.is_taxable is None:
+        return "過去の課税売上高が分からず、納税義務を判定できない"
+    return "課税事業者になる条件に当たる" if judged.is_taxable else None

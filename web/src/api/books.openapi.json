@@ -6571,7 +6571,8 @@
             "schema": {
               "enum": [
                 "depreciation",
-                "apportionment"
+                "apportionment",
+                "consumption-tax"
               ],
               "type": "string",
               "title": "Kind"
@@ -6652,7 +6653,8 @@
             "schema": {
               "enum": [
                 "depreciation",
-                "apportionment"
+                "apportionment",
+                "consumption-tax"
               ],
               "type": "string",
               "title": "Kind"
@@ -6715,6 +6717,384 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AdjustmentPlan"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/tax-options": {
+      "get": {
+        "tags": [
+          "決算の仕訳"
+        ],
+        "summary": "その年分に選べる、消費税の特例",
+        "operationId": "getTaxOptions",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxOptions"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/fiscal-years/{year}/consumption-tax": {
+      "get": {
+        "tags": [
+          "決算の仕訳"
+        ],
+        "summary": "消費税の計算結果、根拠、方法の比較",
+        "operationId": "getConsumptionTax",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumptionTax"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/fiscal-years/{year}/inventory-adjustments": {
+      "get": {
+        "tags": [
+          "決算の仕訳"
+        ],
+        "summary": "棚卸資産の調整の一覧",
+        "operationId": "listInventoryAdjustments",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "決算の仕訳"
+        ],
+        "summary": "棚卸資産の調整の登録",
+        "operationId": "createInventoryAdjustment",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InventoryInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/fiscal-years/{year}/inventory-adjustments/{item_id}": {
+      "delete": {
+        "tags": [
+          "決算の仕訳"
+        ],
+        "summary": "棚卸資産の調整の削除",
+        "operationId": "deleteInventoryAdjustment",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryList"
                 }
               }
             }
@@ -10156,6 +10536,119 @@
         ],
         "title": "ConfirmationList"
       },
+      "ConsumptionTax": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "EXEMPT",
+              "CALCULATED",
+              "NOT_CALCULATED"
+            ],
+            "title": "Status"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "is_stopped": {
+            "type": "boolean",
+            "title": "Is Stopped"
+          },
+          "totals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaxTotals"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/TaxStep"
+            },
+            "type": "array",
+            "title": "Steps"
+          },
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/MethodChoice"
+            },
+            "type": "array",
+            "title": "Choices"
+          },
+          "base_period_sales_amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Period Sales Amount"
+          },
+          "specified_period_sales_amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Specified Period Sales Amount"
+          },
+          "is_taxable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Taxable"
+          },
+          "findings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Findings"
+          },
+          "interim_paid_amount": {
+            "type": "integer",
+            "title": "Interim Paid Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "year",
+          "status",
+          "reasons",
+          "is_stopped",
+          "totals",
+          "steps",
+          "choices",
+          "base_period_sales_amount",
+          "specified_period_sales_amount",
+          "is_taxable",
+          "findings",
+          "interim_paid_amount"
+        ],
+        "title": "ConsumptionTax"
+      },
       "CorrectionInput": {
         "properties": {
           "reason": {
@@ -10888,6 +11381,31 @@
             ],
             "title": "Kind",
             "default": "NORMAL"
+          },
+          "adjustment_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "CONSUMPTION_TAX"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adjustment Type"
+          },
+          "target_year": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2100.0,
+                "minimum": 2000.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Year"
           }
         },
         "additionalProperties": false,
@@ -12014,6 +12532,122 @@
         "title": "InterestInput",
         "description": "金融機関への支払いは入れない。"
       },
+      "InventoryInput": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "OPENING",
+              "CLOSING"
+            ],
+            "title": "Kind"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Description"
+          },
+          "cost_amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Cost Amount"
+          },
+          "rate_kind": {
+            "$ref": "#/components/schemas/RateKind"
+          },
+          "purchased_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Purchased On"
+          },
+          "is_transitional": {
+            "type": "boolean",
+            "title": "Is Transitional",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "description",
+          "cost_amount",
+          "rate_kind",
+          "purchased_on"
+        ],
+        "title": "InventoryInput"
+      },
+      "InventoryItem": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "OPENING",
+              "CLOSING"
+            ],
+            "title": "Kind"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Description"
+          },
+          "cost_amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Cost Amount"
+          },
+          "rate_kind": {
+            "$ref": "#/components/schemas/RateKind"
+          },
+          "purchased_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Purchased On"
+          },
+          "is_transitional": {
+            "type": "boolean",
+            "title": "Is Transitional",
+            "default": false
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "description",
+          "cost_amount",
+          "rate_kind",
+          "purchased_on",
+          "id"
+        ],
+        "title": "InventoryItem"
+      },
+      "InventoryList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "InventoryList"
+      },
       "Invoice": {
         "properties": {
           "id": {
@@ -12390,6 +13024,33 @@
             ],
             "title": "Kind"
           },
+          "adjustment_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "DEPRECIATION",
+                  "APPORTIONMENT",
+                  "CONSUMPTION_TAX"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adjustment Type"
+          },
+          "target_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Year"
+          },
           "description": {
             "type": "string",
             "title": "Description"
@@ -12501,6 +13162,8 @@
           "entry_no",
           "entry_date",
           "kind",
+          "adjustment_type",
+          "target_year",
           "description",
           "amount",
           "lines",
@@ -12632,6 +13295,32 @@
             ],
             "title": "Invoice Status"
           },
+          "simplified_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simplified Category"
+          },
+          "tax_parent_line_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Parent Line No"
+          },
+          "gross_amount": {
+            "type": "integer",
+            "title": "Gross Amount"
+          },
           "settles_line_id": {
             "anyOf": [
               {
@@ -12671,6 +13360,9 @@
           "tax_date",
           "tax_amount",
           "invoice_status",
+          "simplified_category",
+          "tax_parent_line_no",
+          "gross_amount",
           "settles_line_id",
           "memo"
         ],
@@ -13021,6 +13713,17 @@
             ],
             "title": "Invoice Status"
           },
+          "simplified_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simplified Category"
+          },
           "settles_line_id": {
             "anyOf": [
               {
@@ -13173,6 +13876,66 @@
           "other_transaction_id"
         ],
         "title": "MergeInput"
+      },
+      "MethodChoice": {
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "STANDARD",
+              "SIMPLIFIED"
+            ],
+            "title": "Method"
+          },
+          "is_special": {
+            "type": "boolean",
+            "title": "Is Special"
+          },
+          "is_available": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Available"
+          },
+          "annual_amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annual Amount"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "is_current": {
+            "type": "boolean",
+            "title": "Is Current"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "method",
+          "is_special",
+          "is_available",
+          "annual_amount",
+          "reasons",
+          "is_current"
+        ],
+        "title": "MethodChoice"
       },
       "OpenLiability": {
         "properties": {
@@ -14456,6 +15219,14 @@
         ],
         "title": "ProfessionalFeeInput"
       },
+      "RateKind": {
+        "type": "string",
+        "enum": [
+          "STANDARD",
+          "REDUCED_FOOD",
+          "REDUCED_NEWSPAPER"
+        ]
+      },
       "ReceiptList": {
         "properties": {
           "items": {
@@ -14907,6 +15678,38 @@
               }
             ],
             "title": "Invoice Registered On"
+          },
+          "has_taxable_election": {
+            "type": "boolean",
+            "title": "Has Taxable Election",
+            "default": false
+          },
+          "is_exemption_restricted": {
+            "type": "boolean",
+            "title": "Is Exemption Restricted",
+            "default": false
+          },
+          "specified_period_salary_amount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Specified Period Salary Amount"
+          },
+          "tax_accrued_in": {
+            "type": "string",
+            "enum": [
+              "THIS_YEAR",
+              "NEXT_YEAR"
+            ],
+            "title": "Tax Accrued In",
+            "default": "THIS_YEAR"
           }
         },
         "additionalProperties": false,
@@ -15891,6 +16694,165 @@
           "items"
         ],
         "title": "TaxCategoryList"
+      },
+      "TaxOptions": {
+        "properties": {
+          "special_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Special Codes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "special_codes"
+        ],
+        "title": "TaxOptions"
+      },
+      "TaxRule": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Values"
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Valid From"
+          },
+          "valid_to": {
+            "type": "string",
+            "format": "date",
+            "title": "Valid To"
+          },
+          "source_title": {
+            "type": "string",
+            "title": "Source Title"
+          },
+          "source_url": {
+            "type": "string",
+            "title": "Source Url"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "values",
+          "valid_from",
+          "valid_to",
+          "source_title",
+          "source_url"
+        ],
+        "title": "TaxRule"
+      },
+      "TaxStep": {
+        "properties": {
+          "formula": {
+            "type": "string",
+            "title": "Formula"
+          },
+          "inputs": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Inputs"
+          },
+          "result": {
+            "type": "integer",
+            "title": "Result"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/TaxRule"
+            },
+            "type": "array",
+            "title": "Rules"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "formula",
+          "inputs",
+          "result",
+          "rules"
+        ],
+        "title": "TaxStep"
+      },
+      "TaxTotals": {
+        "properties": {
+          "base_amount": {
+            "type": "integer",
+            "title": "Base Amount"
+          },
+          "output_tax_amount": {
+            "type": "integer",
+            "title": "Output Tax Amount"
+          },
+          "deduction_amount": {
+            "type": "integer",
+            "title": "Deduction Amount"
+          },
+          "national_amount": {
+            "type": "integer",
+            "title": "National Amount"
+          },
+          "local_amount": {
+            "type": "integer",
+            "title": "Local Amount"
+          },
+          "annual_amount": {
+            "type": "integer",
+            "title": "Annual Amount"
+          },
+          "interim_amount": {
+            "type": "integer",
+            "title": "Interim Amount"
+          },
+          "balance_amount": {
+            "type": "integer",
+            "title": "Balance Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "base_amount",
+          "output_tax_amount",
+          "deduction_amount",
+          "national_amount",
+          "local_amount",
+          "annual_amount",
+          "interim_amount",
+          "balance_amount"
+        ],
+        "title": "TaxTotals"
       },
       "Transaction": {
         "properties": {

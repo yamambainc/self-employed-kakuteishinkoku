@@ -12,10 +12,9 @@ from service_platform.clock import now_utc, today_jst
 from service_platform.ids import new_id
 from service_platform.problems import Problem, conflict, not_found
 from sqlalchemy import Row, exists, func, select
-from taxrules import RuleMissingError, TaxYear, codes
+from taxrules import RuleMissingError
 
 from books.store import schema
-from books.store.tax import DatabaseRules
 from books.usecase import (
     adjustments,
     apportionment,
@@ -23,6 +22,7 @@ from books.usecase import (
     balances,
     closing_content,
     confirmations,
+    consumption_tax,
     details,
     integrity,
     receivables,
@@ -212,14 +212,81 @@ def _adjustments(ctx: Context, year: FiscalYear, found: Checks) -> None:
 
 
 def _consumption_tax(ctx: Context, year: FiscalYear, found: Checks) -> None:
-    is_taxable = year.settings.consumption_tax_method != "EXEMPT"
+    link = f"/books/years/{year.year}?tab=adjustments"
+    outcome = consumption_tax.calculate(ctx, year)
+    if outcome is None:
+        found.add("consumption_tax_not_registered", "消費税", 0, "", link, passed="免税の年分です")
+        return
+    errors = outcome.errors
     found.add(
-        "consumption_tax_not_supported",
-        "消費税",
-        int(is_taxable),
-        "消費税の計算に未対応です。課税事業者の年分は、まだ締められません",
-        f"/books/years/{year.year}?tab=adjustments",
-        passed="免税の年分です",
+        "consumption_tax_not_calculable",
+        "消費税の計算",
+        len(errors),
+        "、".join(errors),
+        link,
+        passed="計算できます" if outcome.result else "止めています",
+    )
+    found.add(
+        "consumption_tax_stopped",
+        "消費税の計算を止める条件",
+        len(outcome.stopped),
+        "。".join(outcome.stopped) + "。このツールの外で計算し、申告してください",
+        link,
+        passed="ありません",
+        is_notice=True,
+    )
+    plan = consumption_tax.plan(ctx, year.year)
+    found.add(
+        "consumption_tax_not_registered",
+        "消費税の精算の仕訳",
+        int(plan.status == "MISSING"),
+        "登録していません"
+        if outcome.result
+        else "計算を止めているので、決算仕訳として登録してください。税込経理では、"
+        "納付額を翌年に計上する設定にもできます",
+        link,
+        passed="対象なし" if plan.status == "NONE" else "登録済み",
+    )
+    found.add(
+        "consumption_tax_outdated",
+        "消費税の精算の仕訳の作り直し",
+        int(plan.status == "STALE"),
+        "計算が変わったので、作り直してください",
+        link,
+        passed="要りません",
+    )
+    count = consumption_tax.unmatched_entries(ctx, year)
+    found.add(
+        "tax_lines_mismatch",
+        "経理方式と仕訳の消費税の行",
+        count,
+        f"{count} 件の仕訳が、年分の設定の経理方式と合いません。訂正して登録し直してください",
+        "/books/journal-entries",
+        passed="合っています",
+    )
+    # 登録や作り直しで 0 になるものは、上の項目で示す
+    rest = (
+        [] if plan.status in ("MISSING", "STALE") else consumption_tax.remaining_balances(ctx, year)
+    )
+    found.add(
+        "consumption_tax_accounts_remain",
+        "仮受消費税などの残高",
+        len(rest),
+        "、".join(rest) + "を、0 円にしてください",
+        "/books/reports",
+        passed="0 円" if year.settings.tax_accounting == "EXCLUDED" else "対象なし",
+    )
+    s = year.settings
+    due = (s.interim_national_amount or 0) + (s.interim_local_amount or 0)
+    paid = consumption_tax.interim_paid(ctx, year)
+    found.add(
+        "interim_tax_mismatch",
+        "消費税の中間納付",
+        int(due != paid),
+        f"設定の額は {due:,} 円、帳簿の額は {paid:,} 円です",
+        f"/books/years/{year.year}?tab=settings",
+        passed="一致",
+        is_notice=True,
     )
 
 
@@ -567,24 +634,16 @@ def _notices(ctx: Context, year: FiscalYear, found: Checks) -> None:
 
 
 def _liability(ctx: Context, year: FiscalYear, found: Checks) -> None:
-    """入力した過去の課税売上高が、免税の条件に合うか。"""
-    s = year.settings
-    sales = s.base_period_sales_amount
-    limit = None
-    if s.consumption_tax_method == "EXEMPT" and sales is not None:
-        rule = DatabaseRules(ctx.connection).find_optional(
-            codes.CONSUMPTION_TAX_LIABILITY_LIMIT, TaxYear(year.year)
-        )
-        limit = rule.amount("BASE_PERIOD_SALES") if rule else None
-    is_unknown = s.consumption_tax_method == "EXEMPT" and sales is None
-    is_over = limit is not None and (sales or 0) > limit
+    """設定と、過去の課税売上高からの判定が合うか。"""
+    judged = consumption_tax.judge(ctx, year)
+    is_unknown = year.settings.consumption_tax_method == "EXEMPT" and judged.is_taxable is None
     found.add(
         "tax_liability_suspected",
         "消費税の設定と過去の課税売上高",
-        int(is_over or is_unknown),
-        "基準期間の課税売上高が未入力なので、免税でよいかを判定していません"
+        len(judged.findings) + is_unknown,
+        "過去の課税売上高が分からないので、免税でよいかを判定していません"
         if is_unknown
-        else "基準期間の課税売上高が、免税の範囲を超えています。課税事業者でないか確かめてください",
+        else "。".join(judged.findings) + "。設定を確かめてください",
         f"/books/years/{year.year}?tab=settings",
         passed="問題なし",
         is_notice=True,
@@ -665,8 +724,12 @@ def trial(ctx: Context, year: int) -> tuple[TrialSnapshot, bytes]:
     for name, plan, apply in (
         ("減価償却", assets.plan, assets.apply),
         ("家事按分", apportionment.plan, apportionment.apply),
+        # 按分の後の仕入から計算するので、最後にする
+        ("消費税", consumption_tax.plan, consumption_tax.apply),
     ):
         planned = plan(ctx, year)
+        if any(p.code == "consumption_tax_stopped" for p in planned.problems):
+            continue
         if planned.problems:
             raise conflict(
                 "trial_not_available",

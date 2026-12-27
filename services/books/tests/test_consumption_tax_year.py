@@ -1,0 +1,239 @@
+"""課税事業者の年分の、消費税の計算、精算の仕訳、締め。計算の細部は test_consumption_tax.py。"""
+
+from typing import Any
+
+import closing_contract as contract
+import pytest
+from conftest import SETTINGS, Api
+
+YEAR = "/fiscal-years/2026"
+PLAN = f"{YEAR}/adjustments/consumption-tax"
+TAXABLE = {
+    **SETTINGS,
+    "consumption_tax_method": "STANDARD",
+    "taxable_from": "2026-01-01",
+    "base_period_sales_amount": 12_000_000,
+}
+EXCLUDED = {**TAXABLE, "tax_accounting": "EXCLUDED"}
+
+
+def _enter(api: Api, debit: str, credit: str, amount: int, **line: Any) -> Any:
+    """line は、消費税の区分のある側の行に足す項目。"""
+    side = "CREDIT" if credit in ("sales", "tools") else "DEBIT"
+    lines = [
+        {"side": "DEBIT", "account_code": debit, "amount": amount},
+        {"side": "CREDIT", "account_code": credit, "amount": amount},
+    ]
+    for x in lines:
+        if x["side"] == side:
+            x.update(line)
+    return api.post("/journal-entries", {"entry_date": "2026-05-01", "lines": lines})
+
+
+def _books(api: Api, **settings: Any) -> None:
+    """税込の売上 1,100,000 円と、インボイスのある税込の経費 220,000 円。
+
+    国税は 1,000,000 × 7.8% - 200,000 × 7.8% = 62,400、地方消費税は × 22/78 = 17,600。
+    """
+    api.put(f"{YEAR}/settings", {**TAXABLE, **settings})
+    api.answer_all()
+    _enter(api, "cash", "sales", 1_100_000)
+    _enter(api, "supplies", "cash", 220_000, invoice_status="QUALIFIED")
+
+
+def _codes(api: Api, status: str) -> set[str]:
+    items = api.get(f"{YEAR}/closing-check")["items"]
+    return {x["code"] for x in items if x["status"] == status}
+
+
+def _content(api: Api) -> contract.ClosingContent:
+    snapshot = api.close()["snapshot"]
+    raw = api.client.get(f"{api.prefix}/snapshots/{snapshot['id']}/content").content
+    return contract.decode(raw)
+
+
+def _lines(plan: Any) -> list[tuple[str, str, int]]:
+    return [
+        (x["side"], x["account_code"], x["amount"]) for e in plan["entries"] for x in e["lines"]
+    ]
+
+
+def test_tax_included_year(api: Api) -> None:
+    _books(api)
+    found = api.get(f"{YEAR}/consumption-tax")
+    assert found["status"] == "CALCULATED"
+    assert (found["totals"]["national_amount"], found["totals"]["local_amount"]) == (62_400, 17_600)
+    assert (found["is_taxable"], found["findings"]) == (True, [])
+    assert _codes(api, "BLOCKER") == {"consumption_tax_not_registered"}
+    planned = api.get(PLAN)
+    assert _lines(planned) == [
+        ("DEBIT", "taxes_and_dues", 80_000),
+        ("CREDIT", "tax_payable", 80_000),
+    ]
+    assert api.adjust("consumption-tax")["status"] == "CURRENT"
+
+    # 帳簿が変わると、作り直しが要る。精算の仕訳は、計算に入らない
+    _enter(api, "cash", "sales", 110_000)
+    assert "consumption_tax_outdated" in _codes(api, "BLOCKER")
+    assert api.adjust("consumption-tax")["status"] == "CURRENT"
+
+    content = _content(api)
+    tax = content.consumption_tax
+    assert (tax.status, tax.form, tax.liability_checked) == ("CALCULATED", "GENERAL", True)
+    # 1,100,000 × 7.8% - 15,600 = 70,200、地方消費税は 19,800
+    assert (tax.annual_amount, tax.balance_amount) == (90_000, 90_000)
+    assert set(tax.values) == {"SHA010-1", "SHA010-2", "SHB017", "SHB033"}
+    assert (tax.values["SHA010-1"]["G09"], tax.values["SHA010-1"]["G26"]) == (70_200, 90_000)
+    assert [t.kind for t in content.traces] == ["CONSUMPTION_TAX"]
+    assert content.income_statement.income_before_deductions_amount == 1_210_000 - 220_000 - 90_000
+
+
+def test_tax_excluded_year_with_interim_payment(api: Api) -> None:
+    _books(
+        api,
+        tax_accounting="EXCLUDED",
+        interim_national_amount=23_400,
+        interim_local_amount=6_600,
+    )
+    account = next(
+        a["code"] for a in api.get("/accounts")["items"] if a["system_role"] == "INTERIM_TAX_ASSET"
+    )
+    assert "interim_tax_mismatch" in _codes(api, "NOTICE")
+    _enter(api, account, "cash", 30_000)
+    assert "interim_tax_mismatch" in _codes(api, "OK")
+    assert sorted(_lines(api.get(PLAN))) == sorted(
+        [
+            ("DEBIT", "output_tax", 100_000),
+            ("CREDIT", "input_tax", 20_000),
+            ("CREDIT", account, 30_000),
+            ("CREDIT", "tax_payable", 50_000),
+        ]
+    )
+    api.adjust("consumption-tax")
+    assert api.get(PLAN)["status"] == "CURRENT"
+    assert _codes(api, "BLOCKER") == set()
+    content = _content(api)
+    # 税抜の売上と経費だけが、損益になる
+    assert content.income_statement.income_before_deductions_amount == 800_000
+    tax = content.consumption_tax
+    assert (tax.annual_amount, tax.balance_amount) == (80_000, 50_000)
+
+
+def test_tax_can_be_accrued_in_the_next_year(api: Api) -> None:
+    _books(api, tax_accrued_in="NEXT_YEAR")
+    assert api.get(PLAN)["status"] == "NONE"
+    content = _content(api)
+    assert content.income_statement.income_before_deductions_amount == 880_000
+    assert content.consumption_tax.annual_amount == 80_000
+
+
+def test_stopped_calculation_needs_an_entry_by_hand(api: Api) -> None:
+    _books(api)
+    api.post(f"{YEAR}/confirmations", {"code": "OTHER_TAXABLE_SALES", "answer": "EXISTS"})
+    found = api.get(f"{YEAR}/consumption-tax")
+    assert (found["status"], found["is_stopped"], found["choices"]) == ("NOT_CALCULATED", True, [])
+    assert "consumption_tax_stopped" in _codes(api, "NOTICE")
+    assert _codes(api, "BLOCKER") == {"consumption_tax_not_registered"}
+    planned = api.get(PLAN)
+    problem = api.post(PLAN, {"expected_input_hash": planned["input_hash"]}, 409)
+    assert problem["code"] == "consumption_tax_not_calculable"
+    # 計算を止めていても、試算はできる
+    assert api.get(f"{YEAR}/trial-snapshot")["income_before_deductions_amount"] == 880_000
+    api.entry(
+        "taxes_and_dues",
+        "tax_payable",
+        95_000,
+        "2026-12-31",
+        kind="ADJUSTMENT",
+        adjustment_type="CONSUMPTION_TAX",
+        target_year=2026,
+    )
+    tax = _content(api).consumption_tax
+    assert (tax.status, tax.annual_amount, tax.values) == ("NOT_CALCULATED", None, {})
+    assert tax.reason
+
+
+def test_simplified_method_uses_the_category_of_the_year(api: Api) -> None:
+    _books(api, consumption_tax_method="SIMPLIFIED", simplified_category="TYPE_5")
+    # 78,000 × (1 - 50%) = 39,000、地方消費税は 11,000
+    assert api.get(f"{YEAR}/consumption-tax")["totals"]["annual_amount"] == 50_000
+    api.adjust("consumption-tax")
+    tax = _content(api).consumption_tax
+    assert tax.form == "SIMPLIFIED"
+    assert "SHB067-1" in tax.values
+
+
+def test_changing_the_accounting_method_leaves_wrong_entries(api: Api) -> None:
+    _books(api)
+    assert "tax_lines_mismatch" in _codes(api, "OK")
+    api.put(f"{YEAR}/settings", EXCLUDED)
+    assert "tax_lines_mismatch" in _codes(api, "BLOCKER")
+
+
+def test_inventory_adjustment(api: Api) -> None:
+    path = f"{YEAR}/inventory-adjustments"
+    body = {
+        "kind": "OPENING",
+        "description": "期首の在庫",
+        "cost_amount": 110_000,
+        "rate_kind": "STANDARD",
+        "purchased_on": "2025-11-01",
+    }
+    assert api.post(path, body, 422)["code"] == "not_allowed_by_setting"
+    _books(api)
+    added = api.post(path, body)["items"][0]
+    # 仕入税額が 100,000 × 7.8% = 7,800 増える。62,400 - 7,800 = 54,600、地方消費税は 15,400
+    assert api.get(f"{YEAR}/consumption-tax")["totals"]["annual_amount"] == 70_000
+    assert api.delete(f"{path}/{added['id']}")["items"] == []
+    assert api.delete(f"{path}/{added['id']}", 404)
+    assert api.get(f"{YEAR}/consumption-tax")["totals"]["annual_amount"] == 80_000
+
+
+@pytest.mark.parametrize(
+    ("changes", "is_taxable", "finding"),
+    [
+        ({"base_period_sales_amount": 10_000_001}, True, "免税の設定"),
+        (
+            {
+                "base_period_sales_amount": 10_000_000,
+                "specified_period_sales_amount": 10_000_000,
+            },
+            False,
+            None,
+        ),
+        ({}, None, None),
+    ],
+)
+def test_exempt_year_is_judged(
+    api: Api, changes: dict[str, Any], is_taxable: bool | None, finding: str | None
+) -> None:
+    api.put(f"{YEAR}/settings", {**SETTINGS, **changes})
+    api.answer_all()
+    found = api.get(f"{YEAR}/consumption-tax")
+    assert (found["status"], found["totals"], found["is_taxable"]) == ("EXEMPT", None, is_taxable)
+    assert bool(found["findings"]) == bool(finding)
+    assert finding is None or finding in found["findings"][0]
+    shown = _codes(api, "NOTICE")
+    assert ("tax_liability_suspected" in shown) == (is_taxable is not False)
+
+
+def test_exempt_year_has_no_consumption_tax(api: Api) -> None:
+    """免税の年分では、仕訳を分けず、精算も求めない。"""
+    api.answer_all()
+    entry = _enter(api, "cash", "sales", 1_100_000)
+    assert [x["amount"] for x in entry["lines"]] == [1_100_000, 1_100_000]
+    planned = api.get(PLAN)
+    assert (planned["status"], planned["entries"]) == ("NONE", [])
+    assert _codes(api, "BLOCKER") == set()
+    content = _content(api)
+    tax = content.consumption_tax
+    assert (tax.status, tax.form, tax.annual_amount, tax.values) == ("EXEMPT", None, None, {})
+    assert content.traces == []
+    assert content.income_statement.income_before_deductions_amount == 1_100_000
+
+
+@pytest.mark.parametrize(
+    ("year", "expected"), [(2026, ["TWENTY_PERCENT"]), (2027, ["THIRTY_PERCENT"]), (2030, [])]
+)
+def test_special_rules_of_a_year(api: Api, year: int, expected: list[str]) -> None:
+    assert api.get("/tax-options", year=year)["special_codes"] == expected

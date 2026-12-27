@@ -40,9 +40,11 @@ from books.domain.consumption_tax.model import (
     TaxResult,
     Totals,
 )
+from books.domain.consumption_tax.sheets import LAST_YEAR as LAST_SHEET_YEAR
 from books.domain.consumption_tax.sheets import sheets
 
 __all__ = [
+    "LAST_SHEET_YEAR",
     "Answer",
     "Choice",
     "ConsumptionTaxInputError",

@@ -15,8 +15,8 @@ from taxrules import RuleMissingError
 
 from books.domain import consumption_tax as tax
 from books.store import schema
-from books.store.tax import DatabaseRules
-from books.usecase import adjustments, confirmations, journal, masters
+from books.store.tax import DatabaseRules, special_codes
+from books.usecase import adjustments, balances, confirmations, journal, masters
 from books.usecase.context import Context
 from books.usecase.tax_periods import taxable_periods
 from books.usecase.values import MAX_AMOUNT
@@ -249,8 +249,12 @@ def plan(ctx: Context, year: int) -> adjustments.AdjustmentPlan:
         return adjustments.plan(ctx, year, KIND, [])
     if outcome.result is None:
         problems = [
-            adjustments.CalculationProblem(code="consumption_tax_not_calculable", message=m)
-            for m in (*outcome.errors, *outcome.stopped)
+            adjustments.CalculationProblem(code=code, message=message)
+            for code, messages in (
+                ("consumption_tax_not_calculable", outcome.errors),
+                ("consumption_tax_stopped", outcome.stopped),
+            )
+            for message in messages
         ]
         planned = adjustments.plan(ctx, year, KIND, [], problems, basis="stopped")
         status: adjustments.Status = "CURRENT" if planned.registered else "MISSING"
@@ -299,6 +303,7 @@ def _settlement(
                     account_code=accounts[x.role][0],
                     amount=x.amount,
                     tax_category_code=accounts[x.role][1],
+                    tax_date=date(year.year, 12, 31) if accounts[x.role][1] else None,
                 )
                 for x in lines
             ],
@@ -317,6 +322,16 @@ def apply(ctx: Context, year: int, data: adjustments.ApplyInput) -> adjustments.
         )
     adjustments.apply(ctx, planned, KIND)
     return plan(ctx, year)
+
+
+def remaining_balances(ctx: Context, year: FiscalYear) -> list[str]:
+    """税抜経理の年分の終わりに、0 になっていない消費税の科目。"""
+    if year.settings.tax_accounting != "EXCLUDED":
+        return []
+    current = balances.at(ctx, date(year.year, 12, 31), balances.openings(ctx)[year.year])
+    roles: tuple[masters.ReadOnlyRole, ...] = ("OUTPUT_TAX", "INPUT_TAX", "INTERIM_TAX_ASSET")
+    found = [masters.role_account(ctx, role) for role in roles]
+    return [f"{a.name} {abs(current[a.code]):,} 円" for a in found if current.get(a.code)]
 
 
 def unmatched_entries(ctx: Context, year: FiscalYear) -> int:
@@ -436,9 +451,14 @@ class Judgement:
 
 def judge(ctx: Context, year: FiscalYear) -> Judgement:
     rules, s = DatabaseRules(ctx.connection), year.settings
-    past = past_sales(ctx, year)
-    data = _liability_input(year, past)
-    liability = tax.judge_liability(data, rules)
+    past = PastSales(s.base_period_sales_amount, s.specified_period_sales_amount)
+    try:
+        past = past_sales(ctx, year)
+        data = _liability_input(year, past)
+        liability = tax.judge_liability(data, rules)
+    except RuleMissingError:
+        # 税マスタに値の無い年分は、判定しない
+        return Judgement(past, None, (), ())
     is_taxable, is_exempt = liability.is_taxable, s.consumption_tax_method == "EXEMPT"
     findings = []
     if is_exempt and is_taxable:
@@ -513,6 +533,15 @@ class ConsumptionTax(Output):
     findings: list[str]
     # 帳簿の中間納付の額
     interim_paid_amount: int
+
+
+class TaxOptions(Output):
+    # 免税だった人が、インボイスの登録で課税事業者になったときの特例
+    special_codes: list[str]
+
+
+def options(ctx: Context, year: int) -> TaxOptions:
+    return TaxOptions(special_codes=sorted(special_codes(ctx.connection, year)))
 
 
 def report(ctx: Context, year: int) -> ConsumptionTax:

@@ -4,6 +4,16 @@ import { parseYen, yen } from '../format'
 type Side = 'DEBIT' | 'CREDIT'
 type InvoiceStatus = 'QUALIFIED' | 'LEDGER_ONLY' | 'TRANSITIONAL' | 'NONE'
 
+/** 簡易課税の事業区分。 */
+export const CATEGORIES = [
+  ['TYPE_1', '第 1 種（卸売業）'],
+  ['TYPE_2', '第 2 種（小売業など）'],
+  ['TYPE_3', '第 3 種（製造業、建設業など）'],
+  ['TYPE_4', '第 4 種（飲食店業など）'],
+  ['TYPE_5', '第 5 種（サービス業など）'],
+  ['TYPE_6', '第 6 種（不動産業）'],
+] as const
+
 /** 行のそばに出す誤り。 */
 const LINE_FIELDS = [
   'account_code',
@@ -11,6 +21,7 @@ const LINE_FIELDS = [
   'invoice_status',
   'tax_date',
   'tax_amount',
+  'simplified_category',
   'partner_id',
   'settles_line_id',
 ]
@@ -35,6 +46,8 @@ export interface DraftLine {
   invoice: InvoiceStatus | ''
   taxDate: string
   taxAmount: string
+  /** 簡易課税の事業区分。空なら、年分の設定を使う。 */
+  category: string
   memo: string
   /** 支払う負債を計上した仕訳行。 */
   settles: string
@@ -60,6 +73,7 @@ export function newLine(side: Side, values: Partial<DraftLine> = {}): DraftLine 
     invoice: '',
     taxDate: '',
     taxAmount: '',
+    category: '',
     memo: '',
     settles: '',
     fixed: false,
@@ -125,11 +139,16 @@ export function toContent(draft: Draft): Schemas['EntryContent'] {
       invoice_status: l.invoice || null,
       tax_date: l.taxDate || null,
       tax_amount: parseYen(l.taxAmount),
+      simplified_category: l.category || null,
       memo: l.memo || null,
       settles_line_id: l.settles || null,
     })),
   }
 }
+
+/** 税抜経理で分けた消費税の行を除く。登録するときに、本体の行の税込の額から作り直される。 */
+export const grossLines = (entry: Schemas['JournalEntry']) =>
+  entry.lines.filter((l) => l.tax_parent_line_no === null)
 
 /** 登録済みの仕訳を、訂正のための入力にする。 */
 export function fromEntry(entry: Schemas['JournalEntry'], fixedAccounts: string[]): Draft {
@@ -138,15 +157,16 @@ export function fromEntry(entry: Schemas['JournalEntry'], fixedAccounts: string[
     description: entry.description,
     documents: entry.documents,
     lines: debitFirst(
-      entry.lines.map((l) =>
+      grossLines(entry).map((l) =>
         newLine(l.side, {
           account: l.account_code,
-          amount: yen(l.amount),
+          amount: yen(l.gross_amount),
           partner: l.partner_id ?? '',
           tax: l.tax_category_code ?? '',
           invoice: l.invoice_status ?? '',
           taxDate: l.tax_date && l.tax_date !== entry.entry_date ? l.tax_date : '',
           taxAmount: l.tax_amount === null ? '' : yen(l.tax_amount),
+          category: l.simplified_category ?? '',
           memo: l.memo ?? '',
           settles: l.settles_line_id ?? '',
           fixed: fixedAccounts.includes(l.account_code),

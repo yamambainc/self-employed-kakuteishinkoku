@@ -10,7 +10,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from closing_contract.report_lines import REPORT_LINES, ReturnType
 
-VERSION: Final = "1.0"
+VERSION: Final = "1.1"
 
 
 def _known_line(value: str) -> str:
@@ -258,8 +258,6 @@ class AssetDisposal(Part):
 
 
 class ConsumptionTax(Part):
-    """計算した値は、消費税の計算に対応したときに、省ける項目として足す。"""
-
     status: Literal["EXEMPT", "CALCULATED", "NOT_CALCULATED"]
     # 計算や判定をしていない理由
     reason: str | None
@@ -268,6 +266,14 @@ class ConsumptionTax(Part):
     base_period_sales_amount: int | None
     interim_national_amount: int | None
     interim_local_amount: int | None
+    # 1.1 から。計算した年分だけが持つ
+    form: Literal["GENERAL", "SIMPLIFIED"] | None = None
+    special_code: str | None = None
+    # 中間納付を引く前の年税額と、引いた後の納付額。還付は負
+    annual_amount: int | None = None
+    balance_amount: int | None = None
+    # 帳票の ID とページごとの、欄の項目コードと値。様式が定まっていない年分では空
+    values: dict[str, dict[str, int | str]] = Field(default_factory=dict)
 
 
 class ClosingContent(Part):

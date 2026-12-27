@@ -348,7 +348,7 @@ BLOCKERS: dict[str, tuple[Callable[[Api], object], str]] = {
     ),
     "課税事業者": (
         lambda api: _set(api, consumption_tax_method="STANDARD", taxable_from="2026-01-01"),
-        "consumption_tax_not_supported",
+        "consumption_tax_not_registered",
     ),
     "特例の限度額": (_over_special_limit, "special_limit_exceeded"),
     "台帳との違い": (
@@ -606,11 +606,11 @@ def test_trial_needs_calculable_books(ready: Api) -> None:
     assert ready.get("/fiscal-years/2028/trial-snapshot", 409)["code"] == "trial_not_available"
 
 
-def test_trial_of_a_taxable_year_shows_the_missing_tax(ready: Api) -> None:
+def test_trial_of_a_taxable_year_includes_the_tax(ready: Api) -> None:
     _set(ready, consumption_tax_method="STANDARD", taxable_from="2026-01-01")
     raw = ready.client.get(f"/api/books/v1{YEAR}/trial-snapshot/content").content
     tax = contract.decode(raw).consumption_tax
-    assert (tax.status, tax.reason) == ("NOT_CALCULATED", "消費税の計算に未対応")
+    assert (tax.status, tax.reason, tax.annual_amount) == ("CALCULATED", None, 49300)
 
 
 def test_white_return_can_be_closed(ready: Api) -> None:

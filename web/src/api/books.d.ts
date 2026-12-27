@@ -1026,6 +1026,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books/v1/tax-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** その年分に選べる、消費税の特例 */
+        get: operations["getTaxOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/fiscal-years/{year}/consumption-tax": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 消費税の計算結果、根拠、方法の比較 */
+        get: operations["getConsumptionTax"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/fiscal-years/{year}/inventory-adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 棚卸資産の調整の一覧 */
+        get: operations["listInventoryAdjustments"];
+        put?: never;
+        /** 棚卸資産の調整の登録 */
+        post: operations["createInventoryAdjustment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/fiscal-years/{year}/inventory-adjustments/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 棚卸資産の調整の削除 */
+        delete: operations["deleteInventoryAdjustment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/books/v1/fiscal-years/{year}/statement-details": {
         parameters: {
             query?: never;
@@ -1977,6 +2046,35 @@ export interface components {
             /** Items */
             items: components["schemas"]["Confirmation"][];
         };
+        /** ConsumptionTax */
+        ConsumptionTax: {
+            /** Year */
+            year: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "EXEMPT" | "CALCULATED" | "NOT_CALCULATED";
+            /** Reasons */
+            reasons: string[];
+            /** Is Stopped */
+            is_stopped: boolean;
+            totals: components["schemas"]["TaxTotals"] | null;
+            /** Steps */
+            steps: components["schemas"]["TaxStep"][];
+            /** Choices */
+            choices: components["schemas"]["MethodChoice"][];
+            /** Base Period Sales Amount */
+            base_period_sales_amount: number | null;
+            /** Specified Period Sales Amount */
+            specified_period_sales_amount: number | null;
+            /** Is Taxable */
+            is_taxable: boolean | null;
+            /** Findings */
+            findings: string[];
+            /** Interim Paid Amount */
+            interim_paid_amount: number;
+        };
         /** CorrectionInput */
         CorrectionInput: {
             /** Reason */
@@ -2240,6 +2338,10 @@ export interface components {
              * @enum {string}
              */
             kind: "NORMAL" | "ADJUSTMENT";
+            /** Adjustment Type */
+            adjustment_type?: "CONSUMPTION_TAX" | null;
+            /** Target Year */
+            target_year?: number | null;
         };
         /**
          * EntryManager
@@ -2599,6 +2701,59 @@ export interface components {
             /** Expense Amount */
             expense_amount: number;
         };
+        /** InventoryInput */
+        InventoryInput: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "OPENING" | "CLOSING";
+            /** Description */
+            description: string;
+            /** Cost Amount */
+            cost_amount: number;
+            rate_kind: components["schemas"]["RateKind"];
+            /**
+             * Purchased On
+             * Format: date
+             */
+            purchased_on: string;
+            /**
+             * Is Transitional
+             * @default false
+             */
+            is_transitional: boolean;
+        };
+        /** InventoryItem */
+        InventoryItem: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "OPENING" | "CLOSING";
+            /** Description */
+            description: string;
+            /** Cost Amount */
+            cost_amount: number;
+            rate_kind: components["schemas"]["RateKind"];
+            /**
+             * Purchased On
+             * Format: date
+             */
+            purchased_on: string;
+            /**
+             * Is Transitional
+             * @default false
+             */
+            is_transitional: boolean;
+            /** Id */
+            id: string;
+        };
+        /** InventoryList */
+        InventoryList: {
+            /** Items */
+            items: components["schemas"]["InventoryItem"][];
+        };
         /** Invoice */
         Invoice: {
             /** Id */
@@ -2738,6 +2893,10 @@ export interface components {
              * @enum {string}
              */
             kind: "OPENING" | "NORMAL" | "ADJUSTMENT" | "REVERSAL";
+            /** Adjustment Type */
+            adjustment_type: ("DEPRECIATION" | "APPORTIONMENT" | "CONSUMPTION_TAX") | null;
+            /** Target Year */
+            target_year: number | null;
             /** Description */
             description: string;
             /** Amount */
@@ -2793,6 +2952,12 @@ export interface components {
             tax_amount: number | null;
             /** Invoice Status */
             invoice_status: ("QUALIFIED" | "LEDGER_ONLY" | "TRANSITIONAL" | "NONE") | null;
+            /** Simplified Category */
+            simplified_category: string | null;
+            /** Tax Parent Line No */
+            tax_parent_line_no: number | null;
+            /** Gross Amount */
+            gross_amount: number;
             /** Settles Line Id */
             settles_line_id: string | null;
             /** Memo */
@@ -2918,6 +3083,8 @@ export interface components {
             tax_amount?: number | null;
             /** Invoice Status */
             invoice_status?: ("QUALIFIED" | "LEDGER_ONLY" | "TRANSITIONAL" | "NONE") | null;
+            /** Simplified Category */
+            simplified_category?: string | null;
             /** Settles Line Id */
             settles_line_id?: string | null;
             /** Memo */
@@ -2971,6 +3138,24 @@ export interface components {
         MergeInput: {
             /** Other Transaction Id */
             other_transaction_id: string;
+        };
+        /** MethodChoice */
+        MethodChoice: {
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "STANDARD" | "SIMPLIFIED";
+            /** Is Special */
+            is_special: boolean;
+            /** Is Available */
+            is_available: boolean | null;
+            /** Annual Amount */
+            annual_amount: number | null;
+            /** Reasons */
+            reasons: string[];
+            /** Is Current */
+            is_current: boolean;
         };
         /**
          * OpenLiability
@@ -3339,6 +3524,8 @@ export interface components {
              */
             withheld_amount: number;
         };
+        /** @enum {string} */
+        RateKind: "STANDARD" | "REDUCED_FOOD" | "REDUCED_NEWSPAPER";
         /** ReceiptList */
         ReceiptList: {
             /** Items */
@@ -3493,6 +3680,24 @@ export interface components {
             invoice_registration_no?: string | null;
             /** Invoice Registered On */
             invoice_registered_on?: string | null;
+            /**
+             * Has Taxable Election
+             * @default false
+             */
+            has_taxable_election: boolean;
+            /**
+             * Is Exemption Restricted
+             * @default false
+             */
+            is_exemption_restricted: boolean;
+            /** Specified Period Salary Amount */
+            specified_period_salary_amount?: number | null;
+            /**
+             * Tax Accrued In
+             * @default THIS_YEAR
+             * @enum {string}
+             */
+            tax_accrued_in: "THIS_YEAR" | "NEXT_YEAR";
         };
         /** Settlement */
         Settlement: {
@@ -3782,6 +3987,66 @@ export interface components {
         TaxCategoryList: {
             /** Items */
             items: components["schemas"]["TaxCategory"][];
+        };
+        /** TaxOptions */
+        TaxOptions: {
+            /** Special Codes */
+            special_codes: string[];
+        };
+        /** TaxRule */
+        TaxRule: {
+            /** Code */
+            code: string;
+            /** Values */
+            values: {
+                [key: string]: number | string;
+            };
+            /**
+             * Valid From
+             * Format: date
+             */
+            valid_from: string;
+            /**
+             * Valid To
+             * Format: date
+             */
+            valid_to: string;
+            /** Source Title */
+            source_title: string;
+            /** Source Url */
+            source_url: string;
+        };
+        /** TaxStep */
+        TaxStep: {
+            /** Formula */
+            formula: string;
+            /** Inputs */
+            inputs: {
+                [key: string]: number | string;
+            };
+            /** Result */
+            result: number;
+            /** Rules */
+            rules: components["schemas"]["TaxRule"][];
+        };
+        /** TaxTotals */
+        TaxTotals: {
+            /** Base Amount */
+            base_amount: number;
+            /** Output Tax Amount */
+            output_tax_amount: number;
+            /** Deduction Amount */
+            deduction_amount: number;
+            /** National Amount */
+            national_amount: number;
+            /** Local Amount */
+            local_amount: number;
+            /** Annual Amount */
+            annual_amount: number;
+            /** Interim Amount */
+            interim_amount: number;
+            /** Balance Amount */
+            balance_amount: number;
         };
         /** Transaction */
         Transaction: {
@@ -7498,7 +7763,7 @@ export interface operations {
             };
             path: {
                 year: number;
-                kind: "depreciation" | "apportionment";
+                kind: "depreciation" | "apportionment" | "consumption-tax";
             };
             cookie?: never;
         };
@@ -7545,7 +7810,7 @@ export interface operations {
             };
             path: {
                 year: number;
-                kind: "depreciation" | "apportionment";
+                kind: "depreciation" | "apportionment" | "consumption-tax";
             };
             cookie?: never;
         };
@@ -7562,6 +7827,222 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdjustmentPlan"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    getTaxOptions: {
+        parameters: {
+            query: {
+                year: number;
+            };
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxOptions"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    getConsumptionTax: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsumptionTax"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    listInventoryAdjustments: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryList"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    createInventoryAdjustment: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-actor"?: string | null;
+            };
+            path: {
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InventoryInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryList"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    deleteInventoryAdjustment: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                year: number;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryList"];
                 };
             };
             /** @description 要る接続先が止まっている */
