@@ -5,6 +5,7 @@ from datetime import date
 from typing import Any, Literal
 
 from pydantic import Field
+from service_platform import paging
 from service_platform.api import Input, Output
 from service_platform.clock import now_utc
 from service_platform.files import INLINE_TYPES, Received
@@ -14,7 +15,7 @@ from service_platform.tables import SEARCHABLE_KINDS
 from sqlalchemy import ColumnElement, Row, exists, func, select
 
 from books.store import schema
-from books.usecase import journal, paging
+from books.usecase import journal
 from books.usecase.context import Context
 from books.usecase.values import MAX_AMOUNT, VoidInput
 
