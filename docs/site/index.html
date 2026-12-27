@@ -53,23 +53,23 @@
 <li>対応する明細の形式を増やしても、取引より後の仕組みは変わりません。</li>
 <li>何の支払いか分からない明細は、利用者が画面で科目を選びます。</li>
 </ul>
-<p><a href="design/data-model/transactions.html">取引と明細の結び付け</a>、<a href="design/flows/source-import.html">明細の取込</a>、<a href="design/flows/posting.html">仕訳の流れ</a>、<a href="design/screens/transactions.html">仕訳の画面</a>、<a href="design/flows/import-adapters.html">取込アダプタ</a></p>
+<p><a href="design/books/data-model/transactions.html">取引と明細の結び付け</a>、<a href="design/books/flows/source-import.html">明細の取込</a>、<a href="design/books/flows/posting.html">仕訳の流れ</a>、<a href="design/books/screens/transactions.html">仕訳の画面</a>、<a href="design/books/flows/import-adapters.html">取込アダプタ</a></p>
 
 <h2>年ごとに変わる条件</h2>
 <ul>
 <li>青色申告か白色申告か、消費税の扱い、事業以外の所得は、年ごとに選びます。</li>
 <li>税制が変わったら、税マスタに控除額や税率の値を足します。</li>
 </ul>
-<p><a href="design/data-model/tax-year.html">年分の設定</a>、<a href="design/data-model/tax-master.html">税マスタ</a>、<a href="tax/README.html">税制の一覧</a></p>
+<p><a href="design/books/data-model/fiscal-year.html">年分の設定</a>、<a href="design/shared/tax-master.html">税マスタ</a>、<a href="tax/README.html">税制の一覧</a></p>
 
 <h2>売掛金と固定資産</h2>
-<p>売上は発生した日に計上し、入金を請求に割り当てます。固定資産は、台帳から償却費を計算して決算の仕訳を作ります。<a href="design/flows/settlement.html">消込の流れ</a>、<a href="design/calculation/depreciation.html">減価償却の計算</a></p>
+<p>売上は発生した日に計上し、入金を請求に割り当てます。固定資産は、台帳から償却費を計算して決算の仕訳を作ります。<a href="design/books/flows/settlement.html">消込の流れ</a>、<a href="design/books/calculation/depreciation.html">減価償却の計算</a></p>
 
 <h2>書類と提出方法</h2>
-<p>申告書類は PDF で出力します。所得税の書類は、e-Tax で読み込むデータでも出力します。書面で提出すると、青色申告特別控除の上限が下がることがあるためです。<a href="tax/blue-return/special-deduction.html">青色申告特別控除</a>、<a href="design/output/README.html">書類の出力</a></p>
+<p>申告書類は PDF で出力します。所得税の書類は、e-Tax で読み込むデータでも出力します。書面で提出すると、青色申告特別控除の上限が下がることがあるためです。<a href="tax/blue-return/special-deduction.html">青色申告特別控除</a>、<a href="design/filing/output/README.html">書類の出力</a></p>
 
 <h2>動かす環境</h2>
-<p>サーバ、画面、証憑の保管場所を Docker で動かします。<a href="design/architecture/README.html">構成</a>、<a href="design/architecture/technology.html">技術の選定</a></p>
+<p>サーバ、画面、証憑の保管場所を Docker で動かします。<a href="design/system/README.html">構成</a>、<a href="design/system/technology.html">技術の選定</a></p>
 </main>
 </body>
 </html>

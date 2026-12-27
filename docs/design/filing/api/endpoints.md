@@ -1,0 +1,32 @@
+# 申告サービスの API
+
+パスは `/api/filing/v1` を省いて書きます。共通の決まりは[API の規約](../../shared/api-conventions.md)に従います。
+
+| メソッドとパス | 内容 |
+|---|---|
+| `GET /filing-years`、`POST /filing-years` | 年分の一覧、作成 |
+| `GET /filing-years/{year}` | 状態と、取り込んだ決算の情報 |
+| `GET /filing-years/{year}/settings`、`PUT` 同じ | 設定の取得、変更 |
+| `POST /filing-years/{year}/confirmations` | 確認の登録 |
+| `GET /filing-years/{year}/closing-status` | 決算サービスとの[照合](filing-years.md#get-filing-yearsyearclosing-status) |
+| `POST /filing-years/{year}/closing-imports` | [決算の取込](filing-years.md#post-filing-yearsyearclosing-imports) |
+| `GET /filing-years/{year}/filing-inputs` | 申告情報のまとめての取得 |
+| `POST /filing-years/{year}/{種類}`、`PUT`、`DELETE` | 申告情報の種類ごとの登録、変更、取り消し |
+| `GET /loss-carryovers`、`POST`、`DELETE /loss-carryovers/{id}` | 繰越損失の一覧と、過去の損失の登録、取り消し |
+| `GET /filing-years/{year}/calculation` | 計算の結果と根拠 |
+| `GET /filing-years/{year}/finalization-check` | 確定の前の検査 |
+| `POST /filing-years/{year}/finalize`、`POST /filing-years/{year}/unfinalize` | 申告の確定、確定の解除 |
+| `GET /filing-years/{year}/reports/{書類}.pdf` | 書類の PDF |
+| `GET /filing-years/{year}/etax-data` | `.xtx` の出力 |
+| `GET /filing-years/{year}/transcription` | 転記の一覧 |
+| `POST /documents`、`GET /documents`、`PATCH /documents/{id}` | 証憑の登録、検索、検索項目の変更 |
+| `GET /documents/{id}/content` | ファイルの取得 |
+| `POST /documents/{id}/links`、`DELETE /documents/{id}/links/{linkId}` | 結び付け |
+| `POST /documents/{id}/void` | 無効にする |
+| `GET /tax-rules`、`GET /tax-rules/{code}?date=` | 申告に使う税マスタの参照 |
+| `POST /backups`、`GET /backups` | バックアップ |
+| `GET /health` | 起動の確認 |
+
+- 申告情報の種類は、`taxpayer-profile`、`business-profile`、`other-incomes`、`deductions`、`family-members`、`prepayments`、`unpaid-withholdings` とする。
+- 決算の取込、確定、`.xtx` の出力は `?dry_run=true` を受け付ける。
+- 主な入出力は[申告の年分の API](filing-years.md)に書く。

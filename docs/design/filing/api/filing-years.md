@@ -1,0 +1,68 @@
+# 申告の年分の API
+
+決算の取込、計算、確定、書類の出力の API です。処理は[決算の取込](../flows/closing-import.md)と[申告の確定](../flows/finalization.md)に書きます。
+
+## GET /filing-years/{year}/closing-status
+
+```json
+{
+  "imported": {"kind": "FINAL", "snapshot_id": "0199…", "revision": 1},
+  "status": "NEWER_AVAILABLE",
+  "available": {"kind": "FINAL", "snapshot_id": "019a…", "revision": 2}
+}
+```
+
+- `status` は、`NOT_IMPORTED`、`UP_TO_DATE`、`NEWER_AVAILABLE`、`WITHDRAWN`、`NOT_FOUND`、`TRIAL_CURRENT`、`TRIAL_OUTDATED`、`FINAL_AVAILABLE`、`UNKNOWN` のどれかとする。
+- 決算サービスに接続できないときも 200 とし、`status` を `UNKNOWN` にする。
+
+## POST /filing-years/{year}/closing-imports
+
+`{"kind": "FINAL", "snapshot_id": "019a…"}` または `{"kind": "TRIAL"}` を送る。
+
+- `?dry_run=true` では、今の決算との金額の違いを返す。
+- 応答（201）は、取り込んだ決算と、確認のやり直しが要る項目とする。
+
+| `code` | 状態コード | 条件 |
+|---|---|---|
+| `filing_finalized` | 409 | 申告が確定している |
+| `snapshot_not_current` | 409 | 指定した版が、現在の版でない |
+| `trial_not_available` | 409 | 決算サービスが試算を作れない。理由を返す |
+| `snapshot_hash_mismatch` | 409 | 内容とハッシュが合わない |
+| `contract_unsupported` | 422 | 契約の版を変換できない |
+| `books_unavailable` | 503 | 決算サービスに接続できない |
+
+## GET /filing-years/{year}/calculation
+
+- 欄ごとの値と、計算の段階ごとの根拠を返す。
+- 使った決算の `kind` と、`TRIAL` のときの `trial_notes` を必ず含める。
+- 書類を出力できない理由があれば、`filing_blocked` に入れる。計算は返す。
+- 計算できないときは、`closing_not_imported`（409）、`tax_rule_missing`、`unsupported_condition`（422）とし、足りないものをすべて返す。
+
+## POST /filing-years/{year}/finalize と unfinalize
+
+- 確定できない条件が残っていれば `finalization_blocked`（409）とし、`blockers` を返す。形は[締めの前の検査](../../books/api/fiscal-years.md#get-fiscal-yearsyearclosing-check)と同じとする。
+- 決算サービスに接続できなければ `books_unavailable`（503）とする。
+- `unfinalize` は `reason` を必須とする。後の年分が確定していれば `later_year_finalized`（409）とする。
+
+## 書類の出力
+
+`GET /filing-years/{year}/reports/{書類}.pdf` の書類は、`blue-return`、`income-expense-statement`、`income-tax-return`、`consumption-tax-return` とする。
+
+`GET /filing-years/{year}/etax-data` は、[e-Tax データ](../output/etax-data.md)のファイルを返す。
+
+- `?dry_run=true` では、ファイルの代わりに、検査の結果と、利用者が補う項目を返す。
+
+| `code` | 状態コード | 条件 |
+|---|---|---|
+| `closing_not_imported` | 409 | 決算を取り込んでいない |
+| `unsupported_items_unconfirmed` | 409 | 対応していないものの有無に答えていない |
+| `unsupported_items_exist` | 409 | 対応していないものがあると答えた |
+| `report_not_applicable` | 409 | 年分の設定では使わない書類 |
+| `consumption_tax_not_calculated` | 409 | 決算で消費税の計算を止めている |
+| `filing_not_finalized` | 409 | 申告が確定していない。`.xtx` だけに使う。`dry_run` では返さない |
+| `form_not_installed` | 409 | 様式またはスキーマのファイルを取り込んでいない |
+| `required_field_missing` | 422 | 必須の欄に値が無い。欄の一覧を返す |
+| `schema_validation_failed` | 422 | スキーマの検証に通らない |
+| `verification_failed` | 422 | 検算、または帳票の間の一致に合わない |
+
+- 転記の一覧のエラーも、対応していないものの確認までは同じとする。
