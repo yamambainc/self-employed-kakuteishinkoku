@@ -3,7 +3,6 @@
 !**/testdata/synthetic/*.csv
 /data/
 /backup/
-/forms/
 /.references/
 *.sqlite
 *.sqlite-*

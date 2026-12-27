@@ -22,7 +22,7 @@
 <nav><a href="index.html" aria-current="true">概要</a><a href="requirements/README.html">要件</a><a href="tax/README.html">税制</a><a href="design/README.html">設計</a></nav>
 <main class="wide">
 <h1>個人事業主の確定申告ツール</h1>
-<p class="lead">銀行やカードの明細と領収書から複式簿記の帳簿を作って事業の決算をし、その結果から個人の確定申告の書類を用意します。すべて利用者のマシンの中で動きます。</p>
+<p class="lead">銀行やカードの明細と領収書から複式簿記の帳簿を作って事業の決算をし、その結果から個人の確定申告のデータを用意します。すべて利用者のマシンの中で動きます。</p>
 
 <div class="scroll">
 <svg class="concept" viewBox="0 0 1040 370" role="img" aria-label="入力から決算サービス、申告サービス、出力までの流れ">
@@ -45,7 +45,7 @@
 <rect class="core" x="715" y="89" width="150" height="50" rx="6"/><text x="790" y="114">税額の計算</text>
 <rect class="out" x="458" y="300" width="160" height="48" rx="6"/><text class="on-dark" x="538" y="324">帳簿・財務の画面</text>
 <rect x="705" y="300" width="170" height="48" rx="6"/><text x="790" y="324">ほかの所得・控除</text>
-<rect class="out" x="905" y="60" width="130" height="48" rx="6"/><text class="on-dark" x="970" y="84">PDF</text>
+<rect class="out" x="905" y="60" width="130" height="48" rx="6"/><text class="on-dark" x="970" y="84">申告の控え</text>
 <rect class="out" x="905" y="125" width="130" height="48" rx="6"/><text class="on-dark" x="970" y="149">e-Tax用データ</text>
 </svg>
 </div>
@@ -78,8 +78,8 @@
 <h2>売掛金と固定資産</h2>
 <p>売上は発生した日に計上し、入金を請求に割り当てます。固定資産は、台帳から償却費を計算して決算の仕訳を作ります。<a href="design/books/flows/settlement.html">消込の流れ</a>、<a href="design/books/calculation/depreciation.html">減価償却の計算</a></p>
 
-<h2>書類と提出方法</h2>
-<p>申告書類は PDF で出力します。所得税の書類は、e-Tax で読み込むデータでも出力します。書面で提出すると、青色申告特別控除の上限が下がることがあるためです。<a href="tax/blue-return/special-deduction.html">青色申告特別控除</a>、<a href="design/filing/output/README.html">書類の出力</a></p>
+<h2>e-Tax での申告</h2>
+<p>所得税と消費税の申告書を、国税庁の e-Taxソフトで読み込むデータで出力します。利用者は、マイナンバーを入力して送信します。手元に残す控えは PDF で出力します。<a href="tax/blue-return/special-deduction.html">青色申告特別控除</a>、<a href="design/filing/output/README.html">書類の出力</a></p>
 
 <h2>動かす環境</h2>
 <p>2 つのサービス、画面、証憑の保管場所を Docker で動かします。<a href="design/system/README.html">構成</a>、<a href="design/system/technology.html">技術の選定</a></p>
