@@ -334,14 +334,6 @@ def _extra_accounts(api: Api) -> None:
     _enter(api, "fees", "cash", 100)
 
 
-def _sql(sql: str) -> Callable[[Api], None]:
-    def run(api: Api) -> None:
-        with api.services.database.write() as c:
-            c.execute(text(sql))
-
-    return run
-
-
 BLOCKERS: dict[str, tuple[Callable[[Api], object], str]] = {
     "未仕訳の取引": (_unposted, "unposted_transactions"),
     "明細の欠け": (_source, "missing_statement_periods"),
@@ -380,6 +372,26 @@ BLOCKERS: dict[str, tuple[Callable[[Api], object], str]] = {
         "unusable_report_line",
     ),
     "科目の数": (_extra_accounts, "too_many_extra_accounts"),
+    "負債の科目の数": (
+        lambda api: [
+            (
+                api.post(
+                    "/accounts",
+                    {"code": f"debt_{i}", "name": f"負債 {i}", "report_line": "LIABILITY_EXTRA"},
+                ),
+                _enter(api, "owner_draw", f"debt_{i}", 1),
+            )
+            for i in range(13)
+        ],
+        "too_many_extra_accounts",
+    ),
+    "科目の名前の長さ": (
+        lambda api: (
+            api.patch("/accounts/fees", {"name": "支払手数料とそのほかの費用"}),
+            _enter(api, "fees", "cash"),
+        ),
+        "extra_account_name_too_long",
+    ),
     "設定との違い": (
         lambda api: (_add_asset(api), _set(api, return_type="WHITE")),
         "settings_conflict",
@@ -396,12 +408,7 @@ BLOCKERS: dict[str, tuple[Callable[[Api], object], str]] = {
         ),
         "confirmation_conflict",
     ),
-    "データの誤り": (
-        _sql("UPDATE invoice SET journal_entry_id = NULL"),
-        "none",
-    ),
 }
-del BLOCKERS["データの誤り"]
 
 
 def _enter_rent(api: Api) -> None:
@@ -562,9 +569,7 @@ def test_white_return_can_be_closed(ready: Api) -> None:
     snapshot = ready.close()["snapshot"]
     content = ready.get(f"/snapshots/{snapshot['id']}/content")
     rows = {r["report_line"]: r for r in content["income_statement"]["rows"]}
-    assert rows["EXPENSE_EXTRA"]["accounts"] == [
-        {"name": "貸倒引当金繰入（個別評価）", "amount": 3000}
-    ]
+    assert rows["EXPENSE_EXTRA"]["accounts"] == [{"name": "貸倒繰入（個別評価）", "amount": 3000}]
     assert "BAD_DEBT_ALLOWANCE_INDIVIDUAL" not in rows
 
 

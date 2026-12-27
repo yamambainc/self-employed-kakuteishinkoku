@@ -19,7 +19,7 @@
 | `GET /fiscal-years`、`POST /fiscal-years`、`PATCH /fiscal-years/{year}` | 年分の一覧、作成、廃業した日の変更 |
 | `GET /fiscal-years/{year}/settings`、`PUT` 同じ | 設定の取得、[変更](fiscal-years.md) |
 | `GET /fiscal-years/{year}/opening-balances`、`PUT` 同じ | 最初の年分の期首残高 |
-| `POST /fiscal-years/{year}/confirmations` | 確認の登録 |
+| `GET /fiscal-years/{year}/confirmations`、`POST` 同じ | 確認の一覧、登録 |
 | `GET /fiscal-years/{year}/statement-details`、`POST`、`PUT`、`DELETE` | [決算書の内訳](../data-model/statement-details.md) |
 | `GET /tax-rules`、`GET /tax-rules/{code}?date=` | 決算に使う税マスタの参照 |
 
@@ -40,7 +40,7 @@
 |---|---|
 | `GET /import-sources`、`POST`、`PATCH /import-sources/{id}` | 取込元 |
 | `POST /imports` | [ファイルの取込](imports.md) |
-| `POST /import-sources/{id}/balance-confirmations` | 残高の確認 |
+| `GET /import-sources/{id}/balance-confirmations`、`POST` 同じ | 残高の確認 |
 | `GET /imports`、`GET /imports/{id}` | 取込の履歴 |
 | `GET /source-lines` | 明細の検索 |
 | `GET /transactions`、`GET /transactions/{id}` | [取引の検索](transactions.md) |
@@ -98,6 +98,7 @@
 | `GET /fiscal-years/{year}/adjustments/{種類}`、`POST` 同じ | [決算の仕訳](fiscal-years.md) |
 | `GET /fiscal-years/{year}/closing-check` | 締めの前の検査 |
 | `POST /fiscal-years/{year}/close`、`POST /fiscal-years/{year}/reopen` | 締め、締めの解除 |
+| `POST /fiscal-years/{year}/closing-files` | 締めた帳簿の保存のやり直し |
 | `GET /fiscal-years/{year}/snapshots` ほか | [決算スナップショット](fiscal-years.md#決算スナップショット) |
 | `GET /fiscal-years/{year}/consumption-tax` | 消費税の計算結果、根拠、方法の比較 |
 | `GET /fiscal-years/{year}/ledgers/{帳簿}?format=` | [帳簿](../output/ledgers.md)。`format` は `pdf` か `csv` |

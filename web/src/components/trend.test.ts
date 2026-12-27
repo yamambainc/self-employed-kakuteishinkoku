@@ -4,7 +4,7 @@ import { spread, ticks } from './trend'
 
 test('目盛りは 0 から最大までを含む', () => {
   expect(ticks([980000, 1870000])).toEqual([0, 500000, 1000000, 1500000, 2000000])
-  expect(ticks([0])).toEqual([0, 1, 2, 3, 4].slice(0, ticks([0]).length))
+  expect(ticks([0])).toEqual([0, 1])
 })
 
 test('負の値があれば、0 より下にも目盛りを付ける', () => {

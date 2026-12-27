@@ -7,7 +7,10 @@ export function ticks(values: number[], count = 4): number[] {
   const step = [1, 2, 2.5, 5, 10].map((n) => n * unit).find((n) => n >= rough) ?? 10 * unit
   const size = Math.max(1, Math.round(step))
   const found: number[] = []
-  for (let v = Math.floor(min / size) * size; v < max + size; v += size) found.push(v)
+  // 金額がすべて 0 でも、上と下の 2 本を引く
+  for (let v = Math.floor(min / size) * size; found.length < 2 || v < max + size; v += size) {
+    found.push(v)
+  }
   return found
 }
 

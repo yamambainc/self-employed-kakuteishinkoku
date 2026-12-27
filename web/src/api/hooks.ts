@@ -332,6 +332,62 @@ export const useApportionmentRules = () =>
     queryFn: async () => (await unwrap(api.GET('/api/books/v1/apportionment-rules'))).items,
   })
 
+export const useConfirmations = (year: number) =>
+  useQuery({
+    queryKey: ['confirmations', year],
+    queryFn: async () =>
+      (
+        await unwrap(
+          api.GET('/api/books/v1/fiscal-years/{year}/confirmations', {
+            params: { path: { year } },
+          }),
+        )
+      ).items,
+  })
+
+export const useDetails = (year: number) =>
+  useQuery({
+    queryKey: ['details', year],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/books/v1/fiscal-years/{year}/statement-details', {
+          params: { path: { year } },
+        }),
+      ),
+  })
+
+export const useClosingCheck = (year: number, enabled = true) =>
+  useQuery({
+    queryKey: ['closing-check', year],
+    enabled,
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/books/v1/fiscal-years/{year}/closing-check', { params: { path: { year } } }),
+      ),
+  })
+
+export const useSnapshots = (year: number) =>
+  useQuery({
+    queryKey: ['snapshots', year],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/books/v1/fiscal-years/{year}/snapshots', { params: { path: { year } } }),
+      ),
+  })
+
+export const useBalanceConfirmations = (id: string) =>
+  useQuery({
+    queryKey: ['balance-confirmations', id],
+    queryFn: async () =>
+      (
+        await unwrap(
+          api.GET('/api/books/v1/import-sources/{source_id}/balance-confirmations', {
+            params: { path: { source_id: id } },
+          }),
+        )
+      ).items,
+  })
+
 export const useBalanceSheet = (date: string) =>
   useQuery({
     queryKey: ['balance-sheet', date],

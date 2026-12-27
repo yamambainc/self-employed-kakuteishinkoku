@@ -400,6 +400,8 @@ test('固定資産を登録し、減価償却と家事按分の仕訳を作る',
   await expect(row(page, '2026（6 か月）')).toContainText('5,025')
   await expect(row(page, '2026（6 か月）')).toContainText('4,020')
   await page.getByRole('button', { name: '登録する' }).click()
+  // 「台帳に登録していない取得」の行が消えるまで待つ
+  await expect(row(page, '作業机')).toHaveCount(1)
   await expect(row(page, '作業机')).toContainText('144,975')
 
   await menu(page, 'マスタ')

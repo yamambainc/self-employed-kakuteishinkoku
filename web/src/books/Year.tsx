@@ -8,26 +8,39 @@ import { ErrorNote, Loading, Tabs } from '../components/ui'
 import { parseYen, yen } from '../format'
 import { useYear } from '../year'
 import { AdjustmentsTab } from './Adjustments'
+import { CloseTab } from './Closing'
+import { ConfirmationList } from './Confirmations'
+import { DetailsTab } from './Details'
 import { SettingsFields } from './SettingsForm'
 
-type Tab = 'settings' | 'opening' | 'adjustments'
+type Tab = 'settings' | 'opening' | 'adjustments' | 'details' | 'close'
 
 export function YearPage() {
   const { year } = useYear()
   const [params, setParams] = useSearchParams()
   const items: [Tab, string][] = [
-    ['settings', '設定'],
     ...(year.is_first ? ([['opening', '期首残高']] as [Tab, string][]) : []),
-    ['adjustments', '決算の仕訳'],
+    ['settings', '1 設定'],
+    ['adjustments', '2 決算の仕訳'],
+    ['details', '3 内訳'],
+    ['close', '4 締め'],
   ]
   const tab = items.find(([key]) => key === params.get('tab'))?.[0] ?? 'settings'
+  const isClosed = year.state === 'CLOSED'
   return (
     <>
       <h1>{year.year} 年分の決算</h1>
       <Tabs value={tab} onChange={(next) => setParams({ tab: next })} items={items} />
+      {isClosed && tab !== 'close' && (
+        <div className="note in2">
+          締めた年分です。直すときは、「4 締め」で締めを解除してください。
+        </div>
+      )}
       {tab === 'settings' && <SettingsTab />}
       {tab === 'opening' && <OpeningTab />}
       {tab === 'adjustments' && <AdjustmentsTab />}
+      {tab === 'details' && <DetailsTab />}
+      {tab === 'close' && <CloseTab />}
     </>
   )
 }
@@ -75,6 +88,7 @@ function SettingsTab() {
           </div>
         </fieldset>
       </form>
+      <ConfirmationList />
       <ClosedBusiness />
       <h2>次の年分</h2>
       <div className="row">

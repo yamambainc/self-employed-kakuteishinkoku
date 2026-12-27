@@ -123,8 +123,10 @@ class AssetInput(AssetFields):
 class DisposalInput(Input):
     kind: DisposalKind
     disposed_on: date = Field(strict=False)
-    # 売却の額。除却では、廃材などの価額と保険金
+    # 売却の額。除却では廃材などを売った額、家事への転用では、その時の時価
     proceeds_amount: int = Field(default=0, ge=0, le=MAX_AMOUNT)
+    # 除却で受け取った保険金。消費税の対象にならない
+    insurance_amount: int = Field(default=0, ge=0, le=MAX_AMOUNT)
     # 譲渡にかかった費用
     expense_amount: int = Field(default=0, ge=0, le=MAX_AMOUNT)
     # 代金を受け取り、費用を払った科目
@@ -134,11 +136,16 @@ class DisposalInput(Input):
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
-        if self.kind == "PRIVATE_USE" and (self.proceeds_amount or self.expense_amount):
-            raise ValueError("家事への転用には、売却の額と費用がありません")
+        if self.kind != "RETIRED" and self.insurance_amount:
+            raise ValueError("保険金は、除却のときだけ入力できます")
+        if self.kind == "PRIVATE_USE":
+            if self.expense_amount:
+                raise ValueError("家事への転用には、費用がありません")
+            return self
         if self.kind == "RETIRED" and self.expense_amount:
             raise ValueError("除却の費用は、経費の仕訳で登録してください")
-        if (self.proceeds_amount or self.expense_amount) and not self.cash_account_code:
+        received = self.proceeds_amount or self.insurance_amount
+        if (received or self.expense_amount) and not self.cash_account_code:
             raise ValueError("代金を受け取った科目を選んでください")
         return self
 
@@ -175,6 +182,7 @@ class Disposal(Output):
     kind: DisposalKind
     disposed_on: date
     proceeds_amount: int
+    insurance_amount: int
     expense_amount: int
     entries: list[journal.EntryRef]
 
@@ -357,6 +365,7 @@ def _load(ctx: Context, *where: ColumnElement[bool]) -> list[FixedAsset]:
                     kind=disposal.kind,
                     disposed_on=disposal.disposed_on,
                     proceeds_amount=disposal.proceeds_amount,
+                    insurance_amount=disposal.insurance_amount,
                     expense_amount=disposal.expense_amount,
                     entries=sorted(
                         (refs[i] for i in disposal_entries[disposal.id]),
@@ -1180,8 +1189,7 @@ def dispose(ctx: Context, asset_id: str, data: DisposalInput) -> FixedAsset:
         raise year_closed(year.year)
     if any(h.year > year.year for h in before.history):
         raise conflict("later_year_depreciated", "後の年分で、償却を計上しています")
-    if data.cash_account_code:
-        masters.check_account_code(ctx, data.cash_account_code, "/cash_account_code")
+    _check_disposal(ctx, before, data, year)
     disposal_id = new_id()
     ctx.connection.execute(
         schema.fixed_asset_disposal.insert().values(
@@ -1190,6 +1198,7 @@ def dispose(ctx: Context, asset_id: str, data: DisposalInput) -> FixedAsset:
             kind=data.kind,
             disposed_on=data.disposed_on.isoformat(),
             proceeds_amount=data.proceeds_amount,
+            insurance_amount=data.insurance_amount,
             expense_amount=data.expense_amount,
             created_at=now_utc(),
             actor=ctx.actor,
@@ -1212,6 +1221,38 @@ def dispose(ctx: Context, asset_id: str, data: DisposalInput) -> FixedAsset:
             )
         )
     return get_asset(ctx, asset_id)
+
+
+def _check_disposal(ctx: Context, asset: FixedAsset, data: DisposalInput, year: FiscalYear) -> None:
+    def fail(field: str, message: str) -> Problem:
+        return unprocessable(
+            "invalid_disposal", "除却や売却の内容を確かめてください", [(f"/{field}", message)]
+        )
+
+    if data.cash_account_code:
+        account = masters.check_account_code(ctx, data.cash_account_code, "/cash_account_code")
+        if (
+            account.category not in ("ASSET", "LIABILITY", "EQUITY")
+            or account.system_role == "RECEIVABLE"
+            or account.code == asset.account_code
+        ):
+            raise fail("cash_account_code", "預金や現金などの科目を選んでください")
+    t = schema.tax_category
+    side = ctx.connection.execute(
+        select(t.c.side).where(t.c.code == data.tax_category_code)
+    ).scalar()
+    if side != "SALE":
+        raise fail("tax_category_code", "売上の税区分を選んでください")
+    starts = year.settings.taxable_from
+    if (
+        data.kind == "PRIVATE_USE"
+        and data.proceeds_amount == 0
+        and year.settings.consumption_tax_method != "EXEMPT"
+        and starts
+        and data.disposed_on >= starts
+    ):
+        # 消費税では、その時の時価で譲渡したものとみなす
+        raise fail("proceeds_amount", "課税事業者の年分では、転用した時の時価を入力してください")
 
 
 def _depreciate_now(ctx: Context, asset: FixedAsset, year: int) -> int:
@@ -1273,10 +1314,11 @@ def _disposal_entries(
     removed = 0 if asset.treatment == "LUMP_SUM_3Y" else book
     cash = data.cash_account_code or ""
     if data.kind == "RETIRED":
-        if data.proceeds_amount > removed:
+        recovered = data.proceeds_amount + data.insurance_amount
+        if recovered > removed:
             raise unprocessable(
                 "invalid_disposal",
-                "廃材などの価額が、帳簿価額より多くなっています",
+                "廃材の価額と保険金が、帳簿価額より多くなっています",
                 [
                     (
                         "/proceeds_amount",
@@ -1284,15 +1326,18 @@ def _disposal_entries(
                     )
                 ],
             )
-        loss = calc.retirement_loss(removed, data.proceeds_amount, ratio)
+        scrap, _ = split(data.proceeds_amount)
+        loss = calc.retirement_loss(removed, recovered, ratio)
         drafts.append(
             (
                 "除却",
                 [
-                    line("DEBIT", cash, data.proceeds_amount),
+                    line("DEBIT", cash, recovered),
                     line("DEBIT", "asset_retirement_loss", loss.expense),
                     line("DEBIT", draw, loss.private_amount),
-                    line("CREDIT", asset.account_code, removed),
+                    # 廃材を売った額は、消費税の売上として集計する
+                    line("CREDIT", asset.account_code, scrap, data.tax_category_code),
+                    line("CREDIT", asset.account_code, removed - scrap),
                 ],
             )
         )
@@ -1301,6 +1346,18 @@ def _disposal_entries(
             (
                 "売却した資産の帳簿価額" if data.kind == "SOLD" else "家事への転用",
                 [line("DEBIT", draw, removed), line("CREDIT", asset.account_code, removed)],
+            )
+        )
+    if data.kind == "PRIVATE_USE":
+        # 消費税では、時価で譲渡したものとみなす。所得には影響しない
+        business, private = split(data.proceeds_amount)
+        drafts.append(
+            (
+                "家事への転用の時価",
+                [
+                    line("DEBIT", draw, business),
+                    line("CREDIT", contribution, business, data.tax_category_code),
+                ],
             )
         )
     if data.kind == "SOLD":

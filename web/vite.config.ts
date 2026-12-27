@@ -10,6 +10,8 @@ export default defineConfig({
     host: '127.0.0.1',
     proxy: { '/api/books': books, '/api/filing': filing },
   },
+  // 手元だけで配信するので、1 つのファイルのままにする
+  build: { chunkSizeWarningLimit: 1000 },
   test: {
     environment: 'jsdom',
     include: ['src/**/*.test.{ts,tsx}'],

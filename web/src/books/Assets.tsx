@@ -891,10 +891,15 @@ function DisposalDialog({ asset, onClose }: { asset: Asset; onClose: () => void 
   const [kind, setKind] = useState<Schemas['DisposalInput']['kind']>('RETIRED')
   const [day, setDay] = useState('')
   const [proceeds, setProceeds] = useState('')
+  const [insurance, setInsurance] = useState('')
   const [expense, setExpense] = useState('')
+  const { year } = useYear()
+  // 消費税では、家事に転用した時の時価で譲渡したものとみなす
+  const needsValue = kind === 'PRIVATE_USE' && year.settings.consumption_tax_method !== 'EXEMPT'
   const [account, setAccount] = useState('ordinary_deposit')
   const received = parseYen(proceeds) ?? 0
   const paid = parseYen(expense) ?? 0
+  const recovered = parseYen(insurance) ?? 0
   const run = useCommand((body: Schemas['DisposalInput'], key) =>
     unwrap(
       api.POST('/api/books/v1/fixed-assets/{asset_id}/disposal', {
@@ -913,9 +918,11 @@ function DisposalDialog({ asset, onClose }: { asset: Asset; onClose: () => void 
             {
               kind,
               disposed_on: day,
-              proceeds_amount: kind === 'PRIVATE_USE' ? 0 : received,
+              proceeds_amount: kind === 'PRIVATE_USE' && !needsValue ? 0 : received,
+              insurance_amount: kind === 'RETIRED' ? recovered : 0,
               expense_amount: kind === 'SOLD' ? paid : 0,
-              cash_account_code: received || paid ? account : null,
+              cash_account_code:
+                kind !== 'PRIVATE_USE' && (received || paid || recovered) ? account : null,
               tax_category_code: 'sale_taxable_standard',
             },
             { onSuccess: onClose },
@@ -945,14 +952,32 @@ function DisposalDialog({ asset, onClose }: { asset: Asset; onClose: () => void 
             onChange={(e) => setDay(e.target.value)}
           />
         </Field>
-        {kind !== 'PRIVATE_USE' && (
-          <Field label={kind === 'SOLD' ? '売却の額' : '廃材の価額や保険金（無ければ空）'}>
+        {(kind !== 'PRIVATE_USE' || needsValue) && (
+          <Field
+            label={
+              kind === 'SOLD'
+                ? '売却の額'
+                : kind === 'RETIRED'
+                  ? '廃材を売った額（無ければ空）'
+                  : '転用した時の時価'
+            }
+          >
             <input
               className="in num"
               inputMode="numeric"
-              required={kind === 'SOLD'}
+              required={kind !== 'RETIRED'}
               value={proceeds}
               onChange={(e) => setProceeds(e.target.value)}
+            />
+          </Field>
+        )}
+        {kind === 'RETIRED' && (
+          <Field label="受け取った保険金（無ければ空）">
+            <input
+              className="in num"
+              inputMode="numeric"
+              value={insurance}
+              onChange={(e) => setInsurance(e.target.value)}
             />
           </Field>
         )}
@@ -979,7 +1004,7 @@ function DisposalDialog({ asset, onClose }: { asset: Asset; onClose: () => void 
         <p className="sub sm">
           {kind === 'SOLD'
             ? isBusiness
-              ? '売却の額は、事業の収入（雑収入）になります。'
+              ? '売却の額は、事業の収入（雑収入）になります。仕事の性質上、基本的に重要な資産なら譲渡所得になるので、仕訳を手で登録してください。'
               : '売却の利益は、事業所得ではなく譲渡所得になります。帳簿では、事業主借と事業主貸で記帳します。'
             : kind === 'RETIRED'
               ? '残っている帳簿価額のうち、事業の分を除却損として経費にします。'

@@ -317,10 +317,11 @@ def test_retirement_loss_is_split(api: Api, desk: Any) -> None:
     body = {
         "kind": "RETIRED",
         "disposed_on": "2026-10-15",
-        "proceeds_amount": 6650,
+        "proceeds_amount": 5000,
+        "insurance_amount": 1650,
         "cash_account_code": "cash",
     }
-    problem = api.post(path, {**body, "proceeds_amount": 146651}, 422)
+    problem = api.post(path, {**body, "proceeds_amount": 145001}, 422)
     assert problem["code"] == "invalid_disposal"
     retired = api.post(path, body)
     entry = api.get(f"/journal-entries/{retired['disposal']['entries'][0]['id']}")
@@ -328,8 +329,47 @@ def test_retirement_loss_is_split(api: Api, desk: Any) -> None:
         ("DEBIT", "cash", 6650),
         ("DEBIT", "asset_retirement_loss", 112000),
         ("DEBIT", "owner_draw", 28000),
-        ("CREDIT", "tools", 146650),
+        ("CREDIT", "tools", 4000),
+        ("CREDIT", "tools", 142650),
     ]
+    # 廃材を売った額の、事業の分だけが課税売上げになる
+    taxes = [x["tax_category_code"] for x in entry["lines"] if x["side"] == "CREDIT"]
+    assert taxes == ["sale_taxable_standard", None]
+
+
+def test_disposal_input_is_checked(api: Api, desk: Any) -> None:
+    path = f"/fixed-assets/{desk['id']}/disposal"
+    sold = {
+        "kind": "SOLD",
+        "disposed_on": "2026-10-15",
+        "proceeds_amount": 1000,
+        "cash_account_code": "cash",
+    }
+    for change, field in (
+        ({"tax_category_code": "purchase_taxable_standard"}, "/tax_category_code"),
+        ({"cash_account_code": "supplies"}, "/cash_account_code"),
+        ({"cash_account_code": "sales"}, "/cash_account_code"),
+        ({"cash_account_code": "tools"}, "/cash_account_code"),
+    ):
+        problem = api.post(path, {**sold, **change}, 422)
+        assert problem["errors"][0]["pointer"] == field
+
+
+def test_private_use_is_a_deemed_sale(api: Api, desk: Any) -> None:
+    api.put(
+        "/fiscal-years/2026/settings",
+        {**SETTINGS, "consumption_tax_method": "STANDARD", "taxable_from": "2026-01-01"},
+    )
+    path = f"/fixed-assets/{desk['id']}/disposal"
+    body = {"kind": "PRIVATE_USE", "disposed_on": "2026-10-15"}
+    assert api.post(path, body, 422)["errors"][0]["pointer"] == "/proceeds_amount"
+    moved = api.post(path, {**body, "proceeds_amount": 60000})
+    entries = [api.get(f"/journal-entries/{e['id']}") for e in moved["disposal"]["entries"]]
+    assert [_lines(e) for e in entries] == [
+        [("DEBIT", "owner_draw", 146650), ("CREDIT", "tools", 146650)],
+        [("DEBIT", "owner_draw", 48000), ("CREDIT", "owner_contribution", 48000)],
+    ]
+    assert entries[1]["lines"][1]["tax_category_code"] == "sale_taxable_standard"
 
 
 def test_lump_sum_continues_after_the_sale(api: Api) -> None:

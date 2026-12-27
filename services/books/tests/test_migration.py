@@ -36,6 +36,8 @@ def test_books_of_an_old_version_are_kept(settings: Settings, name: str) -> None
         with api.services.database.read() as connection:
             assert_schema_is_defined(connection)
         assert api.services.problems == {}
+        names = {a["code"]: a["name"] for a in api.get("/accounts")["items"]}
+        assert names["interim_tax_asset"] == "仮払金（中間納付）"
         # 移した後の帳簿を読み、続きを登録できる
         assert api.get("/transactions")["total"] == 11
         entry = {

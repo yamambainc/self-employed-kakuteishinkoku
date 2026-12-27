@@ -401,12 +401,15 @@ def _report_lines(ctx: Context, year: FiscalYear, found: _Checks) -> None:
     opening = balances.openings(ctx)[year.year]
     current = balances.at(ctx, date(year.year, 12, 31), opening)
     counts: dict[str, int] = {}
+    long_names = []
     for code, info in accounts.items():
         if not (current.get(code) or opening.get(code)):
             continue
         line = contract.destination(info.report_line, year.settings.return_type)
         if line and contract.REPORT_LINES[line].is_extra:
             counts[line] = counts.get(line, 0) + 1
+            if len(info.name) > contract.EXTRA_NAME_LENGTH:
+                long_names.append(info.name)
     over = [
         f"{contract.REPORT_LINES[line].name} {count} 科目（{limit} 科目まで）"
         for line, count in counts.items()
@@ -419,6 +422,15 @@ def _report_lines(ctx: Context, year: FiscalYear, found: _Checks) -> None:
         f"{'、'.join(over)}。科目の決算書の行を、雑費などにまとめてください",
         "/books/masters",
         passed="範囲内",
+    )
+    found.add(
+        "extra_account_name_too_long",
+        "決算書に追加する科目の名前",
+        len(long_names),
+        f"{'、'.join(long_names)}。e-Tax に入る {contract.EXTRA_NAME_LENGTH} 文字までに、"
+        "名前を短くしてください",
+        "/books/masters",
+        passed="入る長さです",
     )
 
 

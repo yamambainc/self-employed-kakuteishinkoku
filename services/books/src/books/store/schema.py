@@ -673,7 +673,10 @@ fixed_asset_disposal = _table(
     _text("asset_id", ForeignKey("fixed_asset.id")),
     _text("kind"),
     _text("disposed_on"),
+    # 売却の額、廃材の価額、家事に転用したときの時価
     _integer("proceeds_amount"),
+    # 除却で受け取った保険金
+    _integer("insurance_amount"),
     _integer("expense_amount"),
     _text("created_at"),
     _text("actor"),
@@ -682,7 +685,8 @@ fixed_asset_disposal = _table(
     one_of("kind", ("RETIRED", "SOLD", "PRIVATE_USE")),
     date_check("disposed_on"),
     CheckConstraint(
-        "proceeds_amount >= 0 AND expense_amount >= 0", name="amounts_are_not_negative"
+        "min(proceeds_amount, insurance_amount, expense_amount) >= 0",
+        name="amounts_are_not_negative",
     ),
     CheckConstraint("(voided_at IS NULL) = (void_reason IS NULL)", name="void_has_reason"),
     Index(
@@ -1052,6 +1056,7 @@ TRIGGERS = [
             "kind",
             "disposed_on",
             "proceeds_amount",
+            "insurance_amount",
             "expense_amount",
             "created_at",
             "actor",

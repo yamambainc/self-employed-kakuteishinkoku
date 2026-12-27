@@ -186,8 +186,8 @@ def test_database_checks_an_entry_when_posting(
 
 
 def test_closed_year_rejects_entries(api: Api) -> None:
-    with api.services.database.write() as c:
-        c.execute(text("UPDATE fiscal_year SET state = 'CLOSED'"))
+    api.answer_all()
+    api.close()
     lines = [("DEBIT", 100), ("CREDIT", 100)]
     with pytest.raises(IntegrityError, match="year_is_closed"), api.services.database.write() as c:
         _entry(c, lines)

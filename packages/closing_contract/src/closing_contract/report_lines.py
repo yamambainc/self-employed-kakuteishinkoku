@@ -107,8 +107,13 @@ REPORT_LINES: Final[Mapping[str, ReportLine]] = {
 EXTRA_LIMITS: Final[Mapping[tuple[ReturnType, str], int]] = {
     ("BLUE", "EXPENSE_EXTRA"): 6,
     ("BLUE", "ASSET_EXTRA"): 5,
+    ("BLUE", "LIABILITY_EXTRA"): 12,
     ("WHITE", "EXPENSE_EXTRA"): 5,
 }
+
+
+# 追加用の行に書く、科目の名前の文字数。e-Tax のデータの上限に合わせる
+EXTRA_NAME_LENGTH: Final = 10
 
 
 def destination(code: str, return_type: ReturnType) -> str | None:

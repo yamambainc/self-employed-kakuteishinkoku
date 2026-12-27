@@ -44,9 +44,7 @@ ACCOUNTS: Final = (
     Account("startup_costs", "開業費", "ASSET_EXTRA", STANDARD),
     Account("transfer_clearing", "資金移動中", "ASSET_EXTRA", None, "TRANSFER_CLEARING"),
     Account("input_tax", "仮払消費税", "ASSET_EXTRA", None, "INPUT_TAX"),
-    Account(
-        "interim_tax_asset", "仮払金（消費税の中間納付）", "ASSET_EXTRA", None, "INTERIM_TAX_ASSET"
-    ),
+    Account("interim_tax_asset", "仮払金（中間納付）", "ASSET_EXTRA", None, "INTERIM_TAX_ASSET"),
     Account("notes_payable", "支払手形", "NOTES_PAYABLE"),
     Account("accounts_payable", "買掛金", "ACCOUNTS_PAYABLE"),
     Account("borrowings", "借入金", "BORROWINGS"),
@@ -109,13 +107,13 @@ ACCOUNTS: Final = (
     Account("asset_retirement_loss", "固定資産除却損", "EXPENSE_EXTRA", PURCHASE_OUT),
     Account(
         "allowance_individual",
-        "貸倒引当金繰入（個別評価）",
+        "貸倒繰入（個別評価）",
         "BAD_DEBT_ALLOWANCE_INDIVIDUAL",
         PURCHASE_OUT,
     ),
     Account(
         "allowance_collective",
-        "貸倒引当金繰入（一括評価）",
+        "貸倒繰入（一括評価）",
         "BAD_DEBT_ALLOWANCE_COLLECTIVE",
         PURCHASE_OUT,
     ),

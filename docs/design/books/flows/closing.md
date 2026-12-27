@@ -41,6 +41,7 @@ sequenceDiagram
   - 残高を持たない形式では、年末の日付の[残高の確認](../data-model/source-lines.md#source_balance_confirmation)と比べる。確認が無ければ締められない。
 - 登録していない減価償却と按分の仕訳
 - [作り直しが必要](#決算の仕訳)な、減価償却、按分、消費税の仕訳
+- 課税事業者の年分。消費税の計算に対応するまでの間に限る
 - 課税事業者の年分で、消費税の仕訳の登録も、[この年分に計上しないことの確認](../calculation/consumption-tax.md#精算の仕訳)も無い
 - 消費税を計算した年分で、精算の仕訳の額と、[計算した額](../snapshot/README.md#作る側の検査)の食い違い
 - 税抜経理の年分で、仮受消費税、仮払消費税、仮払金（中間納付）のどれかの、0 でない残高
@@ -50,7 +51,7 @@ sequenceDiagram
 - 貸借対照表の貸借の不一致
 - 固定資産の償却費の合計または期末の未償却残高の合計と、科目の金額の食い違い
 - [決算書の内訳](../data-model/statement-details.md#科目の残高との検査)と、科目の残高の食い違い
-- [`report_line` の一覧](../snapshot/statement-items.md#report_line)で、使えず行き先も無い行の残高、または追加用の行に入る数を超えた科目
+- [`report_line` の一覧](../snapshot/statement-items.md#report_line)で、使えず行き先も無い行の残高、または追加用の行に入る数か、名前の長さを超えた科目
 - [設定](../data-model/fiscal-year.md#設定で変わるもの)と合わない仕訳
 - [確認](../data-model/fiscal-year.md#fiscal_year_confirmation)の未回答。`OTHER_TAXABLE_SALES` を除く
   - 青色申告の承認や消費税の届出が無いまま申告すると、控除や納税の誤りになるため。

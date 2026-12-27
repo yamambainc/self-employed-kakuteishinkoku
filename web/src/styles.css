@@ -330,6 +330,10 @@ tr.pick-row.on:hover td {
   background: var(--warn-soft);
   color: var(--warn);
 }
+.tag.bad {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
 .tag.ac {
   background: var(--ac-soft);
   color: var(--ac);
