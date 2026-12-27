@@ -49,7 +49,7 @@
 <h2>明細から仕訳まで</h2>
 <ul>
 <li>銀行の明細を取り込むと、お金の動き 1 つにつき「取引」を 1 つ作り、取引から仕訳を 1 つ作ります。</li>
-<li>同じ支払いがデビットカードの利用明細にも出てきたら、同じ取引に結び付けます。計上は 1 回のままです。</li>
+<li>同じ支払いがデビットカードの利用明細にも出てきたら、同じ取引に結び付けます。二重には計上しません。</li>
 <li>対応する明細の形式を増やしても、取引より後の仕組みは変わりません。</li>
 <li>何の支払いか分からない明細は、利用者が画面で科目を選びます。</li>
 </ul>
@@ -58,7 +58,7 @@
 <h2>年ごとに変わる条件</h2>
 <ul>
 <li>青色申告か白色申告か、消費税の扱い、事業以外の所得は、年ごとに選びます。</li>
-<li>法律が変わったら、税マスタに控除額や税率の値を足して対応します。</li>
+<li>税制が変わったら、税マスタに控除額や税率の値を足します。</li>
 </ul>
 <p><a href="design/data-model/tax-year.html">年分の設定</a>、<a href="design/data-model/tax-master.html">税マスタ</a>、<a href="tax/README.html">税制の一覧</a></p>
 
@@ -66,7 +66,7 @@
 <p>売上は発生した日に計上し、入金を請求に割り当てます。固定資産は、台帳から償却費を計算して決算の仕訳を作ります。<a href="design/flows/settlement.html">消込の流れ</a>、<a href="design/calculation/depreciation.html">減価償却の計算</a></p>
 
 <h2>書類と提出方法</h2>
-<p>申告書類は PDF と、e-Tax で読み込むデータの両方で出力します。書面で提出すると、青色申告特別控除の上限が下がるためです。<a href="tax/blue-return/special-deduction.html">青色申告特別控除</a>、<a href="design/output/README.html">書類の出力</a></p>
+<p>申告書類は PDF で出力します。所得税の書類は、e-Tax で読み込むデータでも出力します。書面で提出すると、青色申告特別控除の上限が下がることがあるためです。<a href="tax/blue-return/special-deduction.html">青色申告特別控除</a>、<a href="design/output/README.html">書類の出力</a></p>
 
 <h2>動かす環境</h2>
 <p>サーバ、画面、証憑の保管場所を Docker で動かします。<a href="design/architecture/README.html">構成</a>、<a href="design/architecture/technology.html">技術の選定</a></p>
