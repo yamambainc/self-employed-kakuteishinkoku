@@ -1,7 +1,8 @@
 """所得税の計算。入力と税マスタだけで結果が決まる。"""
 
+from filing.domain.income_tax.business import BlueCondition, BlueOption, blue_deduction_options
 from filing.domain.income_tax.calculate import calculate
-from filing.domain.income_tax.errors import InputError, UnsupportedError
+from filing.domain.income_tax.errors import Finding, InputError, UnsupportedError
 from filing.domain.income_tax.inputs import (
     Casualty,
     Closing,
@@ -23,8 +24,11 @@ from filing.domain.income_tax.inputs import (
     Taxpayer,
 )
 from filing.domain.income_tax.result import IncomeTaxResult
+from filing.domain.income_tax.serialize import canonical_json
 
 __all__ = [
+    "BlueCondition",
+    "BlueOption",
     "Casualty",
     "Closing",
     "CreditKind",
@@ -32,6 +36,7 @@ __all__ = [
     "Disability",
     "ElectronicBooks",
     "FamilyMember",
+    "Finding",
     "IncomeKind",
     "IncomeTaxResult",
     "InputError",
@@ -46,5 +51,7 @@ __all__ = [
     "ReturnType",
     "Taxpayer",
     "UnsupportedError",
+    "blue_deduction_options",
     "calculate",
+    "canonical_json",
 ]

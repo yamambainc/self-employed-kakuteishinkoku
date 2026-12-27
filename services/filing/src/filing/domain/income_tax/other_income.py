@@ -68,13 +68,14 @@ def calculate_incomes(ctx: Context, data: ReturnInput) -> IncomeStage:
 
     except_pension = netting(salary, max(0, misc_business + misc_other), 0).total_income
     pension = _pension(ctx, data, except_pension)
-    salary -= _salary_pension_adjustment(ctx, salary_revenue, pension)
+    salary = _adjust_salary(ctx, salary, _salary_pension_adjustment(ctx, salary_revenue, pension))
     misc = max(0, pension + misc_business + misc_other)
     result = netting(salary, misc, except_pension)
     _record_netting(ctx, result)
     return IncomeStage(
         incomes=_incomes(
             business,
+            business_revenue=data.closing.revenue,
             interest=interest,
             dividend=dividend,
             salary=salary,
@@ -97,6 +98,7 @@ def calculate_incomes(ctx: Context, data: ReturnInput) -> IncomeStage:
 def _incomes(
     business: BusinessIncome,
     *,
+    business_revenue: int,
     interest: int,
     dividend: int,
     salary: int,
@@ -110,6 +112,7 @@ def _incomes(
     futures: int,
 ) -> Incomes:
     return Incomes(
+        business_revenue=business_revenue,
         business=business.business,
         real_estate=business.real_estate,
         interest=interest,
@@ -142,24 +145,41 @@ def _real_estate(ctx: Context, others: tuple[OtherIncome, ...]) -> int:
         "不動産所得の赤字から、土地の取得のための借入金の利子に当たる部分を除く",
         {"赤字": income, "土地の借入金の利子": interest},
         min(0, income + interest),
+        target="incomes.real_estate",
     )
 
 
 def _salary(ctx: Context, data: ReturnInput, revenue: int) -> int:
     if revenue == 0:
         return 0
-    income = ctx.lookup("給与所得の金額", codes.SALARY_INCOME, revenue)
+    income = ctx.lookup("給与所得の金額", codes.SALARY_INCOME, revenue, target="incomes.salary")
     rule = ctx.rule(codes.SALARY_INCOME_ADJUSTMENT)
     floor = rule.amount("SALARY_FLOOR")
     if revenue <= floor or not _has_adjusted_family(ctx, data):
         return income
     ratio = rule.ratio("SALARY_RATIO")
     base = min(revenue, rule.amount("SALARY_CAP")) - floor
-    return income - ctx.step(
-        "所得金額調整控除（特別障害者または 23 歳未満の扶養親族など）",
-        {"収入": revenue, "対象の額": base},
-        rule.round(base * ratio.num, ratio.den),
-        rule.reference(rule.row("SALARY_RATIO")),
+    return _adjust_salary(
+        ctx,
+        income,
+        ctx.step(
+            "所得金額調整控除（特別障害者または 23 歳未満の扶養親族など）",
+            {"収入": revenue, "対象の額": base},
+            rule.round(base * ratio.num, ratio.den),
+            rule.reference(rule.row("SALARY_RATIO")),
+            target="incomes.salary",
+        ),
+    )
+
+
+def _adjust_salary(ctx: Context, income: int, adjustment: int) -> int:
+    if adjustment == 0:
+        return income
+    return ctx.step(
+        "給与所得 = 給与所得の金額 − 所得金額調整控除",
+        {"給与所得の金額": income, "所得金額調整控除": adjustment},
+        income - adjustment,
+        target="incomes.salary",
     )
 
 
@@ -190,6 +210,7 @@ def _salary_pension_adjustment(ctx: Context, salary_revenue: int, pension: int) 
         {"給与所得": salary, "公的年金等の雑所得": pension},
         max(0, combined - rule.amount("PENSION_COMBINED_FLOOR")),
         rule.reference(rule.row("PENSION_COMBINED_CAP")),
+        target="incomes.salary",
     )
 
 
@@ -199,14 +220,21 @@ def _pension(ctx: Context, data: ReturnInput, other_total_income: int) -> int:
         return 0
     old = age_at_year_end(data.taxpayer.birth_date, data.year) >= PENSION_AGE
     key = "AGE_65_OR_OVER" if old else "UNDER_65"
-    base = ctx.lookup("公的年金等の雑所得（加算の前）", codes.PUBLIC_PENSION_INCOME, revenue, key)
+    target = "incomes.public_pension"
+    base = ctx.lookup(
+        "公的年金等の雑所得（加算の前）", codes.PUBLIC_PENSION_INCOME, revenue, key, target=target
+    )
     addition = ctx.lookup(
-        "公的年金等の雑所得に足す額", codes.PUBLIC_PENSION_INCOME_ADDITION, other_total_income
+        "公的年金等の雑所得に足す額",
+        codes.PUBLIC_PENSION_INCOME_ADDITION,
+        other_total_income,
+        target=target,
     )
     return ctx.step(
         "公的年金等の雑所得 = 加算の前の額 + 足す額（赤字は 0）",
         {"加算の前の額": base, "足す額": addition},
         max(0, base + addition),
+        target=target,
     )
 
 
@@ -235,6 +263,7 @@ def _transfers(ctx: Context, others: tuple[OtherIncome, ...]) -> tuple[int, int,
         from_short + from_long + from_occasional,
         rule.reference(rule.row("TRANSFER")),
         rule.reference(rule.row("OCCASIONAL")),
+        target="netting.transfer_and_occasional",
     )
     occasional -= from_occasional
     offset = min(loss, occasional)
@@ -253,12 +282,14 @@ def _listed(ctx: Context, others: tuple[OtherIncome, ...]) -> tuple[int, int, in
         if i.kind is IncomeKind.LISTED_STOCK and i.through_broker
     )
     loss = min(-stock, max(0, -through_broker))
-    offset = ctx.step(
-        "上場株式等の譲渡損失を、申告分離課税の配当所得等から引く",
-        {"譲渡損失": loss, "配当所得等": dividend},
-        min(loss, dividend),
+    offset = min(loss, dividend)
+    rest = ctx.step(
+        "上場株式等の配当所得等 = 配当所得等 − 譲渡損失（配当所得等まで）",
+        {"配当所得等": dividend, "譲渡損失": loss},
+        dividend - offset,
+        target="incomes.listed_dividend",
     )
-    return 0, dividend - offset, loss - offset
+    return 0, rest, loss - offset
 
 
 def _offset(
@@ -314,6 +345,7 @@ def _record_netting(ctx: Context, netting: Netting) -> None:
         },
         netting.transfer_and_occasional,
         half.reference(half.row()),
+        target="netting.transfer_and_occasional",
     )
     ctx.step(
         "損益通算の後の所得の合計（赤字は純損失）",
@@ -323,6 +355,7 @@ def _record_netting(ctx: Context, netting: Netting) -> None:
             "純損失": netting.net_loss,
         },
         netting.total,
+        target="netting.total",
     )
 
 

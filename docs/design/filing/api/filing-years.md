@@ -36,7 +36,8 @@
 - 欄ごとの値と、計算の段階ごとの根拠を返す。
 - 使った決算の `kind` と、`TRIAL` のときの `trial_notes` を必ず含める。
 - 書類を出力できない理由があれば、`filing_blocked` に入れる。計算は返す。
-- 計算できないときは、`closing_not_imported`（409）、`tax_rule_missing`、`unsupported_condition`（422）とし、足りないものをすべて返す。
+- [利用者に確かめてもらうこと](../calculation/income-tax.md#入力の検査)があれば、`confirmations` に入れる。
+- 計算できないときは、`closing_not_imported`（409）、`tax_rule_missing`、`unsupported_condition`、`filing_input_invalid`（422）とし、足りないものをすべて返す。
 
 ## POST /filing-years/{year}/finalize と unfinalize
 

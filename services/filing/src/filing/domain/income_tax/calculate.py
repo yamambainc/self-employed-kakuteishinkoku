@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-
 from filing.domain.income_tax.checks import find_problems
 from filing.domain.income_tax.context import Context, Rules
 from filing.domain.income_tax.deductions import calculate_deductions
 from filing.domain.income_tax.errors import InputError
+from filing.domain.income_tax.input_checks import find_confirmations, find_input_errors
 from filing.domain.income_tax.inputs import IncomeKind, LossKind, ReturnInput
 from filing.domain.income_tax.losses import FORM_LOSSES, apply_carryovers, new_losses
 from filing.domain.income_tax.other_income import calculate_incomes
@@ -20,12 +19,12 @@ SEPARATE_KINDS = {
     IncomeKind.LISTED_DIVIDEND,
     IncomeKind.FUTURES,
 }
-NO_EXPENSE_KINDS = {IncomeKind.SALARY, IncomeKind.PUBLIC_PENSION, IncomeKind.INTEREST}
 
 
 def calculate(data: ReturnInput, rules: Rules) -> IncomeTaxResult:
-    _check_input(data)
     ctx = Context(data.year, rules)
+    if errors := find_input_errors(ctx, data):
+        raise InputError(errors)
     stage = calculate_incomes(ctx, data)
     after = apply_carryovers(ctx, data, stage)
     deductions = calculate_deductions(ctx, data, stage.netting.total_income, after.total)
@@ -54,50 +53,6 @@ def calculate(data: ReturnInput, rules: Rules) -> IncomeTaxResult:
             or any(use.remaining and use.source.kind not in FORM_LOSSES for use in after.uses)
         ),
         problems=find_problems(data, stage, after, deductions, tax, losses),
+        confirmations=find_confirmations(data),
         steps=ctx.steps,
     )
-
-
-def _amounts(data: ReturnInput) -> Iterator[tuple[str, int]]:
-    closing = data.closing
-    yield "closing", closing.revenue
-    yield "closing", closing.family_salary
-    yield "closing", closing.withheld
-    yield "closing", closing.unpaid_withheld
-    yield "tax_prepayment", data.prepaid
-    for income in data.other_incomes:
-        for amount in (
-            income.revenue,
-            income.expense,
-            income.withheld,
-            income.unpaid_withheld,
-            income.land_loan_interest,
-        ):
-            yield "other_income", amount
-    for loss in data.carryovers:
-        yield "loss_carryover", loss.amount
-    for member in data.family:
-        yield "family_member", member.income
-        yield "family_member", member.salary
-    for amount in data.payments.premiums.values():
-        yield "deduction_item", amount
-    if medical := data.payments.medical:
-        yield "deduction_item", medical.paid
-        yield "deduction_item", medical.reimbursed
-    if casualty := data.payments.casualty:
-        yield "deduction_item", casualty.loss
-        yield "deduction_item", casualty.reimbursed
-        yield "deduction_item", casualty.disaster_related
-
-
-def _check_input(data: ReturnInput) -> None:
-    for code, amount in _amounts(data):
-        if amount < 0:
-            raise InputError(code, "負の額は入力できない")
-    for income in data.other_incomes:
-        if income.kind in NO_EXPENSE_KINDS and income.expense:
-            raise InputError("other_income", "経費を引けない種類の所得に、経費がある")
-        if income.unpaid_withheld > income.withheld:
-            raise InputError("other_income", "未納付の額が、源泉徴収税額より多い")
-    if data.closing.unpaid_withheld > data.closing.withheld:
-        raise InputError("closing", "未納付の額が、源泉徴収税額より多い")

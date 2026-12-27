@@ -1,5 +1,6 @@
 """多数の入力で、いつも成り立つ性質を確かめる。"""
 
+import json
 from dataclasses import replace
 from datetime import date
 
@@ -20,6 +21,7 @@ from filing.domain.income_tax import (
     ReturnType,
     Taxpayer,
     calculate,
+    canonical_json,
 )
 from hypothesis import given
 from hypothesis import strategies as st
@@ -139,3 +141,16 @@ def test_losses_are_neither_created_nor_lost(data: ReturnInput) -> None:
         else:
             assert use.remaining == 0
         assert use.expired == (age > 3)
+
+
+@given(returns())
+def test_last_step_of_each_target_is_the_value(data: ReturnInput) -> None:
+    """金額から根拠をたどれるように、段階の名前が結果の項目を指す。"""
+    result = calculate(data, BOOK)
+    values = json.loads(canonical_json(result))
+    last = {step.target: step.result for step in result.steps}
+    for target, amount in last.items():
+        found = values
+        for name in target.split("."):
+            found = found[int(name) if name.isdigit() else name]
+        assert found == amount, target

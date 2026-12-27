@@ -24,17 +24,32 @@ def calculate_tax(
 ) -> Tax:
     _check_high_income(ctx, income.total)
     taxable, separate = _taxable(ctx, income, deductions)
-    comprehensive_tax = ctx.lookup("課税総所得に対する税額", codes.INCOME_TAX_RATE, taxable)
+    comprehensive_tax = ctx.lookup(
+        "課税総所得に対する税額", codes.INCOME_TAX_RATE, taxable, target="tax.comprehensive_tax"
+    )
     separate_tax = _separate_tax(ctx, separate)
-    calculated = comprehensive_tax + separate_tax.sum()
+    calculated = ctx.total(
+        "税額の合計 = 総合課税と分離課税の税額",
+        [comprehensive_tax, separate_tax.sum()] if separate_tax.sum() else [comprehensive_tax],
+        target="tax.calculated",
+    )
     credit = _dividend_credit(ctx, taxable + separate.sum(), credit_base, calculated)
     base = ctx.step(
         "基準所得税額 = 税額 − 配当控除",
         {"税額": calculated, "配当控除": credit},
         calculated - credit,
+        target="tax.after_credits",
     )
-    reconstruction = _surtax(ctx, "復興特別所得税", codes.RECONSTRUCTION_INCOME_TAX_RATE, base)
-    defense = _surtax(ctx, "防衛特別所得税", codes.DEFENSE_INCOME_TAX_RATE, base)
+    reconstruction = _surtax(
+        ctx, "復興特別所得税", codes.RECONSTRUCTION_INCOME_TAX_RATE, base, "tax.reconstruction"
+    )
+    defense = _surtax(ctx, "防衛特別所得税", codes.DEFENSE_INCOME_TAX_RATE, base, "tax.defense")
+    total = ctx.step(
+        "所得税と、基準所得税額に掛ける特別所得税の合計",
+        {"基準所得税額": base, "復興特別所得税": reconstruction, "防衛特別所得税": defense},
+        base + reconstruction + defense,
+        target="tax.total",
+    )
     return Tax(
         taxable=taxable,
         taxable_separate=separate,
@@ -45,7 +60,7 @@ def calculate_tax(
         after_credits=base,
         reconstruction=reconstruction,
         defense=defense,
-        total=base + reconstruction + defense,
+        total=total,
     )
 
 
@@ -60,7 +75,7 @@ def _taxable(ctx: Context, income: AfterCarryover, deductions: int) -> tuple[int
     rule = ctx.rule(codes.TAXABLE_INCOME_ROUNDING)
     rest = deductions
 
-    def subtract(name: str, amount: int) -> int:
+    def subtract(name: str, amount: int, target: str) -> int:
         nonlocal rest
         used = min(rest, amount)
         rest -= used
@@ -71,16 +86,20 @@ def _taxable(ctx: Context, income: AfterCarryover, deductions: int) -> tuple[int
             {"所得": amount, "所得控除": used},
             rule.round(amount - used),
             rule.reference(),
+            target=target,
         )
 
-    taxable = subtract("総合課税", income.comprehensive)
+    taxable = subtract("総合課税", income.comprehensive, "tax.taxable")
     names = {
         "listed_dividend": "上場株式等の配当等",
         "general_stock": "一般株式等の譲渡",
         "listed_stock": "上場株式等の譲渡",
         "futures": "先物取引",
     }
-    values = {n: subtract(names[n], getattr(income.separate, n)) for n in SEPARATE_ORDER}
+    values = {
+        n: subtract(names[n], getattr(income.separate, n), f"tax.taxable_separate.{n}")
+        for n in SEPARATE_ORDER
+    }
     return taxable, Separate(**values)
 
 
@@ -89,7 +108,13 @@ def _separate_tax(ctx: Context, taxable: Separate) -> Separate:
     for name, key in _SEPARATE_KEYS.items():
         amount = getattr(taxable, name)
         values[name] = (
-            ctx.lookup("分離課税の税額", codes.SEPARATE_INCOME_TAX_RATE, amount, key)
+            ctx.lookup(
+                "分離課税の税額",
+                codes.SEPARATE_INCOME_TAX_RATE,
+                amount,
+                key,
+                target=f"tax.separate_tax.{name}",
+            )
             if amount
             else 0
         )
@@ -131,6 +156,7 @@ def _dividend_credit(ctx: Context, taxable: int, base: dict[CreditKind, int], ta
         },
         min(credit, tax),
         *references,
+        target="tax.dividend_credit",
     )
 
 
@@ -140,7 +166,7 @@ def _boundary(row: RuleRow) -> int:
     return row.upper - 1
 
 
-def _surtax(ctx: Context, name: str, code: RuleCode[TaxYear], base: int) -> int:
+def _surtax(ctx: Context, name: str, code: RuleCode[TaxYear], base: int, target: str) -> int:
     rule = ctx.rule_optional(code)
     if rule is None:
         return 0
@@ -151,6 +177,7 @@ def _surtax(ctx: Context, name: str, code: RuleCode[TaxYear], base: int) -> int:
         {"基準所得税額": base},
         rule.round(base * ratio.num, ratio.den),
         rule.reference(row),
+        target=target,
     )
 
 
@@ -167,12 +194,17 @@ def settle(ctx: Context, data: ReturnInput, tax: Tax) -> Settlement:
         {"税額": tax.total, "源泉徴収税額": withheld},
         round_payment(tax.total - withheld),
         rule.reference(),
+        target="settlement.declared",
     )
-    balance = ctx.step(
-        "第 3 期分の税額 = 申告納税額 − 予定納税額",
+    balance = round_payment(declared - data.prepaid)
+    ctx.step(
+        "納める税金 = 申告納税額 − 予定納税額"
+        if balance >= 0
+        else "還付される税金 = 予定納税額 − 申告納税額",
         {"申告納税額": declared, "予定納税額": data.prepaid},
-        round_payment(declared - data.prepaid),
+        abs(balance),
         rule.reference(),
+        target="settlement.payable" if balance >= 0 else "settlement.refundable",
     )
     unpaid = data.closing.unpaid_withheld + sum(i.unpaid_withheld for i in incomes)
     misc = {

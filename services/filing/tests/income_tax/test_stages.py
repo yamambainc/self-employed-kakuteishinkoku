@@ -6,6 +6,7 @@ from datetime import date
 
 import pytest
 from filing.domain.income_tax import (
+    BlueCondition,
     Casualty,
     Closing,
     CreditKind,
@@ -27,7 +28,9 @@ from filing.domain.income_tax import (
     ReturnType,
     Taxpayer,
     UnsupportedError,
+    blue_deduction_options,
     calculate,
+    canonical_json,
 )
 from taxrules import RuleBook
 
@@ -626,7 +629,90 @@ def test_settlement(
 def test_mismatch_of_family_salary_is_reported(book: RuleBook) -> None:
     data = make(3_000_000, return_type=BLUE)
     data = replace(data, closing=replace(data.closing, family_salary=1))
-    assert calculate(data, book).problems == ("専従者の給与の合計が、決算の専従者給与と合わない",)
+    assert [p.code for p in calculate(data, book).problems] == ["family_salary"]
+
+
+# 入力の誤りと、利用者に確かめてもらうこと
+
+
+def test_every_input_error_is_reported(book: RuleBook) -> None:
+    data = make(
+        1_000_000,
+        OtherIncome(IncomeKind.SALARY, -1, expense=1),
+        family=(
+            FamilyMember(Relation.SPOUSE, date(1985, 1, 1), income=-1),
+            FamilyMember(Relation.SPOUSE, date(1985, 1, 1)),
+        ),
+        carryovers=(LossCarryover(2026, LossKind.NET_LOSS, WHITE, 1),),
+        prepaid=-1,
+        taxpayer=Taxpayer(
+            date(1980, 1, 1), declared=frozenset({Declared.WIDOW, Declared.SINGLE_PARENT})
+        ),
+    )
+    with pytest.raises(InputError) as caught:
+        calculate(data, book)
+    assert [(f.code, f.index) for f in caught.value.findings] == [
+        ("tax_prepayment", None),
+        ("other_income", 0),
+        ("family_member", 0),
+        ("other_income", 0),
+        ("loss_carryover", 0),
+        ("loss_carryover", 0),
+        ("spouse", None),
+        ("declared", None),
+    ]
+
+
+def blue_employee(birth: date, months: int) -> ReturnInput:
+    member = FamilyMember(Relation.OTHER, birth, family_employee=True, worked_months=months)
+    return make(3_000_000, return_type=BLUE, family=(member,))
+
+
+def test_age_of_a_blue_family_employee(run: Run) -> None:
+    # 12 月 31 日現在で 15 歳
+    assert run(blue_employee(date(2011, 12, 31), 12)).confirmations == ()
+    with pytest.raises(InputError, match="15 歳"):
+        run(blue_employee(date(2012, 1, 2), 12))
+
+
+@pytest.mark.parametrize(("months", "expected"), [(7, []), (6, [0])])
+def test_short_work_of_a_blue_family_employee(run: Run, months: int, expected: list[int]) -> None:
+    """開業した年などの例外があるので、止めずに確かめてもらう。"""
+    found = run(blue_employee(date(1990, 1, 1), months)).confirmations
+    assert [f.index for f in found] == expected
+
+
+def test_blue_deduction_options(book: RuleBook) -> None:
+    def options(year: int, *, double_entry: bool, books: ElectronicBooks) -> list[object]:
+        data = make(1, year=year, return_type=BLUE, revenue_two_years_ago=1)
+        data = replace(
+            data,
+            closing=replace(data.closing, double_entry=double_entry),
+            electronic_books=books,
+        )
+        return [(o.missing, o.limit) for o in blue_deduction_options(data, book)]
+
+    entry, books = BlueCondition.DOUBLE_ENTRY, BlueCondition.ELECTRONIC_BOOKS
+    none, superior = ElectronicBooks.NONE, ElectronicBooks.SUPERIOR
+    assert options(2026, double_entry=True, books=none) == []
+    assert options(2026, double_entry=False, books=none) == [((entry,), 650_000)]
+    assert options(2027, double_entry=True, books=none) == [((books,), 750_000)]
+    assert options(2027, double_entry=True, books=superior) == []
+    assert options(2027, double_entry=False, books=none) == [
+        ((entry,), 650_000),
+        ((entry, books), 750_000),
+    ]
+    assert blue_deduction_options(make(1), book) == ()
+
+
+def test_canonical_json_does_not_depend_on_order() -> None:
+    declared = [Declared.WIDOW, Declared.WORKING_STUDENT]
+    first, second = (
+        canonical_json(make(1, taxpayer=Taxpayer(date(1980, 1, 1), declared=frozenset(d))))
+        for d in (declared, declared[::-1])
+    )
+    assert first == second
+    assert '"declared":["WIDOW","WORKING_STUDENT"]' in first
 
 
 def test_steps_show_rules_and_sources(run: Run) -> None:

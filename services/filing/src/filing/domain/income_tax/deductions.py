@@ -6,7 +6,6 @@ from taxrules import RuleSet, codes
 
 from filing.domain.income_tax.ages import age_at_year_end
 from filing.domain.income_tax.context import Context
-from filing.domain.income_tax.errors import InputError
 from filing.domain.income_tax.family import is_dependent
 from filing.domain.income_tax.inputs import (
     Declared,
@@ -30,27 +29,51 @@ def calculate_deductions(
     """total_income は合計所得金額、income_after_carryover は総所得金額等。"""
     premiums = data.payments.premiums
     spouse, special = _spouse(ctx, data, total_income)
-    return Deductions(
-        social_insurance=premiums.get(PremiumKind.SOCIAL_INSURANCE, 0),
-        mutual_aid=premiums.get(PremiumKind.MUTUAL_AID, 0),
+    found = Deductions(
+        social_insurance=_whole(
+            ctx, premiums, PremiumKind.SOCIAL_INSURANCE, "deductions.social_insurance"
+        ),
+        mutual_aid=_whole(ctx, premiums, PremiumKind.MUTUAL_AID, "deductions.mutual_aid"),
         life_insurance=_life_insurance(ctx, data),
         earthquake_insurance=_earthquake_insurance(ctx, premiums),
         widow_or_single_parent=_widow_or_single_parent(ctx, data, total_income),
-        student_and_disability=_student(ctx, data, total_income) + _disability(ctx, data),
+        student_and_disability=ctx.total(
+            "勤労学生控除と障害者控除の合計",
+            [*_student(ctx, data, total_income), *_disability(ctx, data)],
+            target="deductions.student_and_disability",
+        ),
         spouse=spouse,
         dependent=_dependents(ctx, data),
         specific_relative=_specific_relatives(ctx, data),
-        basic=ctx.lookup("基礎控除", codes.BASIC_DEDUCTION, total_income),
+        basic=ctx.lookup(
+            "基礎控除", codes.BASIC_DEDUCTION, total_income, target="deductions.basic"
+        ),
         casualty=_casualty(ctx, data, income_after_carryover),
         medical=_medical(ctx, data, income_after_carryover),
         donation=_donation(ctx, premiums, income_after_carryover),
         special_spouse=special,
     )
+    inputs = {"雑損控除、医療費控除、寄附金控除の前の合計": found.subtotal}
+    inputs |= {
+        "雑損控除": found.casualty,
+        "医療費控除": found.medical,
+        "寄附金控除": found.donation,
+    }
+    ctx.step("所得控除の合計", inputs, found.total, target="deductions.total")
+    return found
 
 
-def _amount(ctx: Context, formula: str, rule: RuleSet, key: str) -> int:
+def _whole(ctx: Context, premiums: dict[PremiumKind, int], kind: PremiumKind, target: str) -> int:
+    paid = premiums.get(kind, 0)
+    if paid == 0:
+        return 0
+    return ctx.step("支払った額の全額", {"支払った額": paid}, paid, target=target)
+
+
+def _amount(ctx: Context, formula: str, rule: RuleSet, key: str, target: str) -> int:
     row = rule.row(key)
-    return ctx.step(formula, {"区分": key}, row.require_amount(), rule.reference(row))
+    amount = row.require_amount()
+    return ctx.step(formula, {"区分": key}, amount, rule.reference(row), target=target)
 
 
 # 配偶者と親族
@@ -58,8 +81,6 @@ def _amount(ctx: Context, formula: str, rule: RuleSet, key: str) -> int:
 
 def _spouse(ctx: Context, data: ReturnInput, total_income: int) -> tuple[int, bool]:
     spouses = [m for m in data.family if m.relation is Relation.SPOUSE]
-    if len(spouses) > 1:
-        raise InputError("spouse", "配偶者が 2 人以上いる")
     if not spouses or spouses[0].family_employee:
         return 0, False
     spouse = spouses[0]
@@ -79,6 +100,7 @@ def _spouse(ctx: Context, data: ReturnInput, total_income: int) -> tuple[int, bo
         spouse.income,
         "ELDERLY" if old else "GENERAL",
         band,
+        target="deductions.spouse",
     )
     return amount, amount > 0 and not is_dependent(ctx, spouse)
 
@@ -104,17 +126,21 @@ def dependent_key(member: FamilyMember, year: int) -> str | None:
 def _dependents(ctx: Context, data: ReturnInput) -> int:
     rule = ctx.rule(codes.DEPENDENT_DEDUCTION)
     keys = [dependent_key(m, data.year) for m in _relatives(data) if is_dependent(ctx, m)]
-    return sum(_amount(ctx, "扶養控除", rule, key) for key in keys if key)
+    target = "deductions.dependent"
+    amounts = [_amount(ctx, "扶養控除", rule, key, target) for key in keys if key]
+    return ctx.total("扶養控除の合計", amounts, target=target)
 
 
 def _specific_relatives(ctx: Context, data: ReturnInput) -> int:
-    return sum(
-        ctx.lookup("特定親族特別控除", codes.SPECIFIC_RELATIVE_DEDUCTION, m.income)
+    target = "deductions.specific_relative"
+    amounts = [
+        ctx.lookup("特定親族特別控除", codes.SPECIFIC_RELATIVE_DEDUCTION, m.income, target=target)
         for m in _relatives(data)
         if not m.family_employee
         and not is_dependent(ctx, m)
         and age_at_year_end(m.birth_date, data.year) in SPECIFIC_AGES
-    )
+    ]
+    return ctx.total("特定親族特別控除の合計", amounts, target=target)
 
 
 # 本人などの事情
@@ -122,26 +148,32 @@ def _specific_relatives(ctx: Context, data: ReturnInput) -> int:
 
 def _widow_or_single_parent(ctx: Context, data: ReturnInput, total_income: int) -> int:
     found = data.taxpayer.declared & {Declared.SINGLE_PARENT, Declared.WIDOW}
-    if len(found) > 1:
-        raise InputError("declared", "寡婦控除とひとり親控除は、どちらか 1 つだけを受けられる")
     for declared in found:
         limit = ctx.rule(codes.PERSONAL_DEDUCTION_INCOME_LIMIT).amount(declared.value)
         if total_income <= limit:
             rule = ctx.rule(codes.PERSONAL_DEDUCTION)
-            return _amount(ctx, "寡婦控除またはひとり親控除", rule, declared.value)
+            return _amount(
+                ctx,
+                "寡婦控除またはひとり親控除",
+                rule,
+                declared.value,
+                "deductions.widow_or_single_parent",
+            )
     return 0
 
 
-def _student(ctx: Context, data: ReturnInput, total_income: int) -> int:
+def _student(ctx: Context, data: ReturnInput, total_income: int) -> list[int]:
     key = Declared.WORKING_STUDENT
     if key not in data.taxpayer.declared:
-        return 0
+        return []
     if total_income > ctx.rule(codes.DEPENDENT_INCOME_LIMIT).amount(key.value):
-        return 0
-    return _amount(ctx, "勤労学生控除", ctx.rule(codes.PERSONAL_DEDUCTION), key.value)
+        return []
+    rule = ctx.rule(codes.PERSONAL_DEDUCTION)
+    target = "deductions.student_and_disability"
+    return [_amount(ctx, "勤労学生控除", rule, key.value, target)]
 
 
-def _disability(ctx: Context, data: ReturnInput) -> int:
+def _disability(ctx: Context, data: ReturnInput) -> list[int]:
     keys = []
     if data.taxpayer.disability is Disability.GENERAL:
         keys.append("DISABLED")
@@ -157,13 +189,15 @@ def _disability(ctx: Context, data: ReturnInput) -> int:
         else:
             keys.append("SPECIAL_DISABLED")
     rule = ctx.rule(codes.PERSONAL_DEDUCTION)
-    return sum(_amount(ctx, "障害者控除", rule, key) for key in keys)
+    target = "deductions.student_and_disability"
+    return [_amount(ctx, "障害者控除", rule, key, target) for key in keys]
 
 
 # 保険料
 
 
 def _life_insurance(ctx: Context, data: ReturnInput) -> int:
+    target = "deductions.life_insurance"
     premiums = data.payments.premiums
     limits = ctx.rule(codes.LIFE_INSURANCE_DEDUCTION_LIMIT)
     table = ctx.rule(codes.LIFE_INSURANCE_DEDUCTION)
@@ -177,7 +211,8 @@ def _life_insurance(ctx: Context, data: ReturnInput) -> int:
         paid = premiums.get(kind, 0)
         if paid == 0:
             return 0
-        return ctx.lookup(f"生命保険料控除（{name}）", codes.LIFE_INSURANCE_DEDUCTION, paid, key)
+        formula = f"生命保険料控除（{name}）"
+        return ctx.lookup(formula, codes.LIFE_INSURANCE_DEDUCTION, paid, key, target=target)
 
     def both(name: str, new: int, old: int, limit_key: str) -> int:
         """新旧の両方があるときは、合計の上限と、旧だけの額の有利な方。"""
@@ -189,6 +224,7 @@ def _life_insurance(ctx: Context, data: ReturnInput) -> int:
             {"新契約": new, "旧契約": old},
             max(old, min(new + old, row.require_amount())),
             limits.reference(row),
+            target=target,
         )
 
     life = both(
@@ -212,6 +248,7 @@ def _life_insurance(ctx: Context, data: ReturnInput) -> int:
         {"一般": life, "個人年金": pension, "介護医療": care},
         min(life + pension + care, row.require_amount()),
         limits.reference(row),
+        target=target,
     )
 
 
@@ -221,14 +258,18 @@ def _earthquake_insurance(ctx: Context, premiums: dict[PremiumKind, int]) -> int
     if not (earthquake or long_term):
         return 0
     code = codes.EARTHQUAKE_INSURANCE_DEDUCTION
-    first = ctx.lookup("地震保険料控除（地震保険）", code, earthquake, "EARTHQUAKE")
-    second = ctx.lookup("地震保険料控除（旧長期損害保険）", code, long_term, "OLD_LONG_TERM")
+    target = "deductions.earthquake_insurance"
+    first = ctx.lookup("地震保険料控除（地震保険）", code, earthquake, "EARTHQUAKE", target=target)
+    second = ctx.lookup(
+        "地震保険料控除（旧長期損害保険）", code, long_term, "OLD_LONG_TERM", target=target
+    )
     limits = ctx.rule(codes.EARTHQUAKE_INSURANCE_DEDUCTION_LIMIT)
     return ctx.step(
         "地震保険料控除 = 2 つの合計（上限まで）",
         {"地震保険": first, "旧長期損害保険": second},
         min(first + second, limits.amount()),
         limits.reference(limits.row()),
+        target=target,
     )
 
 
@@ -251,6 +292,7 @@ def _casualty(ctx: Context, data: ReturnInput, income: int) -> int:
         max(0, net - threshold, related - floor),
         rule.reference(rule.row("INCOME_RATIO")),
         rule.reference(rule.row("DISASTER_FLOOR_AMOUNT")),
+        target="deductions.casualty",
     )
 
 
@@ -274,6 +316,7 @@ def _medical(ctx: Context, data: ReturnInput, income: int) -> int:
         min(max(0, net - floor), rule.amount("LIMIT")),
         rule.reference(rule.row("FLOOR_AMOUNT")),
         rule.reference(rule.row("LIMIT")),
+        target="deductions.medical",
     )
 
 
@@ -290,4 +333,5 @@ def _donation(ctx: Context, premiums: dict[PremiumKind, int], income: int) -> in
         max(0, base - rule.amount("FLOOR_AMOUNT")),
         rule.reference(rule.row("INCOME_RATIO")),
         rule.reference(rule.row("FLOOR_AMOUNT")),
+        target="deductions.donation",
     )

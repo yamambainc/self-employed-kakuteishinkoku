@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from arithmetic import Step
 
+from filing.domain.income_tax.errors import Finding
 from filing.domain.income_tax.inputs import LossCarryover
 
 
@@ -13,6 +14,7 @@ from filing.domain.income_tax.inputs import LossCarryover
 class Incomes:
     """所得金額。損益通算の前の額で、申告書の所得の欄に書く。"""
 
+    business_revenue: int  # ア
     business: int  # 1
     real_estate: int  # 3
     interest: int  # 4
@@ -83,11 +85,11 @@ class AfterCarryover:
     separate: Separate
     uses: tuple[CarryoverUse, ...]
     deducted_from_comprehensive: int  # 62（第四表を使わないとき）
+    total: int = field(init=False)
+    """総所得金額等。"""
 
-    @property
-    def total(self) -> int:
-        """総所得金額等。"""
-        return self.comprehensive + self.separate.sum()
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "total", self.comprehensive + self.separate.sum())
 
 
 @dataclass(frozen=True)
@@ -108,9 +110,11 @@ class Deductions:
     special_spouse: bool
     """配偶者特別控除か。57 欄を書くかどうかに使う。"""
 
-    @property
-    def subtotal(self) -> int:  # 26
-        return (
+    subtotal: int = field(init=False)  # 26
+    total: int = field(init=False)  # 30
+
+    def __post_init__(self) -> None:
+        subtotal = (
             self.social_insurance
             + self.mutual_aid
             + self.life_insurance
@@ -122,10 +126,8 @@ class Deductions:
             + self.specific_relative
             + self.basic
         )
-
-    @property
-    def total(self) -> int:  # 30
-        return self.subtotal + self.casualty + self.medical + self.donation
+        object.__setattr__(self, "subtotal", subtotal)
+        object.__setattr__(self, "total", subtotal + self.casualty + self.medical + self.donation)
 
 
 @dataclass(frozen=True)
@@ -168,6 +170,8 @@ class IncomeTaxResult:
     """第四表を使うか。"""
     uses_separate_form: bool
     """第三表を使うか。"""
-    problems: tuple[str, ...]
+    problems: tuple[Finding, ...]
     """検算で合わなかった条件。空でなければ、書類を出力しない。"""
+    confirmations: tuple[Finding, ...]
+    """利用者に確かめてもらうこと。書類の出力は止めない。"""
     steps: tuple[Step, ...]

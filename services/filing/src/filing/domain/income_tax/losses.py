@@ -8,7 +8,6 @@ from dataclasses import dataclass
 from taxrules import codes
 
 from filing.domain.income_tax.context import Context
-from filing.domain.income_tax.errors import InputError
 from filing.domain.income_tax.inputs import LossCarryover, LossKind, ReturnInput, ReturnType
 from filing.domain.income_tax.other_income import IncomeStage
 from filing.domain.income_tax.result import AfterCarryover, CarryoverUse, Separate
@@ -55,7 +54,6 @@ _TARGETS = {
 
 
 def apply_carryovers(ctx: Context, data: ReturnInput, stage: IncomeStage) -> AfterCarryover:
-    _check(data)
     incomes = stage.incomes
     rest = _Remaining(
         comprehensive=stage.netting.total,
@@ -76,7 +74,7 @@ def apply_carryovers(ctx: Context, data: ReturnInput, stage: IncomeStage) -> Aft
     )
     uses: dict[int, CarryoverUse] = {}
     for i in order:
-        uses[i] = _use(ctx, data.carryovers[i], rest)
+        uses[i] = _use(ctx, i, data.carryovers[i], rest)
     return AfterCarryover(
         comprehensive=rest.comprehensive,
         separate=rest.separate(),
@@ -85,7 +83,7 @@ def apply_carryovers(ctx: Context, data: ReturnInput, stage: IncomeStage) -> Aft
     )
 
 
-def _use(ctx: Context, loss: LossCarryover, rest: _Remaining) -> CarryoverUse:
+def _use(ctx: Context, index: int, loss: LossCarryover, rest: _Remaining) -> CarryoverUse:
     key = LossKind.NET_LOSS if loss.kind in NET_LOSSES else loss.kind
     # 値の無い年分は、対象の最も古い年分より前なので、期限が切れている
     rule = ctx.rule_optional(codes.LOSS_CARRYOVER_YEARS, loss.origin_year)
@@ -98,21 +96,10 @@ def _use(ctx: Context, loss: LossCarryover, rest: _Remaining) -> CarryoverUse:
         {"生じた年分": loss.origin_year, "種類": loss.kind.value, "残っている損失": loss.amount},
         rest.take(_TARGETS[loss.kind], loss.amount),
         rule.reference(rule.row(key.value)),
+        target=f"after_carryover.uses.{index}.used",
     )
     remaining = loss.amount - used
     return CarryoverUse(loss, used, remaining if passed < years else 0, expired=False)
-
-
-def _check(data: ReturnInput) -> None:
-    seen = set()
-    for loss in data.carryovers:
-        if loss.origin_year >= data.year:
-            raise InputError("loss_carryover", "損失の生じた年分が、申告する年分より前でない")
-        if loss.kind is LossKind.NET_LOSS and loss.origin_return_type is ReturnType.WHITE:
-            raise InputError("loss_carryover", "白色申告の年分の純損失は繰り越せない")
-        if (key := (loss.origin_year, loss.kind)) in seen:
-            raise InputError("loss_carryover", "同じ年分の同じ種類の損失が 2 つある")
-        seen.add(key)
 
 
 def new_losses(
@@ -129,9 +116,14 @@ def new_losses(
         LossKind.LISTED_STOCK: stage.listed_loss,
         LossKind.FUTURES: stage.futures_loss,
     }
-    found = []
+    found: list[LossCarryover] = []
     for kind, amount in amounts.items():
         if amount:
-            ctx.step("翌年に繰り越す本年分の損失", {"種類": kind.value}, amount)
+            ctx.step(
+                "翌年に繰り越す本年分の損失",
+                {"種類": kind.value},
+                amount,
+                target=f"new_losses.{len(found)}.amount",
+            )
             found.append(LossCarryover(data.year, kind, data.closing.return_type, amount))
     return tuple(found)
