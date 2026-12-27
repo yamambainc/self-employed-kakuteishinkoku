@@ -177,7 +177,7 @@ def _refund_lines(
         return []
     base = transaction.ledger_lines[0]
     entry = journal.get_entry(ctx, original.entry.id)
-    paid = [n for n in entry.lines if n.side == "DEBIT"]
+    paid = [n for n in journal.gross_lines(entry) if n.side == "DEBIT"]
     if any(n.account_code == base.account_code for n in paid):
         return []
     total = sum(n.amount for n in paid)
