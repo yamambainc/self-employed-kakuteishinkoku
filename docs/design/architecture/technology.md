@@ -1,0 +1,58 @@
+# 技術の選定
+
+使う技術と、選んだ理由です。指定された技術は[要件](../../requirements/README.md)に従います。
+版は `uv.lock`、`package-lock.json`、compose ファイルで固定します。
+
+## サーバ
+
+- Python は 3.14 系を使う。
+  - [不具合の修正が続く系列](https://devguide.python.org/versions/)のうち、使うライブラリがすべて対応している。
+- FastAPI は版を完全に固定する。
+  - 1.0 より前の版で、[互換性のない変更がありうる](https://fastapi.tiangolo.com/deployment/versions/)ため。
+- パッケージの管理は [uv](https://docs.astral.sh/uv/) を使う。Python の版と依存を、1 つのロックファイルで再現できるため。
+- 型の検査は mypy の strict、書式と静的検査は Ruff を使う。
+
+## SQLite のアクセス層
+
+[SQLAlchemy](https://docs.sqlalchemy.org/en/21/dialects/sqlite.html) 2.1 系と標準の `sqlite3` を、同期で使う。使い方は[データベースの接続](database.md)に書く。
+
+- 同期にする理由は、SQLite の処理がローカルのファイル操作で、待ち時間を並行に使う利点が無いため。
+- FastAPI のエンドポイントは `def` で書く。スレッドプールで動き、ほかの要求を止めない。
+- マイグレーションは [Alembic](https://alembic.sqlalchemy.org/) を使う。SQLAlchemy の定義と実際のスキーマの差を検査できるため。
+
+## オブジェクトストレージ
+
+[versitygw](https://github.com/versity/versitygw) を、POSIX バックエンドで使う。
+
+- オブジェクトが普通のファイルとして残る。コンテナが動かなくても証憑を取り出せる。
+- 1 コンテナで動き、クラスタの設定が要らない。
+- ライセンスは Apache-2.0。
+
+| 候補 | 採らない理由 |
+|---|---|
+| MinIO | [リポジトリが保守終了](https://github.com/minio/minio)で、コミュニティ版の配布も無い |
+| SeaweedFS | 多数のファイルを分散して持つ構成で、独自の形式で保存する |
+| Garage | 複数の拠点への複製が主な用途で、独自の形式で保存する |
+
+クライアントは [boto3](https://pypi.org/project/boto3/) を使う。
+
+- 使う操作は `PutObject`、`GetObject`、`HeadObject`、`ListObjectsV2`、`CreateBucket` に限る。
+  - 別の S3 互換コンテナへ替えるときに、app を直さずに済ませるため。
+
+## PDF
+
+[ReportLab](https://pypi.org/project/reportlab/) で文字と表を描き、[pypdf](https://pypi.org/project/pypdf/) で国税庁の様式に重ねる。
+
+- ReportLab は、日本語の TrueType フォントを、使った文字だけ埋め込める。長い表の改ページも扱える。
+- pypdf は、様式のページを縮小して、文字のページを重ねられる。
+- どちらも BSD ライセンスで、公開リポジトリのコードに条件が付かない。PyMuPDF は AGPL なので採らない。
+- HTML から作る方式は採らない。様式の欄に座標で合わせる用途に向かないため。
+- フォントは BIZ UDGothic（SIL Open Font License）を同梱する。
+
+## 画面
+
+- React、TypeScript、Vite を使う。
+- 画面遷移は React Router、サーバの状態の取得は TanStack Query、グラフは Recharts を使う。
+- FastAPI が出す OpenAPI の定義から、openapi-typescript で API の型を生成する。
+  - サーバと画面で型を二重に書かないため。
+  - 生成した型は commit し、定義との差を CI で検査する。

@@ -1,0 +1,68 @@
+# 仕訳の API
+
+仕訳を登録、訂正、検索する API です。制約は[仕訳](../data-model/journal.md)に書きます。
+
+## POST /journal-entries
+
+```json
+{
+  "entry_date": "2026-04-10",
+  "kind": "NORMAL",
+  "description": "技術書の購入",
+  "lines": [
+    {"side": "DEBIT", "account_code": "books", "amount": 3300, "tax_category_code": "purchase_taxable_standard", "invoice_status": "QUALIFIED"},
+    {"side": "CREDIT", "account_code": "owner_contribution", "amount": 3300}
+  ],
+  "document_ids": ["0199…"]
+}
+```
+
+- 年分は `entry_date` から決める。
+- `kind` は `NORMAL` か `ADJUSTMENT` だけを受け付ける。
+- `tax_amount` を省くと、税込の額から計算した値を入れる。
+- 税抜経理の年分では、`expand_tax: true` を付けると、税込の額から本体と消費税の行を作る。
+- 応答は、`entry_no` と作られた行を含む仕訳とする。状態コードは 201 とする。
+
+| `code` | 状態コード | 条件 |
+|---|---|---|
+| `unbalanced_entry` | 422 | 借方と貸方の合計が違う |
+| `unknown_account` | 422 | 科目が無い、または使えない |
+| `tax_rule_missing` | 422 | 取引日の消費税率が無い |
+| `not_allowed_by_setting` | 422 | 年分の設定で使えない |
+| `year_not_found` | 422 | 年分を作成していない |
+| `year_closed` | 409 | 年分が締められている |
+
+## POST /journal-entries/{id}/correct
+
+`reason` と、正しい内容の `entry` を送る。応答は、反対仕訳と新しい仕訳の 2 つとする。
+
+- 取引に対応する仕訳では、新しい仕訳が取引に対応する。
+- `entry_date` を別の年分に変えられる。両方の年分が `OPEN` でなければならない。
+
+## POST /journal-entries/{id}/reverse
+
+`reason` を送る。応答は反対仕訳とする。
+
+両方に共通のエラー
+
+| `code` | 状態コード | 条件 |
+|---|---|---|
+| `already_reversed` | 409 | すでに打ち消されている |
+| `managed_entry` | 409 | 請求、消込、償却などが作った仕訳である。もとの機能の API を返す |
+| `year_closed` | 409 | 年分が締められている |
+
+## 検索
+
+`GET /journal-entries` の条件は、すべて組み合わせられる。
+
+| 項目 | 内容 |
+|---|---|
+| `from`、`to` | 取引日の範囲 |
+| `min_amount`、`max_amount` | 仕訳行の金額の範囲 |
+| `partner_id`、`account_code` | 取引先、科目 |
+| `posted_from`、`posted_to` | 入力日時の範囲 |
+| `has_document` | 証憑の有無 |
+| `actor` | 登録した主体 |
+| `q` | 摘要の部分一致 |
+
+- 応答の仕訳には、取引、明細、証憑、打ち消した仕訳の ID を含める。
