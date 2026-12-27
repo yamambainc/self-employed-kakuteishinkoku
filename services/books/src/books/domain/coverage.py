@@ -20,8 +20,6 @@ class Coverage:
     exported_on: date
     opening_amount: int | None
     closing_amount: int | None = None
-    # 期間がファイルに入っているか。無ければ、最初と最後の明細の日を期間としている
-    has_period: bool = True
 
     @property
     def complete_to(self) -> date:
@@ -111,9 +109,7 @@ def bridged(coverages: Sequence[Coverage]) -> list[Coverage]:
     return found
 
 
-def before_first(
-    coverages: Sequence[Coverage], start: date, opening_amount: int
-) -> list[Coverage]:
+def before_first(coverages: Sequence[Coverage], start: date, opening_amount: int) -> list[Coverage]:
     """start から最初のファイルまでの間。帳簿の残高と、最初のファイルの前の残高が同じときに補う。"""
     first = min(coverages, key=lambda c: c.period_from, default=None)
     if first is None or first.period_from <= start or first.opening_amount != opening_amount:

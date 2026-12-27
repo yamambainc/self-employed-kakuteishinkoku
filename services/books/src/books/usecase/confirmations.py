@@ -67,6 +67,8 @@ def list_confirmations(ctx: Context, year: int) -> ConfirmationList:
             select(t).where(t.c.year == year, t.c.invalidated_at.is_(None))
         )
     }
+    fiscal_year = get_year(ctx, year)
+    is_taxable = fiscal_year.settings.consumption_tax_method != "EXEMPT"
     return ConfirmationList(
         items=[
             Confirmation(
@@ -74,9 +76,10 @@ def list_confirmations(ctx: Context, year: int) -> ConfirmationList:
                 question=QUESTIONS[code],
                 answer=found[code].answer if code in found else None,
                 confirmed_at=found[code].confirmed_at if code in found else None,
-                is_required=code != "OTHER_TAXABLE_SALES",
+                # 課税事業者の年分では、答えが無いと消費税を計算できない
+                is_required=code != "OTHER_TAXABLE_SALES" or is_taxable,
             )
-            for code in _asked(get_year(ctx, year))
+            for code in _asked(fiscal_year)
         ]
     )
 

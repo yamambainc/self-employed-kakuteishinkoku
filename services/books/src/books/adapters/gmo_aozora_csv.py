@@ -46,7 +46,6 @@ def _read_summary(text: str) -> _Summary:
 class GmoAozoraCsv:
     NAME = "gmo_aozora_csv"
     LABEL = "GMO あおぞらネット銀行 入出金明細（通常の CSV）"
-    HAS_PERIOD = False
 
     @staticmethod
     def detect(content: bytes) -> Literal["YES", "NO"]:

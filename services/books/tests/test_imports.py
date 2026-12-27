@@ -178,8 +178,15 @@ def test_gap_between_files_is_reported(
         for row in rows[1:-2]:
             row[2] = row[3] = "0807" + row[2][4:]
 
+    def moved(rows: list[list[str]]) -> None:
+        later(rows)
+        for row, column in ((rows[0], 16), (rows[-2], 6)):
+            row[column] = str(int(row[column]) + 1)
+
     api.upload(april)
-    result = api.upload(edit(may, later))
+    # 残高がつながれば、間に明細は無かったとみなす
+    assert api.upload(edit(may, later), dry_run=True)["missing_periods"] == []
+    result = api.upload(edit(may, moved))
     assert result["missing_periods"] == [{"from": "2026-05-01", "to": "2026-06-30"}]
 
 

@@ -193,22 +193,29 @@ def _transactions(ctx: Context, year: FiscalYear, found: Checks) -> None:
     )
 
 
+def _year_ends(ctx: Context, year: int) -> list[sources.YearEnd]:
+    signs = {k: v.sign for k, v in balances.load_accounts(ctx).items()}
+    return sources.year_ends(ctx, year, signs)
+
+
+def statement_gaps(ctx: Context, year: int) -> sources.StatementGapList:
+    get_year(ctx, year)
+    return sources.StatementGapList(items=[p for x in _year_ends(ctx, year) for p in x.gaps])
+
+
 def _statements(ctx: Context, year: FiscalYear, found: Checks) -> None:
-    accounts = balances.load_accounts(ctx)
     opening = balances.openings(ctx)[year.year]
-    ends = sources.year_ends(ctx, year.year, {k: v.sign for k, v in accounts.items()})
-    gaps = [f"{x.name} {p.start} から {p.end}" for x in ends for p in x.missing]
+    ends = _year_ends(ctx, year.year)
+    gaps = [f"{p.source_name} {p.start} から {p.end}（{p.message}）" for x in ends for p in x.gaps]
     found.add(
         "missing_statement_periods",
         "明細の無い期間",
         len(gaps),
-        "、".join(gaps)
-        + "。明細のファイルを取り込んでください。明細が無かった期間なら、マスタの取込元で、"
-        "年末の残高を確かめてください",
+        "、".join(gaps),
         "/books/imports",
         passed="ありません",
     )
-    unknown = [x.name for x in ends if x.statement_amount is None and not x.missing]
+    unknown = [x.name for x in ends if x.statement_amount is None and not x.gaps]
     found.add(
         "balance_not_confirmed",
         "残高の確認",
@@ -278,10 +285,16 @@ def _consumption_tax(ctx: Context, year: FiscalYear, found: Checks) -> None:
     found.add(
         "consumption_tax_not_calculable",
         "消費税の計算",
-        len(errors),
+        # 未回答は、利用者への確認の項目で示す
+        0 if outcome.is_unanswered else len(errors),
         "、".join(errors),
-        link,
-        passed="計算できます" if outcome.result else "止めています",
+        # 足りないのは、質問への答えか、設定の値
+        f"/books/years/{year.year}?tab=settings",
+        passed="計算できます"
+        if outcome.result
+        else "確認に答えてから計算します"
+        if outcome.is_unanswered
+        else "止めています",
     )
     found.add(
         "consumption_tax_stopped",
@@ -296,13 +309,18 @@ def _consumption_tax(ctx: Context, year: FiscalYear, found: Checks) -> None:
     found.add(
         "consumption_tax_not_registered",
         "消費税の精算の仕訳",
-        int(plan.status == "MISSING"),
+        # 計算できないうちは、上の項目だけを示す
+        int(plan.status == "MISSING" and not errors),
         "登録していません"
         if outcome.result
         else "計算を止めているので、決算仕訳として登録してください。税込経理では、"
         "納付額を翌年に計上する設定にもできます",
         link,
-        passed="対象なし" if plan.status == "NONE" else "登録済み",
+        passed="計算できるようになってから登録します"
+        if errors
+        else "対象なし"
+        if plan.status == "NONE"
+        else "登録済み",
     )
     _consumption_tax_entries(ctx, year, found, link)
     s = year.settings
@@ -580,15 +598,17 @@ def _confirmations(ctx: Context, year: FiscalYear, found: Checks) -> None:
         passed="合っています",
     )
     other = next((x.answer for x in items if x.code == "OTHER_TAXABLE_SALES"), None)
+    # 課税事業者の年分の未回答は、利用者への確認の項目で示す
+    is_shown = other is None and year.settings.consumption_tax_method != "EXEMPT"
     found.add(
         "other_taxable_sales",
         "帳簿に無い課税売上げ",
-        int(other != "NONE"),
-        "未回答です。消費税の判定ができません"
+        int(other != "NONE" and not is_shown),
+        "未回答です。来年と再来年に、消費税がかかるかを判定するために使います"
         if other is None
         else "あります。消費税の計算は、このツールではできません",
         link,
-        passed="ありません",
+        passed="未回答" if is_shown else "ありません",
         is_notice=True,
     )
 

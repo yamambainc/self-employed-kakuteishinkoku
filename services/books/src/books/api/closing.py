@@ -12,7 +12,7 @@ from books.api.deps import (
     ServicesDep,
     Year,
 )
-from books.usecase import closing, details, integrity, ledger_files
+from books.usecase import closing, details, integrity, ledger_files, sources
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["締め"])
@@ -31,6 +31,15 @@ DetailBody = Annotated[details.DetailInput, Body()]
 )
 def check_settings(year: Year, ctx: ReadContext) -> closing.SettingsCheck:
     return closing.check_settings(ctx, year)
+
+
+@router.get(
+    "/fiscal-years/{year}/statement-gaps",
+    operation_id="listStatementGaps",
+    summary="年分の中の、明細の無い期間",
+)
+def list_gaps(year: Year, ctx: ReadContext) -> sources.StatementGapList:
+    return closing.statement_gaps(ctx, year)
 
 
 # 決算書の内訳

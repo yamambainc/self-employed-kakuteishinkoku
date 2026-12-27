@@ -106,7 +106,7 @@ export function Card({
           ))}
         </p>
       )}
-      {data && isPending && data.entries.length === 0 && (
+      {data && isPending && data.entries.length === 0 && data.problems.length === 0 && (
         <p className="sub">
           {data.registered.length > 0
             ? '計算の結果、仕訳は要らなくなりました。登録すると、前の仕訳を打ち消します。'
@@ -114,12 +114,12 @@ export function Card({
         </p>
       )}
       <ErrorNote error={run.error} />
-      {data && isPending && (
+      {data && isPending && data.problems.length === 0 && (
         <div className="row end">
           <button
             type="button"
             className="btn pri"
-            disabled={!isOpen || data.problems.length > 0 || run.isPending}
+            disabled={!isOpen || run.isPending}
             onClick={() => run.mutate(data.input_hash)}
           >
             {data.registered.length > 0 ? '作り直す' : '登録する'}

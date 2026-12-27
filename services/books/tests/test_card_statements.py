@@ -173,6 +173,46 @@ def test_quiet_days_between_files_are_not_missing(api: Api, account: Any) -> Non
     assert gaps == [{"from": "2026-05-30", "to": "2026-07-09"}]
 
 
+GAPS = "/fiscal-years/2026/statement-gaps"
+
+
+def _opening(api: Api, amount: int) -> None:
+    lines = [{"account_code": "ordinary_deposit", "amount": amount}]
+    api.put("/fiscal-years/2026/opening-balances", {"lines": lines})
+
+
+def test_days_before_the_first_line_follow_the_opening_balance(api: Api, account: Any) -> None:
+    """期首残高と、最初の明細の前の残高が同じなら、年の始めに明細は無かった。"""
+    api.upload(
+        bank(("20260105", "普通預金", 100), ("20260201", "普通預金", 5)), source_id=account["bank"]
+    )
+    start, _ = api.get(GAPS)["items"]
+    assert (start["from"], start["to"], start["confirm_amount"]) == (
+        "2026-01-01",
+        "2026-01-04",
+        None,
+    )
+    assert "期首残高は 0 円、最初の明細の前の残高は 100,000 円" in start["message"]
+    _opening(api, 100_000)
+    [end] = api.get(GAPS)["items"]
+    assert end["from"] == "2026-02-01"
+    assert api.get("/import-sources")["items"][0]["missing_periods"][0]["from"] == "2026-02-01"
+
+
+def test_quiet_year_end_is_confirmed_at_once(api: Api, account: Any) -> None:
+    _opening(api, 100_000)
+    api.upload(
+        bank(("20260105", "普通預金", 100), ("20260201", "普通預金", 5)), source_id=account["bank"]
+    )
+    [end] = api.get(GAPS)["items"]
+    assert (end["to"], end["confirm_amount"]) == ("2026-12-31", 100_105)
+    path = f"/import-sources/{end['source_id']}/balance-confirmations"
+    api.post(path, {"covered_from": end["from"], "as_of": end["to"], "amount": 100_105})
+    assert api.get(GAPS)["items"] == []
+    checks = {x["code"]: x["status"] for x in api.get("/fiscal-years/2026/closing-check")["items"]}
+    assert checks["missing_statement_periods"] == checks["balance_not_confirmed"] == "OK"
+
+
 # 承認番号による結び付け
 
 

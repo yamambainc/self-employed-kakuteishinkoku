@@ -14,8 +14,13 @@ from service_platform.ids import new_id
 from service_platform.problems import conflict, not_found, unprocessable
 from sqlalchemy import ColumnElement, Row, and_, exists, func, or_, select
 
-from books.adapters import FORMATS_WITHOUT_PERIOD
-from books.domain.coverage import Coverage, balance_after, bridged, missing_periods
+from books.domain.coverage import (
+    Coverage,
+    balance_after,
+    before_first,
+    bridged,
+    missing_periods,
+)
 from books.domain.names import normalize
 from books.domain.statement import Direction, KindCode
 from books.store import schema
@@ -107,9 +112,49 @@ def coverages(ctx: Context, source_id: str) -> list[Coverage]:
             date.fromisoformat(r.exported_on),
             r.opening_amount,
             r.closing_amount,
-            r.format not in FORMATS_WITHOUT_PERIOD,
         )
         for r in rows
+    ]
+
+
+def _connected(ctx: Context, row: Row[Any]) -> list[Coverage]:
+    """取り込んだ期間と、残高のつながりから、明細が無かったと分かる期間。"""
+    found = coverages(ctx, row.id)
+    if not found or row.booking_started_on is None:
+        return found
+    start = max(row.booking_started_on, row.opened_on or "")
+    is_from_books = row.booking_started_on == first_book_day(ctx).isoformat()
+    before = (
+        before_first(found, date.fromisoformat(start), _opening_amount(ctx, row))
+        # 帳簿の途中から取引を作るカードでは、期首残高と比べられない
+        if is_from_books
+        else []
+    )
+    return [*bridged(found), *before]
+
+
+def _opening_amount(ctx: Context, row: Row[Any]) -> int:
+    """期首残高の、口座の科目の額。借方を正とする。"""
+    x = schema.posted_line
+    total = ctx.connection.execute(
+        select(func.coalesce(func.sum(x.c.signed_amount), 0)).where(
+            x.c.account_code == row.ledger_account_code, x.c.base_kind == "OPENING"
+        )
+    ).scalar_one()
+    return int(total)
+
+
+def _confirmed(ctx: Context, source_id: str) -> list[Coverage]:
+    """残高の確認は、その期間の明細をすべて取り込んだことの確認も兼ねる。"""
+    k = schema.source_balance_confirmation
+    return [
+        Coverage(
+            date.fromisoformat(r.covered_from),
+            date.fromisoformat(r.as_of),
+            date.fromisoformat(r.as_of) + timedelta(days=1),
+            None,
+        )
+        for r in ctx.connection.execute(select(k).where(k.c.source_id == source_id))
     ]
 
 
@@ -131,7 +176,9 @@ def _source(ctx: Context, row: Row[Any]) -> ImportSource:
         end = min(end, date.fromisoformat(row.closed_on))
     # 利用明細は残高を動かさず、期間の抜けを確かめる必要が無い
     missing = (
-        missing_periods(bridged(found), max(starts, default=None), end)
+        missing_periods(
+            [*_connected(ctx, row), *_confirmed(ctx, row.id)], max(starts, default=None), end
+        )
         if found and row.nature == "LEDGER"
         else []
     )
@@ -146,6 +193,24 @@ def _source(ctx: Context, row: Row[Any]) -> ImportSource:
     )
 
 
+class StatementGap(Output):
+    """年分の中の、明細の無い期間。前後の残高がつながる期間は含まない。"""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    source_id: str
+    source_name: str
+    start: date = Field(alias="from")
+    end: date = Field(alias="to")
+    message: str
+    # 取引が無かったと確かめるときに、残高の確認に送る額。確かめられない期間では空
+    confirm_amount: int | None
+
+
+class StatementGapList(Output):
+    items: list[StatementGap]
+
+
 @dataclass(frozen=True)
 class YearEnd:
     """年分の終わりの、明細のそろい方と残高。残高は、借方を正とする。"""
@@ -155,7 +220,7 @@ class YearEnd:
     account_code: str
     # 残高を比べる日
     day: date
-    missing: list[Period]
+    gaps: list[StatementGap]
     # 明細の残高か、利用者が確かめた残高。どちらも無ければ空
     statement_amount: int | None
 
@@ -174,20 +239,7 @@ def year_ends(ctx: Context, year: int, signs: Mapping[str, int]) -> list[YearEnd
         end = min(date(year, 12, 31), date.fromisoformat(row.closed_on or "9999-12-31"))
         if start > end:
             continue
-        covered = bridged(coverages(ctx, row.id))
-        confirmed = c.execute(
-            select(k).where(k.c.source_id == row.id).order_by(k.c.confirmed_at, k.c.id)
-        ).all()
-        # 残高の確認は、その期間の明細をすべて取り込んだことの確認も兼ねる
-        checked = [
-            Coverage(
-                date.fromisoformat(r.covered_from),
-                date.fromisoformat(r.as_of),
-                date.fromisoformat(r.as_of) + timedelta(days=1),
-                None,
-            )
-            for r in confirmed
-        ]
+        covered = _connected(ctx, row)
         totals = {
             date.fromisoformat(r.line_date): r.total
             for r in c.execute(
@@ -203,20 +255,81 @@ def year_ends(ctx: Context, year: int, signs: Mapping[str, int]) -> list[YearEnd
         }
         amount = balance_after(end, covered, totals)
         if amount is None:
-            at_end = [r.amount for r in confirmed if r.as_of == end.isoformat()]
-            if at_end:
-                amount = at_end[-1] * signs[row.ledger_account_code]
+            confirmed = c.execute(
+                select(k.c.amount)
+                .where(k.c.source_id == row.id, k.c.as_of == end.isoformat())
+                .order_by(k.c.confirmed_at.desc(), k.c.id.desc())
+                .limit(1)
+            ).scalar()
+            if confirmed is not None:
+                amount = confirmed * signs[row.ledger_account_code]
         found.append(
             YearEnd(
                 source_id=row.id,
                 name=row.name,
                 account_code=row.ledger_account_code,
                 day=end,
-                missing=periods(missing_periods([*covered, *checked], start, end)),
+                gaps=[
+                    _gap(ctx, row, p, covered, totals, signs[row.ledger_account_code])
+                    for p in missing_periods([*covered, *_confirmed(ctx, row.id)], start, end)
+                ],
                 statement_amount=amount,
             )
         )
     return found
+
+
+def _gap(
+    ctx: Context,
+    row: Row[Any],
+    period: tuple[date, date],
+    covered: Sequence[Coverage],
+    totals: Mapping[date, int],
+    sign: int,
+) -> StatementGap:
+    """足りない期間の、直し方。前後の残高が分かれば添える。"""
+    start, end = period
+    after = next(
+        (c.opening_amount for c in covered if c.period_from == end + timedelta(days=1)), None
+    )
+    has_later = any(c.period_from > end for c in covered)
+    confirm = None
+    if not covered:
+        message = "明細のファイルを取り込んでください"
+    elif not has_later:
+        message = "この後の明細がありません。明細を取り込むか、残高を確かめてください"
+        # 最後のファイルは、最後の日の途中までの内容のことがある。その日の明細も含む残高を使う
+        last = max(covered, key=lambda c: c.period_to).closing_amount
+        if last is not None:
+            confirm = last * sign
+            message = (
+                "この後の明細がありません。取引があったなら、明細を取り込んでください。"
+                "無かったなら、そのことを確かめてください"
+            )
+    elif not any(c.period_from < start for c in covered):
+        message = "明細のファイルを取り込んでください"
+        if after is not None:
+            opening = _opening_amount(ctx, row)
+            message = (
+                f"期首残高は {opening * sign:,} 円、最初の明細の前の残高は {after * sign:,} 円で、"
+                "違います。この期間の明細を取り込むか、期首残高を直してください"
+            )
+    else:
+        message = "この期間の明細を取り込んでください"
+        before = balance_after(start - timedelta(days=1), covered, totals)
+        if before is not None and after is not None:
+            message = (
+                f"前の残高 {before * sign:,} 円と、後の残高 {after * sign:,} 円が違います。"
+                + message
+            )
+    return StatementGap(
+        source_id=row.id,
+        source_name=row.name,
+        start=start,
+        end=end,
+        message=message,
+        confirm_amount=confirm,
+    )
 
 
 class BalanceConfirmationInput(Input):

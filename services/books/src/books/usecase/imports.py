@@ -138,7 +138,6 @@ def run(
         statement.exported_on,
         statement.opening_amount,
         statement.closing_amount,
-        adapter.HAS_PERIOD,
     )
     if source.nature == "LEDGER":
         # 利用明細は、後から行が増えたり、確定で額が変わったりする。残高も動かさない

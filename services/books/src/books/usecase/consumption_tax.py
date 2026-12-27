@@ -41,8 +41,7 @@ _NATURAL = {
 }
 STOP_REASONS = {
     tax.StopReason.OTHER_TAXABLE_SALES: (
-        "帳簿に無い課税売上げがあるか、有無を確かめていません。消費税は、すべての課税売上げを"
-        "合わせて計算します"
+        "帳簿に無い課税売上げがあります。消費税は、すべての課税売上げを合わせて計算します"
     ),
     tax.StopReason.PARTIAL_INPUT_CREDIT: (
         "仕入税額の全額を控除できない年分です（課税売上割合が 95% 未満か、課税売上高が 5 億円超）"
@@ -205,12 +204,17 @@ class Outcome:
     stopped: tuple[str, ...] = ()
     # 入力の不足。直せば計算できる
     errors: tuple[str, ...] = ()
+    # 利用者への確認に答えていないだけか
+    is_unanswered: bool = False
 
 
 def calculate(ctx: Context, year: FiscalYear) -> Outcome | None:
     """免税の年分では None。"""
     if year.settings.consumption_tax_method == "EXEMPT":
         return None
+    if confirmations.answer(ctx, year.year, "OTHER_TAXABLE_SALES") is None:
+        question = confirmations.QUESTIONS["OTHER_TAXABLE_SALES"]
+        return Outcome(None, errors=(f"設定の「{question}」に答えてください",), is_unanswered=True)
     try:
         data = _tax_input(ctx, year, past_sales(ctx, year))
         result = tax.calculate(data, DatabaseRules(ctx.connection))
