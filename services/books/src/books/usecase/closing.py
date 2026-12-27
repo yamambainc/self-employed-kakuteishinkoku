@@ -1,13 +1,13 @@
 """締めの前の検査、締め、締めの解除、決算スナップショット。"""
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Literal
 
 import closing_contract as contract
 from pydantic import Field
 from service_platform.api import Input, Output
+from service_platform.checks import CheckItem, Checks
 from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import Problem, conflict, not_found
@@ -32,20 +32,6 @@ from books.usecase import (
 )
 from books.usecase.context import Context
 from books.usecase.years import FiscalYear, get_year, list_years, year_closed
-
-Status = Literal["OK", "BLOCKER", "NOTICE"]
-
-
-class CheckItem(Output):
-    """1 つの条件。BLOCKER があると締められない。NOTICE は、示すだけで締めを妨げない。"""
-
-    code: str
-    name: str
-    status: Status
-    count: int
-    message: str
-    # 直す画面のパス
-    link: str | None
 
 
 class ClosingCheck(Output):
@@ -108,43 +94,13 @@ class ReopenResult(Output):
     message: str
 
 
-@dataclass
-class _Checks:
-    """検査の結果を集める。"""
-
-    items: list[CheckItem] = field(default_factory=list)
-
-    def add(
-        self,
-        code: str,
-        name: str,
-        count: int,
-        message: str,
-        link: str | None = None,
-        *,
-        passed: str = "問題なし",
-        is_notice: bool = False,
-    ) -> None:
-        status: Status = "OK" if count == 0 else "NOTICE" if is_notice else "BLOCKER"
-        self.items.append(
-            CheckItem(
-                code=code,
-                name=name,
-                status=status,
-                count=count,
-                message=message if count else passed,
-                link=link if count else None,
-            )
-        )
-
-
 # 締めの前の検査
 
 
 def check(ctx: Context, year: int, missing_files: Callable[[], int] | None = None) -> ClosingCheck:
     """missing_files は、ファイルの無い証憑を数える処理。保管場所が止まっていれば例外にする。"""
     fiscal_year = get_year(ctx, year)
-    found = _Checks()
+    found = Checks()
     for run in (
         _transactions,
         _statements,
@@ -168,7 +124,7 @@ def check(ctx: Context, year: int, missing_files: Callable[[], int] | None = Non
     return ClosingCheck(year=year, can_close=all(x.status != "BLOCKER" for x in items), items=items)
 
 
-def _transactions(ctx: Context, year: FiscalYear, found: _Checks) -> None:
+def _transactions(ctx: Context, year: FiscalYear, found: Checks) -> None:
     query = transactions.TransactionQuery(
         status="unposted", date_from=date(year.year, 1, 1), date_to=date(year.year, 12, 31)
     )
@@ -183,7 +139,7 @@ def _transactions(ctx: Context, year: FiscalYear, found: _Checks) -> None:
     )
 
 
-def _statements(ctx: Context, year: FiscalYear, found: _Checks) -> None:
+def _statements(ctx: Context, year: FiscalYear, found: Checks) -> None:
     accounts = balances.load_accounts(ctx)
     opening = balances.openings(ctx)[year.year]
     ends = sources.year_ends(ctx, year.year, {k: v.sign for k, v in accounts.items()})
@@ -222,7 +178,7 @@ def _statements(ctx: Context, year: FiscalYear, found: _Checks) -> None:
     )
 
 
-def _adjustments(ctx: Context, year: FiscalYear, found: _Checks) -> None:
+def _adjustments(ctx: Context, year: FiscalYear, found: Checks) -> None:
     link = f"/books/years/{year.year}?tab=adjustments"
     for kind, name, plan in (
         ("depreciation", "減価償却の仕訳", assets.plan(ctx, year.year)),
@@ -255,7 +211,7 @@ def _adjustments(ctx: Context, year: FiscalYear, found: _Checks) -> None:
         )
 
 
-def _consumption_tax(ctx: Context, year: FiscalYear, found: _Checks) -> None:
+def _consumption_tax(ctx: Context, year: FiscalYear, found: Checks) -> None:
     is_taxable = year.settings.consumption_tax_method != "EXEMPT"
     found.add(
         "consumption_tax_not_supported",
@@ -267,7 +223,7 @@ def _consumption_tax(ctx: Context, year: FiscalYear, found: _Checks) -> None:
     )
 
 
-def _assets(ctx: Context, year: FiscalYear, found: _Checks) -> None:
+def _assets(ctx: Context, year: FiscalYear, found: Checks) -> None:
     link = "/books/assets"
     report = assets.report(ctx, year.year)
     over = report.special_used_amount - report.special_limit_amount
@@ -308,7 +264,7 @@ def _assets(ctx: Context, year: FiscalYear, found: _Checks) -> None:
     )
 
 
-def _allowance(ctx: Context, year: FiscalYear, found: _Checks) -> None:
+def _allowance(ctx: Context, year: FiscalYear, found: Checks) -> None:
     accounts = balances.load_accounts(ctx)
     opening = balances.openings(ctx)[year.year]
     current = balances.at(ctx, date(year.year, 12, 31), opening)
@@ -351,7 +307,7 @@ def _allowance(ctx: Context, year: FiscalYear, found: _Checks) -> None:
     )
 
 
-def _balance(ctx: Context, year: FiscalYear, found: _Checks) -> None:
+def _balance(ctx: Context, year: FiscalYear, found: Checks) -> None:
     sheet = reports.balance_sheet(ctx, date(year.year, 12, 31))
     found.add(
         "unbalanced",
@@ -363,7 +319,7 @@ def _balance(ctx: Context, year: FiscalYear, found: _Checks) -> None:
     )
 
 
-def _details(ctx: Context, year: FiscalYear, found: _Checks) -> None:
+def _details(ctx: Context, year: FiscalYear, found: Checks) -> None:
     wrong = [x for x in details.checks(ctx, year.year) if not x.is_valid]
     found.add(
         "details_mismatch",
@@ -387,7 +343,7 @@ def unusable_lines(ctx: Context, year: FiscalYear) -> list[str]:
     ]
 
 
-def _report_lines(ctx: Context, year: FiscalYear, found: _Checks) -> None:
+def _report_lines(ctx: Context, year: FiscalYear, found: Checks) -> None:
     unusable = unusable_lines(ctx, year)
     found.add(
         "unusable_report_line",
@@ -434,7 +390,7 @@ def _report_lines(ctx: Context, year: FiscalYear, found: _Checks) -> None:
     )
 
 
-def _settings(ctx: Context, year: FiscalYear, found: _Checks) -> None:
+def _settings(ctx: Context, year: FiscalYear, found: Checks) -> None:
     """設定を変えた後に、合わなくなった登録。"""
     wrong = []
     if year.settings.return_type == "WHITE":
@@ -453,7 +409,7 @@ def _settings(ctx: Context, year: FiscalYear, found: _Checks) -> None:
     )
 
 
-def _confirmations(ctx: Context, year: FiscalYear, found: _Checks) -> None:
+def _confirmations(ctx: Context, year: FiscalYear, found: Checks) -> None:
     items = confirmations.list_confirmations(ctx, year.year).items
     link = f"/books/years/{year.year}?tab=settings"
     missing = [x for x in items if x.is_required and x.answer is None]
@@ -489,7 +445,7 @@ def _confirmations(ctx: Context, year: FiscalYear, found: _Checks) -> None:
     )
 
 
-def _previous_year(ctx: Context, year: FiscalYear, found: _Checks) -> None:
+def _previous_year(ctx: Context, year: FiscalYear, found: Checks) -> None:
     opened = [y.year for y in list_years(ctx).items if y.year < year.year and y.state == "OPEN"]
     found.add(
         "previous_year_open",
@@ -501,7 +457,7 @@ def _previous_year(ctx: Context, year: FiscalYear, found: _Checks) -> None:
     )
 
 
-def _integrity(ctx: Context, year: FiscalYear, found: _Checks) -> None:
+def _integrity(ctx: Context, year: FiscalYear, found: Checks) -> None:
     problems = integrity.check(ctx.connection)
     found.add(
         "integrity_problems",
@@ -513,7 +469,7 @@ def _integrity(ctx: Context, year: FiscalYear, found: _Checks) -> None:
     )
 
 
-def _notices(ctx: Context, year: FiscalYear, found: _Checks) -> None:
+def _notices(ctx: Context, year: FiscalYear, found: Checks) -> None:
     c = ctx.connection
     first, last = f"{year.year}-01-01", f"{year.year}-12-31"
     lines = sources.search_lines(
@@ -586,7 +542,7 @@ def _notices(ctx: Context, year: FiscalYear, found: _Checks) -> None:
     _liability(ctx, year, found)
 
 
-def _liability(ctx: Context, year: FiscalYear, found: _Checks) -> None:
+def _liability(ctx: Context, year: FiscalYear, found: Checks) -> None:
     """入力した過去の課税売上高が、免税の条件に合うか。"""
     s = year.settings
     limit = None
@@ -607,7 +563,7 @@ def _liability(ctx: Context, year: FiscalYear, found: _Checks) -> None:
     )
 
 
-def _files(found: _Checks, missing_files: Callable[[], int]) -> None:
+def _files(found: Checks, missing_files: Callable[[], int]) -> None:
     try:
         count = missing_files()
         message = f"{count} 件の証憑のファイルが、保管場所にありません"
