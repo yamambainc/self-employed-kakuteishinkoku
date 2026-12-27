@@ -71,5 +71,6 @@
 | `verification_failed` | 422 | 所得税の検算、または `.xtx` の帳票の間の一致に合わない |
 
 - 申告を確定した年分の出力と、保存した確定版の取得では、照合の結果が「最新」でも「確認できない」でもないときは、`acknowledged_closing_status` に結果の値を入れなければ `closing_outdated`（409）とする。
+- [申告期限を過ぎた](../output/README.md#申告期限を過ぎたとき)ときは、`acknowledged_filed_on_time` を `true` にしなければ `deadline_passed`（409）とする。
 - 照合の結果は、応答ヘッダ `X-Closing-Status` で返す。
 - 転記の一覧のエラーは、同じ書類の控えと同じとする。
