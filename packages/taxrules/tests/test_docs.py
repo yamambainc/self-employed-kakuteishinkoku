@@ -1,5 +1,4 @@
 """YAML の値を、正本の docs/tax の表と照合する。"""
-# ruff: noqa: E501
 
 from __future__ import annotations
 

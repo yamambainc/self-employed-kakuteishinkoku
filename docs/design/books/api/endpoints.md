@@ -18,6 +18,7 @@
 |---|---|
 | `GET /fiscal-years`、`POST /fiscal-years` | 年分の一覧、作成 |
 | `GET /fiscal-years/{year}/settings`、`PUT` 同じ | 設定の取得、[変更](fiscal-years.md) |
+| `GET /fiscal-years/{year}/opening-balances`、`PUT` 同じ | 最初の年分の期首残高 |
 | `POST /fiscal-years/{year}/confirmations` | 確認の登録 |
 | `GET /fiscal-years/{year}/statement-details`、`POST`、`PUT`、`DELETE` | [決算書の内訳](../data-model/statement-details.md) |
 | `GET /tax-rules`、`GET /tax-rules/{code}?date=` | 決算に使う税マスタの参照 |
@@ -27,6 +28,8 @@
 | メソッドとパス | 内容 |
 |---|---|
 | `GET /accounts`、`POST`、`PATCH /accounts/{code}` | 勘定科目 |
+| `GET /report-lines` | 科目の `report_line` に選べる、決算書の行 |
+| `GET /tax-categories` | 税区分 |
 | `GET /partners`、`POST`、`PATCH /partners/{id}` | 取引先と別名、登録番号 |
 | `GET /apportionment-rules`、`POST`、`PATCH /apportionment-rules/{id}` | 按分の割合 |
 | `GET /posting-rules`、`POST`、`PATCH /posting-rules/{id}` | 仕訳ルール |
@@ -54,7 +57,6 @@
 |---|---|
 | `GET /journal-entries`、`POST`、`GET /journal-entries/{id}` | [仕訳](journal-entries.md) |
 | `POST /journal-entries/{id}/correct`、`POST /journal-entries/{id}/reverse` | 訂正、取り消し |
-| `PUT /fiscal-years/{year}/opening-balances` | 最初の年分の期首残高 |
 | `GET /invoices?as_of=`、`POST`、`PATCH /invoices/{id}` | 請求の一覧、登録、[変更](../data-model/receivables.md#invoice)。`as_of` の日の残高を返す |
 | `POST /invoices/{id}/void` | 請求の取り消し |
 | `GET /transactions/{id}/settlement-suggestions` | 消込の候補 |

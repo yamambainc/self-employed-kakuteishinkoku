@@ -21,7 +21,7 @@ books = { workspace = true }
 dev = [
   "arithmetic",
   "books",
-  "httpx",
+  "httpx2",
   "hypothesis",
   "mypy",
   "pytest",
@@ -39,8 +39,8 @@ extend-exclude = ["docs", "web"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "N", "UP", "B", "C4", "SIM", "RUF", "S", "DTZ", "PT", "TID", "ERA"]
-# 日本語の文と記号を使うため、似た文字の警告を外す
-ignore = ["RUF001", "RUF002", "RUF003", "S101", "N818", "PT012"]
+# 日本語の文と記号を使うため、似た文字の警告を外す。行の長さは formatter に任せる
+ignore = ["E501", "RUF012", "RUF001", "RUF002", "RUF003", "S101", "N818", "PT012", "S608"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["S105", "S106", "S608", "S603", "S607"]
@@ -61,4 +61,5 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["packages", "services"]
 addopts = "--import-mode=importlib --strict-markers"
+pythonpath = ["services/books/tests"]
 markers = ["objectstore: versitygw の実物が要る。VERSITYGW に実行ファイルのパスを入れると動く"]

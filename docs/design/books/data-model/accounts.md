@@ -42,7 +42,7 @@
 | `code` | 主キー |
 | `side` | `SALE`（売上）、`SALE_RETURN`（売上の返品と値引き）、`PURCHASE`（仕入）、`PURCHASE_RETURN`（仕入の返品と値引き）、`BAD_DEBT`（貸倒れ）、`BAD_DEBT_RECOVERY`（貸倒れの回収） |
 | `treatment` | 課税、輸出免税、非課税、不課税 |
-| `rate_kind` | 標準、軽減（飲食料品）、軽減（新聞）。課税でなければ空 |
+| `rate_kind` | `STANDARD`（標準）、`REDUCED_FOOD`（軽減、飲食料品）、`REDUCED_NEWSPAPER`（軽減、新聞）。課税でなければ空 |
 
 - 飲食料品と新聞を分けるのは、同じ期間に税率が違うことがあるため。
 

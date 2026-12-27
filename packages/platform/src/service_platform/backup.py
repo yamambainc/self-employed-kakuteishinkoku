@@ -1,0 +1,232 @@
+"""1 つのサービスの、データベースと証憑のバックアップと復元。
+
+ディレクトリの形は docs/design/system/backup.md に書く。
+"""
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import sqlite3
+import time
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from service_platform.clock import JST, now_utc
+from service_platform.objectstore import ObjectStore
+
+NAME = re.compile(r"[0-9]{8}-[0-9]{6}(?:-[a-z][a-z-]*)?")
+DATABASE = "database.sqlite"
+MANIFEST = "manifest.json"
+FORMAT = 1
+
+
+class BackupError(Exception):
+    """利用者に見せてよい理由を持つ。"""
+
+
+@dataclass(frozen=True)
+class Backup:
+    name: str
+    created_at: str
+    schema_revision: str
+    # 証憑のファイルも入っているか。復元の直前の退避などでは、データベースだけになる
+    has_objects: bool
+    byte_size: int
+
+
+def new_name(suffix: str = "") -> str:
+    name = datetime.now(JST).strftime("%Y%m%d-%H%M%S")
+    return f"{name}-{suffix}" if suffix else name
+
+
+class BackupDirectory:
+    def __init__(self, root: Path, service: str) -> None:
+        self._root = root
+        self._service = service
+
+    def _path(self, name: str) -> Path:
+        if not NAME.fullmatch(name):
+            raise BackupError("バックアップの名前が正しくありません")
+        return self._root / name / self._service
+
+    def unused_name(self, suffix: str) -> str:
+        """自動で取るバックアップの名前。同じ秒に 2 回取るときは、次の秒を待つ。"""
+        while self._path(name := new_name(suffix)).exists():
+            time.sleep(0.1)
+        return name
+
+    def list(self) -> list[Backup]:
+        found = []
+        for path in sorted(self._root.glob(f"*/{self._service}/{MANIFEST}"), reverse=True):
+            name = path.parent.parent.name
+            if NAME.fullmatch(name):
+                found.append(_describe(name, json.loads(path.read_text())))
+        return found
+
+    def create(self, database: Path, store: ObjectStore | None, name: str) -> Backup:
+        """store を省くと、データベースだけを写す。"""
+        target = self._path(name)
+        if target.exists():
+            raise BackupError("同じ名前のバックアップがあります")
+        partial = target.with_name(f".{target.name}.partial")
+        shutil.rmtree(partial, ignore_errors=True)
+        partial.mkdir(parents=True)
+        try:
+            copy = partial / DATABASE
+            _vacuum_into(database, copy)
+            revision, objects = _inspect(copy)
+            files = {DATABASE: _sha256(copy)}
+            if store is not None:
+                previous = self._previous_objects()
+                for key, sha256 in objects.items():
+                    _copy_object(store, key, sha256, partial / "objects" / key, previous)
+                    files[f"objects/{key}"] = sha256
+            manifest = {
+                "format": FORMAT,
+                "service": self._service,
+                "created_at": now_utc(),
+                "schema_revision": revision,
+                "has_objects": store is not None,
+                "byte_size": sum((partial / f).stat().st_size for f in files),
+                "files": files,
+            }
+            _write_text(partial / MANIFEST, json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+            _verify(partial, manifest)
+            partial.rename(target)
+            _sync_directory(target.parent)
+        except BaseException:
+            shutil.rmtree(partial, ignore_errors=True)
+            _remove_if_empty(target.parent)
+            raise
+        return _describe(name, manifest)
+
+    def _previous_objects(self) -> Path | None:
+        for backup in self.list():
+            if backup.has_objects:
+                return self._path(backup.name) / "objects"
+        return None
+
+    def restore(
+        self, name: str, database: Path, store: ObjectStore, *, known_revisions: Iterable[str]
+    ) -> Backup | None:
+        """検証がすべて済んでから書き換える。退避したバックアップを返す。"""
+        source = self._path(name)
+        try:
+            manifest = json.loads((source / MANIFEST).read_text())
+        except (OSError, ValueError) as error:
+            raise BackupError("バックアップがありません") from error
+        if manifest.get("format") != FORMAT or manifest.get("service") != self._service:
+            raise BackupError("このサービスのバックアップではありません")
+        _verify(source, manifest)
+        if manifest["schema_revision"] not in set(known_revisions):
+            raise BackupError("新しい版のツールで作ったバックアップです。ツールを更新してください")
+        # 証憑は追加されるだけなので、データベースより先に戻しても、今の帳簿に影響しない
+        for file in manifest["files"]:
+            if file.startswith("objects/"):
+                with (source / file).open("rb") as body:
+                    store.put(file.removeprefix("objects/"), body)
+        saved = None
+        if database.exists():
+            saved = self.create(database, None, self.unused_name("before-restore"))
+        replacement = database.with_suffix(".restoring")
+        shutil.copyfile(source / DATABASE, replacement)
+        _sync(replacement)
+        for suffix in ("-wal", "-shm"):
+            database.with_name(database.name + suffix).unlink(missing_ok=True)
+        os.replace(replacement, database)
+        _sync_directory(database.parent)
+        return saved
+
+
+def _describe(name: str, manifest: dict[str, Any]) -> Backup:
+    return Backup(
+        name=name,
+        created_at=manifest["created_at"],
+        schema_revision=manifest["schema_revision"],
+        has_objects=manifest["has_objects"],
+        byte_size=manifest["byte_size"],
+    )
+
+
+def _vacuum_into(database: Path, target: Path) -> None:
+    connection = sqlite3.connect(database, autocommit=True)
+    try:
+        connection.execute("PRAGMA busy_timeout = 5000")
+        connection.execute("VACUUM INTO ?", (str(target),))
+    finally:
+        connection.close()
+    _sync(target)
+
+
+def _inspect(copy: Path) -> tuple[str, dict[str, str]]:
+    connection = sqlite3.connect(f"file:{copy}?mode=ro", uri=True)
+    try:
+        if connection.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+            raise BackupError("データベースが壊れています")
+        revision = connection.execute("SELECT version_num FROM alembic_version").fetchone()[0]
+        objects = dict(connection.execute("SELECT object_key, sha256 FROM document"))
+    finally:
+        connection.close()
+    return revision, objects
+
+
+def _copy_object(
+    store: ObjectStore, key: str, sha256: str, target: Path, previous: Path | None
+) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if previous and (previous / key).is_file() and _sha256(previous / key) == sha256:
+        try:
+            os.link(previous / key, target)
+        except OSError:
+            shutil.copyfile(previous / key, target)
+        return
+    try:
+        with target.open("wb") as out:
+            for chunk in store.read(key):
+                out.write(chunk)
+            out.flush()
+            os.fsync(out.fileno())
+    except FileNotFoundError as error:
+        raise BackupError("証憑のファイルが、保管場所にありません") from error
+
+
+def _verify(directory: Path, manifest: dict[str, Any]) -> None:
+    for file, sha256 in manifest["files"].items():
+        path = (directory / file).resolve()
+        if not path.is_relative_to(directory.resolve()):
+            raise BackupError("バックアップの内容が正しくありません")
+        if not path.is_file() or _sha256(path) != sha256:
+            raise BackupError("バックアップのファイルが、記録したハッシュと一致しません")
+
+
+def _sha256(path: Path) -> str:
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def _write_text(path: Path, text: str) -> None:
+    path.write_text(text)
+    _sync(path)
+
+
+def _sync(path: Path) -> None:
+    with path.open("rb+") as file:
+        os.fsync(file.fileno())
+
+
+def _sync_directory(path: Path) -> None:
+    descriptor = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def _remove_if_empty(path: Path) -> None:
+    if path.is_dir() and not any(path.iterdir()):
+        path.rmdir()

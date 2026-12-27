@@ -1,0 +1,100 @@
+"""取り込んだファイルの期間から、食い違い、残高のつながり、足りない期間を求める。"""
+
+from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Set as AbstractSet
+from dataclasses import dataclass
+from datetime import date, timedelta
+from typing import NamedTuple
+
+from books.domain.statement import LineKey
+
+DAY = timedelta(days=1)
+
+
+@dataclass(frozen=True)
+class Coverage:
+    """1 つのファイルが対象とする期間と、その前の残高。"""
+
+    period_from: date
+    period_to: date
+    exported_on: date
+    opening_amount: int | None
+
+    @property
+    def complete_to(self) -> date:
+        """その日の全体を含む、最後の日。作成日以後は、途中までの内容とみなす。"""
+        return min(self.period_to, self.exported_on - DAY)
+
+    def covers(self, day: date) -> bool:
+        return self.period_from <= day <= self.period_to
+
+    def is_complete(self, day: date) -> bool:
+        return self.period_from <= day <= self.complete_to
+
+
+class Period(NamedTuple):
+    start: date
+    end: date
+
+
+def conflicting_days(
+    existing: Sequence[Coverage],
+    existing_lines: Mapping[date, AbstractSet[LineKey]],
+    new: Coverage,
+    new_lines: Mapping[date, AbstractSet[LineKey]],
+) -> list[date]:
+    """取込済みの明細と合わない日。"""
+    days = []
+    day = new.period_from
+    while day <= new.period_to:
+        covering = [c for c in existing if c.covers(day)]
+        if covering:
+            old_set = existing_lines.get(day, frozenset())
+            new_set = new_lines.get(day, frozenset())
+            old_complete = any(c.is_complete(day) for c in covering)
+            new_complete = new.is_complete(day)
+            if old_complete and new_complete:
+                agrees = old_set == new_set
+            elif old_complete:
+                agrees = new_set <= old_set
+            elif new_complete:
+                agrees = old_set <= new_set
+            else:
+                agrees = old_set <= new_set or new_set <= old_set
+            if not agrees:
+                days.append(day)
+        day += DAY
+    return days
+
+
+def balance_after(
+    day: date, coverages: Iterable[Coverage], daily_totals: Mapping[date, int]
+) -> int | None:
+    """day の終わりの残高。day の全体を含むファイルが無ければ None。"""
+    for c in coverages:
+        if c.is_complete(day) and c.opening_amount is not None:
+            moved = sum(t for d, t in daily_totals.items() if c.period_from <= d <= day)
+            return c.opening_amount + moved
+    return None
+
+
+def missing_periods(
+    coverages: Iterable[Coverage], start: date | None = None, end: date | None = None
+) -> list[Period]:
+    """全体を含むファイルが無い期間。start と end を省くと、ファイルの間だけを見る。"""
+    spans = sorted(
+        (c.period_from, c.complete_to) for c in coverages if c.period_from <= c.complete_to
+    )
+    if not spans:
+        return [Period(start, end)] if start and end and start <= end else []
+    cursor = start or spans[0][0]
+    missing = []
+    for begin, finish in spans:
+        if begin > cursor:
+            gap_end = begin - DAY if end is None else min(begin - DAY, end)
+            if cursor <= gap_end:
+                missing.append(Period(cursor, gap_end))
+        cursor = max(cursor, finish + DAY)
+    if end is not None and cursor <= end:
+        missing.append(Period(cursor, end))
+    return missing

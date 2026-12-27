@@ -1,0 +1,227 @@
+import csv
+import io
+import itertools
+import os
+import socket
+import subprocess
+import time
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from typing import IO, Any
+
+import pytest
+from books.app import create_app
+from books.settings import Settings
+from fastapi.testclient import TestClient
+from service_platform.objectstore import ObjectStore, ObjectStoreUnavailable
+
+SYNTHETIC = Path(__file__).parents[3] / "testdata" / "synthetic"
+API = "/api/books/v1"
+
+
+class MemoryStore(ObjectStore):
+    """保管場所の代わり。is_down にすると、止まっているときの動きになる。"""
+
+    def __init__(self) -> None:
+        self.objects: dict[str, bytes] = {}
+        self.is_down = False
+
+    def _check(self) -> None:
+        if self.is_down:
+            raise ObjectStoreUnavailable
+
+    def put(self, key: str, body: IO[bytes]) -> None:
+        self._check()
+        body.seek(0)
+        self.objects.setdefault(key, body.read())
+
+    def exists(self, key: str) -> bool:
+        self._check()
+        return key in self.objects
+
+    def read(self, key: str) -> Iterator[bytes]:
+        self._check()
+        if key not in self.objects:
+            raise FileNotFoundError(key)
+        return iter([self.objects[key]])
+
+    def keys(self) -> set[str]:
+        self._check()
+        return set(self.objects)
+
+
+class Api:
+    """応答の状態コードを確かめて、JSON を返すクライアント。"""
+
+    def __init__(self, client: TestClient, settings: Settings, store: ObjectStore) -> None:
+        self.client = client
+        self.settings = settings
+        self.store = store
+        self._keys = itertools.count()
+
+    @property
+    def services(self) -> Any:
+        return self.client.app.state.services  # type: ignore[attr-defined]
+
+    def call(self, method: str, path: str, expect: int | None = None, **kwargs: Any) -> Any:
+        headers = {"X-Actor": "ui", **kwargs.pop("headers", {})}
+        if method == "POST":
+            headers.setdefault("Idempotency-Key", f"test-key-{next(self._keys)}")
+        response = self.client.request(method, API + path, headers=headers, **kwargs)
+        wanted = (expect,) if expect else (200, 201)
+        assert response.status_code in wanted, (response.status_code, response.text)
+        return response.json()
+
+    def get(self, path: str, expect: int | None = None, **params: Any) -> Any:
+        return self.call("GET", path, expect, params=params)
+
+    def post(self, path: str, json: Any = None, expect: int | None = None, **kwargs: Any) -> Any:
+        return self.call("POST", path, expect, json=json, **kwargs)
+
+    def put(self, path: str, json: Any, expect: int | None = None) -> Any:
+        return self.call("PUT", path, expect, json=json)
+
+    def patch(self, path: str, json: Any, expect: int | None = None) -> Any:
+        return self.call("PATCH", path, expect, json=json)
+
+    def delete(self, path: str, expect: int | None = None) -> Any:
+        return self.call("DELETE", path, expect)
+
+    def upload(
+        self, content: bytes, expect: int | None = None, *, dry_run: bool = False, **data: Any
+    ) -> Any:
+        return self.call(
+            "POST",
+            "/imports",
+            expect,
+            params={"dry_run": dry_run},
+            files={"file": ("statement.csv", content, "text/csv")},
+            data=data,
+        )
+
+    def document(self, content: bytes, expect: int | None = None, **data: Any) -> Any:
+        name = data.pop("file_name", "receipt.pdf")
+        fields = {"kind": "RECEIPT", "received_as": "ELECTRONIC", **data}
+        return self.call("POST", "/documents", expect, files={"file": (name, content)}, data=fields)
+
+    def entry(self, debit: str, credit: str, amount: int, day: str, **extra: Any) -> Any:
+        return self.post(
+            "/journal-entries",
+            {
+                "entry_date": day,
+                "lines": [
+                    {"side": "DEBIT", "account_code": debit, "amount": amount},
+                    {"side": "CREDIT", "account_code": credit, "amount": amount},
+                ],
+                **extra,
+            },
+        )
+
+
+SETTINGS = {"return_type": "BLUE", "consumption_tax_method": "EXEMPT"}
+
+
+@pytest.fixture
+def settings(tmp_path: Path) -> Settings:
+    return Settings(
+        database_path=tmp_path / "data" / "books.sqlite",
+        backup_dir=tmp_path / "backup",
+        s3_endpoint="http://127.0.0.1:1",
+        s3_bucket="books",
+        s3_access_key="",
+        s3_secret_key="",
+    )
+
+
+@pytest.fixture
+def store() -> MemoryStore:
+    return MemoryStore()
+
+
+@pytest.fixture
+def empty(settings: Settings, store: MemoryStore) -> Iterator[Api]:
+    with TestClient(create_app(settings, store), raise_server_exceptions=True) as client:
+        yield Api(client, settings, store)
+
+
+@pytest.fixture
+def api(empty: Api) -> Api:
+    """2026 年分を作った状態。"""
+    empty.post(
+        "/fiscal-years", {"year": 2026, "settings": SETTINGS, "book_start_date": "2026-01-01"}
+    )
+    return empty
+
+
+@pytest.fixture
+def april() -> bytes:
+    return (SYNTHETIC / "gmo_aozora_2026-04.csv").read_bytes()
+
+
+@pytest.fixture
+def may() -> bytes:
+    return (SYNTHETIC / "gmo_aozora_2026-05.csv").read_bytes()
+
+
+@pytest.fixture
+def april_may() -> bytes:
+    return (SYNTHETIC / "gmo_aozora_2026-04_05.csv").read_bytes()
+
+
+@pytest.fixture
+def source(api: Api, april: bytes) -> Any:
+    """架空の口座を、取込元に登録する。"""
+    detected = api.upload(april, 422, dry_run=True)["detected"]
+    return api.post(
+        "/import-sources",
+        {
+            "name": "事業用口座",
+            "nature": "LEDGER",
+            "ledger_account_code": "ordinary_deposit",
+            "booking_started_on": "2026-04-01",
+            "external_account_hash": detected["external_account_hash"],
+            "account_label": detected["account_label"],
+        },
+    )
+
+
+@pytest.fixture
+def edit() -> Callable[[bytes, Callable[[list[list[str]]], None]], bytes]:
+    """CSV の行を書き換えた、壊れたファイルを作る。"""
+
+    def apply(content: bytes, change: Callable[[list[list[str]]], None]) -> bytes:
+        rows = list(csv.reader(io.StringIO(content.decode("cp932"), newline="")))
+        change(rows)
+        out = io.StringIO()
+        csv.writer(out, quoting=csv.QUOTE_ALL, lineterminator="\r\n").writerows(rows)
+        return out.getvalue().encode("cp932")
+
+    return apply
+
+
+@pytest.fixture(scope="session")
+def gateway(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
+    """versitygw の実物を起動し、URL を返す。"""
+    binary = os.environ.get("VERSITYGW")
+    if not binary:
+        pytest.skip("VERSITYGW が設定されていない")
+    root = tmp_path_factory.mktemp("objects")
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    process = subprocess.Popen(
+        [binary, "--port", f"127.0.0.1:{port}", "--quiet", "posix", "--fsync", str(root)],
+        env={"ROOT_ACCESS_KEY": "test-access", "ROOT_SECRET_KEY": "test-secret"},
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        for _ in range(100):
+            with socket.socket() as probe:
+                if probe.connect_ex(("127.0.0.1", port)) == 0:
+                    break
+            time.sleep(0.05)
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        process.terminate()
+        process.wait()

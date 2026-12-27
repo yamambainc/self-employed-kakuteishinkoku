@@ -25,6 +25,16 @@ class Database:
             yield connection
 
     @contextmanager
+    def rehearse(self) -> Iterator[Connection]:
+        """書き込みの検査と結果だけを得るためのトランザクション。最後に必ず取り消す。"""
+        with self._writer.connect() as connection:
+            transaction = connection.begin()
+            try:
+                yield connection
+            finally:
+                transaction.rollback()
+
+    @contextmanager
     def read(self) -> Iterator[Connection]:
         with self._reader.begin() as connection:
             yield connection

@@ -1,0 +1,163 @@
+"""年分と設定、最初の年分の期首残高。"""
+
+from datetime import date
+from typing import Literal, Self
+
+from pydantic import Field, model_validator
+from service_platform.api import Input, Output
+from service_platform.problems import Problem, conflict, not_found, unprocessable
+from sqlalchemy import Row, func, select
+
+from books.store import schema
+from books.usecase.context import Context
+
+ReturnType = Literal["BLUE", "WHITE"]
+ConsumptionTaxMethod = Literal["EXEMPT", "SIMPLIFIED", "STANDARD"]
+
+
+class Settings(Input):
+    return_type: ReturnType
+    consumption_tax_method: ConsumptionTaxMethod
+    consumption_tax_special_code: str | None = None
+    taxable_from: date | None = Field(default=None, strict=False)
+    base_period_sales_amount: int | None = Field(default=None, ge=0)
+    specified_period_sales_amount: int | None = Field(default=None, ge=0)
+    interim_national_amount: int | None = Field(default=None, ge=0)
+    interim_local_amount: int | None = Field(default=None, ge=0)
+    simplified_category: str | None = None
+    tax_accounting: Literal["INCLUDED", "EXCLUDED"] = "INCLUDED"
+    invoice_registration_no: str | None = Field(default=None, pattern=r"^T[0-9]{13}$")
+    invoice_registered_on: date | None = Field(default=None, strict=False)
+
+
+class YearInput(Input):
+    """最初の年分では settings と book_start_date を必須とする。次からは直前の年分を写す。"""
+
+    year: int = Field(ge=2025, le=2100)
+    settings: Settings | None = None
+    book_start_date: date | None = Field(default=None, strict=False)
+    is_opening_year: bool = False
+
+    @model_validator(mode="after")
+    def _starts_in_year(self) -> Self:
+        if self.book_start_date and self.book_start_date.year != self.year:
+            raise ValueError("帳簿の開始日は、その年の日にしてください")
+        return self
+
+
+class FiscalYear(Output):
+    year: int
+    state: Literal["OPEN", "CLOSED"]
+    book_start_date: date
+    is_opening_year: bool
+    closed_business_on: date | None
+    is_first: bool
+    settings: Settings
+
+
+class FiscalYearList(Output):
+    items: list[FiscalYear]
+
+
+def list_years(ctx: Context) -> FiscalYearList:
+    y, s = schema.fiscal_year, schema.fiscal_year_setting
+    rows = ctx.connection.execute(select(y, s).join(s, s.c.year == y.c.year).order_by(y.c.year))
+    items = [_year(row, is_first=i == 0) for i, row in enumerate(rows)]
+    return FiscalYearList(items=items)
+
+
+def get_year(ctx: Context, year: int) -> FiscalYear:
+    for item in list_years(ctx).items:
+        if item.year == year:
+            return item
+    raise not_found("年分")
+
+
+def _year(row: Row[tuple[object, ...]], *, is_first: bool) -> FiscalYear:
+    values = row._mapping
+    settings = {name: values[name] for name in Settings.model_fields}
+    return FiscalYear(
+        year=values[schema.fiscal_year.c.year],
+        state=values["state"],
+        book_start_date=values["book_start_date"],
+        is_opening_year=bool(values["is_opening_year"]),
+        closed_business_on=values["closed_business_on"],
+        is_first=is_first,
+        settings=Settings.model_validate(settings),
+    )
+
+
+def create_year(ctx: Context, data: YearInput) -> FiscalYear:
+    c, t = ctx.connection, schema.fiscal_year
+    last = c.execute(select(func.max(t.c.year))).scalar()
+    if last is None:
+        if data.settings is None or data.book_start_date is None:
+            raise unprocessable(
+                "invalid_setting",
+                "最初の年分には、設定と帳簿の開始日が要ります",
+                [("/settings", "必須です"), ("/book_start_date", "必須です")],
+            )
+        settings, start = data.settings, data.book_start_date
+    else:
+        if data.year <= last:
+            raise conflict("year_exists", "この年分は作成済みか、最初の年分より前です")
+        if data.year != last + 1:
+            raise unprocessable("year_not_consecutive", f"先に {last + 1} 年分を作成してください")
+        copied = get_year(ctx, last).settings.model_copy(
+            update={"interim_national_amount": None, "interim_local_amount": None}
+        )
+        settings, start = data.settings or _next_year(copied, data.year), date(data.year, 1, 1)
+    _check_settings(settings, data.year)
+    c.execute(
+        t.insert().values(
+            year=data.year,
+            state="OPEN",
+            book_start_date=start.isoformat(),
+            is_opening_year=int(data.is_opening_year and last is None),
+        )
+    )
+    c.execute(
+        schema.fiscal_year_setting.insert().values(
+            year=data.year, **settings.model_dump(mode="json")
+        )
+    )
+    return get_year(ctx, data.year)
+
+
+def _next_year(settings: Settings, year: int) -> Settings:
+    if settings.taxable_from is None:
+        return settings
+    return settings.model_copy(update={"taxable_from": date(year, 1, 1)})
+
+
+def update_settings(ctx: Context, year: int, settings: Settings) -> FiscalYear:
+    before = get_year(ctx, year)
+    if before.state == "CLOSED":
+        raise year_closed(year)
+    _check_settings(settings, year)
+    values = settings.model_dump(mode="json")
+    t = schema.fiscal_year_setting
+    ctx.connection.execute(t.update().where(t.c.year == year).values(**values))
+    ctx.audit(
+        "fiscal_year_setting", str(year), "UPDATE", before.settings.model_dump(mode="json"), values
+    )
+    return get_year(ctx, year)
+
+
+def _check_settings(settings: Settings, year: int) -> None:
+    errors = []
+    exempt = settings.consumption_tax_method == "EXEMPT"
+    if not exempt and settings.taxable_from is None:
+        errors.append(("/taxable_from", "課税事業者の年は、課税期間の開始日が要ります"))
+    if settings.taxable_from and settings.taxable_from.year != year:
+        errors.append(("/taxable_from", "その年の日にしてください"))
+    if exempt and settings.consumption_tax_special_code:
+        errors.append(("/consumption_tax_special_code", "免税の年は選べません"))
+    if settings.tax_accounting == "EXCLUDED":
+        errors.append(("/tax_accounting", "税抜経理の仕訳には対応していません"))
+    if errors:
+        raise unprocessable("invalid_setting", "設定の組み合わせが正しくありません", errors)
+
+
+def year_closed(year: int) -> Problem:
+    return conflict("year_closed", f"{year} 年分は締められています")
