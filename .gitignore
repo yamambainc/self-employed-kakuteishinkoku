@@ -1,0 +1,9 @@
+# 取引データと証憑は commit しない
+*.csv
+!**/testdata/synthetic/*.csv
+/data/
+/.references/
+*.sqlite
+*.sqlite-*
+*.db
+.env
