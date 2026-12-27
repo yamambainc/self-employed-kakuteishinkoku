@@ -16,6 +16,10 @@
 
 ![取引の仕訳](images/posting.png)
 
+### [まとめて仕訳](../books/screens/transactions.md#まとめて仕訳)
+
+![まとめて仕訳](images/bulk.png)
+
 ### [利用明細の結び付け](../books/screens/transactions.md#利用明細の結び付け)
 
 ![利用明細の結び付け](images/link.png)

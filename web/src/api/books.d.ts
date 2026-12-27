@@ -388,6 +388,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books/v1/transaction-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 相手ごとの未仕訳の取引 */
+        get: operations["listTransactionGroups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/transaction-groups/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 1 つの相手の未仕訳の取引と、仕訳の候補 */
+        get: operations["getTransactionGroup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/transactions/bulk-posting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 同じ相手の取引をまとめて仕訳 */
+        post: operations["postTransactions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/books/v1/transactions/{transaction_id}": {
         parameters: {
             query?: never;
@@ -1905,6 +1956,68 @@ export interface components {
             /** Source Id */
             source_id?: string | null;
         };
+        /** BulkEntry */
+        BulkEntry: {
+            /** Transaction Id */
+            transaction_id: string;
+            entry: components["schemas"]["EntryRef"];
+            /**
+             * Entry Date
+             * Format: date
+             */
+            entry_date: string;
+            /** Description */
+            description: string;
+            /** Lines */
+            lines: components["schemas"]["BulkLine"][];
+        };
+        /** BulkLine */
+        BulkLine: {
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "DEBIT" | "CREDIT";
+            /** Account Name */
+            account_name: string;
+            /** Amount */
+            amount: number;
+            /** Tax Category Name */
+            tax_category_name: string | null;
+            /** Invoice Status */
+            invoice_status: ("QUALIFIED" | "LEDGER_ONLY" | "TRANSITIONAL" | "NONE") | null;
+        };
+        /** BulkPostingInput */
+        BulkPostingInput: {
+            /** Transaction Ids */
+            transaction_ids: string[];
+            /** Account Code */
+            account_code: string;
+            /** Partner Id */
+            partner_id?: string | null;
+            /** Tax Category Code */
+            tax_category_code?: string | null;
+            /** Invoice Status */
+            invoice_status?: ("QUALIFIED" | "LEDGER_ONLY" | "TRANSITIONAL" | "NONE") | null;
+            /** Description */
+            description?: string | null;
+            /** Business Num */
+            business_num?: number | null;
+            /** Business Den */
+            business_den?: number | null;
+            rule?: components["schemas"]["BulkRuleInput"] | null;
+        };
+        /** BulkPostingResult */
+        BulkPostingResult: {
+            /** Items */
+            items: components["schemas"]["BulkEntry"][];
+            rule: components["schemas"]["PostingRule"] | null;
+        };
+        /** BulkRuleInput */
+        BulkRuleInput: {
+            /** Auto Post */
+            auto_post: boolean;
+        };
         /**
          * CalculationProblem
          * @description 計算できない理由。
@@ -2502,6 +2615,51 @@ export interface components {
             is_fixed: boolean;
             /** Voided At */
             voided_at: string | null;
+        };
+        /** GroupDetail */
+        GroupDetail: {
+            /** Items */
+            items: components["schemas"]["GroupedTransaction"][];
+            /** Total */
+            total: number;
+            template: components["schemas"]["GroupTemplate"] | null;
+            /** Partner Id */
+            partner_id: string | null;
+        };
+        /**
+         * GroupTemplate
+         * @description 仕訳の内容の初めの候補。
+         */
+        GroupTemplate: {
+            /** Reason Detail */
+            reason_detail: string;
+            /** Account Code */
+            account_code: string;
+            /** Partner Id */
+            partner_id: string | null;
+            /** Tax Category Code */
+            tax_category_code: string | null;
+            /** Description */
+            description: string | null;
+        };
+        /** GroupedTransaction */
+        GroupedTransaction: {
+            /** Id */
+            id: string;
+            /**
+             * Line Date
+             * Format: date
+             */
+            line_date: string;
+            /** Amount */
+            amount: number;
+            /** Counterparty */
+            counterparty: string;
+            /** Description */
+            description: string | null;
+            /** Source Name */
+            source_name: string;
+            obstacle: components["schemas"]["Obstacle"] | null;
         };
         /** Health */
         Health: {
@@ -3156,6 +3314,19 @@ export interface components {
             reasons: string[];
             /** Is Current */
             is_current: boolean;
+        };
+        /**
+         * Obstacle
+         * @description 1 件ずつ確かめて仕訳する理由。
+         */
+        Obstacle: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "ALREADY_POSTED" | "MERGED" | "REFUND" | "CORRECTION" | "YEAR_NOT_OPEN" | "EXISTING_ENTRY" | "TRANSFER" | "PAYABLE" | "RECEIVABLE";
+            /** Message */
+            message: string;
         };
         /**
          * OpenLiability
@@ -4085,6 +4256,42 @@ export interface components {
             /** Is Card Refund */
             is_card_refund: boolean;
             related: components["schemas"]["RelatedTransaction"] | null;
+        };
+        /**
+         * TransactionGroup
+         * @description 相手の名前と、入金か出金かが同じ、未仕訳の取引。
+         */
+        TransactionGroup: {
+            /** Name */
+            name: string;
+            /** Counterparty */
+            counterparty: string;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "IN" | "OUT";
+            /** Count */
+            count: number;
+            /** Total Amount */
+            total_amount: number;
+            /**
+             * First Date
+             * Format: date
+             */
+            first_date: string;
+            /**
+             * Last Date
+             * Format: date
+             */
+            last_date: string;
+        };
+        /** TransactionGroupList */
+        TransactionGroupList: {
+            /** Items */
+            items: components["schemas"]["TransactionGroup"][];
+            /** Unnamed Count */
+            unnamed_count: number;
         };
         /** TransactionPage */
         TransactionPage: {
@@ -5741,6 +5948,142 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TransactionPage"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    listTransactionGroups: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionGroupList"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    getTransactionGroup: {
+        parameters: {
+            query: {
+                name: string;
+                direction: "IN" | "OUT";
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupDetail"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    postTransactions: {
+        parameters: {
+            query?: {
+                /** @description 検査と結果だけを返し、何も保存しない */
+                dry_run?: boolean;
+            };
+            header: {
+                "idempotency-key": string;
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkPostingInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkPostingResult"];
                 };
             };
             /** @description 要る接続先が止まっている */

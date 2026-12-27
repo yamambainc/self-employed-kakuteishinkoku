@@ -106,6 +106,26 @@ export const useTransactions = (query: Query<'/api/books/v1/transactions'>, enab
       ),
   })
 
+type GroupQuery = Query<'/api/books/v1/transaction-groups'>
+
+/** 相手の名前ごとの、未仕訳の取引。 */
+export const useTransactionGroups = (query: GroupQuery, enabled = true) =>
+  useQuery({
+    queryKey: ['transaction-groups', query],
+    enabled,
+    placeholderData: keepPreviousData,
+    queryFn: () => unwrap(api.GET('/api/books/v1/transaction-groups', { params: { query } })),
+  })
+
+export const useTransactionGroup = (
+  query: Query<'/api/books/v1/transaction-groups/transactions'>,
+) =>
+  useQuery({
+    queryKey: ['transaction-group', query],
+    queryFn: () =>
+      unwrap(api.GET('/api/books/v1/transaction-groups/transactions', { params: { query } })),
+  })
+
 /** 件数だけを読む。 */
 export const useTransactionCounts = (year: number | undefined) =>
   useQuery({
