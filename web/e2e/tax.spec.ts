@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-/** 税抜経理の課税事業者の年分を、設定から締めまで通す。空の帳簿から始める。 */
+/** 税抜経理の課税事業者の年分を、設定から締めと申告書まで通す。空の帳簿から始める。 */
 
 async function menu(page: Page, name: string) {
   await page
@@ -11,13 +11,15 @@ async function menu(page: Page, name: string) {
 }
 const row = (page: Page, text: string | RegExp) => page.getByRole('row').filter({ hasText: text })
 
-async function call(page: Page, path: string, data: unknown) {
-  const response = await page.request.post(`/api/books/v1${path}`, {
+async function call(page: Page, path: string, data: unknown, service = 'books') {
+  const response = await page.request.post(`/api/${service}/v1${path}`, {
     data,
     headers: { 'Idempotency-Key': crypto.randomUUID(), 'X-Actor': 'ui' },
   })
   expect(response.ok(), await response.text()).toBe(true)
 }
+
+test.describe.configure({ mode: 'serial' })
 
 test('課税事業者の年分を、精算の仕訳まで済ませて締める', async ({ page }) => {
   await page.goto('/')
@@ -84,4 +86,38 @@ test('課税事業者の年分を、精算の仕訳まで済ませて締める',
   await page.getByRole('tab', { name: '4 締め' }).click()
   await page.getByRole('button', { name: '決算を締める' }).click()
   await expect(page.getByText('2026 年分の決算は、締めてあります。')).toBeVisible()
+})
+
+test('消費税の申告書を、申告の確定を待たずに確定版で開く', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('link', { name: '申告', exact: true }).click()
+  await page.getByRole('button', { name: '2026 年分の申告を始める' }).click()
+  await page.getByRole('button', { name: 'この決算を取り込む' }).click()
+  await expect(page.locator('.state')).toContainText('最新')
+  await call(
+    page,
+    '/filing-years/2026/filing-inputs',
+    {
+      type: 'TAXPAYER',
+      name: '架空 太郎',
+      name_kana: 'カクウ タロウ',
+      postal_code: '100-0000',
+      address: '東京都千代田区架空町1-2-3',
+      birth_date: '1990-01-01',
+      tax_office: '麹町',
+    },
+    'filing',
+  )
+  await page.reload()
+  await page.getByRole('tab', { name: /確定/ }).click()
+  const documents = page.getByRole('region', { name: '消費税の書類' })
+  await expect(documents).not.toContainText('確認用')
+  await documents.getByRole('button', { name: '消費税の申告書と付表の転記の一覧' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('row', { name: /^G26/ })).toContainText('80,000')
+  await expect(dialog).toContainText('付表 2-3')
+  await dialog.getByRole('button', { name: '閉じる' }).click()
+  const link = documents.getByRole('link', { name: '消費税の申告書と付表の控え' })
+  const response = await page.request.get((await link.getAttribute('href')) ?? '')
+  expect(response.headers()['content-type']).toBe('application/pdf')
 })
