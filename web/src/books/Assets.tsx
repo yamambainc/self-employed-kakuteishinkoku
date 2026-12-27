@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 
 import { api, toApiError, unwrap, type Schemas } from '../api/client'
 import {
@@ -14,7 +14,7 @@ import {
   useUnregisteredAssets,
 } from '../api/hooks'
 import { AssetExplanation, ReviewReason } from '../components/AssetReview'
-import { fromEntry, toAssetDraft, toContent } from '../components/entry'
+import { businessShare, fromEntry, toAssetDraft, toContent } from '../components/entry'
 import { ReasonDialog } from '../components/Reason'
 import { UsedRule } from '../components/TaxRules'
 import { AccountSelect } from '../components/selects'
@@ -56,6 +56,10 @@ const NOTES: Partial<Record<Treatment, string>> = {
 const DISPOSALS = { RETIRED: '除却', SOLD: '売却', PRIVATE_USE: '家事への転用' }
 const REGULAR: Treatment[] = ['STRAIGHT_LINE', 'DECLINING_BALANCE']
 
+/** 固定資産の科目に計上した仕訳の、台帳への登録。share は、事業の割合の万分率。 */
+export const registerLink = (entryId: string, share: number | null): string =>
+  `/books/assets?register=${entryId}` + (share === null ? '' : `&share=${share}`)
+
 export function AssetsPage() {
   const { year } = useYear()
   const [params, setParams] = useSearchParams()
@@ -72,7 +76,19 @@ export function AssetsPage() {
   const results = new Map(report.data?.items.map((x) => [x.asset.id, x.result]))
   const items = (assets.data ?? []).filter((a) => a.acquired_on <= `${year.year}-12-31`)
 
-  const initial = form ?? (fresh ? toInitial(fresh) : null)
+  const share = Number(params.get('share'))
+  const usage = fresh &&
+    share > 0 && {
+      usages: [
+        {
+          business_num: share,
+          business_den: 10_000,
+          valid_from: fresh.entry.entry_date,
+          valid_to: '9999-12-31',
+        },
+      ],
+    }
+  const initial = form ?? (fresh ? { ...toInitial(fresh), ...usage } : null)
   if (initial) {
     return (
       <>
@@ -170,7 +186,7 @@ export function AssetsPage() {
         />
       )}
       <Unregistered onRegister={setForm} />
-      <Candidates onDone={(entry) => setParams({ register: entry }, { replace: true })} />
+      <Candidates />
     </>
   )
 }
@@ -225,7 +241,7 @@ function Unregistered({ onRegister }: { onRegister: (initial: Partial<AssetInput
 }
 
 /** 経費にした買い物のうち、固定資産かを確かめていないもの。 */
-function Candidates({ onDone }: { onDone: (entryId: string) => void }) {
+function Candidates() {
   const { year } = useYear()
   const { data = [], error } = useAssetCandidates(year.year)
   const [chosen, setChosen] = useState<string | null>(null)
@@ -246,7 +262,7 @@ function Candidates({ onDone }: { onDone: (entryId: string) => void }) {
               <td>
                 <Link to={`/books/journal-entries?id=${x.entry.id}`}>仕訳 {x.entry.entry_no}</Link>
                 　{x.description}
-                {chosen === x.entry.id && <CandidateReview candidate={x} onDone={onDone} />}
+                {chosen === x.entry.id && <CandidateReview candidate={x} />}
               </td>
               <td className="n b">{yen(x.amount)}</td>
               <td className="n" style={{ width: 120 }}>
@@ -264,13 +280,8 @@ function Candidates({ onDone }: { onDone: (entryId: string) => void }) {
   )
 }
 
-function CandidateReview({
-  candidate,
-  onDone,
-}: {
-  candidate: Schemas['AssetCandidate']
-  onDone: (entryId: string) => void
-}) {
+function CandidateReview({ candidate }: { candidate: Schemas['AssetCandidate'] }) {
+  const navigate = useNavigate()
   const { isOpen } = useYear()
   const { data: entry } = useEntry(candidate.entry.id)
   const { data: accounts = [] } = useAccounts()
@@ -283,21 +294,26 @@ function CandidateReview({
       }),
     ),
   )
-  const correct = useCommand(
-    (body: Schemas['CorrectionInput'], key) =>
-      unwrap(
-        api.POST('/api/books/v1/journal-entries/{entry_id}/correct', {
-          params: { path, header: key },
-          body,
-        }),
-      ),
-    (result) => onDone(result.entry.id),
+  const correct = useCommand((body: Schemas['CorrectionInput'], key) =>
+    unwrap(
+      api.POST('/api/books/v1/journal-entries/{entry_id}/correct', {
+        params: { path, header: key },
+        body,
+      }),
+    ),
   )
   const toAsset = () => {
     if (!entry) return
     const ownerDraw = accounts.find((a) => a.system_role === 'OWNER_DRAW')?.code ?? ''
-    const draft = toAssetDraft(fromEntry(entry, []), [candidate.account_code], ownerDraw)
-    correct.mutate({ reason: '固定資産として登録するため', entry: toContent(draft) })
+    const [draft, expenses] = [fromEntry(entry, []), [candidate.account_code]]
+    const share = businessShare(draft, expenses, ownerDraw)
+    correct.mutate(
+      {
+        reason: '固定資産として登録するため',
+        entry: toContent(toAssetDraft(draft, expenses, ownerDraw)),
+      },
+      { onSuccess: (made) => void navigate(registerLink(made.entry.id, share)) },
+    )
   }
   return (
     <div className="note wa">
@@ -312,7 +328,11 @@ function CandidateReview({
       <div className="sub sm">
         仕訳の科目を「工具器具備品」に訂正し、固定資産の登録に進みます。車などの別の科目にするときは、仕訳帳で訂正してください。
       </div>
-      <ReviewReason pending={!isOpen || review.isPending} onSubmit={(x) => review.mutate(x)} />
+      <ReviewReason
+        limit={candidate.limit_amount}
+        pending={!isOpen || review.isPending}
+        onSubmit={(x) => review.mutate(x)}
+      />
       <ErrorNote error={correct.error ?? review.error} />
     </div>
   )

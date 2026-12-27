@@ -167,6 +167,16 @@ export function toAssetDraft(draft: Draft, expenses: string[], ownerDraw: string
   }
 }
 
+/** 経費の行と事業主貸の行から分かる、事業の割合。万分率で返し、分けていなければ空にする。 */
+export function businessShare(draft: Draft, expenses: string[], ownerDraw: string): number | null {
+  const sum = (codes: string[]) =>
+    draft.lines
+      .filter((l) => l.side === 'DEBIT' && codes.includes(l.account))
+      .reduce((n, l) => n + (parseYen(l.amount) ?? 0), 0)
+  const [business, own] = [sum(expenses), sum([ownerDraw])]
+  return own > 0 && business > 0 ? Math.round((business * 10_000) / (business + own)) : null
+}
+
 /** 登録済みの仕訳を、訂正のための入力にする。 */
 export function fromEntry(entry: Schemas['JournalEntry'], fixedAccounts: string[]): Draft {
   return {

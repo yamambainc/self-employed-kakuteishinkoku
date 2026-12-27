@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { toApiError, type Schemas } from '../api/client'
 import { yen } from '../format'
 
-const REASONS = ['修理や、今ある物を保つための費用', '複数の品の合計で、1 つは境界の額より安い']
+const REPAIR = '修理や、今ある物を保つための費用'
 
 /** 固定資産かもしれない経費を、確かめてもらうためのエラーか。 */
 export function assetCandidates(error: unknown): Schemas['AssetCandidate'][] {
@@ -16,16 +16,18 @@ export function AssetExplanation({ limit }: { limit: number }) {
   return (
     <>
       1 つ {yen(limit)}{' '}
-      円以上のパソコンや備品は、買った年にすべてを経費にできません。固定資産として登録すると、使える処理から選べます。
+      円以上のパソコンや備品は、そのまま全額を経費にできません。固定資産として登録すると、数年に分けて経費にするか、青色申告の特例などで全額を経費にするかを選べます。
     </>
   )
 }
 
 /** 固定資産でない理由を選ぶ欄。 */
 export function ReviewReason({
+  limit,
   pending,
   onSubmit,
 }: {
+  limit: number
   pending: boolean
   onSubmit: (reason: string) => void
 }) {
@@ -41,7 +43,7 @@ export function ReviewReason({
       onChange={(e) => e.stopPropagation()}
     >
       <b>固定資産ではないとき</b>
-      {[...REASONS, ''].map((x) => (
+      {[REPAIR, `複数の品の合計で、1 つは ${yen(limit)} 円より安い`, ''].map((x) => (
         <div key={x}>
           <label className="plain">
             <input

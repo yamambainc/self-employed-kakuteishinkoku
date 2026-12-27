@@ -459,6 +459,7 @@ function GroupForm({ group, detail, onDone }: { group: Group; detail: Detail; on
             まとめから外す
           </button>
           <ReviewReason
+            limit={candidates[0].limit_amount}
             pending={preview.isPending}
             onSubmit={(reason) => {
               setReview(reason)

@@ -6,6 +6,7 @@ import { useAccounts, useCommand, useEntry, useSuggestions } from '../api/hooks'
 import { assetCandidates, AssetExplanation, ReviewReason } from '../components/AssetReview'
 import { EntryEditor } from '../components/EntryEditor'
 import {
+  businessShare,
   debitFirst,
   INLINE_ERRORS,
   isComplete,
@@ -20,6 +21,7 @@ import { Dialog, ErrorNote, Loading } from '../components/ui'
 import { KINDS, readable, yen } from '../format'
 import { useYear } from '../year'
 import { EntryLines } from './EntryLines'
+import { registerLink } from './Assets'
 import { RuleForm } from './RuleForm'
 
 type Transaction = Schemas['Transaction']
@@ -179,7 +181,7 @@ export function PostingPanel({
   const [notPayment, setNotPayment] = useState(false)
   const [dialog, setDialog] = useState<'rule' | null>(null)
   // 固定資産の科目に計上し、確定した後に台帳の登録へ進む
-  const [asAsset, setAsAsset] = useState(false)
+  const [asAsset, setAsAsset] = useState<{ share: number | null } | null>(null)
   const navigate = useNavigate()
   const path = { transaction_id: transaction.id }
   const post = useCommand(
@@ -191,7 +193,7 @@ export function PostingPanel({
         }),
       ),
     (result) => {
-      if (asAsset) void navigate(`/books/assets?register=${result.entry.id}`)
+      if (asAsset) void navigate(registerLink(result.entry.id, asAsset.share))
       else onDone()
     },
   )
@@ -263,14 +265,9 @@ export function PostingPanel({
   }
   const toAsset = () => {
     const ownerDraw = accounts.find((a) => a.system_role === 'OWNER_DRAW')?.code ?? ''
-    setDraft(
-      toAssetDraft(
-        draft,
-        candidates.map((x) => x.account_code),
-        ownerDraw,
-      ),
-    )
-    setAsAsset(true)
+    const expenses = candidates.map((x) => x.account_code)
+    setDraft(toAssetDraft(draft, expenses, ownerDraw))
+    setAsAsset({ share: businessShare(draft, expenses, ownerDraw) })
     post.reset()
   }
   const onKey = useEffectEvent((e: KeyboardEvent) => {
@@ -483,7 +480,11 @@ export function PostingPanel({
                   固定資産として登録する
                 </button>
               </div>
-              <ReviewReason pending={post.isPending} onSubmit={save} />
+              <ReviewReason
+                limit={candidates[0].limit_amount}
+                pending={post.isPending}
+                onSubmit={save}
+              />
             </div>
           ) : (
             <ErrorNote error={post.error} inline={INLINE_ERRORS} />
