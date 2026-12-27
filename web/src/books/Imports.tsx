@@ -62,6 +62,10 @@ export function ImportsPage() {
   const problem = preview.error ? toApiError(preview.error) : null
   const code = problem?.body.code
   const detected = problem?.body.detected as Detected | undefined
+  const counts = (problem?.body.candidates ?? []) as { source_id: string; same_count: number }[]
+  const candidates = counts.flatMap(({ source_id, same_count }) =>
+    (sources.data ?? []).filter((s) => s.id === source_id).map((s) => ({ ...s, same_count })),
+  )
   const formats = (problem?.body.formats ?? []) as { code: string; name: string }[]
 
   return (
@@ -102,6 +106,10 @@ export function ImportsPage() {
         <div className="note in2" role="status">
           <b>取り込みました。</b>新しい明細 {confirm.data.new_count} 件、自動の確定{' '}
           {confirm.data.auto_posted_count} 件。
+          {confirm.data.filled_count > 0 &&
+            `取込済みの明細 ${confirm.data.filled_count} 件に、店名や摘要を補いました。`}
+          {confirm.data.auto_linked_count > 0 &&
+            `利用明細 ${confirm.data.auto_linked_count} 件を、承認番号で銀行の取引に自動で結び付けました。`}
           {confirm.data.before_booking_count > 0 &&
             `${confirm.data.before_booking_count} 件は、取引を作り始める日より前なので仕訳しません。`}{' '}
           <Link to="/books/transactions">未仕訳の取引を見る</Link>
@@ -114,7 +122,11 @@ export function ImportsPage() {
           <div className="box">
             {preview.isPending && <p className="sub">ファイルを確かめています</p>}
             {code === 'source_required' && detected ? (
-              <SourceForm detected={detected} onDone={(s) => check(file, { source: s.id })} />
+              <SourceChoice
+                detected={detected}
+                candidates={candidates}
+                onDone={(id) => check(file, { format, source: id })}
+              />
             ) : (
               <ErrorNote error={preview.error} />
             )}
@@ -179,6 +191,68 @@ export function ImportsPage() {
   )
 }
 
+/** 取込元を、登録済みのものから選ぶか、新しく登録する。 */
+function SourceChoice({
+  detected,
+  candidates,
+  onDone,
+}: {
+  detected: Detected
+  candidates: (Schemas['ImportSource'] & { same_count: number })[]
+  onDone: (id: string) => void
+}) {
+  // 同じ明細が無ければ、別の口座かもしれないので選んでおかない。取り込んだ明細は消せない
+  const best = candidates[0]
+  const [choice, setChoice] = useState(best?.same_count ? best.id : '')
+  const [isNew, setIsNew] = useState(candidates.length === 0)
+  const isCard = detected.nature === 'DETAIL'
+  if (isNew) return <SourceForm detected={detected} onDone={(s) => onDone(s.id)} />
+  return (
+    <>
+      <p>
+        <b>どの{isCard ? 'カード' : '口座'}の明細ですか。</b>
+        {detected.format_name}
+        {detected.external_account_hash === null && '　このファイルには口座番号がありません。'}
+      </p>
+      {candidates.map((s) => (
+        <label key={s.id} className="pick">
+          <input
+            type="radio"
+            name="source"
+            checked={choice === s.id}
+            onChange={() => setChoice(s.id)}
+          />
+          <b>{s.name}</b>
+          <span className="sub sm">
+            {s.account_label && `口座番号の下 3 桁 ${s.account_label}　`}
+            {s.same_count > 0 ? `取込済みの同じ明細 ${s.same_count} 件` : '同じ明細はありません'}
+          </span>
+        </label>
+      ))}
+      {!best?.same_count && (
+        <div className="note wa">
+          同じ明細を取り込んだ取込元はありません。別の{isCard ? 'カード' : '口座'}
+          なら、新しい取込元を登録してください。取り込んだ明細は、後から消せません。
+        </div>
+      )}
+      {detected.external_account_hash !== null && (
+        <p className="sub">
+          このファイルの口座番号（下 3 桁 {detected.account_label}
+          ）を、選んだ取込元に登録します。後から変えられません。
+        </p>
+      )}
+      <div className="row end" style={{ marginTop: 14 }}>
+        <button type="button" className="btn" onClick={() => setIsNew(true)}>
+          新しい取込元を登録する
+        </button>
+        <button type="button" className="btn pri" disabled={!choice} onClick={() => onDone(choice)}>
+          この取込元で確かめる
+        </button>
+      </div>
+    </>
+  )
+}
+
 function Preview({ file, result }: { file: File; result: Schemas['ImportResult'] }) {
   return (
     <dl className="kv">
@@ -194,6 +268,7 @@ function Preview({ file, result }: { file: File; result: Schemas['ImportResult']
       </dd>
       <dt>検証</dt>
       <dd className="row">
+        {result.checks.length === 0 && <span className="sub">残高の無い形式です</span>}
         {result.checks.map((c) => (
           <span key={c} className="tag ok">
             {CHECKS[c]}
@@ -209,6 +284,24 @@ function Preview({ file, result }: { file: File; result: Schemas['ImportResult']
           </span>
         )}
       </dd>
+      {result.filled_count > 0 && (
+        <>
+          <dt>店名や摘要</dt>
+          <dd>取込済みの明細 {result.filled_count} 件に補います。仕訳は変わりません</dd>
+        </>
+      )}
+      {result.auto_linked_count > 0 && (
+        <>
+          <dt>自動の結び付け</dt>
+          <dd>承認番号と金額が合う利用明細 {result.auto_linked_count} 件</dd>
+        </>
+      )}
+      {result.pending_count > 0 && (
+        <>
+          <dt>未確定の利用</dt>
+          <dd>{result.pending_count} 件。確定した後のファイルを取り込むと、置き換わります</dd>
+        </>
+      )}
       <dt>自動の確定</dt>
       <dd>{result.auto_posted_count} 件</dd>
       {result.missing_periods.length > 0 && (

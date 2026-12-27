@@ -14,7 +14,8 @@ from service_platform.ids import new_id
 from service_platform.problems import conflict, not_found, unprocessable
 from sqlalchemy import ColumnElement, Row, and_, exists, func, or_, select
 
-from books.domain.coverage import Coverage, balance_after, missing_periods
+from books.adapters import FORMATS_WITHOUT_PERIOD
+from books.domain.coverage import Coverage, balance_after, bridged, missing_periods
 from books.domain.names import normalize
 from books.domain.statement import Direction, KindCode
 from books.store import schema
@@ -24,6 +25,8 @@ from books.usecase.values import MAX_AMOUNT
 from books.usecase.years import first_book_day
 
 Nature = Literal["LEDGER", "DETAIL"]
+# 承認番号による結び付けを残す主体
+AUTO_LINK_ACTOR = "system:approval"
 
 
 class ImportSourceInput(Input):
@@ -103,6 +106,8 @@ def coverages(ctx: Context, source_id: str) -> list[Coverage]:
             date.fromisoformat(r.period_to),
             date.fromisoformat(r.exported_on),
             r.opening_amount,
+            r.closing_amount,
+            r.format not in FORMATS_WITHOUT_PERIOD,
         )
         for r in rows
     ]
@@ -124,7 +129,12 @@ def _source(ctx: Context, row: Row[Any]) -> ImportSource:
     end = today_jst().replace(day=1) - timedelta(days=1)
     if row.closed_on:
         end = min(end, date.fromisoformat(row.closed_on))
-    missing = missing_periods(found, max(starts, default=None), end) if found else []
+    # 利用明細は残高を動かさず、期間の抜けを確かめる必要が無い
+    missing = (
+        missing_periods(bridged(found), max(starts, default=None), end)
+        if found and row.nature == "LEDGER"
+        else []
+    )
     computed = {"has_imports", "missing_periods", "before_booking_count", "unbooked_count"}
     names = set(ImportSource.model_fields) - computed
     return ImportSource(
@@ -164,7 +174,7 @@ def year_ends(ctx: Context, year: int, signs: Mapping[str, int]) -> list[YearEnd
         end = min(date(year, 12, 31), date.fromisoformat(row.closed_on or "9999-12-31"))
         if start > end:
             continue
-        covered = coverages(ctx, row.id)
+        covered = bridged(coverages(ctx, row.id))
         confirmed = c.execute(
             select(k).where(k.c.source_id == row.id).order_by(k.c.confirmed_at, k.c.id)
         ).all()
@@ -415,7 +425,14 @@ class SourceLine(Output):
     kind_code: KindCode
     counterparty: str | None
     description: str | None
+    approval_no: str | None
+    original_amount: str | None
+    original_currency: str | None
+    # まだ確定していない利用か
+    is_pending: bool
     transaction_id: str | None
+    # 承認番号で自動で結び付けたか
+    is_auto_linked: bool
     excluded_reason: str | None
     origins: list[LineOrigin]
 
@@ -506,7 +523,7 @@ def load_lines(ctx: Context, ids: list[str]) -> list[SourceLine]:
     rows = {
         r.id: r
         for r in c.execute(
-            select(x, i.c.name.label("source_name"), i.c.nature, k.c.transaction_id)
+            select(x, i.c.name.label("source_name"), i.c.nature, k.c.transaction_id, k.c.linked_by)
             .join(i, i.c.id == x.c.source_id)
             .outerjoin(k, and_(k.c.source_line_id == x.c.id, k.c.unlinked_at.is_(None)))
             .where(x.c.id.in_(ids))
@@ -525,7 +542,12 @@ def load_lines(ctx: Context, ids: list[str]) -> list[SourceLine]:
             kind_code=r.kind_code,
             counterparty=r.counterparty_raw,
             description=r.description,
+            approval_no=r.approval_no,
+            original_amount=r.original_amount,
+            original_currency=r.original_currency,
+            is_pending=r.state == "PENDING",
             transaction_id=r.transaction_id,
+            is_auto_linked=r.linked_by == AUTO_LINK_ACTOR,
             excluded_reason=r.excluded_reason,
             origins=origins[r.id],
         )

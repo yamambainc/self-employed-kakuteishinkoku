@@ -428,6 +428,48 @@ test('固定資産を登録し、減価償却と家事按分の仕訳を作る',
   await expect(apportionment).toContainText('登録済み')
 })
 
+test('口座番号の無い形式とカードの利用明細から、店名を補う', async () => {
+  const before = await unposted(page).textContent()
+  await menu(page, '取込')
+  // 期間の違う、同じ明細の無いファイルでは、取込元を選んでおかない
+  const other = readFileSync(statement('gmo_aozora_csv_2026-04_05.csv')).toString('latin1')
+  await page.getByTestId('import-file').setInputFiles({
+    name: 'other.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(other.replaceAll('"20260', '"20250'), 'latin1'),
+  })
+  await expect(page.getByText('同じ明細を取り込んだ取込元はありません。')).toBeVisible()
+  await expect(page.getByRole('radio', { name: /事業用口座/ })).not.toBeChecked()
+  await expect(page.getByRole('button', { name: 'この取込元で確かめる' })).toBeDisabled()
+  await page.getByRole('button', { name: 'やめる' }).click()
+
+  await page.getByTestId('import-file').setInputFiles(statement('gmo_aozora_csv_2026-04_05.csv'))
+  await expect(page.getByText('どの口座の明細ですか。')).toBeVisible()
+  // 同じ明細を取り込んでいる口座を、先に選んである
+  await expect(page.getByRole('radio', { name: /事業用口座/ })).toBeChecked()
+  await page.getByRole('button', { name: 'この取込元で確かめる' }).click()
+  await expect(page.getByText('新しい 0 件')).toBeVisible()
+  await expect(page.getByText('仕訳は変わりません')).toBeVisible()
+  await page.getByRole('button', { name: '取り込む', exact: true }).click()
+  await expect(page.getByText(/に、店名や摘要を補いました/)).toBeVisible()
+
+  await page.getByTestId('import-file').setInputFiles(statement('gmo_aozora_debit_2026-04_05.csv'))
+  await expect(page.getByText('この利用明細の取込元を登録します。')).toBeVisible()
+  await page.getByLabel('名前').fill('デビットカード')
+  await page.getByLabel('実際にお金が動く口座').selectOption({ label: '事業用口座' })
+  await page.getByRole('button', { name: '取込元を登録する' }).click()
+  await expect(page.getByText('承認番号と金額が合う利用明細 4 件')).toBeVisible()
+  await page.getByRole('button', { name: '取り込む', exact: true }).click()
+  await expect(page.getByText(/承認番号で銀行の取引に自動で結び付けました/)).toBeVisible()
+  await expect(unposted(page)).toHaveText(before ?? '')
+
+  await menu(page, '取引の仕訳')
+  await expect(page.getByRole('tab', { name: '未結付の利用明細 0' })).toBeVisible()
+  await pick(page, '3,300')
+  await expect(page.getByText('自動で結び付け')).toBeVisible()
+  await expect(row(page, '3,300').first()).toContainText('KAKU')
+})
+
 test('バックアップを保存する', async () => {
   await page.getByRole('button', { name: 'バックアップ' }).click()
   const dialog = page.getByRole('dialog')

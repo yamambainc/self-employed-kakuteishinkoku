@@ -43,7 +43,7 @@
 |---|---|---|
 | `unsupported_format` | 422 | 対応する形式が無い |
 | `ambiguous_format` | 422 | 形式が 1 つに決まらない。候補を返す |
-| `source_required` | 422 | 取込元が決まらない。口座番号のある形式では、取込元の登録に使う値を `detected` に返す |
+| `source_required` | 422 | 取込元が決まらない。口座番号のある形式では、取込元の登録に使う値を `detected` に返す。登録済みの取込元の候補と、同じ明細の件数を `candidates` に返す |
 | `source_account_mismatch` | 422 | 指定した取込元と口座番号が違う |
 | `unsupported_file_type` | 422 | テキストとして読めない |
 | `invalid_file` | 422 | 読めない行、または残高、件数、合計の不一致。行の番号と理由を返す |
