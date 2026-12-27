@@ -50,8 +50,9 @@ posting:books('取引の仕訳',`<h1>取引の仕訳</h1>
 ${[['2026-04-10','',-5500,1],['2026-04-10','',-3300],['2026-04-12','',-2468],['2026-04-15','',-12000],['2026-04-18','カクウデンリヨク',-8640],['2026-04-22','',-1764],['2026-04-25','カクウフドウサン',-60000],['2026-05-07','',-4320],['2026-05-11','',-10000],['2026-05-29','カクウシヨウジ',98790]].map(([d,p,a,on])=>`<tr class="${on?'on':''}"><td style="padding-left:24px">${d}<td>${p||'<span class="faint">名前なし</span>'}<td class="n" style="padding-right:18px">${a<0?neg(-a):y(a)}</tr>`).join('')}</table></div>
 <div class="r"><div class="row"><span class="b" style="font-size:16px">2026-04-10　出金 5,500 円</span><span class="grow"></span><span class="sub sm">事業用口座　区分: その他</span></div>
 <h2 style="margin-top:12px">候補</h2>
+<div class="pick"><span class="rd"></span><b>未払金の支払い</b><span class="tag">未決済の負債</span><span class="sub sm"><a>2026-03-31 の仕訳 5</a> で計上した 5,500 円と一致</span></div>
 <div class="pick on"><span class="rd on"></span><b>通信費</b><span class="tag ac">証憑</span><span class="sub sm">架空通信の領収書と、金額と日付が一致</span></div>
-<div class="pick"><span class="rd"></span><b>未払金の支払い</b><span class="tag">未決済の負債</span><span class="sub sm">3 月に計上した未払金と、金額が一致</span></div>
+<div class="note wa">同じ金額の未払金があります。その支払いなら、経費が 2 回計上されます。</div>
 <h2>仕訳</h2>
 <div class="grid" style="grid-template-columns:40px 170px 90px 112px 1fr"><span class="lb">借方</span>${sel('通信費',170)}${inp('5,500',90,'num')}${sel('課税 10%',112)}<span class="btn s" style="justify-self:end">行を分ける</span>
 <span></span>${sel('架空通信',170)}<span class="lb" style="grid-column:3/5"><span class="ck on"></span> 適格請求書あり</span><span></span>
@@ -69,41 +70,41 @@ ${[['2026-04-09','架空ソフト','3,300',1],['2026-04-15','架空ホテル','1
 <div class="r"><div class="b" style="font-size:16px">2026-04-09　架空ソフト　3,300 円</div><div class="sub sm">デビットカードの利用明細</div>
 <h2>同じ支払いの、銀行の取引を選ぶ</h2><div class="row" style="margin-bottom:10px"><span class="lb">日付</span>${inp('2026-04-02',118)}<span class="sub">〜</span>${inp('2026-04-23',118)}</div>
 ${[['2026-04-10','△ 3,300','未仕訳','日付の差 1 日　金額の差 0 円',1],['2026-04-11','△ 3,400','消耗品費','日付の差 2 日　金額の差 100 円']].map(([d,a,t,s,on])=>`<div class="pick ${on?'on':''}"><span class="rd ${on?'on':''}"></span><span>${d}</span><b style="width:80px;text-align:right">${a}</b><span class="tag">${t}</span><span class="grow"></span><span class="sub sm">${s}</span></div>`).join('')}
-<div class="note in2" style="margin-top:14px">結び付けると、銀行の取引に店名「架空ソフト」が入ります。計上は銀行の取引の 1 回だけです。</div>
+<div class="note in2" style="margin-top:14px">結び付けると、銀行の取引に店名「架空ソフト」を表示します。計上は銀行の取引の 1 回だけです。</div>
 <div class="row end" style="margin-top:16px"><span class="btn">対象外にする</span><span class="btn pri">結び付ける</span></div></div></div>`,{h:470}),
 
 journal:books('仕訳帳',`<h1>仕訳帳</h1>
-<div class="row" style="margin-bottom:8px"><span class="lb">期間</span>${inp('2026-01-01',112)}<span class="sub">〜</span>${inp('2026-12-31',112)}<span class="lb">金額</span>${inp('',76)}<span class="sub">〜</span>${inp('',76)}<span class="lb">取引先</span>${sel('すべて',120)}<span class="lb">科目</span>${sel('すべて',120)}</div>
+<div class="row" style="margin-bottom:8px"><span class="lb">期間</span>${inp('2026-04-01',112)}<span class="sub">〜</span>${inp('2026-04-30',112)}<span class="lb">金額</span>${inp('',76)}<span class="sub">〜</span>${inp('',76)}<span class="lb">取引先</span>${sel('すべて',120)}<span class="lb">科目</span>${sel('すべて',120)}</div>
 <div class="row" style="margin-bottom:10px"><span class="sm"><span class="ck on"></span> 訂正前の仕訳と反対仕訳を隠す</span><span class="grow"></span><span class="btn">CSV</span><span class="btn pri">仕訳を登録</span></div>
 <table><tr><th class="n">番号<th>取引日<th>借方<th>貸方<th class="n">金額<th>摘要<th class="n">証憑</tr>
-${[[7,'2026-04-01','売掛金','売上高','110,000','A-004 開発支援','1'],[12,'2026-04-10','通信費','普通預金','5,500','4 月分 通信費','1',1],[13,'2026-04-10','新聞図書費','事業主借','3,300','技術書','1'],[14,'2026-04-25','地代家賃 ほか 1 行','普通預金','60,000','4 月分 家賃（按分 40%）','1']].map(r=>`<tr class="${r[7]?'on':''}"><td class="n">${r[0]}<td>${r[1]}<td>${r[2]}<td>${r[3]}<td class="n">${r[4]}<td>${r[5]}<td class="n">${r[6]}</tr>`).join('')}</table>
-<div style="border:1px solid var(--line2);border-radius:8px;padding:16px 22px;margin-top:20px"><div class="row"><b style="font-size:16px">仕訳 12　2026-04-10</b><span class="grow"></span><span class="sub sm">入力 2026-05-01 10:20　画面で登録</span></div>
+${[[12,'2026-04-10','通信費','普通預金','5,500','4 月分 通信費','1',1],[13,'2026-04-10','新聞図書費','事業主借','3,300','技術書','1'],[9,'2026-04-15','工具器具備品','普通預金','280,000','作業用 PC','1'],[14,'2026-04-25','地代家賃 ほか 1 行','普通預金','60,000','4 月分 家賃（按分 40%）','1'],[15,'2026-04-30','売掛金','売上高','110,000','A-004 開発支援','1']].map(r=>`<tr class="${r[7]?'on':''}"><td class="n">${r[0]}<td>${r[1]}<td>${r[2]}<td>${r[3]}<td class="n">${r[4]}<td>${r[5]}<td class="n">${r[6]}</tr>`).join('')}</table>
+<div style="border:1px solid var(--line2);border-radius:8px;padding:16px 22px;margin-top:20px"><div class="row"><b style="font-size:16px">仕訳 12　2026-04-10</b><span class="grow"></span><span class="sub sm">入力 2026-06-20 10:20　画面で登録</span></div>
 <table style="margin:8px 0 12px"><tr><td class="sub" style="width:60px">借方<td style="width:200px">通信費<td class="n" style="width:110px">5,500<td><span class="tag">課税 10%</span> <span class="tag">適格請求書</span></tr><tr><td class="sub">貸方<td>普通預金<td class="n">5,500<td></tr></table>
 <div class="kv"><span>もとの取引</span><span><a>事業用口座　2026-04-10　△ 5,500</a></span><span>証憑</span><span><a>receipt.pdf</a></span><span>履歴</span><span>訂正前 <a>仕訳 8</a>　反対仕訳 <a>仕訳 11</a></span></div>
-<div class="row end"><span class="btn">取り消す</span><span class="btn">訂正する</span></div></div>`),
+<div class="row end"><span class="btn">取り消す</span><span class="btn">訂正する</span></div></div>`,{count:10}),
 
 settlement:books('売掛金',`<h1>売掛金の消込</h1>
 <div class="row" style="gap:22px;margin-bottom:14px"><span class="b" style="font-size:16px">2026-05-29　入金 98,790 円</span><span class="sub">カクウシヨウジ</span><span class="lb">取引先</span>${sel('架空商事',150)}</div>
 <table><tr><th><th>請求<th>発生日<th class="n">残高<th class="n">入金から<th class="n">源泉徴収<th class="n">手数料<th class="n">消込の後の残高</tr>
 <tr class="on"><td><span class="ck on"></span><td class="b">A-003<td>2026-03-31<td class="n">110,000<td class="n">${inp('98,790',96,'num')}<td class="n">${inp('10,210',96,'num')}<td class="n">${inp('1,000',84,'num')}<td class="n b">0</tr>
-<tr><td><span class="ck"></span><td>A-004<td>2026-04-01<td class="n">110,000<td class="n">${inp('0',96,'num fix')}<td class="n">${inp('0',96,'num fix')}<td class="n">${inp('0',84,'num fix')}<td class="n">110,000</tr></table>
+<tr><td><span class="ck"></span><td>A-004<td>2026-04-30<td class="n">110,000<td class="n">${inp('0',96,'num fix')}<td class="n">${inp('0',96,'num fix')}<td class="n">${inp('0',84,'num fix')}<td class="n">110,000</tr></table>
 <div class="row" style="justify-content:flex-end;gap:26px;margin:14px 10px"><span>割り当て <b>98,790</b></span><span>入金 <b>98,790</b></span><span>差額 <b>0</b> <span class="tag ok">一致</span></span></div>
 <h2>作られる仕訳</h2>
 <table style="width:640px"><tr><th>借方<th class="n">金額<th style="padding-left:40px">貸方<th class="n">金額</tr><tr><td>普通預金<td class="n">98,790<td style="padding-left:40px">売掛金<td class="n">110,000</tr><tr><td>事業主貸（源泉所得税）<td class="n">10,210<td><td></tr><tr><td>支払手数料<td class="n">1,000<td><td></tr><tr class="sum"><td>合計<td class="n">110,000<td><td class="n">110,000</tr></table>
-<div class="row end" style="margin-top:8px"><span class="btn">やめる</span><span class="btn pri">確定する</span></div>`,{h:520}),
+<div class="row end" style="margin-top:8px"><span class="btn">やめる</span><span class="btn pri">確定する</span></div>`,{count:10,h:520}),
 
 documents:books('証憑',`<h1>証憑</h1>
 <div class="row" style="margin-bottom:14px"><span class="lb">取引日</span>${inp('2026-04-01',112)}<span class="sub">〜</span>${inp('2026-04-30',112)}<span class="lb">金額</span>${inp('',76)}<span class="sub">〜</span>${inp('',76)}<span class="lb">取引先</span>${sel('すべて',120)}<span class="grow"></span><span class="btn pri">ファイルを登録</span></div>
 <div class="split"><div class="l" style="width:660px"><table><tr><th style="padding-left:24px">取引日<th>取引先<th class="n">金額<th>種類<th>受取り方<th>仕訳</tr>
 ${[['2026-04-10','架空通信','5,500','領収書','電子データ','<a>12</a>',1],['2026-04-10','架空書店','3,300','領収書','紙の写し','<a>13</a>'],['2026-04-15','架空ホテル','12,000','領収書','電子データ','<span class="tag wa">なし</span>'],['2026-04-15','架空電機','280,000','領収書','電子データ','<a>9</a>'],['2026-04-25','架空不動産','60,000','請求書','電子データ','<a>14</a>']].map(r=>`<tr class="${r[6]?'on':''}"><td style="padding-left:24px">${r[0]}<td>${r[1]}<td class="n">${r[2]}<td>${r[3]}<td>${r[4]}<td>${r[5]}</tr>`).join('')}</table></div>
-<div class="r" style="background:var(--soft)"><div class="row" style="margin-bottom:10px"><b>receipt.pdf</b><span class="grow"></span><span class="btn s">保存する</span></div>
-<div class="paper"><div style="text-align:center;font-size:19px;font-weight:700;letter-spacing:.4em">領収書</div><div style="margin-top:18px">架空 太郎 様</div><div style="font-size:24px;font-weight:700;border-bottom:1px solid;margin:10px 0 12px;padding-bottom:4px">5,500 円</div><div class="sm">但し 4 月分 通信料として<br>2026 年 4 月 10 日</div><div class="sm" style="margin-top:14px">内訳　税抜 5,000 円　消費税 (10%) 500 円</div><div class="sm" style="text-align:right;margin-top:22px">架空通信株式会社<br>登録番号 T0000000000000</div></div></div></div>`,{h:500}),
+<div class="r" style="background:var(--soft)"><div class="row" style="margin-bottom:10px"><b>receipt.pdf</b><span class="grow"></span><span class="btn s">ダウンロード</span></div>
+<div class="paper"><div style="text-align:center;font-size:19px;font-weight:700;letter-spacing:.4em">領収書</div><div style="margin-top:18px">架空 太郎 様</div><div style="font-size:24px;font-weight:700;border-bottom:1px solid;margin:10px 0 12px;padding-bottom:4px">5,500 円</div><div class="sm">但し 4 月分 通信料として<br>2026 年 4 月 10 日</div><div class="sm" style="margin-top:14px">内訳　税抜 5,000 円　消費税 (10%) 500 円</div><div class="sm" style="text-align:right;margin-top:22px">架空通信株式会社<br>登録番号 T0000000000000</div></div></div></div>`,{count:10,h:500}),
 
 assets:books('固定資産',`<div class="row" style="margin-bottom:14px"><h1 style="margin:0">固定資産</h1><span class="grow"></span></div>
 <table><tr><th>名前<th>使用開始<th class="n">取得価額<th>処理<th class="n">耐用年数<th class="n">本年の償却費<th class="n">必要経費<th class="n">期末の残高</tr>
 <tr><td class="b">作業用 PC<td>2026-04-15<td class="n">280,000<td>特例で全額<td class="n">—<td class="n">280,000<td class="n">280,000<td class="n">0</tr></table>
 <div style="border:1px solid var(--line2);border-radius:8px;padding:18px 22px;margin-top:22px"><h2>資産を登録</h2>
-<div class="grid" style="grid-template-columns:100px 230px 116px 1fr"><span class="lb">名前</span>${inp('作業机',230)}<span class="lb">科目</span>${sel('工具器具備品',200)}<span class="lb">取得日</span>${inp('2026-06-20',130)}<span class="lb">使用開始日</span>${inp('2026-07-01',130)}<span class="lb">取得価額</span>${inp('150,000',130,'num')}<span class="lb">事業で使う割合</span><span>${inp('80',64,'num')} %</span></div>
+<div class="grid" style="grid-template-columns:100px 230px 116px 1fr"><span class="lb">名前</span>${inp('作業机',230)}<span class="lb">科目</span>${sel('工具器具備品',200)}<span class="lb">取得日</span>${inp('2026-06-20',130)}<span class="lb">使用開始日</span>${inp('2026-07-01',130)}<span class="lb">取得価額</span>${inp('150,000',130,'num')}<span class="lb">事業で使う割合</span><span>${inp('80',64,'num')} %</span><span class="lb">数量</span>${inp('1',64,'num')}</div>
 <h2>処理</h2>
 <div class="pick"><span class="rd"></span><b>特例で全額を経費にする</b><span class="sub sm">青色申告だけ。今年の残りの限度額 2,720,000 円</span></div>
 <div class="pick"><span class="rd"></span><b>一括償却資産</b><span class="sub sm">3 年で 3 分の 1 ずつ</span></div>
@@ -112,7 +113,7 @@ assets:books('固定資産',`<div class="row" style="margin-bottom:14px"><h1 sty
 <div class="row end"><span class="btn">やめる</span><span class="btn pri">登録する</span></div></div>`),
 
 balance:books('帳票',`<h1>帳票</h1><div class="tabs"><span class="on">貸借対照表</span><span>損益計算書</span><span>資産推移</span><span>総勘定元帳</span></div>
-<div class="row" style="margin-bottom:16px"><span class="lb">日付</span>${inp('2026-06-30',124)}<span class="tag ok">貸借 一致</span><span class="grow"></span><span class="btn">CSV</span></div>
+<div class="row" style="margin-bottom:16px"><span class="lb">日付</span>${inp('2026-06-30',124)}<span class="tag ok">貸借 一致</span></div>
 <div style="display:flex;gap:40px"><table style="flex:1;align-self:flex-start"><tr><th>資産の部<th></tr>${[['普通預金','1,220,000'],['売掛金','220,000'],['工具器具備品','430,000'],['事業主貸','130,000']].map(([a,b])=>`<tr><td>${a}<td class="n"><a>${b}</a></tr>`).join('')}<tr><td>&nbsp;<td></tr><tr class="sum"><td>合計<td class="n">2,000,000</tr></table>
 <table style="flex:1;align-self:flex-start"><tr><th>負債・資本の部<th></tr>${[['未払金','100,000'],['元入金','800,000'],['事業主借','100,000'],['所得（青色申告特別控除の前）','1,000,000']].map(([a,b])=>`<tr><td>${a}<td class="n"><a>${b}</a></tr>`).join('')}<tr><td>&nbsp;<td></tr><tr class="sum"><td>合計<td class="n">2,000,000</tr></table></div>
 <p class="sub sm" style="margin-top:20px">金額を選ぶと、もとになった仕訳の一覧に移ります。</p>`,{h:470}),
@@ -138,7 +139,7 @@ inputs:filing(2,`<h2>対応していないものの確認</h2>
 <table>${[['土地建物の譲渡、山林、退職の所得がありますか','ない','ある'],['住宅ローン控除など、配当控除のほかの税額控除を受けますか','受けない','受ける']].map(([q,a,b])=>`<tr><td>${q}<td style="width:260px"><span class="rd on"></span> ${a}　　<span class="rd"></span> ${b}</tr>`).join('')}</table>
 <h2 style="margin-top:26px">所得控除</h2>
 <table><tr><th style="width:210px">種類<th>支払先<th class="n" style="width:150px">支払った額<th style="width:250px">証明書</tr>
-${[['社会保険料','架空市 国民健康保険','212,000','<a>kokuho.pdf</a>'],['社会保険料','国民年金','208,000','<a>nenkin.pdf</a>'],['生命保険料（新契約）','架空生命','96,000','<a>seiho.pdf</a>'],['寄附金（ふるさと納税）','架空町','30,000','<span class="btn s">ファイルを付ける</span>']].map(r=>`<tr><td>${r[0]}<td>${r[1]}<td class="n">${inp(r[2],110,'num')}<td>${r[3]}</tr>`).join('')}</table>
+${[['社会保険料','架空市 国民健康保険','206,190','<a>kokuho.pdf</a>'],['社会保険料','国民年金','213,810','<a>nenkin.pdf</a>'],['生命保険料（新契約）','架空生命','96,000','<a>seiho.pdf</a>'],['寄附金（ふるさと納税）','架空町','30,000','<span class="btn s">ファイルを付ける</span>']].map(r=>`<tr><td>${r[0]}<td>${r[1]}<td class="n">${inp(r[2],110,'num')}<td>${r[3]}</tr>`).join('')}</table>
 <div class="row" style="margin-top:12px"><span class="btn">控除を足す</span></div>
 <h2 style="margin-top:26px">予定納税と、前年までの損失</h2><div class="row"><span class="lb">予定納税額</span>${inp('0',110,'num')}<span class="lb" style="margin-left:20px">繰り越した損失</span><span>なし</span><span class="btn s">登録する</span></div>
 <div class="row end" style="margin-top:14px"><span class="btn pri">計算の確認へ</span></div>`),
