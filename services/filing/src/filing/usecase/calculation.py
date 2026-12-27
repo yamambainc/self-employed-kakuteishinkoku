@@ -403,7 +403,7 @@ def calculate(ctx: Context, year: int) -> Calculation:
         input_hash=found.input_hash,
         rows=_rows(found),
         balance_amount=r.settlement.payable or -r.settlement.refundable,
-        blue_deduction_conditions=_conditions(ctx, found),
+        blue_deduction_conditions=conditions(ctx, found),
         losses_carried_forward=[
             LossLeft(origin_year=x.origin_year, kind=x.kind.value, amount=amount)
             for x, amount in (
@@ -575,7 +575,7 @@ _CONDITIONS = {
 }
 
 
-def _conditions(ctx: Context, found: Calculated) -> list[Premise]:
+def conditions(ctx: Context, found: Calculated) -> list[Premise]:
     data = found.data
     if data.closing.return_type is tax.ReturnType.WHITE:
         return []

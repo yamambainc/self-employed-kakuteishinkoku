@@ -15,16 +15,13 @@
 ```mermaid
 erDiagram
   filing_year ||--o{ closing_import : has
-  filing_year ||--o{ other_income : has
-  filing_year ||--o{ deduction_item : has
-  filing_year ||--o{ family_member : has
+  filing_year ||--o{ filing_input : has
   filing_year ||--o{ calculation_run : has
   closing_import ||--o{ calculation_run : has
   calculation_run ||--o{ loss_carryover : has
   loss_carryover ||--o{ loss_carryover_usage : has
   document ||--o{ document_link : has
-  other_income ||--o{ document_link : has
-  deduction_item ||--o{ document_link : has
+  filing_input ||--o{ document_link : has
   loss_carryover ||--o{ document_link : has
   document ||--o| generated_report : has
   closing_import ||--o{ generated_report : has

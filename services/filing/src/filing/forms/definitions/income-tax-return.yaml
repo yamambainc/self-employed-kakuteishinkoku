@@ -1,0 +1,275 @@
+# 令和 8 年分。欄と要素の対応は、帳票フィールド仕様書の KOA020 Ver24.0 による
+report: income-tax-return
+title: 所得税及び復興特別所得税の確定申告書
+form: KOA020
+version: 24
+year_from: 2026
+# 防衛特別所得税の欄が増えるので、2027 年分からは別の様式になる
+year_to: 2026
+pages:
+  - title: 第一表
+    items:
+      - {label: 税務署名, tag: ABA00030, format: TEXT, value: person.tax_office, required: true}
+      - {label: 郵便番号, tag: ABA00080, format: TEXT, value: person.postal_code, required: true}
+      - {label: 納税地, tag: ABA00090, format: TEXT, value: person.address, required: true}
+      - {label: 1 月 1 日の住所, tag: ABA00120, format: TEXT, value: person.january_address, required: true}
+      - {label: フリガナ, tag: ABA00130, format: TEXT, value: person.name_kana, required: true}
+      - {label: 氏名, tag: ABA00140, format: TEXT, value: person.name, required: true}
+      - {label: 職業, tag: ABA00160, format: TEXT, value: person.occupation}
+      - {label: 屋号・雅号, tag: ABA00170, format: TEXT, value: business.trade_name}
+      - {label: 生年月日, tag: ABA00200, format: DATE, value: person.birth_date, required: true}
+      - {label: 電話番号, tag: ABA00220, format: TEXT, value: person.phone}
+      - {code: G03, label: 青色, tag: ABA00240, format: CODE, value: flags.blue}
+      - {code: G04, label: 分離, tag: ABA00250, format: CODE, value: flags.separate}
+      - {code: G06, label: 損失, tag: ABA00253, format: CODE, value: flags.loss}
+      - {code: G09, label: 収入 事業（営業等）の区分, tag: ABB00025, format: CODE, value: flags.bookkeeping}
+      - {code: G28, label: ㋐ 収入 事業（営業等）, tag: ABB00030, value: incomes.business_revenue, total: true}
+      - {code: G30, label: ㋒ 収入 不動産, tag: ABB00050, value: revenues.REAL_ESTATE}
+      - {code: G31, label: ㋓ 収入 配当, tag: ABB00070, value: revenues.DIVIDEND}
+      - {code: G32, label: ㋔ 収入 給与, tag: ABB00080, value: revenues.SALARY}
+      - {code: G33, label: ㋕ 収入 雑（公的年金等）, tag: ABB00100, value: revenues.PUBLIC_PENSION}
+      - {code: G34, label: ㋖ 収入 雑（業務）, tag: ABB00105, value: revenues.MISC_BUSINESS}
+      - {code: G35, label: ㋗ 収入 雑（その他）, tag: ABB00110, value: revenues.MISC_OTHER}
+      - {code: G36, label: ㋘ 収入 総合譲渡（短期）, tag: ABB00130, value: incomes.transfer_short}
+      - {code: G37, label: ㋙ 収入 総合譲渡（長期）, tag: ABB00180, value: incomes.transfer_long}
+      - {code: G38, label: ㋚ 収入 一時, tag: ABB00230, value: incomes.occasional}
+      - {code: G39, label: ① 所得 事業（営業等）, tag: ABB00300, value: incomes.business, total: true}
+      - {code: G41, label: ③ 所得 不動産, tag: ABB00340, value: incomes.real_estate}
+      - {code: G42, label: ④ 所得 利子, tag: ABB00350, value: incomes.interest}
+      - {code: G43, label: ⑤ 所得 配当, tag: ABB00360, value: incomes.dividend}
+      - {code: G44, label: ⑥ 所得 給与, tag: ABB00370, value: incomes.salary}
+      - {code: G45, label: ⑦ 所得 雑（公的年金等）, tag: ABB01060, value: incomes.public_pension}
+      - {code: G46, label: ⑧ 所得 雑（業務）, tag: ABB01090, value: incomes.misc_business}
+      - {code: G47, label: ⑨ 所得 雑（その他）, tag: ABB01120, value: incomes.misc_other}
+      - {code: G48, label: ⑩ 所得 雑の計, tag: ABB01130, value: incomes.misc, total: true}
+      - {code: G49, label: ⑪ 所得 総合譲渡・一時, tag: ABB00400, value: netting.transfer_and_occasional}
+      - {code: G50, label: ⑫ 所得 合計, tag: ABB00410, value: netting.total, total: true}
+      - {code: G51, label: ⑬ 社会保険料控除, tag: ABB00450, value: deductions.social_insurance}
+      - {code: G52, label: ⑭ 小規模企業共済等掛金控除, tag: ABB00460, value: deductions.mutual_aid}
+      - {code: G53, label: ⑮ 生命保険料控除, tag: ABB00470, value: deductions.life_insurance}
+      - {code: G54, label: ⑯ 地震保険料控除, tag: ABB00480, value: deductions.earthquake_insurance}
+      - {label: 寡婦、ひとり親控除の区分, tag: ABB00495, format: CODE, value: flags.single_parent}
+      - {code: G55, label: ⑰⑱ 寡婦、ひとり親控除, tag: ABB00500, value: deductions.widow_or_single_parent}
+      - {code: G56, label: ⑲⑳ 勤労学生、障害者控除, tag: ABB00510, value: deductions.student_and_disability}
+      - {label: 配偶者（特別）控除の区分 1, tag: ABB00515, format: CODE, value: flags.special_spouse}
+      - {code: G57, label: ㉑㉒ 配偶者（特別）控除, tag: ABB00520, value: deductions.spouse}
+      - {code: G58, label: ㉓ 扶養控除, tag: ABB00540, value: deductions.dependent}
+      - {label: 特定親族特別控除の人数, tag: ABB00546, format: NUMBER, value: flags.specific_relatives}
+      - {code: G110, label: ㉔ 特定親族特別控除, tag: ABB00548, value: deductions.specific_relative}
+      - {code: G59, label: ㉕ 基礎控除, tag: ABB00550, value: deductions.basic, total: true}
+      - {code: G60, label: ㉖ ⑬から㉕までの計, tag: ABB00555, value: deductions.subtotal, total: true}
+      - {code: G61, label: ㉗ 雑損控除, tag: ABB00430, value: deductions.casualty}
+      - {label: 医療費控除の区分, tag: ABB00435, format: CODE, value: flags.self_medication}
+      - {code: G62, label: ㉘ 医療費控除, tag: ABB00440, value: deductions.medical}
+      - {code: G63, label: ㉙ 寄附金控除, tag: ABB00490, value: deductions.donation}
+      - {code: G64, label: ㉚ 所得控除の合計, tag: ABB00560, value: deductions.total, total: true}
+      - {code: G65, label: ㉛ 課税される所得金額, tag: ABB00580, value: first.taxable, total: true}
+      - {label: ㉜ 上の㉛に対する税額 又は第三表の 94, tag: ABB00590, value: tax.calculated, total: true}
+      - {label: ㉝ 配当控除, tag: ABB00600, value: tax.dividend_credit}
+      - {label: ㊷ 差引所得税額, tag: ABB00670, value: tax.after_credits, total: true}
+      - {label: ㊹ 再差引所得税額, tag: ABB01010, value: tax.after_credits, total: true}
+      - {label: ㊺ 復興特別所得税額, tag: ABB01020, value: tax.reconstruction, total: true}
+      - {label: ㊻ 所得税等の額, tag: ABB01030, value: tax.total, total: true}
+      - {label: ㊾ 源泉徴収税額, tag: ABB00710, value: settlement.withheld}
+      - {label: ㊿ 申告納税額, tag: ABB00720, value: settlement.declared, total: true}
+      - {label: 51 予定納税額, tag: ABB00730, value: settlement.prepaid}
+      - {label: 52 納める税金, tag: ABB00750, value: settlement.payable}
+      - {code: G82, label: 53 還付される税金, tag: ABB00760, value: settlement.refundable}
+      - {label: 56 公的年金等以外の合計所得金額, tag: ABB00775, value: first.income_except_pension}
+      - {code: G86, label: 57 配偶者の合計所得金額, tag: ABB00780, value: first.spouse_income}
+      - {code: G87, label: 58 専従者給与（控除）額の合計額, tag: ABB00790, value: first.family_salary}
+      - {code: G88, label: 59 青色申告特別控除額, tag: ABB00800, value: incomes.blue_special_deduction}
+      - {label: 60 雑所得・一時所得等の源泉徴収税額の合計額, tag: ABB00810, value: settlement.misc_and_occasional_withheld}
+      - {code: G90, label: 61 未納付の源泉徴収税額, tag: ABB00820, value: settlement.unpaid_withheld}
+      - {code: G91, label: 62 本年分で差し引く繰越損失額, tag: ABB00830, value: first.carryover}
+      - {label: 還付金の受取場所, tag: ABB00950, format: TEXT, value: person.refund_account}
+      - {label: 税理士署名, tag: ABZ40060, format: TEXT, value: business.accountant_name}
+  - title: 第二表
+    items:
+      - label: 所得の内訳
+        tag: ABD00010
+        rows: details.withheld
+        max: 4
+        fields:
+          - {label: 所得の種類, tag: ABD00020, format: TEXT, value: kind}
+          - {label: 種目, tag: ABD00025, format: TEXT, value: description}
+          - {label: 支払者の法人番号又は所在地, tag: ABD00030, format: TEXT, value: place}
+          - {label: 支払者の名称, tag: ABD00040, format: TEXT, value: name}
+          - {label: 収入金額, tag: ABD00050, value: revenue}
+          - {label: 源泉徴収税額, tag: ABD00060, value: withheld}
+      - {label: 所得の内訳 源泉徴収税額の合計額, tag: ABD00070, value: settlement.withheld}
+      - label: 総合課税の譲渡所得・一時所得
+        tag: ABX00000
+        rows: details.gains
+        max: 2
+        fields:
+          - {label: 所得の種類, tag: ABX00250, format: TEXT, value: kind}
+          - {label: 収入金額, tag: ABX00260, value: revenue}
+          - {label: 必要経費等, tag: ABX00290, value: expense}
+          - {label: 差引金額, tag: ABX00310, value: difference}
+      - {label: 特例適用条文等, tag: ABF00000, format: TEXT, value: details.special_provision}
+      - label: 社会保険料・小規模企業共済等掛金
+        tag: ABH00120
+        rows: details.premiums
+        max: 3
+        fields:
+          - {label: 種類, tag: ABH00130, format: TEXT, value: name}
+          - {label: 支払保険料等の計, tag: ABH00140, value: amount}
+          - {label: うち年末調整等以外, tag: ABH00580, value: amount}
+      - {label: 新生命保険料, tag: ABH00215, value: premiums.LIFE_NEW}
+      - {label: 新生命保険料のうち年末調整等以外, tag: ABH00217, value: premiums.LIFE_NEW}
+      - {label: 旧生命保険料, tag: ABH00220, value: premiums.LIFE_OLD}
+      - {label: 旧生命保険料のうち年末調整等以外, tag: ABH00222, value: premiums.LIFE_OLD}
+      - {label: 新個人年金保険料, tag: ABH00225, value: premiums.PENSION_NEW}
+      - {label: 新個人年金保険料のうち年末調整等以外, tag: ABH00227, value: premiums.PENSION_NEW}
+      - {label: 旧個人年金保険料, tag: ABH00230, value: premiums.PENSION_OLD}
+      - {label: 旧個人年金保険料のうち年末調整等以外, tag: ABH00232, value: premiums.PENSION_OLD}
+      - {label: 介護医療保険料, tag: ABH00235, value: premiums.MEDICAL_CARE}
+      - {label: 介護医療保険料のうち年末調整等以外, tag: ABH00237, value: premiums.MEDICAL_CARE}
+      - {label: 地震保険料, tag: ABH00250, value: premiums.EARTHQUAKE}
+      - {label: 地震保険料のうち年末調整等以外, tag: ABH00255, value: premiums.EARTHQUAKE}
+      - {label: 旧長期損害保険料, tag: ABH00260, value: premiums.OLD_LONG_TERM}
+      - {label: 旧長期損害保険料のうち年末調整等以外, tag: ABH00265, value: premiums.OLD_LONG_TERM}
+      - {label: 雑損控除 損害金額, tag: ABH00050, value: casualty.amount}
+      - {label: 雑損控除 保険金などで補填される金額, tag: ABH00060, value: casualty.reimbursed}
+      - {label: 雑損控除 差引損失額のうち災害関連支出の金額, tag: ABH00070, value: casualty.disaster_related}
+      - {label: 寄附先の所在地, tag: ABH00280, format: TEXT, value: donation.address}
+      - {label: 寄附先の名称, tag: ABH00290, format: TEXT, value: donation.name}
+      - {label: 寄附金, tag: ABH00300, value: premiums.DONATION}
+      - {label: 本人 寡婦, tag: ABH00350, format: CODE, value: flags.widow}
+      - {label: 本人 ひとり親, tag: ABH00365, format: CODE, value: flags.single_parent}
+      - {label: 本人 勤労学生, tag: ABH00380, format: CODE, value: flags.working_student}
+      - {label: 本人 障害者, tag: ABH00610, format: CODE, value: flags.disabled}
+      - {label: 本人 特別障害者, tag: ABH00620, format: CODE, value: flags.special_disabled}
+      - {label: 配偶者 氏名, tag: ABY00020, format: TEXT, value: spouse.name}
+      - {label: 配偶者 生年月日, tag: ABY00040, format: DATE, value: spouse.birth_date}
+      - {label: 配偶者 障害者, tag: ABY00060, format: CODE, value: spouse.disabled}
+      - {label: 配偶者 特別障害者, tag: ABY00070, format: CODE, value: spouse.special_disabled}
+      - {label: 配偶者 別居, tag: ABY00130, format: CODE, value: spouse.lives_apart}
+      - label: 親族
+        tag: ABY00150
+        rows: details.relatives
+        max: 4
+        fields:
+          - {label: 氏名, tag: ABY00160, format: TEXT, value: name}
+          - {label: 続柄, tag: ABY00180, format: TEXT, value: relation}
+          - {label: 生年月日, tag: ABY00190, format: DATE, value: birth_date}
+          - {label: 障害者, tag: ABY00210, format: CODE, value: disabled}
+          - {label: 特別障害者, tag: ABY00220, format: CODE, value: special_disabled}
+          - {label: 16 歳未満, tag: ABY00270, format: CODE, value: under_16}
+          - {label: 別居, tag: ABY00280, format: CODE, value: lives_apart}
+      - label: 事業専従者
+        tag: ABE00010
+        rows: details.employees
+        max: 2
+        fields:
+          - {label: 氏名, tag: ABE00020, format: TEXT, value: name}
+          - {label: 生年月日, tag: ABE00030, format: DATE, value: birth_date}
+          - {label: 続柄, tag: ABE00040, format: TEXT, value: relation}
+          - {label: 従事月数・程度・仕事の内容, tag: ABE00060, format: TEXT, value: work}
+          - {label: 専従者給与（控除）額, tag: ABE00070, value: amount}
+      - {code: G36, label: 給与・公的年金等以外の所得に係る住民税の徴収方法, tag: ABI00010, format: CODE, value: local.collection}
+      - {label: 別居の者の氏名, tag: ABI00030, format: TEXT, value: local.apart_name}
+      - {label: 別居の者の住所, tag: ABI00040, format: TEXT, value: local.apart_address}
+      - {code: G32, label: 都道府県、市区町村への寄附（特例控除対象）, tag: ABI00240, value: donation.HOMETOWN}
+      - {code: G37, label: 共同募金、日赤その他の寄附, tag: ABI00250, value: donation.COMMUNITY_CHEST}
+      - {label: 都道府県条例指定寄附, tag: ABI00270, value: donation.PREFECTURE}
+      - {label: 市区町村条例指定寄附, tag: ABI00280, value: donation.CITY}
+      - {code: G47, label: 事業税 非課税所得などの所得金額, tag: ABI00140, value: local.exempt_amount}
+      - {label: 事業税 不動産所得から差し引いた青色申告特別控除額, tag: ABI00170, value: incomes.blue_special_deduction_real_estate}
+      - {code: G49, label: 事業税 前年中の開（廃）業, tag: ABI00200, format: CODE, value: local.opened_or_closed}
+      - {code: U01, label: 事業税 開（廃）業の月日, tag: ABI00210, format: DAY, value: local.opened_or_closed_on}
+      - {code: G52, label: 事業税 他都道府県の事務所等, tag: ABI00220, format: CODE, value: local.other_prefecture}
+  - title: 第三表（分離課税用）
+    when: flags.separate
+    items:
+      - {label: ㋠ 収入 一般株式等の譲渡, tag: ABL00125, value: revenues.GENERAL_STOCK}
+      - {label: ㋡ 収入 上場株式等の譲渡, tag: ABL00130, value: revenues.LISTED_STOCK}
+      - {label: ㋢ 収入 上場株式等の配当等, tag: ABL00137, value: revenues.LISTED_DIVIDEND}
+      - {label: ㋣ 収入 先物取引, tag: ABL00160, value: revenues.FUTURES}
+      - {label: 72 所得 一般株式等の譲渡, tag: ABL00305, value: incomes.general_stock}
+      - {label: 73 所得 上場株式等の譲渡, tag: ABL00310, value: incomes.listed_stock}
+      - {label: 74 所得 上場株式等の配当等, tag: ABL00325, value: incomes.listed_dividend}
+      - {label: 75 所得 先物取引, tag: ABL00350, value: incomes.futures}
+      - {label: ⑫ 総合課税の合計額, tag: ABL00440, value: netting.total, total: true}
+      - {label: ㉚ 所得から差し引かれる金額, tag: ABL00450, value: deductions.total, total: true}
+      - {code: G43, label: 78 課税所得 ⑫対応分, tag: ABL00470, value: tax.taxable, total: true}
+      - {label: 81 課税所得 72・73 対応分, tag: ABL00500, value: separate.taxable_stock}
+      - {label: 82 課税所得 74 対応分, tag: ABL00505, value: separate.taxable_dividend}
+      - {label: 83 課税所得 75 対応分, tag: ABL00510, value: separate.taxable_futures}
+      - {code: G51, label: 86 税額 78 対応分, tag: ABL00550, value: tax.comprehensive_tax, total: true}
+      - {label: 89 税額 81 対応分, tag: ABL00580, value: separate.tax_stock}
+      - {label: 90 税額 82 対応分, tag: ABL00585, value: separate.tax_dividend}
+      - {label: 91 税額 83 対応分, tag: ABL00590, value: separate.tax_futures}
+      - {code: G59, label: 94 税額の合計, tag: ABL00620, value: tax.calculated, total: true}
+      - {label: 95 株式等 本年分で差し引く繰越損失額, tag: ABL00920, value: used.stock}
+      - {label: 96 株式等 翌年以後に繰り越す損失の金額, tag: ABL00930, value: left.LISTED_STOCK}
+      - {label: 97 配当等 本年分で差し引く繰越損失額, tag: ABL00937, value: used.dividend}
+      - {label: 98 先物取引 本年分で差し引く繰越損失額, tag: ABL00950, value: used.futures}
+      - {label: 99 先物取引 翌年以後に繰り越す損失の金額, tag: ABL00960, value: left.FUTURES}
+  - title: 第四表（一）（損失申告用）
+    when: flags.loss
+    items:
+      - {label: 67 経常所得, tag: ABN00030, value: loss_form.ordinary, total: true}
+      - {label: 69 総合譲渡（短期）, tag: ABN00200, value: loss_form.transfer_short}
+      - {label: 71 総合譲渡（長期）, tag: ABN00360, value: loss_form.transfer_long}
+      - {label: 72 一時, tag: ABN00410, value: loss_form.occasional}
+      - {label: 収入 一般株式等の譲渡, tag: ABN01610, value: revenues.GENERAL_STOCK}
+      - {label: 75 一般株式等の譲渡, tag: ABN01620, value: incomes.general_stock}
+      - {label: 収入 上場株式等の譲渡, tag: ABN00620, value: revenues.LISTED_STOCK}
+      - {label: 76 上場株式等の譲渡, tag: ABN00630, value: incomes.listed_stock}
+      - {label: 収入 上場株式等の配当等, tag: ABN01560, value: revenues.LISTED_DIVIDEND}
+      - {label: 77 上場株式等の配当等, tag: ABN01590, value: incomes.listed_dividend}
+      - {label: 収入 先物取引, tag: ABN00680, value: revenues.FUTURES}
+      - {label: 78 先物取引, tag: ABN00690, value: incomes.futures}
+      - {label: 通算前 経常所得, tag: ABN00810, value: loss_form.ordinary, total: true}
+      - {label: 通算前 総合譲渡（短期）, tag: ABN00860, value: loss_form.transfer_short}
+      - {label: 通算前 総合譲渡（長期）, tag: ABN00890, value: loss_form.transfer_long}
+      - {label: 通算前 一時, tag: ABN00900, value: loss_form.occasional}
+      - {label: 損失額又は所得金額 経常所得, tag: ABN01390, value: netting.ordinary, total: true}
+      - {label: 損失額又は所得金額 総合譲渡（短期）, tag: ABN01440, value: netting.transfer_short}
+      - {label: 損失額又は所得金額 総合譲渡・一時, tag: ABN01470, value: netting.transfer_and_occasional}
+      - {label: 81 損失額又は所得金額の合計額, tag: ABN01520, value: loss_form.total, total: true}
+  - title: 第四表（二）（損失申告用）
+    when: flags.loss
+    items:
+      - {code: G01, label: 82 青色申告者の損失の金額, tag: ABP00020, value: new.NET_LOSS}
+      - {label: 3 年前 青色 前年分までに引ききれなかった損失額, tag: ABP00500, value: past.y3.blue.before}
+      - {label: 3 年前 青色 本年分で差し引く損失額, tag: ABP00870, value: past.y3.blue.used}
+      - {label: 3 年前 白色（変動所得）前年分までに引ききれなかった損失額, tag: ABP00530, value: past.y3.variable.before}
+      - {label: 3 年前 白色（変動所得）本年分で差し引く損失額, tag: ABP00900, value: past.y3.variable.used}
+      - {label: 3 年前 白色（被災事業用資産）前年分までに引ききれなかった損失額, tag: ABP00550, value: past.y3.disaster.before}
+      - {label: 3 年前 白色（被災事業用資産）本年分で差し引く損失額, tag: ABP00920, value: past.y3.disaster.used}
+      - {label: 3 年前 雑損失 前年分までに引ききれなかった損失額, tag: ABP00580, value: past.y3.casualty.before}
+      - {label: 3 年前 雑損失 本年分で差し引く損失額, tag: ABP00950, value: past.y3.casualty.used}
+      - {label: 2 年前 青色 前年分までに引ききれなかった損失額, tag: ABP00620, value: past.y2.blue.before}
+      - {label: 2 年前 青色 本年分で差し引く損失額, tag: ABP00990, value: past.y2.blue.used}
+      - {label: 2 年前 青色 翌年分以後に繰り越す損失額, tag: ABP01240, value: past.y2.blue.after}
+      - {label: 2 年前 白色（変動所得）前年分までに引ききれなかった損失額, tag: ABP00650, value: past.y2.variable.before}
+      - {label: 2 年前 白色（変動所得）本年分で差し引く損失額, tag: ABP01020, value: past.y2.variable.used}
+      - {label: 2 年前 白色（変動所得）翌年分以後に繰り越す損失額, tag: ABP01270, value: past.y2.variable.after}
+      - {label: 2 年前 白色（被災事業用資産）前年分までに引ききれなかった損失額, tag: ABP00670, value: past.y2.disaster.before}
+      - {label: 2 年前 白色（被災事業用資産）本年分で差し引く損失額, tag: ABP01040, value: past.y2.disaster.used}
+      - {label: 2 年前 白色（被災事業用資産）翌年分以後に繰り越す損失額, tag: ABP01290, value: past.y2.disaster.after}
+      - {label: 2 年前 雑損失 前年分までに引ききれなかった損失額, tag: ABP00700, value: past.y2.casualty.before}
+      - {label: 2 年前 雑損失 本年分で差し引く損失額, tag: ABP01070, value: past.y2.casualty.used}
+      - {label: 2 年前 雑損失 翌年分以後に繰り越す損失額, tag: ABP01320, value: past.y2.casualty.after}
+      - {label: 前年 青色 前年分までに引ききれなかった損失額, tag: ABP00740, value: past.y1.blue.before}
+      - {label: 前年 青色 本年分で差し引く損失額, tag: ABP01110, value: past.y1.blue.used}
+      - {label: 前年 青色 翌年分以後に繰り越す損失額, tag: ABP01360, value: past.y1.blue.after}
+      - {label: 前年 白色（変動所得）前年分までに引ききれなかった損失額, tag: ABP00770, value: past.y1.variable.before}
+      - {label: 前年 白色（変動所得）本年分で差し引く損失額, tag: ABP01140, value: past.y1.variable.used}
+      - {label: 前年 白色（変動所得）翌年分以後に繰り越す損失額, tag: ABP01390, value: past.y1.variable.after}
+      - {label: 前年 白色（被災事業用資産）前年分までに引ききれなかった損失額, tag: ABP00790, value: past.y1.disaster.before}
+      - {label: 前年 白色（被災事業用資産）本年分で差し引く損失額, tag: ABP01160, value: past.y1.disaster.used}
+      - {label: 前年 白色（被災事業用資産）翌年分以後に繰り越す損失額, tag: ABP01410, value: past.y1.disaster.after}
+      - {label: 前年 雑損失 前年分までに引ききれなかった損失額, tag: ABP00820, value: past.y1.casualty.before}
+      - {label: 前年 雑損失 本年分で差し引く損失額, tag: ABP01190, value: past.y1.casualty.used}
+      - {label: 前年 雑損失 翌年分以後に繰り越す損失額, tag: ABP01440, value: past.y1.casualty.after}
+      - {label: 90 株式等の譲渡所得等から差し引く損失額, tag: ABP01194, value: used.stock}
+      - {label: 91 上場株式等の配当所得等から差し引く損失額, tag: ABP01195, value: used.dividend}
+      - {label: 92 先物取引に係る雑所得等から差し引く損失額, tag: ABP01197, value: used.futures}
+      - {label: 93 雑損控除などの計算で使用する所得金額の合計額, tag: ABP01445, value: loss_form.income_for_deductions}
+      - {label: 94 翌年以後に繰り越される本年分の雑損失の金額, tag: ABP01520, value: new.CASUALTY_LOSS}
+      - {label: 95 翌年以後に繰り越される株式等に係る譲渡損失の金額, tag: ABP01530, value: left.LISTED_STOCK}
+      - {label: 96 翌年以後に繰り越される先物取引に係る損失の金額, tag: ABP01540, value: left.FUTURES}

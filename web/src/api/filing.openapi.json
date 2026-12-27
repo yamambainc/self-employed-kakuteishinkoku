@@ -1818,6 +1818,628 @@
         }
       }
     },
+    "/api/filing/v1/filing-years/{year}/finalization-check": {
+      "get": {
+        "tags": [
+          "確定と書類"
+        ],
+        "summary": "確定の前の検査",
+        "operationId": "checkFinalization",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinalizationCheck"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/filing-years/{year}/finalize": {
+      "post": {
+        "tags": [
+          "確定と書類"
+        ],
+        "summary": "申告の確定",
+        "operationId": "finalizeFiling",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinalizeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinalizeResult"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/filing-years/{year}/unfinalize": {
+      "post": {
+        "tags": [
+          "確定と書類"
+        ],
+        "summary": "確定の解除",
+        "operationId": "unfinalizeFiling",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnfinalizeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinalizeResult"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/filing-years/{year}/reports": {
+      "get": {
+        "tags": [
+          "確定と書類"
+        ],
+        "summary": "書類の一覧と状態",
+        "operationId": "listReports",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "確定と書類"
+        ],
+        "summary": "確定した書類の保存のやり直し",
+        "operationId": "saveReports",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/filing-years/{year}/reports/{report}.pdf": {
+      "get": {
+        "tags": [
+          "確定と書類"
+        ],
+        "summary": "申告の控え",
+        "operationId": "getReportPdf",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "blue-return",
+                "income-expense-statement",
+                "income-tax-return"
+              ],
+              "type": "string",
+              "title": "Report"
+            }
+          },
+          {
+            "name": "acknowledged_closing_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "NOT_IMPORTED",
+                    "UP_TO_DATE",
+                    "UP_TO_DATE_SAME_CONTENT",
+                    "NEWER_AVAILABLE",
+                    "WITHDRAWN",
+                    "NOT_FOUND",
+                    "TRIAL_CURRENT",
+                    "TRIAL_OUTDATED",
+                    "FINAL_AVAILABLE",
+                    "UNKNOWN"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "確認した、決算サービスとの照合の結果",
+              "title": "Acknowledged Closing Status"
+            },
+            "description": "確認した、決算サービスとの照合の結果"
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/pdf": {}
+            },
+            "headers": {
+              "X-Closing-Status": {
+                "description": "決算サービスとの照合の結果",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/filing-years/{year}/transcription/{report}": {
+      "get": {
+        "tags": [
+          "確定と書類"
+        ],
+        "summary": "転記の一覧",
+        "operationId": "getTranscription",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "blue-return",
+                "income-expense-statement",
+                "income-tax-return"
+              ],
+              "type": "string",
+              "title": "Report"
+            }
+          },
+          {
+            "name": "acknowledged_closing_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "NOT_IMPORTED",
+                    "UP_TO_DATE",
+                    "UP_TO_DATE_SAME_CONTENT",
+                    "NEWER_AVAILABLE",
+                    "WITHDRAWN",
+                    "NOT_FOUND",
+                    "TRIAL_CURRENT",
+                    "TRIAL_OUTDATED",
+                    "FINAL_AVAILABLE",
+                    "UNKNOWN"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "確認した、決算サービスとの照合の結果",
+              "title": "Acknowledged Closing Status"
+            },
+            "description": "確認した、決算サービスとの照合の結果"
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Transcription"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/filing/v1/health": {
       "get": {
         "tags": [
@@ -2395,6 +3017,58 @@
           "rules"
         ],
         "title": "CalculationStep"
+      },
+      "CheckItem": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OK",
+              "BLOCKER",
+              "NOTICE"
+            ],
+            "title": "Status"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "status",
+          "count",
+          "message",
+          "link"
+        ],
+        "title": "CheckItem",
+        "description": "1 つの条件。BLOCKER があると締められない。NOTICE は、示すだけで締めを妨げない。"
       },
       "ClosingFigures": {
         "properties": {
@@ -3109,6 +3783,70 @@
         ],
         "title": "FilingYearList"
       },
+      "FinalizationCheck": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "can_finalize": {
+            "type": "boolean",
+            "title": "Can Finalize"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CheckItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "acknowledgements": {
+            "items": {
+              "$ref": "#/components/schemas/CheckItem"
+            },
+            "type": "array",
+            "title": "Acknowledgements"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "year",
+          "can_finalize",
+          "items",
+          "acknowledgements"
+        ],
+        "title": "FinalizationCheck"
+      },
+      "FinalizeInput": {
+        "properties": {
+          "acknowledged": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Acknowledged",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "FinalizeInput"
+      },
+      "FinalizeResult": {
+        "properties": {
+          "filing_year": {
+            "$ref": "#/components/schemas/FilingYear"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "filing_year"
+        ],
+        "title": "FinalizeResult"
+      },
       "Health": {
         "properties": {
           "status": {
@@ -3367,6 +4105,46 @@
           "count"
         ],
         "title": "IntegrityProblem"
+      },
+      "Line": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "copy_text": {
+            "type": "string",
+            "title": "Copy Text"
+          },
+          "is_amount": {
+            "type": "boolean",
+            "title": "Is Amount"
+          },
+          "is_total": {
+            "type": "boolean",
+            "title": "Is Total"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "label",
+          "text",
+          "copy_text",
+          "is_amount",
+          "is_total"
+        ],
+        "title": "Line",
+        "description": "書類の 1 つの欄。"
       },
       "LinkInput": {
         "properties": {
@@ -3869,6 +4647,79 @@
         ],
         "title": "RegisteredLoss"
       },
+      "RenderedPage": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/Line"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "title",
+          "lines"
+        ],
+        "title": "RenderedPage"
+      },
+      "ReportList": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "PREVIEW",
+              "FINAL"
+            ],
+            "title": "State"
+          },
+          "finalized_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finalized At"
+          },
+          "reports": {
+            "items": {
+              "$ref": "#/components/schemas/SavedReport"
+            },
+            "type": "array",
+            "title": "Reports"
+          },
+          "blocked": {
+            "items": {
+              "$ref": "#/components/schemas/FilingNotice"
+            },
+            "type": "array",
+            "title": "Blocked"
+          },
+          "consumption_tax_note": {
+            "type": "string",
+            "title": "Consumption Tax Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "state",
+          "finalized_at",
+          "reports",
+          "blocked",
+          "consumption_tax_note"
+        ],
+        "title": "ReportList"
+      },
       "RuleSource": {
         "properties": {
           "code": {
@@ -3917,6 +4768,42 @@
           "source_url"
         ],
         "title": "RuleSource"
+      },
+      "SavedReport": {
+        "properties": {
+          "report": {
+            "type": "string",
+            "enum": [
+              "blue-return",
+              "income-expense-statement",
+              "income-tax-return"
+            ],
+            "title": "Report"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "report",
+          "name",
+          "document_id"
+        ],
+        "title": "SavedReport"
       },
       "SourceAsset": {
         "properties": {
@@ -4093,6 +4980,68 @@
           "tax_office"
         ],
         "title": "TaxpayerInput"
+      },
+      "Transcription": {
+        "properties": {
+          "report": {
+            "type": "string",
+            "enum": [
+              "blue-return",
+              "income-expense-statement",
+              "income-tax-return"
+            ],
+            "title": "Report"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "PREVIEW",
+              "FINAL"
+            ],
+            "title": "State"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/RenderedPage"
+            },
+            "type": "array",
+            "title": "Pages"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "report",
+          "title",
+          "year",
+          "state",
+          "pages"
+        ],
+        "title": "Transcription"
+      },
+      "UnfinalizeInput": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "UnfinalizeInput"
       },
       "UnpaidWithholdingInput": {
         "properties": {

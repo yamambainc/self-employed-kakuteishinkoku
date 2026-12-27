@@ -7,13 +7,14 @@ from fastapi import FastAPI
 from service_platform.api import create_api
 from service_platform.objectstore import ObjectStore
 
-from filing.api import closings, documents, inputs, system, years
+from filing.api import closings, documents, finalization, inputs, system, years
 from filing.books_client import BooksClient
+from filing.forms import definition
 from filing.services import Services
 from filing.settings import Settings
 
 PREFIX = "/api/filing/v1"
-ROUTERS = (years, closings, inputs, documents, system)
+ROUTERS = (years, closings, inputs, documents, finalization, system)
 
 
 def create_app(
@@ -29,6 +30,8 @@ def create_app(
         yield
         services.stop()
 
+    # 様式の定義の誤りは、起動のときに見つける
+    definition.load()
     app = create_api(title="申告サービス", prefix=PREFIX, lifespan=lifespan)
     for module in ROUTERS:
         app.include_router(module.router, prefix=PREFIX)

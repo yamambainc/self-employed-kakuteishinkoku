@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from filing.app import create_app
 from filing.books_client import PREFIX, BooksClient, BooksUnavailable, Reply
 from filing.settings import Settings
+from filing.usecase.context import Context
 
 
 class FakeTransport:
@@ -38,6 +39,9 @@ class Api(BooksApi):
             status = self.get(f"/filing-years/{year}/closing-status")
             body["snapshot_id"] = status["available"]["snapshot_id"]
         return self.post(f"/filing-years/{year}/closing-imports", body, **extra)
+
+    def services_context(self, connection: Any) -> Context:
+        return Context(connection, "ui")
 
     def status(self, year: int = 2026) -> str:
         return str(self.get(f"/filing-years/{year}/closing-status")["status"])

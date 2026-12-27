@@ -59,6 +59,9 @@
 | `code` | 状態コード | 条件 |
 |---|---|---|
 | `closing_not_imported` | 409 | 決算を取り込んでいない |
+| `form_not_available` | 409 | その年分の[様式の定義](../output/forms.md)が無い |
+| `calculation_changed` | 409 | 確定した年分で、[固定した計算](../data-model/calculation-run.md)と結果が違う |
+| `report_not_saved` | 409 | 確定した年分で、控えを保存できていない |
 | `unsupported_items_unconfirmed` | 409 | 対応していないものの有無に答えていない |
 | `unsupported_items_exist` | 409 | 対応していないものがあると答えた |
 | `report_not_applicable` | 409 | 年分の設定では使わない書類 |

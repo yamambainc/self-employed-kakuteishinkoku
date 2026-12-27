@@ -1,0 +1,184 @@
+# 令和 8 年分以降用。欄と要素の対応は、帳票フィールド仕様書の KOA110 Ver13.0 による
+report: income-expense-statement
+title: 収支内訳書（一般用）
+form: KOA110
+version: 13
+year_from: 2026
+# 貸借対照表は、この書類に無い
+without_balance: true
+pages:
+  - title: 1 ページ 収入と経費
+    items:
+      - {label: 住所, tag: AIB00010, format: TEXT, value: person.address, required: true}
+      - {label: 氏名（フリガナ）, tag: AIB00030, format: TEXT, value: person.name_kana, required: true}
+      - {label: 氏名, tag: AIB00040, format: TEXT, value: person.name, required: true}
+      - {label: 事業所所在地, tag: AIB00050, format: TEXT, value: business.office_address}
+      - {label: 自宅電話番号, tag: AIB00070, format: TEXT, value: person.phone}
+      - {label: 事業所電話番号, tag: AIB00080, format: TEXT, value: business.office_phone}
+      - {label: 業種名, tag: AIB00090, format: TEXT, value: business.business_type}
+      - {label: 屋号, tag: AIB00100, format: TEXT, value: business.trade_name}
+      - {label: 加入団体名, tag: AIB00110, format: TEXT, value: business.association}
+      - {label: 廃業, tag: AIS00010, format: CODE, value: period.closed}
+      - {label: 廃業年月日, tag: AIS00020, format: DATE, value: period.closed_on}
+      - {label: 依頼税理士等の氏名, tag: AIC00020, format: TEXT, value: business.accountant_name}
+      - {code: G01, label: 営業等・雑（業務）の区分, tag: AIR00000, format: CODE, value: business.statement_kind}
+      - {label: 事業期間（自）, tag: AIF00010, format: DAY, value: period.start}
+      - {label: 事業期間（至）, tag: AIF00020, format: DAY, value: period.end}
+      - {code: G02, label: ① 売上（収入）金額, tag: AIG00030, lines: [SALES], total: true}
+      - {code: G03, label: ② 家事消費, tag: AIG00040, lines: [HOME_CONSUMPTION]}
+      - {code: G04, label: ③ その他の収入, tag: AIG00050, lines: [OTHER_INCOME]}
+      - {code: G05, label: ④ 計, tag: AIG00060, lines: [SALES, HOME_CONSUMPTION, OTHER_INCOME], total: true}
+      - {code: G06, label: ⑤ 期首商品（製品）棚卸高, tag: AIG00080, lines: [OPENING_INVENTORY]}
+      - {code: G07, label: ⑥ 仕入金額（製品製造原価）, tag: AIG00090, lines: [PURCHASES]}
+      - {code: G08, label: ⑦ 小計, tag: AIG00100, value: statement.cost_subtotal, total: true}
+      - {code: G09, label: ⑧ 期末商品（製品）棚卸高, tag: AIG00110, lines: [CLOSING_INVENTORY]}
+      - {code: G10, label: ⑨ 差引原価, tag: AIG00120, value: statement.cost, total: true}
+      - {code: G11, label: ⑩ 差引金額, tag: AIG00130, value: statement.gross, total: true}
+      - {code: G12, label: ⑪ 給料賃金, tag: AIG00150, lines: [WAGES]}
+      - {code: G13, label: ⑫ 外注工賃, tag: AIG00160, lines: [OUTSOURCING]}
+      - {code: G14, label: ⑬ 減価償却費, tag: AIG00170, lines: [DEPRECIATION]}
+      - {code: G15, label: ⑭ 貸倒金, tag: AIG00180, lines: [BAD_DEBTS]}
+      - {code: G16, label: ⑮ 地代家賃, tag: AIG00190, lines: [RENT]}
+      - {code: G17, label: ⑯ 利子割引料, tag: AIG00200, lines: [INTEREST]}
+      - {code: G18, label: ㋑ 租税公課, tag: AIG00220, lines: [TAXES_AND_DUES]}
+      - {code: G19, label: ㋺ 荷造運賃, tag: AIG00230, lines: [PACKING_AND_FREIGHT]}
+      - {code: G20, label: ㋩ 水道光熱費, tag: AIG00240, lines: [UTILITIES]}
+      - {code: G21, label: ㋥ 旅費交通費, tag: AIG00250, lines: [TRAVEL]}
+      - {code: G22, label: ㋭ 通信費, tag: AIG00260, lines: [COMMUNICATION]}
+      - {code: G23, label: ㋬ 広告宣伝費, tag: AIG00270, lines: [ADVERTISING]}
+      - {code: G24, label: ㋣ 接待交際費, tag: AIG00280, lines: [ENTERTAINMENT]}
+      - {code: G25, label: ㋠ 損害保険料, tag: AIG00290, lines: [INSURANCE]}
+      - {code: G26, label: ㋷ 修繕費, tag: AIG00300, lines: [REPAIRS]}
+      - {code: G27, label: ㋦ 消耗品費, tag: AIG00310, lines: [SUPPLIES]}
+      - {code: G28, label: ㋸ 福利厚生費, tag: AIG00320, lines: [WELFARE]}
+      - label: 追加した科目
+        tag: AIG00325
+        rows: extra.EXPENSE_EXTRA
+        max: 5
+        fields:
+          - {label: 科目, tag: AIG00010, format: TEXT, value: name}
+          - {label: 金額, tag: AIG00330, value: amount}
+      - {code: G34, label: ㋹ 雑費, tag: AIG00340, lines: [MISCELLANEOUS]}
+      - {code: G35, label: ⑰ その他の経費の小計, tag: AIG00350, value: statement.other_expenses, total: true}
+      - {code: G36, label: ⑱ 経費計, tag: AIG00360, value: statement.expenses, total: true}
+      - {code: G37, label: ⑲ 専従者控除前の所得金額, tag: AIG00370, value: statement.income_before_deductions, total: true}
+      - {code: G38, label: ⑳ 専従者控除, tag: AIG00380, value: statement.family_deduction}
+      - {code: G39, label: ㉑ 所得金額, tag: AIG00400, value: statement.income, total: true}
+      - label: 給料賃金
+        tag: AIH00010
+        rows: wages.rows
+        max: 2
+        fields:
+          - {label: 氏名, tag: AIH00020, format: TEXT, value: name}
+          - {label: 年齢, tag: AIH00030, format: NUMBER, value: age}
+          - {label: 従事月数, tag: AIH00040, format: NUMBER, value: months}
+          - {label: 給料賃金, tag: AIH00050, value: salary}
+          - {label: 賞与, tag: AIH00060, value: bonus}
+          - {label: 合計, tag: AIH00070, value: total}
+          - {label: 源泉徴収税額, tag: AIH00080, value: withheld}
+      - {label: 給料賃金 その他の人数, tag: AIH00100, format: NUMBER, value: wages.other.count}
+      - {label: 給料賃金 その他の従事月数, tag: AIH00110, format: NUMBER, value: wages.other.months}
+      - {label: 給料賃金 その他の給料賃金, tag: AIH00120, value: wages.other.salary}
+      - {label: 給料賃金 その他の賞与, tag: AIH00130, value: wages.other.bonus}
+      - {label: 給料賃金 その他の合計, tag: AIH00140, value: wages.other.total}
+      - {label: 給料賃金 その他の源泉徴収税額, tag: AIH00150, value: wages.other.withheld}
+      - {label: 給料賃金 延べ従事月数の計, tag: AIH00170, format: NUMBER, value: wages.sum.months}
+      - {label: 給料賃金 給料賃金の計, tag: AIH00180, value: wages.sum.salary}
+      - {label: 給料賃金 賞与の計, tag: AIH00190, value: wages.sum.bonus}
+      - {label: 給料賃金 合計の計, tag: AIH00200, value: wages.sum.total}
+      - {label: 給料賃金 源泉徴収税額の計, tag: AIH00210, value: wages.sum.withheld}
+      - label: 税理士・弁護士等の報酬
+        tag: AII00000
+        rows: fees
+        max: 2
+        fields:
+          - {label: 支払先の住所, tag: AII00020, format: TEXT, value: address}
+          - {label: 支払先の氏名, tag: AII00030, format: TEXT, value: name}
+          - {label: 本年中の報酬等の金額, tag: AII00040, value: fee}
+          - {label: 必要経費算入額, tag: AII00050, value: expense}
+          - {label: 源泉徴収税額, tag: AII00060, value: withheld}
+      - label: 事業専従者
+        tag: AIJ00010
+        rows: employees.rows
+        max: 3
+        fields:
+          - {label: 氏名, tag: AIJ00020, format: TEXT, value: name}
+          - {label: 年齢, tag: AIJ00030, format: NUMBER, value: age}
+          - {label: 続柄, tag: AIJ00040, format: TEXT, value: relation}
+          - {label: 従事月数, tag: AIJ00050, format: NUMBER, value: months}
+      - {label: 事業専従者 延べ従事月数, tag: AIJ00060, format: NUMBER, value: employees.sum.months}
+  - title: 2 ページ 明細と減価償却
+    items:
+      - label: 売上先
+        tag: AIK00010
+        rows: sales.rows
+        max: 3
+        fields:
+          - {label: 名称, tag: AIK00020, format: TEXT, value: name}
+          - {label: 所在地, tag: AIK00030, format: TEXT, value: address}
+          - {label: 登録番号, tag: AIK00080, format: TEXT, value: registration_no}
+          - {label: 法人番号, tag: AIK00090, format: TEXT, value: corporate_number}
+          - {label: 売上（収入）金額, tag: AIK00040, value: amount}
+      - {label: 上記以外の売上先の計, tag: AIK00050, value: sales.others}
+      - {label: 売上のうち軽減税率対象, tag: AIK00055, value: monthly.reduced_sales}
+      - {label: ① 売上（収入）金額の計, tag: AIK00060, value: sales.total, total: true}
+      - label: 仕入先
+        tag: AIL00010
+        rows: purchases.rows
+        max: 3
+        fields:
+          - {label: 名称, tag: AIL00020, format: TEXT, value: name}
+          - {label: 所在地, tag: AIL00030, format: TEXT, value: address}
+          - {label: 登録番号, tag: AIL00080, format: TEXT, value: registration_no}
+          - {label: 法人番号, tag: AIL00090, format: TEXT, value: corporate_number}
+          - {label: 仕入金額, tag: AIL00040, value: amount}
+      - {label: 上記以外の仕入先の計, tag: AIL00050, value: purchases.others}
+      - {label: 仕入のうち軽減税率対象, tag: AIL00055, value: monthly.reduced_purchases}
+      - {label: ⑥ 仕入金額の計, tag: AIL00060, value: purchases.total, total: true}
+      - label: 減価償却
+        tag: AIM00010
+        rows: depreciation.rows
+        max: 6
+        fields:
+          - {label: 資産の名称等, tag: AIM00020, format: TEXT, value: name}
+          - {label: 面積又は数量, tag: AIM00030, format: NUMBER, value: quantity}
+          - {label: 取得年月, tag: AIM00050, format: MONTH, value: acquired_on}
+          - {label: ㋑ 取得価額, tag: AIM00060, value: acquisition}
+          - {label: 償却保証額, tag: AIM00065, value: guarantee}
+          - {label: ㋺ 償却の基礎になる金額, tag: AIM00070, value: base}
+          - {label: 償却方法, tag: AIM00080, format: TEXT, value: method}
+          - {label: 耐用年数, tag: AIM00090, format: NUMBER, value: life}
+          - {label: ㋩ 償却率又は改定償却率, tag: AIM00110, format: RATE, value: rate}
+          - {label: ㋥ 本年中の償却期間（月）, tag: AIM00140, format: NUMBER, value: months}
+          - {label: ㋭ 本年分の普通償却費, tag: AIM00150, value: ordinary}
+          - {label: ㋣ 本年分の償却費合計, tag: AIM00170, value: depreciation}
+          - {label: ㋠ 事業専用割合（%）, tag: AIM00180, format: RATE, value: business_percent}
+          - {label: ㋷ 本年分の必要経費算入額, tag: AIM00190, value: expense}
+          - {label: ㋦ 未償却残高, tag: AIM00200, value: closing_book}
+          - {label: 摘要, tag: AIM00210, format: TEXT, value: remark}
+      - {label: 減価償却 本年分の普通償却費の計, tag: AIM00230, value: depreciation.sum.ordinary}
+      - {label: 減価償却 本年分の償却費合計の計, tag: AIM00250, value: depreciation.sum.depreciation}
+      - {label: 減価償却 本年分の必要経費算入額の計, tag: AIM00260, value: depreciation.sum.expense}
+      - {label: 減価償却 未償却残高の計, tag: AIM00270, value: depreciation.sum.closing_book}
+      - label: 地代家賃
+        tag: AIN00000
+        rows: rents
+        max: 2
+        fields:
+          - {label: 支払先の住所, tag: AIN00020, format: TEXT, value: address}
+          - {label: 支払先の氏名, tag: AIN00030, format: TEXT, value: name}
+          - {label: 賃借物件, tag: AIN00040, format: TEXT, value: property}
+          - {label: 権利金と更新料, tag: AIN00060, value: key_money}
+          - {label: 賃借料, tag: AIN00080, value: rent}
+          - {label: 必要経費算入額, tag: AIN00090, value: expense}
+      - label: 利子割引料
+        tag: AIO00000
+        rows: interests
+        max: 2
+        fields:
+          - {label: 支払先の住所, tag: AIO00020, format: TEXT, value: address}
+          - {label: 支払先の氏名, tag: AIO00030, format: TEXT, value: name}
+          - {label: 期末現在の借入金等の金額, tag: AIO00040, value: debt}
+          - {label: 本年中の利子割引料, tag: AIO00050, value: interest}
+          - {label: 必要経費算入額, tag: AIO00060, value: expense}
+      - {label: 本年中における特殊事情, tag: AIP00000, format: TEXT, value: business.special_circumstances}
