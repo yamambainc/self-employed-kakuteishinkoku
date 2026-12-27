@@ -2235,7 +2235,8 @@
               "enum": [
                 "blue-return",
                 "income-expense-statement",
-                "income-tax-return"
+                "income-tax-return",
+                "consumption-tax-return"
               ],
               "type": "string",
               "title": "Report"
@@ -2353,7 +2354,8 @@
               "enum": [
                 "blue-return",
                 "income-expense-statement",
-                "income-tax-return"
+                "income-tax-return",
+                "consumption-tax-return"
               ],
               "type": "string",
               "title": "Report"
@@ -3501,6 +3503,49 @@
           "items"
         ],
         "title": "ConfirmationList"
+      },
+      "ConsumptionTaxReport": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          },
+          "blocked": {
+            "items": {
+              "$ref": "#/components/schemas/FilingNotice"
+            },
+            "type": "array",
+            "title": "Blocked"
+          },
+          "not_made": {
+            "items": {
+              "$ref": "#/components/schemas/NotMade"
+            },
+            "type": "array",
+            "title": "Not Made"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "document_id",
+          "blocked",
+          "not_made"
+        ],
+        "title": "ConsumptionTaxReport",
+        "description": "消費税の申告書と付表。所得税の書類とは別に、出力できるかを決める。"
       },
       "DeductionInput": {
         "properties": {
@@ -5129,9 +5174,15 @@
             "type": "array",
             "title": "Not Made"
           },
-          "consumption_tax_note": {
-            "type": "string",
-            "title": "Consumption Tax Note"
+          "consumption_tax": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConsumptionTaxReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -5143,7 +5194,7 @@
           "etax",
           "blocked",
           "not_made",
-          "consumption_tax_note"
+          "consumption_tax"
         ],
         "title": "ReportList"
       },
@@ -5203,7 +5254,8 @@
             "enum": [
               "blue-return",
               "income-expense-statement",
-              "income-tax-return"
+              "income-tax-return",
+              "consumption-tax-return"
             ],
             "title": "Report"
           },
@@ -5415,7 +5467,8 @@
             "enum": [
               "blue-return",
               "income-expense-statement",
-              "income-tax-return"
+              "income-tax-return",
+              "consumption-tax-return"
             ],
             "title": "Report"
           },

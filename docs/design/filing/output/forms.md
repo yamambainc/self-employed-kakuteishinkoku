@@ -49,6 +49,7 @@
 
 - 所得税の書類の値は、[`calculation_run`](../data-model/calculation-run.md) と取り込んだ決算から作る。
 - 消費税の申告書の値は、決算の[消費税の項目](../../books/snapshot/tax-items.md#消費税)から作る。計算し直さない。
+  - 決算の値がある帳票だけを使う。欄は、帳票の ID とページ、項目コードで指す。
 - 氏名や納税地などの見出しは、[申告情報](../data-model/filing-inputs.md)から作る。
 
 決算書の科目と明細

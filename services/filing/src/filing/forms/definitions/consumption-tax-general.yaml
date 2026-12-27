@@ -1,0 +1,71 @@
+# 令和 8 年 9 月 30 日以前に始まる課税期間用。欄と要素の対応は、帳票フィールド仕様書の SHA010 Ver10.0 による
+report: consumption-tax-return
+title: 消費税及び地方消費税の申告書（一般用）
+form: SHA010
+version: 10
+year_from: 2026
+year_to: 2026
+pages:
+  - title: 第一表
+    items:
+      - {label: 税務署, tag: AAI00020, format: TEXT, value: person.tax_office, required: true}
+      - {label: 納税地, tag: AAI00030, format: TEXT, value: person.address, required: true}
+      - {label: 電話番号, tag: AAI00040, format: TEXT, value: person.phone}
+      - {label: 屋号（フリガナ）, tag: AAI00060, format: TEXT, value: business.trade_name_kana}
+      - {label: 屋号, tag: AAI00070, format: TEXT, value: business.trade_name}
+      - {label: 氏名（フリガナ）, tag: AAI00100, format: TEXT, value: person.name_kana, required: true}
+      - {label: 氏名, tag: AAI00110, format: TEXT, value: person.name, required: true}
+      - {label: 課税期間（自）, tag: AAI00130, format: DATE, value: period.start}
+      - {label: 課税期間（至）, tag: AAI00140, format: DATE, value: period.end}
+      - {label: 還付される税金の受取口座, tag: AAI00190, format: TEXT, value: person.refund_account}
+      - {label: 税理士の氏名, tag: AAI00210, format: TEXT, value: business.accountant_name}
+      - {code: G01, label: ① 課税標準額, tag: AAJ00010, value: sheets.SHA010-1.G01, total: true}
+      - {code: G02, label: ② 消費税額, tag: AAJ00020, value: sheets.SHA010-1.G02, total: true}
+      - {code: G03, label: ③ 控除過大調整税額, tag: AAJ00030, value: sheets.SHA010-1.G03}
+      - {code: G04, label: ④ 控除税額 控除対象仕入税額, tag: AAJ00050, value: sheets.SHA010-1.G04}
+      - {code: G05, label: ⑤ 控除税額 返還等対価に係る税額, tag: AAJ00060, value: sheets.SHA010-1.G05}
+      - {code: G06, label: ⑥ 控除税額 貸倒れに係る税額, tag: AAJ00070, value: sheets.SHA010-1.G06}
+      - {code: G07, label: ⑦ 控除税額 控除税額小計, tag: AAJ00080, value: sheets.SHA010-1.G07, total: true}
+      - {code: G08, label: ⑧ 控除不足還付税額, tag: AAJ00090, value: sheets.SHA010-1.G08}
+      - {code: G09, label: ⑨ 差引税額, tag: AAJ00100, value: sheets.SHA010-1.G09, total: true}
+      - {code: G10, label: ⑩ 中間納付税額, tag: AAJ00110, value: sheets.SHA010-1.G10}
+      - {code: G11, label: ⑪ 納付税額, tag: AAJ00120, value: sheets.SHA010-1.G11, total: true}
+      - {code: G12, label: ⑫ 中間納付還付税額, tag: AAJ00130, value: sheets.SHA010-1.G12}
+      - {code: G15, label: ⑮ 課税売上割合 課税資産の譲渡等の対価の額, tag: AAJ00180, value: sheets.SHA010-1.G15}
+      - {code: G16, label: ⑯ 課税売上割合 資産の譲渡等の対価の額, tag: AAJ00190, value: sheets.SHA010-1.G16}
+      - {code: G17, label: ⑰ 地方消費税の課税標準となる消費税額 控除不足還付税額, tag: AAK00020, value: sheets.SHA010-1.G17}
+      - {code: G18, label: ⑱ 地方消費税の課税標準となる消費税額 差引税額, tag: AAK00030, value: sheets.SHA010-1.G18, total: true}
+      - {code: G19, label: ⑲ 譲渡割額 還付額, tag: AAK00050, value: sheets.SHA010-1.G19}
+      - {code: G20, label: ⑳ 譲渡割額 納税額, tag: AAK00060, value: sheets.SHA010-1.G20, total: true}
+      - {code: G21, label: ㉑ 中間納付譲渡割額, tag: AAK00070, value: sheets.SHA010-1.G21}
+      - {code: G22, label: ㉒ 納付譲渡割額, tag: AAK00080, value: sheets.SHA010-1.G22, total: true}
+      - {code: G23, label: ㉓ 中間納付還付譲渡割額, tag: AAK00090, value: sheets.SHA010-1.G23}
+      - {code: G26, label: ㉖ 消費税及び地方消費税の合計（納付又は還付）税額, tag: AAK00130, value: sheets.SHA010-1.G26, total: true}
+      - {code: G29, label: 付記事項 割賦基準の適用, tag: AAL00010, format: CODE, value: sheets.SHA010-1.G29}
+      - {code: G30, label: 付記事項 延払基準等の適用, tag: AAL00020, format: CODE, value: sheets.SHA010-1.G30}
+      - {code: G31, label: 付記事項 工事進行基準の適用, tag: AAL00030, format: CODE, value: sheets.SHA010-1.G31}
+      - {code: G32, label: 付記事項 現金主義会計の適用, tag: AAL00040, format: CODE, value: sheets.SHA010-1.G32}
+      - {code: G33, label: 参考事項 課税標準額に対する消費税額の計算の特例の適用, tag: AAM00010, format: CODE, value: sheets.SHA010-1.G33}
+      - {code: G34, label: 参考事項 控除税額の計算方法, tag: AAM00020, format: CODE, value: sheets.SHA010-1.G34}
+      - {code: G27, label: 参考事項 基準期間の課税売上高（千円）, tag: AAM00030, value: sheets.SHA010-1.G27}
+  - title: 第二表 課税標準額等の内訳書
+    items:
+      - {label: 納税地, tag: AAN00010, format: TEXT, value: person.address}
+      - {label: 電話番号, tag: AAN00020, format: TEXT, value: person.phone}
+      - {label: 屋号（フリガナ）, tag: AAN00040, format: TEXT, value: business.trade_name_kana}
+      - {label: 屋号, tag: AAN00050, format: TEXT, value: business.trade_name}
+      - {label: 氏名（フリガナ）, tag: AAN00070, format: TEXT, value: person.name_kana}
+      - {label: 氏名, tag: AAN00080, format: TEXT, value: person.name}
+      - {label: 課税期間（自）, tag: AAN00100, format: DATE, value: period.start}
+      - {label: 課税期間（至）, tag: AAN00110, format: DATE, value: period.end}
+      - {code: G02, label: ① 課税標準額, tag: AAP00000, value: sheets.SHA010-2.G02}
+      - {code: G06, label: ⑤ 課税資産の譲渡等の対価の額 6.24%適用分, tag: AAQ00040, value: sheets.SHA010-2.G06}
+      - {code: G07, label: ⑥ 課税資産の譲渡等の対価の額 7.8%適用分, tag: AAQ00050, value: sheets.SHA010-2.G07}
+      - {code: G08, label: ⑦ 課税資産の譲渡等の対価の額 課税資産の譲渡等の対価の額の合計額, tag: AAQ00060, value: sheets.SHA010-2.G08}
+      - {code: G12, label: ⑪ 消費税額, tag: AAS00000, value: sheets.SHA010-2.G12}
+      - {code: G16, label: ⑮ ⑪の内訳 6.24%適用分, tag: AAT00040, value: sheets.SHA010-2.G16}
+      - {code: G17, label: ⑯ ⑪の内訳 7.8%適用分, tag: AAT00050, value: sheets.SHA010-2.G17}
+      - {code: G18, label: ⑰ 返還等対価に係る税額, tag: AAU00000, value: sheets.SHA010-2.G18}
+      - {code: G19, label: ⑱ ⑰の内訳 売上げの返還等対価に係る税額, tag: AAV00010, value: sheets.SHA010-2.G19}
+      - {code: G21, label: ⑳ 地方消費税の課税標準となる消費税額, tag: AAW00010, value: sheets.SHA010-2.G21}
+      - {code: G24, label: ㉓ 地方消費税の課税標準となる消費税額 6.24%及び7.8%適用分, tag: AAW00040, value: sheets.SHA010-2.G24}

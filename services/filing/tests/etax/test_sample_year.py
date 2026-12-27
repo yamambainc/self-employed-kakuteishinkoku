@@ -404,6 +404,8 @@ def test_too_long_text_names_the_field(make: Make, is_national: bool) -> None:
 def test_definitions_fit_the_schema(schemas: Path, procedure: Procedure) -> None:
     """欄の名前と、様式 1 枚の行の数が、スキーマと同じこと。"""
     for form in load():
+        if form.form not in procedure.forms:
+            continue
         tree = load_form(schemas, procedure.namespace, form.form, form.version)
         nodes = {node.tag: node for node in tree.walk()}
         assert form.tags() <= nodes.keys()

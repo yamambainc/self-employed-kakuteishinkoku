@@ -81,6 +81,8 @@ def _write(root: Path) -> None:
     (root / "general/zeimusho.xsd").write_text(OFFICES, encoding="utf8")
     (root / "shotoku/RKO0010-260.xsd").write_text(ANY, encoding="utf8")
     for form in load():
+        if form.report == "consumption-tax-return":
+            continue
         pages = ""
         for number, page in enumerate(form.pages, start=1):
             inner = "".join(

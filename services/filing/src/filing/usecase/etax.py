@@ -129,8 +129,8 @@ def make(calculated: calculation.Calculated, kind: Kind, procedure: Procedure, p
     forms: list[Form] = []
     amounts: dict[cross_checks.Key, list[str]] = {}
     # 帳票の順は、手続のスキーマの順とする
-    for found in sorted(prepared, key=lambda p: list(procedure.forms).index(p.form.form)):
-        form = found.form
+    for found in sorted(prepared, key=lambda p: list(procedure.forms).index(p.forms[0].form)):
+        form = found.forms[0]
         if procedure.forms[form.form] != form.version:
             raise conflict("etax_not_supported", f"{form.title}の版が、e-Tax の版と合いません")
         findings.problems += [

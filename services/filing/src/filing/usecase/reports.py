@@ -5,6 +5,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any, Final, Literal
 
+import closing_contract as contract
 from service_platform import documents as stored
 from service_platform.api import Output
 from service_platform.clock import now_utc, today_jst
@@ -20,7 +21,7 @@ from filing.forms.definition import Form, Report, find
 from filing.forms.render import Rendered, RenderedPage, render
 from filing.services import Services
 from filing.store import schema
-from filing.usecase import calculation, closings, form_values
+from filing.usecase import calculation, closings, consumption_tax, form_values
 from filing.usecase.context import Context
 from filing.usecase.years import get_year
 
@@ -28,6 +29,7 @@ NAMES: Final[dict[Report, str]] = {
     "blue-return": "青色申告決算書",
     "income-expense-statement": "収支内訳書",
     "income-tax-return": "確定申告書",
+    "consumption-tax-return": "消費税の申告書と付表",
 }
 FOOTER = "申告の控え（提出には使えません）"
 # 保存したものを示すとき、利用者が確かめる必要の無い照合の結果
@@ -57,6 +59,17 @@ class NotMade(Output):
     reason: str
 
 
+class ConsumptionTaxReport(Output):
+    """消費税の申告書と付表。所得税の書類とは別に、出力できるかを決める。"""
+
+    name: str
+    # 申告を確定したときに保存した控え
+    document_id: str | None
+    # 作れない理由
+    blocked: list[calculation.FilingNotice]
+    not_made: list[NotMade]
+
+
 class ReportList(Output):
     state: State
     finalized_at: str | None
@@ -67,8 +80,8 @@ class ReportList(Output):
     blocked: list[calculation.FilingNotice]
     # この年分で要るが、このツールでは作らない書類。計算できないうちは空
     not_made: list[NotMade]
-    # 消費税の申告書について示すこと
-    consumption_tax_note: str
+    # 免税の年分では空
+    consumption_tax: ConsumptionTaxReport | None
 
 
 class Transcription(Output):
@@ -83,11 +96,13 @@ class Transcription(Output):
 class Prepared:
     """書類 1 つの、欄ごとの値。"""
 
-    form: Form
+    year: int
+    title: str
+    # 帳票ごとの定義。消費税の申告書だけは、付表も含む
+    forms: tuple[Form, ...]
     rendered: Rendered
     state: State
     is_trial: bool
-    calculated: calculation.Calculated
 
 
 def names(return_type: str) -> tuple[Report, ...]:
@@ -173,9 +188,26 @@ def list_reports(ctx: Context, year: int) -> ReportList:
         etax=etax_status(ctx, year, "income-tax") if is_final else None,
         blocked=blocked,
         not_made=missing,
-        consumption_tax_note="消費税は免税なので、書類はありません。"
-        if settings.consumption_tax_method == "EXEMPT"
-        else "消費税の申告書の出力には、まだ対応していません。",
+        consumption_tax=_consumption_tax(ctx, year, found[1], saved),
+    )
+
+
+def _consumption_tax(
+    ctx: Context, year: int, content: contract.ClosingContent, saved: dict[str, str]
+) -> ConsumptionTaxReport | None:
+    if content.consumption_tax.status == "EXEMPT":
+        return None
+    problem = consumption_tax.problem(ctx, year)
+    return ConsumptionTaxReport(
+        name=NAMES[consumption_tax.REPORT],
+        document_id=saved.get(consumption_tax.REPORT),
+        blocked=[calculation.FilingNotice(code=problem.code, message=problem.title)]
+        if problem
+        else [],
+        not_made=[
+            NotMade(name=name, reason=reason)
+            for name, reason in consumption_tax.not_made(content.consumption_tax)
+        ],
     )
 
 
@@ -242,8 +274,12 @@ def checked(ctx: Context, year: int) -> tuple[calculation.Calculated, State]:
     return calculated, state
 
 
-def prepare(ctx: Context, year: int, report: Report) -> Prepared:
-    """書類の欄の値を求める。"""
+def prepare(
+    ctx: Context, year: int, report: Report, status: closings.Status | None = None
+) -> Prepared:
+    """書類の欄の値を求める。status は、決算サービスとの照合の結果。"""
+    if report == consumption_tax.REPORT:
+        return _prepare_consumption_tax(ctx, year, status)
     calculated, state = checked(ctx, year)
     return build(calculated, report, state)
 
@@ -251,18 +287,35 @@ def prepare(ctx: Context, year: int, report: Report) -> Prepared:
 def build(calculated: calculation.Calculated, report: Report, state: State) -> Prepared:
     if report not in names(calculated.closing.return_type):
         raise conflict("report_not_applicable", "この年分では使わない書類です")
-    form = find(report, calculated.year)
-    if form is None:
+    forms = find(report, calculated.year)
+    if not forms:
         raise conflict(
             "form_not_available",
             f"{calculated.year} 年分の{NAMES[report]}の様式に、まだ対応していません",
         )
     return Prepared(
-        form=form,
-        rendered=render(form, form_values.build(calculated)),
+        year=calculated.year,
+        title=forms[0].title,
+        forms=forms,
+        rendered=render(forms[0], form_values.build(calculated)),
         state=state,
         is_trial=calculated.closing.kind == "TRIAL",
-        calculated=calculated,
+    )
+
+
+def _prepare_consumption_tax(ctx: Context, year: int, status: closings.Status | None) -> Prepared:
+    """確定した決算と見出しだけで決まるので、申告の確定を待たずに確定版にする。"""
+    found = consumption_tax.load(ctx, year)
+    is_final = is_finalized(ctx, year) or (not found.is_trial and status in closings.LATEST)
+    if is_final:
+        consumption_tax.check_complete(found)
+    return Prepared(
+        year=year,
+        title=found.title,
+        forms=found.forms,
+        rendered=found.rendered,
+        state="FINAL" if is_final else "PREVIEW",
+        is_trial=found.is_trial,
     )
 
 
@@ -281,11 +334,13 @@ def check_unchanged(ctx: Context, calculated: calculation.Calculated) -> None:
         )
 
 
-def transcription(ctx: Context, year: int, report: Report) -> Transcription:
-    found = prepare(ctx, year, report)
+def transcription(
+    ctx: Context, year: int, report: Report, status: closings.Status
+) -> Transcription:
+    found = prepare(ctx, year, report, status)
     return Transcription(
         report=report,
-        title=found.form.title,
+        title=found.title,
         year=year,
         state=found.state,
         pages=found.rendered.pages,
@@ -295,8 +350,10 @@ def transcription(ctx: Context, year: int, report: Report) -> Transcription:
 # 控えの PDF
 
 
-def preview_pdf(ctx: Context, year: int, report: Report) -> bytes:
-    return pdf(prepare(ctx, year, report))
+def preview(ctx: Context, year: int, report: Report, status: closings.Status) -> tuple[bytes, str]:
+    """申告を確定する前の控えと、ファイルの名前。保存しない。"""
+    found = prepare(ctx, year, report, status)
+    return pdf(found), file_name(year, report, is_final=found.state == "FINAL")
 
 
 def pdf(found: Prepared) -> bytes:
@@ -304,7 +361,7 @@ def pdf(found: Prepared) -> bytes:
     marks = [] if found.state == "FINAL" else ["確認用", *(["試算"] if found.is_trial else [])]
     return to_pdf(
         Sheet(
-            title=f"{found.calculated.year} 年分 {found.form.title}",
+            title=f"{found.year} 年分 {found.title}",
             columns=[
                 Column("項目コード", 12),
                 Column("欄", 58),
@@ -367,7 +424,7 @@ def save(services: Services, actor: str, year: int) -> None:
         assert closing is not None
         files = [
             (name, pdf(prepare(ctx, year, name)))
-            for name in names(closing[0].return_type)
+            for name in _to_save(ctx, year, closing[1])
             if name not in saved
         ]
     for name, raw in files:
@@ -400,6 +457,12 @@ def save(services: Services, actor: str, year: int) -> None:
                         created_at=now_utc(),
                     )
                 )
+
+
+def _to_save(ctx: Context, year: int, content: contract.ClosingContent) -> Iterator[Report]:
+    yield from names(content.settings.return_type)
+    if consumption_tax.problem(ctx, year) is None:
+        yield consumption_tax.REPORT
 
 
 def check_status(status: closings.Status, acknowledged: str | None) -> None:

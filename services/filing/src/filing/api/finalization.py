@@ -172,9 +172,10 @@ def report_pdf(
         elif reports.is_finalized(ctx, year):
             raise Problem(409, "report_not_saved", "控えを保存できていません。保存し直してください")
         else:
-            name = quote(reports.file_name(year, report, is_final=False), safe="")
+            body, file_name = reports.preview(ctx, year, report, status)
+            name = quote(file_name, safe="")
             response = Response(
-                reports.preview_pdf(ctx, year, report),
+                body,
                 media_type="application/pdf",
                 headers={
                     "Content-Disposition": f"inline; filename*=UTF-8''{name}",
@@ -200,7 +201,7 @@ def transcription(
     status = _passable_status(commands, year, acknowledged_closing_status)
     response.headers[STATUS_HEADER] = status
     with commands.services.database.read() as connection:
-        return reports.transcription(commands.context(connection), year, report)
+        return reports.transcription(commands.context(connection), year, report, status)
 
 
 # e-Tax のデータ

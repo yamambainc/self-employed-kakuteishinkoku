@@ -27,7 +27,7 @@
 | `document_id` | 保存した[ファイル](../../shared/documents.md) |
 | `report` | 書類の種類。`.xtx` か控えか |
 | `closing_import_id` | もとにした決算 |
-| `calculation_run_id` | もとにした計算。消費税の申告書では空 |
+| `calculation_run_id` | もとにした計算。申告の確定の前に作った消費税の `.xtx` では空 |
 | `procedure_version` | `.xtx` に使った[手続の版](../output/etax-schema.md#版の組)。控えでは空 |
 
 - 行の変更と削除は、トリガーで拒否する。

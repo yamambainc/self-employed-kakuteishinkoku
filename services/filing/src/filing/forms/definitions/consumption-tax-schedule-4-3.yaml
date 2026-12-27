@@ -1,0 +1,43 @@
+# 令和 8 年 9 月 30 日以前に始まる課税期間用。欄と要素の対応は、帳票フィールド仕様書の SHB047 Ver1.0 による
+report: consumption-tax-return
+title: 付表 4-3 税率別消費税額計算表
+form: SHB047
+version: 1
+year_from: 2026
+year_to: 2026
+pages:
+  - title: 付表 4-3
+    items:
+      - {label: 課税期間（自）, tag: DUA00020, format: DATE, value: period.start}
+      - {label: 課税期間（至）, tag: DUA00030, format: DATE, value: period.end}
+      - {label: 氏名, tag: DUA00040, format: TEXT, value: person.name}
+      - {code: G01, label: ① 課税標準額 税率6.24%適用分, tag: DUB00010, value: sheets.SHB047.G01}
+      - {code: G09, label: ① 課税標準額 税率7.8%適用分, tag: DUB00020, value: sheets.SHB047.G09}
+      - {code: G17, label: ① 課税標準額 合計, tag: DUB00030, value: sheets.SHB047.G17}
+      - {code: G02, label: ①-1 課税資産の譲渡等の対価の額 税率6.24%適用分, tag: DUC00010, value: sheets.SHB047.G02}
+      - {code: G10, label: ①-1 課税資産の譲渡等の対価の額 税率7.8%適用分, tag: DUC00020, value: sheets.SHB047.G10}
+      - {code: G18, label: ①-1 課税資産の譲渡等の対価の額 合計, tag: DUC00030, value: sheets.SHB047.G18}
+      - {code: G03, label: ② 消費税額 税率6.24%適用分, tag: DUD00010, value: sheets.SHB047.G03}
+      - {code: G11, label: ② 消費税額 税率7.8%適用分, tag: DUD00020, value: sheets.SHB047.G11}
+      - {code: G19, label: ② 消費税額 合計, tag: DUD00030, value: sheets.SHB047.G19}
+      - {code: G04, label: ③ 貸倒回収に係る消費税額 税率6.24%適用分, tag: DUE00010, value: sheets.SHB047.G04}
+      - {code: G12, label: ③ 貸倒回収に係る消費税額 税率7.8%適用分, tag: DUE00020, value: sheets.SHB047.G12}
+      - {code: G20, label: ③ 貸倒回収に係る消費税額 合計, tag: DUE00030, value: sheets.SHB047.G20}
+      - {code: G05, label: ④ 控除税額 控除対象仕入税額 税率6.24%適用分, tag: DUF00020, value: sheets.SHB047.G05}
+      - {code: G13, label: ④ 控除税額 控除対象仕入税額 税率7.8%適用分, tag: DUF00030, value: sheets.SHB047.G13}
+      - {code: G21, label: ④ 控除税額 控除対象仕入税額 合計, tag: DUF00040, value: sheets.SHB047.G21}
+      - {code: G06, label: ⑤ 控除税額 返還等対価に係る税額 税率6.24%適用分, tag: DUF00060, value: sheets.SHB047.G06}
+      - {code: G14, label: ⑤ 控除税額 返還等対価に係る税額 税率7.8%適用分, tag: DUF00070, value: sheets.SHB047.G14}
+      - {code: G22, label: ⑤ 控除税額 返還等対価に係る税額 合計, tag: DUF00080, value: sheets.SHB047.G22}
+      - {code: G07, label: ⑥ 控除税額 貸倒れに係る税額 税率6.24%適用分, tag: DUF00100, value: sheets.SHB047.G07}
+      - {code: G15, label: ⑥ 控除税額 貸倒れに係る税額 税率7.8%適用分, tag: DUF00110, value: sheets.SHB047.G15}
+      - {code: G23, label: ⑥ 控除税額 貸倒れに係る税額 合計, tag: DUF00120, value: sheets.SHB047.G23}
+      - {code: G08, label: ⑦ 控除税額 控除税額小計 税率6.24%適用分, tag: DUF00140, value: sheets.SHB047.G08}
+      - {code: G16, label: ⑦ 控除税額 控除税額小計 税率7.8%適用分, tag: DUF00150, value: sheets.SHB047.G16}
+      - {code: G24, label: ⑦ 控除税額 控除税額小計 合計, tag: DUF00160, value: sheets.SHB047.G24}
+      - {code: G25, label: ⑧ 控除不足還付税額, tag: DUG00000, value: sheets.SHB047.G25}
+      - {code: G26, label: ⑨ 差引税額, tag: DUH00000, value: sheets.SHB047.G26}
+      - {code: G27, label: ⑩ 地方消費税の課税標準となる消費税額 控除不足還付税額, tag: DUI00010, value: sheets.SHB047.G27}
+      - {code: G28, label: ⑪ 地方消費税の課税標準となる消費税額 差引税額, tag: DUI00020, value: sheets.SHB047.G28}
+      - {code: G29, label: ⑫ 譲渡割額 還付額, tag: DUJ00010, value: sheets.SHB047.G29}
+      - {code: G30, label: ⑬ 譲渡割額 納税額, tag: DUJ00020, value: sheets.SHB047.G30}

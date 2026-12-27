@@ -700,6 +700,20 @@ export interface components {
             /** Items */
             items: components["schemas"]["Confirmation"][];
         };
+        /**
+         * ConsumptionTaxReport
+         * @description 消費税の申告書と付表。所得税の書類とは別に、出力できるかを決める。
+         */
+        ConsumptionTaxReport: {
+            /** Name */
+            name: string;
+            /** Document Id */
+            document_id: string | null;
+            /** Blocked */
+            blocked: components["schemas"]["FilingNotice"][];
+            /** Not Made */
+            not_made: components["schemas"]["NotMade"][];
+        };
         /** DeductionInput */
         DeductionInput: {
             /**
@@ -1318,8 +1332,7 @@ export interface components {
             blocked: components["schemas"]["FilingNotice"][];
             /** Not Made */
             not_made: components["schemas"]["NotMade"][];
-            /** Consumption Tax Note */
-            consumption_tax_note: string;
+            consumption_tax: components["schemas"]["ConsumptionTaxReport"] | null;
         };
         /** RuleSource */
         RuleSource: {
@@ -1344,7 +1357,7 @@ export interface components {
              * Report
              * @enum {string}
              */
-            report: "blue-return" | "income-expense-statement" | "income-tax-return";
+            report: "blue-return" | "income-expense-statement" | "income-tax-return" | "consumption-tax-return";
             /** Name */
             name: string;
             /** Document Id */
@@ -1419,7 +1432,7 @@ export interface components {
              * Report
              * @enum {string}
              */
-            report: "blue-return" | "income-expense-statement" | "income-tax-return";
+            report: "blue-return" | "income-expense-statement" | "income-tax-return" | "consumption-tax-return";
             /** Title */
             title: string;
             /** Year */
@@ -2747,7 +2760,7 @@ export interface operations {
             };
             path: {
                 year: number;
-                report: "blue-return" | "income-expense-statement" | "income-tax-return";
+                report: "blue-return" | "income-expense-statement" | "income-tax-return" | "consumption-tax-return";
             };
             cookie?: never;
         };
@@ -2795,7 +2808,7 @@ export interface operations {
             };
             path: {
                 year: number;
-                report: "blue-return" | "income-expense-statement" | "income-tax-return";
+                report: "blue-return" | "income-expense-statement" | "income-tax-return" | "consumption-tax-return";
             };
             cookie?: never;
         };

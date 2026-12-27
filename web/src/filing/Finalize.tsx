@@ -200,7 +200,11 @@ function Documents() {
   const isOutdated = !isOpen && !!status && !isLatest(status.status) && status.status !== 'UNKNOWN'
   const acknowledged: ClosingState | null = isOutdated && accepted ? status.status : null
   const isUsable = data.blocked.length === 0 && (!isOutdated || accepted)
-  const isMissing = data.state === 'FINAL' && data.reports.some((x) => !x.document_id)
+  const tax = data.consumption_tax
+  const isMissing =
+    data.state === 'FINAL' &&
+    (data.reports.some((x) => !x.document_id) ||
+      (!!tax && tax.blocked.length === 0 && !tax.document_id))
   const pdf = (report: Report) =>
     `/api/filing/v1/filing-years/${year.year}/reports/${report}.pdf` +
     (acknowledged ? `?acknowledged_closing_status=${acknowledged}` : '')
@@ -288,10 +292,19 @@ function Documents() {
         </div>
       )}
       <p className="sub">
-        控えは手元に残すためのもので、提出には使えません。{data.consumption_tax_note}
+        控えは手元に残すためのもので、提出には使えません。
+        {!data.consumption_tax && '消費税は免税なので、消費税の書類はありません。'}
       </p>
       {data.blocked.length === 0 && (
         <EtaxData saved={data.etax} isUsable={isUsable} acknowledged={acknowledged} />
+      )}
+      {data.consumption_tax && (
+        <ConsumptionTaxReturn
+          found={data.consumption_tax}
+          href={pdf('consumption-tax-return')}
+          canOpen={!isOutdated || accepted}
+          onView={() => setViewing('consumption-tax-return')}
+        />
       )}
       {viewing && (
         <TranscriptionDialog
@@ -300,6 +313,77 @@ function Documents() {
           onClose={() => setViewing(null)}
         />
       )}
+    </section>
+  )
+}
+
+/** 消費税の申告書と付表。申告の確定を待たずに、確定した決算から作れる。 */
+function ConsumptionTaxReturn({
+  found,
+  href,
+  canOpen,
+  onView,
+}: {
+  found: FilingSchemas['ConsumptionTaxReport']
+  href: string
+  canOpen: boolean
+  onView: () => void
+}) {
+  const { year, status, isOpen } = useFiling()
+  const isFinal = !isOpen || (!!status && isLatest(status.status))
+  const isUsable = canOpen && found.blocked.length === 0
+  // 申告を確定した年分では、保存した控えを開く
+  const hasCopy = isUsable && (isOpen || !!found.document_id)
+  return (
+    <section aria-label="消費税の書類">
+      <h2>消費税の書類{!isFinal && '（確認用）'}</h2>
+      {found.blocked.map((x) => (
+        <div key={x.message} className="note wa">
+          消費税の申告書を作れません。{x.message}
+        </div>
+      ))}
+      {found.not_made.map((x) => (
+        <div key={x.name} className="note wa">
+          <b>{x.name}</b>
+          は、このツールでは作りません。e-Tax ソフトなどで、別に用意してください（{x.reason}）。
+        </div>
+      ))}
+      <table>
+        <tbody>
+          <tr>
+            <td>{found.name}</td>
+            <td className="n">
+              <button
+                type="button"
+                className="btn s"
+                aria-label={`${found.name}の転記の一覧`}
+                disabled={!isUsable}
+                onClick={onView}
+              >
+                転記の一覧
+              </button>{' '}
+              {hasCopy ? (
+                <a
+                  className="btn s"
+                  aria-label={`${found.name}の控え`}
+                  href={href}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  控え (PDF)
+                </a>
+              ) : (
+                <button type="button" className="btn s" aria-label={`${found.name}の控え`} disabled>
+                  控え (PDF)
+                </button>
+              )}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p className="sub">
+        {year.year} 年分の消費税の申告書は、所得税とは別に出します。金額は、取り込んだ決算の値です。
+      </p>
     </section>
   )
 }

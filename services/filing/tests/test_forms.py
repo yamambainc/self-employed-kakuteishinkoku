@@ -94,6 +94,9 @@ def test_every_field_has_a_value_to_look_up(rich: calculation.Calculated) -> Non
     built = form_values.build(rich)
     empty = set()
     for form in load():
+        if form.report == "consumption-tax-return":
+            # 決算の欄の値をそのまま使う。test_consumption_tax_return.py で確かめる
+            continue
         for page in form.pages:
             if page.when:
                 look_up(built, page.when)
