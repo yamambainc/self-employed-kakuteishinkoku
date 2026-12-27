@@ -8,7 +8,7 @@ from typing import Any, Literal
 import closing_contract as contract
 from pydantic import Field
 from service_platform.api import Input, Output
-from service_platform.clock import now_utc
+from service_platform.clock import now_utc, today_jst
 from service_platform.ids import new_id
 from service_platform.problems import Problem, conflict, not_found
 from sqlalchemy import Row, exists, func, select
@@ -325,8 +325,10 @@ def _allowance(ctx: Context, year: FiscalYear, found: _Checks) -> None:
     found.add(
         "allowance_not_reversed",
         "前年の貸倒引当金の戻し入れ",
-        int(rest > 0),
-        f"残り {rest:,} 円を戻し入れてください",
+        int(rest != 0),
+        f"残り {rest:,} 円を戻し入れてください"
+        if rest > 0
+        else f"前年に繰り入れた額より {-rest:,} 円多く戻し入れています",
         link,
         passed="済み" if of(opening, "BAD_DEBT_ALLOWANCE") else "対象なし",
     )
@@ -450,6 +452,19 @@ def _settings(ctx: Context, year: FiscalYear, found: _Checks) -> None:
         "、".join(wrong),
         "/books/assets",
         passed="ありません",
+    )
+    s = year.settings
+    is_registered = s.invoice_registration_no is not None and (
+        s.invoice_registered_on is None or s.invoice_registered_on <= date(year.year, 12, 31)
+    )
+    found.add(
+        "registered_as_exempt",
+        "登録番号と免税の設定",
+        int(is_registered and s.consumption_tax_method == "EXEMPT"),
+        "登録番号があるのに、免税の設定です。登録を受けている間は課税事業者になります。"
+        "消費税の設定を直してください。登録が取り消されたか失効しているときは、登録番号を空にしてください",
+        f"/books/years/{year.year}?tab=settings",
+        passed="問題なし",
     )
 
 
@@ -584,23 +599,36 @@ def _notices(ctx: Context, year: FiscalYear, found: _Checks) -> None:
         is_notice=True,
     )
     _liability(ctx, year, found)
+    is_early = year.closed_business_on is None and today_jst() < date(year.year, 12, 31)
+    found.add(
+        "year_not_ended",
+        "年の終わり",
+        int(is_early),
+        "年末より前です。締めた後の取引を仕訳するには、締めの解除が要ります",
+        passed="済み",
+        is_notice=True,
+    )
 
 
 def _liability(ctx: Context, year: FiscalYear, found: _Checks) -> None:
     """入力した過去の課税売上高が、免税の条件に合うか。"""
     s = year.settings
+    sales = s.base_period_sales_amount
     limit = None
-    if s.consumption_tax_method == "EXEMPT" and s.base_period_sales_amount is not None:
+    if s.consumption_tax_method == "EXEMPT" and sales is not None:
         rule = DatabaseRules(ctx.connection).find_optional(
             codes.CONSUMPTION_TAX_LIABILITY_LIMIT, TaxYear(year.year)
         )
-        limit = rule.rows[0].require_amount() if rule else None
-    is_over = limit is not None and (s.base_period_sales_amount or 0) > limit
+        limit = rule.amount("BASE_PERIOD_SALES") if rule else None
+    is_unknown = s.consumption_tax_method == "EXEMPT" and sales is None
+    is_over = limit is not None and (sales or 0) > limit
     found.add(
         "tax_liability_suspected",
         "消費税の設定と過去の課税売上高",
-        int(is_over),
-        "基準期間の課税売上高が、免税の範囲を超えています。課税事業者でないか確かめてください",
+        int(is_over or is_unknown),
+        "基準期間の課税売上高が未入力なので、免税でよいかを判定していません"
+        if is_unknown
+        else "基準期間の課税売上高が、免税の範囲を超えています。課税事業者でないか確かめてください",
         f"/books/years/{year.year}?tab=settings",
         passed="問題なし",
         is_notice=True,

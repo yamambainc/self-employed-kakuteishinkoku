@@ -2,8 +2,7 @@ import logging
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Response
-from service_platform.backup import BackupError, new_name
-from service_platform.objectstore import ObjectStoreUnavailable
+from service_platform.backup import new_name
 
 from books.api.deps import (
     Commands,
@@ -106,13 +105,18 @@ def close(
 
 def _save(commands: Commands, year: int) -> None:
     """帳簿とバックアップを保存する。失敗しても締めは有効で、画面からやり直せる。"""
-    try:
-        ledger_files.save(commands.services, commands.actor, year)
-        commands.services.backups.create(
-            commands.services.database.path, commands.services.store, new_name()
-        )
-    except (ObjectStoreUnavailable, BackupError, OSError) as error:
-        logger.warning("closing files are not saved: %s", type(error).__name__)
+    services = commands.services
+    for name, save in (
+        ("ledgers", lambda: ledger_files.save(services, commands.actor, year)),
+        (
+            "backup",
+            lambda: services.backups.create(services.database.path, services.store, new_name()),
+        ),
+    ):
+        try:
+            save()
+        except Exception as error:
+            logger.warning("%s are not saved: %s", name, type(error).__name__)
 
 
 @router.post(

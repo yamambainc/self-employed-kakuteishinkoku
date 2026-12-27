@@ -499,6 +499,11 @@ def test_closed_year_protects_the_register(api: Api, desk: Any) -> None:
     changed = api.put(path, {**keep, "name": "机", "usages": split})
     assert (changed["name"], len(changed["usages"])) == ("机", 2)
     assert api.post(f"{path}/void", {"reason": "x"}, 409)["code"] == "asset_in_use"
+    # 締めた年分の償却が増える登録は、使い始めが帳簿より前でも断る
+    for started in ("2026-12-01", "2020-04-01"):
+        body = _asset(acquired_on=started, service_started_on=started, usages=[])
+        problem = api.post("/fixed-assets", body, 409)
+        assert (problem["code"], problem["years"]) == ("year_closed", [2026])
     for sql in (
         "UPDATE fixed_asset SET treatment = 'EXPENSE'",
         "UPDATE depreciation SET months = 1",

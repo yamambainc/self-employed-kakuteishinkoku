@@ -1,7 +1,7 @@
 """決算書の内訳のうち、仕訳だけからは作れない情報。"""
 
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date
 from typing import Annotated, Any, Literal
 
@@ -362,6 +362,21 @@ def _by_partner(ctx: Context, year: int) -> dict[tuple[str, str], int]:
     }
 
 
+def _reductions(ctx: Context, year: int) -> dict[str, int]:
+    """科目ごとの、取引先の無い減額。年末の家事按分など。"""
+    x = schema.posted_line
+    amount = func.sum(x.c.signed_amount)
+    return {
+        r.account_code: r.amount
+        for r in ctx.connection.execute(
+            select(x.c.account_code, amount.label("amount"))
+            .where(x.c.year == year, x.c.partner_id.is_(None))
+            .group_by(x.c.account_code)
+            .having(amount < 0)
+        )
+    }
+
+
 def _partner_names(ctx: Context) -> dict[str, str]:
     p = schema.partner
     return {r.id: r.name for r in ctx.connection.execute(select(p.c.id, p.c.name))}
@@ -371,10 +386,13 @@ def _suggestions(ctx: Context, year: int, items: list[Detail]) -> list[DetailSug
     accounts = balances.load_accounts(ctx)
     names = _partner_names(ctx)
     known = {(x.detail.kind, getattr(x.detail, "partner_id", None)) for x in items}
+    spent = _by_partner(ctx, year)
+    partners = Counter(code for code, _ in spent)
+    reductions = _reductions(ctx, year)
     found = []
-    for (code, partner_id), amount in sorted(
-        _by_partner(ctx, year).items(), key=lambda pair: (pair[0][0], -pair[1])
-    ):
+    for (code, partner_id), total in sorted(spent.items(), key=lambda pair: (pair[0][0], -pair[1])):
+        # 取引先が 2 つ以上あると、どの分の減額か決められない
+        amount = total + (reductions.get(code, 0) if partners[code] == 1 else 0)
         kinds: dict[str, Kind] = {"RENT": "RENT", "INTEREST": "INTEREST"}
         kind = kinds.get(accounts[code].report_line)
         if kind is None or amount <= 0 or (kind, partner_id) in known:

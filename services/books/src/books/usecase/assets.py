@@ -855,6 +855,7 @@ def _special_used(ctx: Context, year: int, except_id: str | None = None) -> int:
 
 def create_asset(ctx: Context, data: AssetInput) -> FixedAsset:
     asset_id = new_id()
+    _check_closed(ctx, data)
     reduction = _check(ctx, data, None)
     entry_id = data.acquisition_entry_id
     if data.is_converted:
@@ -920,6 +921,22 @@ def _write_periods(ctx: Context, asset_id: str, data: AssetFields) -> None:
         c.execute(o.delete().where(o.c.asset_id == asset_id, o.c.year == year))
         if year in wanted:
             c.execute(o.insert().values(asset_id=asset_id, year=year, amount=wanted[year]))
+
+
+def _check_closed(ctx: Context, data: AssetFields) -> None:
+    """締めた年分の償却費と帳簿価額が、後から変わらないこと。"""
+    closed = [
+        y.year
+        for y in list_years(ctx).items
+        if y.state == "CLOSED" and y.year >= data.service_started_on.year
+    ]
+    if closed:
+        raise conflict(
+            "year_closed",
+            f"締めた {closed[0]} 年分の償却費が変わります。"
+            "先に、新しい年分から順に締めを解除してください",
+            years=closed,
+        )
 
 
 def _check(ctx: Context, data: AssetFields, asset_id: str | None) -> int:
@@ -1096,6 +1113,7 @@ def update_asset(ctx: Context, asset_id: str, data: AssetInput) -> FixedAsset:
         _check_past_usages(ctx, before, data)
     reduction = before.private_use_reduction_amount
     if changed:
+        _check_closed(ctx, data)
         reduction = _check(ctx, data, asset_id)
     values = {**_values(data), "private_use_reduction_amount": reduction}
     if before.is_converted and changed:
