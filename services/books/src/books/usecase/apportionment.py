@@ -12,6 +12,7 @@ from service_platform.columns import OPEN_END
 from service_platform.ids import new_id
 from service_platform.problems import conflict, not_found, unprocessable
 from sqlalchemy import select
+from taxrules import TransactionDate, codes
 
 from books.store import schema, tax
 from books.usecase import adjustments, masters
@@ -210,6 +211,20 @@ def _gross(row: Any) -> int:
     return amount if row.side == "DEBIT" else -amount
 
 
+_CREDITS = {"QUALIFIED": "インボイスあり", "LEDGER_ONLY": "帳簿だけ", "NONE": "控除なし"}
+
+
+def _tax_note(ctx: Context, row: Any, categories: dict[str, str]) -> str:
+    notes = [categories.get(row.tax_category_code, "")]
+    if row.invoice_status == "TRANSITIONAL" and row.tax_date:
+        day = TransactionDate(date.fromisoformat(row.tax_date))
+        ratio = tax.DatabaseRules(ctx.connection).find(codes.TRANSITIONAL_CREDIT_RATIO, day).ratio()
+        notes.append(f"経過措置 {ratio.num * 100 // ratio.den}%")
+    elif row.invoice_status:
+        notes.append(_CREDITS[row.invoice_status])
+    return "、".join(x for x in notes if x)
+
+
 def plan(ctx: Context, year: int) -> adjustments.AdjustmentPlan:
     settings = get_year(ctx, year).settings
     rules = list_rules(ctx).items
@@ -258,6 +273,8 @@ def plan(ctx: Context, year: int) -> adjustments.AdjustmentPlan:
     lines: dict[date, list[adjustments.PlannedLine]] = defaultdict(list)
     private: dict[date, int] = defaultdict(int)
     shares: list[adjustments.PrivateShare] = []
+    t = schema.tax_category
+    categories = {r.code: r.name for r in ctx.connection.execute(select(t.c.code, t.c.name))}
     for key in sorted(groups):
         members = groups[key]
         rule = members[0][0]
@@ -293,6 +310,7 @@ def plan(ctx: Context, year: int) -> adjustments.AdjustmentPlan:
                 business_den=rule.business_den,
                 private_amount=part if total > 0 else -part,
                 basis_note=rule.basis_note,
+                tax_note=_tax_note(ctx, row, categories),
             )
         )
     owner_draw = masters.role_account(ctx, "OWNER_DRAW").code

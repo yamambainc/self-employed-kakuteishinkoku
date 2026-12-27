@@ -107,6 +107,7 @@
 | `GET /fiscal-years/{year}/consumption-tax` | 消費税の計算結果、根拠、納税義務の判定、方法の比較 |
 | `GET /fiscal-years/{year}/inventory-adjustments`、`POST` 同じ、`DELETE` 同じ`/{id}` | 棚卸資産の調整 |
 | `GET /tax-options?year=` | その年分に選べる消費税の特例 |
+| `GET /tax-status?year=` | 登録、届出、過去の売上の答えから求めた納税義務と、それに合う設定 |
 | `GET /fiscal-years/{year}/ledgers/{帳簿}?format=` | [帳簿](../output/ledgers.md)。`format` は `pdf` か `csv` |
 | `POST /backups`、`GET /backups` | バックアップ |
 | `GET /health` | 起動の確認 |

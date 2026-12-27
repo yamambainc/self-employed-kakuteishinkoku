@@ -6,6 +6,7 @@ import {
   useBalanceSheet,
   useEntryCount,
   useIncomeStatement,
+  useOpening,
   useSourceLines,
   useSources,
   useTransactionCounts,
@@ -14,10 +15,11 @@ import { TrendChart } from '../components/TrendChart'
 import { ErrorNote, Loading } from '../components/ui'
 import { dayInYear, yen } from '../format'
 import { useYear } from '../year'
+import { NextStep } from './NextStep'
 import { trendSeries } from './Reports'
 
 export function HomePage() {
-  const { year } = useYear()
+  const { year, isOpen } = useYear()
   const range = { from: `${year.year}-01-01`, to: `${year.year}-12-31` }
   const counts = useTransactionCounts(year.year)
   const lines = useSourceLines({ nature: 'DETAIL', link: 'unlinked', ...range })
@@ -28,8 +30,9 @@ export function HomePage() {
     has_document: false,
     effective_only: true,
   })
-  const error = counts.error ?? lines.error ?? sources.error ?? undocumented.error
-  const loading = [counts, lines, sources, undocumented].some((q) => q.isPending)
+  const opening = useOpening(year.year)
+  const error = opening.error ?? counts.error ?? lines.error ?? sources.error ?? undocumented.error
+  const loading = [opening, counts, lines, sources, undocumented].some((q) => q.isPending)
 
   const missing = (sources.data ?? []).flatMap((s) =>
     s.missing_periods
@@ -49,7 +52,10 @@ export function HomePage() {
         </td>
       </tr>,
     )
-  if (sources.data?.length === 0)
+  // 開業した年は、残高が無ければ入力しなくてよい
+  if (isOpen && year.is_first && !year.is_opening_year && opening.data?.entry === null)
+    add('期首残高', 'まだ入力していません', `/books/years/${year.year}?tab=opening`, '入力する')
+  if (isOpen && sources.data?.length === 0)
     add('明細', 'まだ取り込んでいません', '/books/imports', '取り込む')
   for (const s of sources.data ?? [])
     if (s.unbooked_count > 0)
@@ -63,9 +69,11 @@ export function HomePage() {
     add('未仕訳の取引', `${counts.data.unposted} 件`, '/books/transactions', '仕訳する')
   if (lines.data?.total)
     add('未結付の利用明細', `${lines.data.total} 件`, '/books/transactions?tab=lines', '結び付ける')
-  for (const m of missing)
+  // ここまでの作業が残っている間は、決算に進まない
+  const isPosted = work.length === 0
+  for (const m of isOpen ? missing : [])
     add('明細の無い期間', `${m.name}　${m.from} から ${m.to}`, '/books/imports', '取り込む')
-  if (undocumented.data)
+  if (isOpen && undocumented.data)
     add(
       '証憑の無い経費',
       `${undocumented.data} 件`,
@@ -79,6 +87,7 @@ export function HomePage() {
       <h2>残っている作業</h2>
       <ErrorNote error={error} />
       {loading && !error && <Loading />}
+      {!loading && isPosted && <NextStep />}
       {!loading && work.length === 0 && <p className="sub">残っている作業はありません。</p>}
       {work.length > 0 && (
         <table>

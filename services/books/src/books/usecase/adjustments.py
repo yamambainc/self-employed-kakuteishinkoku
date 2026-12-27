@@ -61,6 +61,8 @@ class PrivateShare(Output):
     business_den: int
     private_amount: int
     basis_note: str
+    # 同じ科目を分けた理由。税区分と、控除の根拠
+    tax_note: str
 
 
 class AdjustmentPlan(Output):

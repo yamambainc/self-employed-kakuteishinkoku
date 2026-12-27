@@ -7135,6 +7135,187 @@
         }
       }
     },
+    "/api/books/v1/tax-status": {
+      "get": {
+        "tags": [
+          "決算の仕訳"
+        ],
+        "summary": "答えから求めた納税義務と、それに合う設定",
+        "operationId": "getTaxStatus",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2025,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "is_registered",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Is Registered"
+            }
+          },
+          {
+            "name": "registered_on",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Registered On"
+            }
+          },
+          {
+            "name": "has_taxable_election",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Has Taxable Election"
+            }
+          },
+          {
+            "name": "has_simplified_notice",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Has Simplified Notice"
+            }
+          },
+          {
+            "name": "is_exemption_restricted",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Is Exemption Restricted"
+            }
+          },
+          {
+            "name": "base_period_sales_amount",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 10000000000000,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Base Period Sales Amount"
+            }
+          },
+          {
+            "name": "specified_period_sales_amount",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 10000000000000,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Specified Period Sales Amount"
+            }
+          },
+          {
+            "name": "specified_period_salary_amount",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 10000000000000,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Specified Period Salary Amount"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxStatus"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/books/v1/fiscal-years/{year}/consumption-tax": {
       "get": {
         "tags": [
@@ -16159,6 +16340,10 @@
           "basis_note": {
             "type": "string",
             "title": "Basis Note"
+          },
+          "tax_note": {
+            "type": "string",
+            "title": "Tax Note"
           }
         },
         "additionalProperties": false,
@@ -16170,7 +16355,8 @@
           "business_num",
           "business_den",
           "private_amount",
-          "basis_note"
+          "basis_note",
+          "tax_note"
         ],
         "title": "PrivateShare",
         "description": "家事按分の根拠。同じ割合で分ける仕訳のまとまり。"
@@ -18085,6 +18271,106 @@
           "rounding_text"
         ],
         "title": "TaxRuleSummary"
+      },
+      "TaxStatus": {
+        "properties": {
+          "is_taxable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Taxable"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "consumption_tax_method": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "EXEMPT",
+                  "SIMPLIFIED",
+                  "STANDARD"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consumption Tax Method"
+          },
+          "taxable_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxable From"
+          },
+          "special_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Special Code"
+          },
+          "is_special_available": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Special Available"
+          },
+          "missing": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "BASE_PERIOD_SALES",
+                "SPECIFIED_PERIOD_SALES"
+              ]
+            },
+            "type": "array",
+            "title": "Missing"
+          },
+          "sales_limit_amount": {
+            "type": "integer",
+            "title": "Sales Limit Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "is_taxable",
+          "reasons",
+          "consumption_tax_method",
+          "taxable_from",
+          "special_code",
+          "is_special_available",
+          "missing",
+          "sales_limit_amount"
+        ],
+        "title": "TaxStatus"
       },
       "TaxStep": {
         "properties": {

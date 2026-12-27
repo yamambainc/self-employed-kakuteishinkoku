@@ -483,6 +483,18 @@ tr.pick-row.on:hover td {
   gap: 12px 14px;
   align-items: center;
 }
+.form.wide {
+  grid-template-columns: 300px 1fr;
+}
+.fold {
+  margin-top: 8px;
+}
+.form > .fold {
+  grid-column: 1 / -1;
+}
+.fold > .form {
+  margin-top: 12px;
+}
 .field {
   display: flex;
   flex-direction: column;

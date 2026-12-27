@@ -8,6 +8,7 @@ import { readable, signed, yen } from '../format'
 import { useYear } from '../year'
 import { BulkPosting } from './BulkPosting'
 import { LinkPanel } from './LinkPanel'
+import { NextStep } from './NextStep'
 import { PostedPanel, PostingPanel } from './PostingPanel'
 
 type Tab = 'unposted' | 'bulk' | 'posted' | 'lines'
@@ -108,9 +109,12 @@ function TransactionSplit({
   const current = items[index] ?? items[0]
   if (!current) {
     return (
-      <p className="sub">
-        {tab === 'unposted' ? '未仕訳の取引はありません。' : '仕訳済みの取引はありません。'}
-      </p>
+      <>
+        <p className="sub">
+          {tab === 'unposted' ? '未仕訳の取引はありません。' : '仕訳済みの取引はありません。'}
+        </p>
+        {tab === 'unposted' && <NextStep />}
+      </>
     )
   }
   // 確定すると一覧から消えるので、次の取引を先に決めておく
