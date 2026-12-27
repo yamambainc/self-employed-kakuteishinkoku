@@ -1,7 +1,7 @@
 # 総合課税の所得
 
 給与、雑、配当、利子、一時、不動産、譲渡の各所得について、所得金額の計算を定める。
-事業所得と合わせて総所得金額を求めるときに使う。赤字の扱いは[損益通算](../income-tax/losses.md)に従う。
+赤字の扱いは[損益通算](../income-tax/losses.md)に従う。
 
 出典：[国税庁 令和8年分 確定申告の手引き 19〜25ページ](https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2026/pdf/060.pdf)
 

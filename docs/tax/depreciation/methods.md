@@ -75,6 +75,5 @@
 ## 端数処理
 
 - 国税庁の確定申告書等作成コーナーは、償却費の1円未満の端数を切り上げる。
-- 償却率は、[償却率表](rates.md)の値をそのまま使う。
 
 出典：[作成コーナー 減価償却費の端数処理](https://www.keisan.nta.go.jp/r7yokuaru/aoiroshinkoku/hitsuyokeihi/genkashokyakuhi/hasushori.html)
