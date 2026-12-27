@@ -710,6 +710,20 @@ def move_link(ctx: Context, old_line_id: str, new_line_id: str) -> None:
     _link(ctx, row.transaction_id, new_line_id, actor=row.linked_by)
 
 
+def return_link(ctx: Context, from_line_id: str, to_line_id: str) -> None:
+    """move_link で移した結び付けを、もとの明細に戻す。移した後に結び直していれば、変えない。"""
+    k = schema.transaction_link
+    before = select(k.c.transaction_id).where(k.c.source_line_id == to_line_id)
+    if ctx.connection.execute(
+        select(k.c.id).where(
+            k.c.source_line_id == from_line_id,
+            k.c.unlinked_at.is_(None),
+            k.c.transaction_id.in_(before),
+        )
+    ).first():
+        move_link(ctx, from_line_id, to_line_id)
+
+
 def create_for_line(ctx: Context, line_id: str) -> str:
     """口座の明細 1 件から、取引を 1 つ作って結び付ける。"""
     transaction_id = new_id()

@@ -148,7 +148,9 @@ def _statements(ctx: Context, year: FiscalYear, found: Checks) -> None:
         "missing_statement_periods",
         "明細の無い期間",
         len(gaps),
-        "、".join(gaps),
+        "、".join(gaps)
+        + "。明細のファイルを取り込んでください。明細が無かった期間なら、マスタの取込元で、"
+        "年末の残高を確かめてください",
         "/books/imports",
         passed="ありません",
     )
