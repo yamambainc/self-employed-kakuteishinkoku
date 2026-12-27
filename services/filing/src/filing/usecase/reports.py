@@ -139,11 +139,6 @@ def not_made(found: calculation.Calculated) -> Iterator[NotMade]:
             name="個別評価による貸倒引当金に関する明細書",
             reason="個別評価の貸倒引当金を繰り入れている",
         )
-    if found.result.uses_loss_form:
-        yield NotMade(
-            name="第四表（一）の、損益通算の途中の欄",
-            reason="転記の一覧と控えに、結果の欄だけを出している",
-        )
 
 
 def is_finalized(ctx: Context, year: int) -> bool:

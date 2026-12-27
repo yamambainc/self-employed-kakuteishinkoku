@@ -275,3 +275,34 @@ def test_white_return(api: Any, books: Any) -> None:
     second = api.get("/filing-years/2026/transcription/income-tax-return")["pages"][1]["lines"]
     amounts = {x["label"]: x["text"] for x in second}
     assert amounts["事業専従者 1 専従者給与（控除）額"] == "860,000"
+
+
+def test_offsetting_steps_of_the_loss_form(filled: Any, books: Any) -> None:
+    """国税庁の手引き（損失申告用）の記載例のうち、山林のほかの部分。"""
+    books.post("/fiscal-years/2026/reopen", {"reason": "x"})
+    books.entry("supplies", "ordinary_deposit", 4_340_000, "2026-06-01")
+    filled.import_closing("TRIAL")
+    answer = {"code": "UNSUPPORTED_LOSS", "answer": "NONE"}
+    filled.put("/filing-years/2026/settings", {"income_kinds": ["TRANSFER"]})
+    transfer = {"type": "OTHER_INCOME", "kind": "TRANSFER"}
+    filled.post(
+        INPUTS, {**transfer, "term": "SHORT", "revenue_amount": 0, "expense_amount": 60_000}
+    )
+    filled.post(INPUTS, {**transfer, "term": "LONG", "revenue_amount": 1_000_000})
+    filled.post("/filing-years/2026/confirmations", answer)
+    third = _transcribed(filled)[2]
+    expected = {
+        "67 経常所得": "△ 1,440,000",
+        "差引金額 総合譲渡（短期）": "",
+        "差引金額 総合譲渡（短期） 通算前": "（△60,000）",
+        "差引金額 総合譲渡（長期）": "940,000",
+        "差引金額 総合譲渡（長期） 通算前": "（1,000,000）",
+        "特別控除額 総合譲渡（長期）": "500,000",
+        "71 総合譲渡（長期）": "440,000",
+        "71 総合譲渡（長期） 通算前": "",
+        "通算前 総合譲渡（長期）": "440,000",
+        "第 1 次通算後 経常所得": "△ 1,000,000",
+        "第 1 次通算後 総合譲渡（長期）": "",
+        "81 損失額又は所得金額の合計額": "△ 1,000,000",
+    }
+    assert {name: third[name] for name in expected} == expected

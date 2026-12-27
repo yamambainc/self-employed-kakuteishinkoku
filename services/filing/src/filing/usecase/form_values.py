@@ -425,7 +425,7 @@ _PAST = {
 
 def _return(c: Calculated) -> dict[str, Any]:
     r, data = c.result, c.data
-    i, n, t = r.incomes, r.netting, r.tax
+    i, n, o, t = r.incomes, r.netting, r.offsets, r.tax
     is_loss, is_separate = r.uses_loss_form, r.uses_separate_form
     revenues: dict[str, int] = defaultdict(int)
     for x in data.other_incomes:
@@ -442,6 +442,9 @@ def _return(c: Calculated) -> dict[str, Any]:
     medical = kinds.get("MEDICAL")
     deducted = r.after_carryover.deducted_from_comprehensive
     ordinary = i.business + i.real_estate + i.interest + i.dividend + i.salary + i.misc
+    dividend_expense = sum(
+        x.expense for x in data.other_incomes if x.kind is tax.IncomeKind.LISTED_DIVIDEND
+    )
     return {
         "flags": {
             "blue": _flag(data.closing.return_type is tax.ReturnType.BLUE),
@@ -463,6 +466,7 @@ def _return(c: Calculated) -> dict[str, Any]:
         },
         "incomes": asdict(i),
         "netting": asdict(n),
+        "offsets": asdict(o),
         "deductions": {f.name: getattr(has, f.name) for f in fields(has)},
         "tax": asdict(t),
         "settlement": asdict(r.settlement),
@@ -498,14 +502,22 @@ def _return(c: Calculated) -> dict[str, Any]:
         },
         "loss_form": {
             "ordinary": ordinary,
-            "transfer_short": i.transfer_short,
-            "transfer_long": i.transfer_long,
-            "occasional": i.occasional,
-            "dividend_expense": sum(
-                x.expense for x in data.other_incomes if x.kind is tax.IncomeKind.LISTED_DIVIDEND
+            "difference": asdict(o.difference_after),
+            "difference_note": _changed(o.difference, o.difference_after),
+            "special": asdict(o.special_deduction),
+            "before": asdict(o.before),
+            "before_note": _changed(o.deducted, o.before),
+            "dividend_expense": dividend_expense,
+            "dividend_difference": revenues["LISTED_DIVIDEND"] - dividend_expense,
+            "stock_withheld": sum(
+                x.withheld
+                for x in data.other_incomes
+                if x.kind in (tax.IncomeKind.GENERAL_STOCK, tax.IncomeKind.LISTED_STOCK)
             ),
-            # 短期の額は別の行に書くので、長期と一時の 1/2 だけにする
-            "long_and_occasional": n.transfer_and_occasional - n.transfer_short,
+            # 短期の額は別の行に書くので、長期と一時の 1/2 だけにする。赤字は 1/2 にしない
+            "long_and_occasional": n.transfer_and_occasional
+            - n.transfer_short
+            + min(0, o.after.long),
             "total": n.total - n.net_loss,
             # 81 欄の赤字を、△ を付けたまま写す
             "blue_loss": -sum(x.amount for x in r.new_losses if x.kind is tax.LossKind.NET_LOSS),
@@ -513,6 +525,15 @@ def _return(c: Calculated) -> dict[str, Any]:
         },
         **_losses(c),
         **_second(c, employees, white_amounts),
+    }
+
+
+def _changed(before: tax.Gains, after: tax.Gains) -> dict[str, str | None]:
+    """通算で変わった欄の下段に書く、通算の前の額。"""
+    new = asdict(after)
+    return {
+        name: f"（{'△' if amount < 0 else ''}{abs(amount):,}）" if amount != new[name] else None
+        for name, amount in asdict(before).items()
     }
 
 
@@ -529,11 +550,14 @@ def _losses(c: Calculated) -> dict[str, Any]:
         }
         for years in (1, 2, 3)
     }
-    used: dict[str, int] = defaultdict(int)
+    # 純損失のほかは、分離課税の所得からも差し引く
+    used = {"stock": 0, "dividend": 0, "futures": 0}
     for use in r.after_carryover.uses:
         loss = use.source
         left[loss.kind.value] += use.remaining
-        used[loss.kind.value] += use.used
+        used["stock"] += use.from_separate.general_stock + use.from_separate.listed_stock
+        used["dividend"] += use.from_separate.listed_dividend
+        used["futures"] += use.from_separate.futures
         row = _PAST.get((loss.kind.value, loss.origin_return_type.value))
         if use.expired or row is None:
             continue
@@ -541,18 +565,7 @@ def _losses(c: Calculated) -> dict[str, Any]:
         place["before"] += loss.amount
         place["used"] += use.used
         place["after"] += use.remaining
-    # 上場株式等の損失は、譲渡所得、配当所得の順に差し引く
-    from_stock = min(used["LISTED_STOCK"], r.incomes.listed_stock)
-    return {
-        "new": new,
-        "left": left,
-        "past": past,
-        "used": {
-            "stock": from_stock,
-            "dividend": used["LISTED_STOCK"] - from_stock,
-            "futures": used["FUTURES"],
-        },
-    }
+    return {"new": new, "left": left, "past": past, "used": used}
 
 
 def _second(

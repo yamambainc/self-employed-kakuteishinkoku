@@ -328,7 +328,7 @@ def test_loss_year(make: Make) -> None:
     """赤字の年は、第四表に翌年に繰り越す額を書く。"""
     found = fields(make(content(outsourcing=4_000_000)))
     assert found["KOA020", "ABB00300"] == ["-850000"]
-    assert found["KOA020", "ABP00020"] == ["850000"]
+    assert found["KOA020", "ABP00020"] == ["-850000"]
     assert found["KOA210", "AMF00530"] == ["-850000"]
 
 
