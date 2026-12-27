@@ -42,9 +42,11 @@ docker compose up --build -d
 | 新しい版への更新 | `git pull`、`docker compose up --build -d` |
 | バックアップの一覧 | `./restore.sh` |
 | バックアップから戻す | `./restore.sh <バックアップの名前>` |
+| e-Tax のスキーマの取込 | `docker compose run --rm filing python -m filing.schemas install` |
 
 - 帳簿と証憑は Docker のボリュームにあり、停止や更新では消えない。`docker compose down -v` だけは、すべて消す。
 - バックアップは画面の「バックアップ」で取り、`./backup` に置かれる。更新の前に取っておく。
+- e-Tax のスキーマは、e-Tax ソフトに組み込むファイル（`.xtx`）を作るときだけ要る。国税庁のサイトから約 126 MB をダウンロードする。1 回だけ実行すればよい。
 - 決算だけを使うときは、`docker compose up -d gateway books` で起動できる。
 
 ## 開発
@@ -60,6 +62,7 @@ docker compose up --build -d
 | API の型の作り直し | `scripts/generate-api.sh` |
 
 - API の入出力を変えたら、型を作り直して一緒に commit する。CI が差を検査する。
+- 国税庁のスキーマを使うテストは、環境変数 `ETAX_SCHEMA_DIR` に、[取り込んだ場所](docs/design/filing/output/etax-schema.md#取得)のパスを入れると動く。CI では動かさない。
 - オブジェクトストレージを使うテストは、環境変数 `VERSITYGW` に [versitygw](https://github.com/versity/versitygw/releases) の実行ファイルのパスを入れると動く。
 
 置き場所の分け方は[リポジトリの構成](docs/design/system/README.md#リポジトリの構成)に書かれています。

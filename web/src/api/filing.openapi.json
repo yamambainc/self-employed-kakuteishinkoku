@@ -2440,6 +2440,221 @@
         }
       }
     },
+    "/api/filing/v1/filing-years/{year}/etax-data/{kind}": {
+      "get": {
+        "tags": [
+          "確定と書類"
+        ],
+        "summary": "e-Tax のデータ（.xtx）",
+        "description": "dry_run では、ファイルの代わりに、出力の前の検査の結果を返す。",
+        "operationId": "getEtaxData",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "const": "income-tax",
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "dry_run",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "検査と結果だけを返し、何も保存しない",
+              "default": false,
+              "title": "Dry Run"
+            },
+            "description": "検査と結果だけを返し、何も保存しない"
+          },
+          {
+            "name": "acknowledged_closing_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "NOT_IMPORTED",
+                    "UP_TO_DATE",
+                    "UP_TO_DATE_SAME_CONTENT",
+                    "NEWER_AVAILABLE",
+                    "WITHDRAWN",
+                    "NOT_FOUND",
+                    "TRIAL_CURRENT",
+                    "TRIAL_OUTDATED",
+                    "FINAL_AVAILABLE",
+                    "UNKNOWN"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "確認した、決算サービスとの照合の結果",
+              "title": "Acknowledged Closing Status"
+            },
+            "description": "確認した、決算サービスとの照合の結果"
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EtaxCheck"
+                }
+              }
+            },
+            "headers": {
+              "X-Closing-Status": {
+                "description": "決算サービスとの照合の結果",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "確定と書類"
+        ],
+        "summary": "確定した年分の、e-Tax のデータの保存",
+        "operationId": "saveEtaxData",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "const": "income-tax",
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EtaxStatus"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/filing/v1/health": {
       "get": {
         "tags": [
@@ -3357,6 +3572,30 @@
             "title": "Disaster Related Amount",
             "default": 0
           },
+          "casualty_cause": {
+            "type": "string",
+            "maxLength": 15,
+            "title": "Casualty Cause",
+            "default": ""
+          },
+          "casualty_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Casualty On"
+          },
+          "casualty_asset": {
+            "type": "string",
+            "maxLength": 30,
+            "title": "Casualty Asset",
+            "default": ""
+          },
           "is_self_medication": {
             "type": "boolean",
             "title": "Is Self Medication",
@@ -3590,6 +3829,125 @@
           "can_preview"
         ],
         "title": "DocumentRef"
+      },
+      "EtaxCheck": {
+        "properties": {
+          "file_name": {
+            "type": "string",
+            "title": "File Name"
+          },
+          "procedure_version": {
+            "type": "string",
+            "title": "Procedure Version"
+          },
+          "can_export": {
+            "type": "boolean",
+            "title": "Can Export"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/EtaxProblem"
+            },
+            "type": "array",
+            "title": "Problems"
+          },
+          "empty_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Empty Fields"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "file_name",
+          "procedure_version",
+          "can_export",
+          "problems",
+          "empty_fields",
+          "notes"
+        ],
+        "title": "EtaxCheck"
+      },
+      "EtaxProblem": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "field",
+          "message"
+        ],
+        "title": "EtaxProblem",
+        "description": "データを作れない理由。field は、直す欄の名前。"
+      },
+      "EtaxStatus": {
+        "properties": {
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          },
+          "procedure_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Procedure Version"
+          },
+          "is_current": {
+            "type": "boolean",
+            "title": "Is Current"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "document_id",
+          "procedure_version",
+          "is_current"
+        ],
+        "title": "EtaxStatus",
+        "description": "確定した年分の、保存したデータ。"
       },
       "FamilyInput": {
         "properties": {
@@ -4520,12 +4878,19 @@
             "default": ""
           },
           "account_type": {
-            "type": "string",
-            "enum": [
-              "ORDINARY",
-              "CURRENT",
-              "TAX_RESERVE",
-              "SAVINGS"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ORDINARY",
+                  "CURRENT",
+                  "TAX_RESERVE",
+                  "SAVINGS"
+                ]
+              },
+              {
+                "type": "null"
+              }
             ],
             "title": "Account Type"
           },
@@ -4533,13 +4898,24 @@
             "type": "string",
             "pattern": "^[0-9]{1,8}$",
             "title": "Account Number"
+          },
+          "postal_symbol": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{5}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postal Symbol"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "bank_name",
-          "account_type",
           "account_number"
         ],
         "title": "RefundAccount",
@@ -4729,6 +5105,16 @@
             "type": "array",
             "title": "Reports"
           },
+          "etax": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EtaxStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "blocked": {
             "items": {
               "$ref": "#/components/schemas/FilingNotice"
@@ -4754,6 +5140,7 @@
           "state",
           "finalized_at",
           "reports",
+          "etax",
           "blocked",
           "not_made",
           "consumption_tax_note"

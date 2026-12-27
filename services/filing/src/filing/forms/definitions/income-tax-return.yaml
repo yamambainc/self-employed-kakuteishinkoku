@@ -12,6 +12,7 @@ pages:
       - {label: 税務署名, tag: ABA00030, format: TEXT, value: person.tax_office, required: true}
       - {label: 郵便番号, tag: ABA00080, format: TEXT, value: person.postal_code, required: true}
       - {label: 納税地, tag: ABA00090, format: TEXT, value: person.address, required: true}
+      - {label: 1 月 1 日の住所の年, tag: ABA00110, format: YEAR, value: period.next_january}
       - {label: 1 月 1 日の住所, tag: ABA00120, format: TEXT, value: person.january_address, required: true}
       - {label: フリガナ, tag: ABA00130, format: TEXT, value: person.name_kana, required: true}
       - {label: 氏名, tag: ABA00140, format: TEXT, value: person.name, required: true}
@@ -130,6 +131,9 @@ pages:
       - {label: 地震保険料のうち年末調整等以外, tag: ABH00255, value: unadjusted.EARTHQUAKE}
       - {label: 旧長期損害保険料, tag: ABH00260, value: premiums.OLD_LONG_TERM}
       - {label: 旧長期損害保険料のうち年末調整等以外, tag: ABH00265, value: unadjusted.OLD_LONG_TERM}
+      - {label: 雑損控除 損害の原因, tag: ABH00020, format: TEXT, value: casualty.cause}
+      - {label: 雑損控除 損害年月日, tag: ABH00030, format: DATE, value: casualty.happened_on}
+      - {label: 雑損控除 損害を受けた資産の種類など, tag: ABH00040, format: TEXT, value: casualty.asset}
       - {label: 雑損控除 損害金額, tag: ABH00050, value: casualty.amount}
       - {label: 雑損控除 保険金などで補填される金額, tag: ABH00060, value: casualty.reimbursed}
       - {label: 雑損控除 差引損失額のうち災害関連支出の金額, tag: ABH00070, value: casualty.disaster_related}
@@ -157,6 +161,7 @@ pages:
           - {label: 生年月日, tag: ABY00190, format: DATE, value: birth_date}
           - {label: 障害者, tag: ABY00210, format: CODE, value: disabled}
           - {label: 特別障害者, tag: ABY00220, format: CODE, value: special_disabled}
+          - {label: 特親, tag: ABY00253, format: NUMBER, value: specific}
           - {label: 16 歳未満, tag: ABY00270, format: CODE, value: under_16}
           - {label: 別居, tag: ABY00280, format: CODE, value: lives_apart}
       - label: 事業専従者
@@ -212,24 +217,49 @@ pages:
     when: flags.loss
     items:
       - {label: 67 経常所得, tag: ABN00030, value: loss_form.ordinary, total: true}
-      - {label: 69 総合譲渡（短期）, tag: ABN00200, value: loss_form.transfer_short}
-      - {label: 71 総合譲渡（長期）, tag: ABN00360, value: loss_form.transfer_long}
-      - {label: 72 一時, tag: ABN00410, value: loss_form.occasional}
+      - {label: 差引金額 総合譲渡（短期）, tag: ABN00170, value: loss_form.difference.short}
+      - {label: 差引金額 総合譲渡（短期） 通算前, tag: ABN00180, format: TEXT, value: loss_form.difference_note.short}
+      - {label: 特別控除額 総合譲渡（短期）, tag: ABN00190, value: loss_form.special.short}
+      - {label: 69 総合譲渡（短期）, tag: ABN00200, value: loss_form.before.short}
+      - {label: 69 総合譲渡（短期） 通算前, tag: ABN00210, format: TEXT, value: loss_form.before_note.short}
+      - {label: 差引金額 総合譲渡（長期）, tag: ABN00330, value: loss_form.difference.long}
+      - {label: 差引金額 総合譲渡（長期） 通算前, tag: ABN00340, format: TEXT, value: loss_form.difference_note.long}
+      - {label: 特別控除額 総合譲渡（長期）, tag: ABN00350, value: loss_form.special.long}
+      - {label: 71 総合譲渡（長期）, tag: ABN00360, value: loss_form.before.long}
+      - {label: 71 総合譲渡（長期） 通算前, tag: ABN00370, format: TEXT, value: loss_form.before_note.long}
+      - {label: 差引金額 一時, tag: ABN00390, value: loss_form.difference.occasional}
+      - {label: 特別控除額 一時, tag: ABN00400, value: loss_form.special.occasional}
+      - {label: 72 一時, tag: ABN00410, value: loss_form.before.occasional}
+      - {label: 72 一時 通算前, tag: ABN00420, format: TEXT, value: loss_form.before_note.occasional}
       - {label: 収入 一般株式等の譲渡, tag: ABN01610, value: revenues.GENERAL_STOCK}
       - {label: 75 一般株式等の譲渡, tag: ABN01620, value: incomes.general_stock}
       - {label: 収入 上場株式等の譲渡, tag: ABN00620, value: revenues.LISTED_STOCK}
-      - {label: 76 上場株式等の譲渡, tag: ABN00630, value: incomes.listed_stock}
+      - {label: 76 上場株式等の譲渡, tag: ABN00630, value: offsets.listed_stock}
       - {label: 収入 上場株式等の配当等, tag: ABN01560, value: revenues.LISTED_DIVIDEND}
       - {label: 必要経費 上場株式等の配当等, tag: ABN01570, value: loss_form.dividend_expense}
+      - {label: 差引金額 上場株式等の配当等, tag: ABN01580, value: loss_form.dividend_difference}
       - {label: 77 上場株式等の配当等, tag: ABN01590, value: incomes.listed_dividend}
       - {label: 収入 先物取引, tag: ABN00680, value: revenues.FUTURES}
       - {label: 78 先物取引, tag: ABN00690, value: incomes.futures}
+      - {label: 80 上場株式等の譲渡所得等の源泉徴収税額, tag: ABN00696, value: loss_form.stock_withheld}
       - {label: 通算前 経常所得, tag: ABN00810, value: loss_form.ordinary, total: true}
-      - {label: 通算前 総合譲渡（短期）, tag: ABN00860, value: loss_form.transfer_short}
-      - {label: 通算前 総合譲渡（長期）, tag: ABN00890, value: loss_form.transfer_long}
-      - {label: 通算前 一時, tag: ABN00900, value: loss_form.occasional}
+      - {label: 通算前 総合譲渡（短期）, tag: ABN00860, value: loss_form.before.short}
+      - {label: 通算前 総合譲渡（長期）, tag: ABN00890, value: loss_form.before.long}
+      - {label: 通算前 一時, tag: ABN00900, value: loss_form.before.occasional}
+      - {label: 第 1 次通算後 経常所得, tag: ABN00930, value: netting.ordinary, total: true}
+      - {label: 第 1 次通算後 総合譲渡（短期）, tag: ABN00980, value: offsets.after.short}
+      - {label: 第 1 次通算後 総合譲渡（長期）, tag: ABN01010, value: offsets.after.long}
+      - {label: 第 1 次通算後 一時, tag: ABN01020, value: offsets.after.occasional}
+      - {label: 第 2 次通算後 経常所得, tag: ABN01070, value: netting.ordinary, total: true}
+      - {label: 第 2 次通算後 総合譲渡（短期）, tag: ABN01120, value: offsets.after.short}
+      - {label: 第 2 次通算後 総合譲渡（長期）, tag: ABN01150, value: offsets.after.long}
+      - {label: 第 2 次通算後 一時, tag: ABN01160, value: offsets.after.occasional}
+      - {label: 第 3 次通算後 経常所得, tag: ABN01230, value: netting.ordinary, total: true}
+      - {label: 第 3 次通算後 総合譲渡（短期）, tag: ABN01280, value: offsets.after.short}
+      - {label: 第 3 次通算後 総合譲渡（長期）, tag: ABN01310, value: offsets.after.long}
+      - {label: 第 3 次通算後 一時, tag: ABN01320, value: offsets.after.occasional}
       - {label: 損失額又は所得金額 経常所得, tag: ABN01390, value: netting.ordinary, total: true}
-      - {label: 損失額又は所得金額 総合譲渡（短期）, tag: ABN01440, value: netting.transfer_short}
+      - {label: 損失額又は所得金額 総合譲渡（短期）, tag: ABN01440, value: offsets.after.short}
       - {label: 損失額又は所得金額 総合譲渡・一時, tag: ABN01470, value: loss_form.long_and_occasional}
       - {label: 81 損失額又は所得金額の合計額, tag: ABN01520, value: loss_form.total, total: true}
   - title: 第四表（二）（損失申告用）

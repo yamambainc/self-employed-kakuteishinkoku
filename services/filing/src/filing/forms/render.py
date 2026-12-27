@@ -8,7 +8,7 @@ from typing import Any
 
 from service_platform.api import Output
 
-from filing.forms.definition import Cell, Form, Rows
+from filing.forms.definition import Cell, Form, Page, Rows
 
 
 class Line(Output):
@@ -62,9 +62,7 @@ def cell_value(cell: Cell, values: Mapping[str, Any]) -> Any:
 
 def render(form: Form, values: Mapping[str, Any]) -> Rendered:
     pages, missing = [], []
-    for page in form.pages:
-        if page.when and not look_up(values, page.when):
-            continue
+    for page in used_pages(form, values):
         lines: list[Line] = []
         for item in page.items:
             if isinstance(item, Rows):
@@ -76,6 +74,11 @@ def render(form: Form, values: Mapping[str, Any]) -> Rendered:
             lines.append(_line(item, item.label, found))
         pages.append(RenderedPage(title=page.title, lines=lines))
     return Rendered(pages, missing)
+
+
+def used_pages(form: Form, values: Mapping[str, Any]) -> Iterator[Page]:
+    """この年分で使うページ。"""
+    return (page for page in form.pages if not page.when or look_up(values, page.when))
 
 
 def _rows(item: Rows, values: Mapping[str, Any]) -> Iterator[Line]:
@@ -105,6 +108,8 @@ def _text(cell: Cell, value: Any) -> str:
             return f"△ {-value:,}" if value < 0 else f"{value:,}"
         case "DATE", date():
             return f"{value.year}年{value.month}月{value.day}日"
+        case "YEAR", date():
+            return f"{value.year}年"
         case "MONTH", date():
             return f"{value.year}年{value.month}月"
         case "DAY", date():

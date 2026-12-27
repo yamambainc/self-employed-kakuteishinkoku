@@ -54,17 +54,6 @@ class Netting:
 
 
 @dataclass(frozen=True)
-class CarryoverUse:
-    """1 件の繰越損失の動き。"""
-
-    source: LossCarryover
-    used: int
-    remaining: int
-    """翌年に繰り越せる額。期限が切れる分は含まない。"""
-    expired: bool
-
-
-@dataclass(frozen=True)
 class Separate:
     """分離課税の、種類ごとの額。"""
 
@@ -75,6 +64,47 @@ class Separate:
 
     def sum(self) -> int:
         return self.general_stock + self.listed_stock + self.listed_dividend + self.futures
+
+
+@dataclass(frozen=True)
+class Gains:
+    """総合課税の譲渡（短期、長期）と一時。赤字は負にする。"""
+
+    short: int = 0
+    long: int = 0
+    occasional: int = 0
+
+
+@dataclass(frozen=True)
+class Offsets:
+    """第四表（一）に書く、損益通算の途中の額。"""
+
+    difference: Gains
+    """収入 − 必要経費など。"""
+    difference_after: Gains
+    """短期と長期の間で通算した後。"""
+    special_deduction: Gains
+    deducted: Gains
+    """特別控除の後。"""
+    before: Gains
+    """譲渡の赤字を一時と通算した後。経常所得との通算の前。"""
+    after: Gains
+    """経常所得と通算した後。1/2 にする前。"""
+    listed_stock: int
+    """上場株式等の譲渡。配当と通算する前の額で、繰り越せない赤字は除く。"""
+
+
+@dataclass(frozen=True)
+class CarryoverUse:
+    """1 件の繰越損失の動き。"""
+
+    source: LossCarryover
+    used: int
+    remaining: int
+    """翌年に繰り越せる額。期限が切れる分は含まない。"""
+    expired: bool
+    from_separate: Separate
+    """分離課税の所得から差し引いた額。"""
 
 
 @dataclass(frozen=True)
@@ -160,6 +190,7 @@ class IncomeTaxResult:
     year: int
     incomes: Incomes
     netting: Netting
+    offsets: Offsets
     after_carryover: AfterCarryover
     deductions: Deductions
     tax: Tax
