@@ -23,6 +23,12 @@ erDiagram
   calculation_run ||--o{ loss_carryover : has
   loss_carryover ||--o{ loss_carryover_usage : has
   document ||--o{ document_link : has
+  other_income ||--o{ document_link : has
+  deduction_item ||--o{ document_link : has
+  loss_carryover ||--o{ document_link : has
+  document ||--o| generated_report : has
+  closing_import ||--o{ generated_report : has
+  calculation_run |o--o{ generated_report : has
 ```
 
 ## 履歴と検査
@@ -32,5 +38,10 @@ erDiagram
 
 ## 証憑
 
-- [証憑](../../shared/documents.md)は、申告情報と繰越損失に結び付ける。
-- 控除証明書、事業以外の所得の書類、前年までの申告書の控え、出力した書類を登録する。
+オブジェクトストレージのファイルは、[`document`](../../shared/documents.md#document) を通して参照する。
+
+| データ | ファイル | たどり方 |
+|---|---|---|
+| 申告情報 | 控除証明書、事業以外の所得の書類 | `document_link` |
+| 繰越損失 | 前年までの申告書の控え | `document_link` |
+| 計算の結果と、取り込んだ決算 | 保存した `.xtx` と控え | [`generated_report`](calculation-run.md#generated_report) → `document` |

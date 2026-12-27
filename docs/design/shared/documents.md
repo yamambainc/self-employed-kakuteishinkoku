@@ -5,11 +5,14 @@
 
 ## document
 
+オブジェクトストレージのファイル 1 つへの参照。ほかのテーブルは、オブジェクトの名前を直接持たず、`document` を指す。
+
 | 列 | 内容 |
 |---|---|
 | `kind` | `RECEIPT`、`INVOICE_ISSUED`、`INVOICE_RECEIVED`、`IMPORT_FILE`、`CERTIFICATE`、`GENERATED`、`OTHER` |
 | `received_as` | `ELECTRONIC`（電子データで受領）、`PAPER_COPY`（紙の写し） |
-| `sha256` | 内容のハッシュ。オブジェクトの名前にも使う |
+| `object_key` | バケットの中の[オブジェクトの名前](#オブジェクトの保存)。変更しない |
+| `sha256` | 内容のハッシュ。取り出したファイルが、保存したときと同じかを確かめる |
 | `file_name`、`media_type`、`byte_size` | 元のファイル名、種類、大きさ |
 | `transaction_date`、`amount`、`counterparty` | 検索に使う取引日、金額、取引先。取引先のテーブルを持つサービスでは、その ID |
 | `voided_at`、`void_reason` | 無効にした日時と理由 |
@@ -29,7 +32,8 @@
 
 ## オブジェクトの保存
 
-- オブジェクトの名前は `documents/<sha256 の先頭 2 文字>/<sha256>` とする。
+- オブジェクトの名前は `documents/<sha256 の先頭 2 文字>/<sha256>` とし、`object_key` に入れる。
+- バケットの名前は設定に持ち、行には入れない。
 - 登録の手順
   1. 受け取りながら大きさと SHA-256 を計算し、一時ファイルに置く
   2. オブジェクトストレージに保存する

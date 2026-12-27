@@ -18,6 +18,10 @@
 
 ```mermaid
 erDiagram
+  document ||--o| import_file : has
+  import_source ||--o{ import_file : has
+  import_file ||--o{ source_line_origin : has
+  source_line ||--|{ source_line_origin : has
   import_source ||--o{ source_line : has
   source_line ||--o{ transaction_link : has
   transaction ||--o{ transaction_link : has
@@ -29,6 +33,10 @@ erDiagram
   fiscal_year ||--o{ closing_snapshot : has
   journal_entry ||--o{ document_link : has
   document ||--o{ document_link : has
+  invoice ||--o{ document_link : has
+  fixed_asset ||--o{ document_link : has
+  statement_detail ||--o{ document_link : has
+  closing_snapshot ||--o{ document_link : has
   invoice ||--o{ settlement_allocation : has
   settlement ||--|{ settlement_allocation : has
   journal_entry ||--o| settlement : has
@@ -43,5 +51,15 @@ erDiagram
 
 ## 証憑
 
-- [証憑](../../shared/documents.md)は、仕訳、請求、固定資産、内訳に結び付ける。
+オブジェクトストレージのファイルは、[`document`](../../shared/documents.md#document) を通して参照する。
+
+| データ | ファイル | たどり方 |
+|---|---|---|
+| 明細 | 取込元のファイル | `source_line_origin`（行の番号も持つ）→ `import_file` → `document` |
+| 取引 | 取込元のファイル | `transaction_link` → 明細 |
+| 仕訳 | 領収書、請求書など | `document_link` |
+| 取引から作った仕訳 | 取込元のファイル | `transaction_posting` → 取引 |
+| 請求、固定資産、内訳 | 請求書の控え、契約書など | `document_link` |
+| 決算スナップショット | 締めたときに保存した帳簿 | `document_link` |
+
 - 扱うのは、事業の取引の証憑、取込元のファイル、締めたときに[保存する帳簿](../output/ledgers.md)だけとする。控除証明書などの個人の書類は扱わない。
