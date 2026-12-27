@@ -56,7 +56,7 @@ def test_schedule_is_shown_before_registering(api: Api) -> None:
     ] == [(2026, 5025, 4020, 144975), (2027, 10050, 8040, 134925), (2028, 10050, 8040, 124875)]
     last = schedule["years"][-1]
     assert (last["year"], last["closing_book_amount"]) == (2041, 1)
-    assert schedule["years"][0]["steps"][0]["sources"][0]["url"].startswith("https://")
+    assert schedule["years"][0]["steps"][0]["rules"][0]["source_url"].startswith("https://")
     assert api.get("/fixed-assets")["items"] == []
 
 
