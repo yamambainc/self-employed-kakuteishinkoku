@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 from collections.abc import Callable
+from datetime import date
 from typing import Any
 
 import closing_contract as contract
@@ -483,6 +484,56 @@ def test_previous_year_and_allowance_come_first(ready: Api) -> None:
     ready.post(f"{YEAR}/reopen", {"reason": "x"})
 
 
+def test_rent_suggestion_reflects_the_yearly_apportionment(ready: Api) -> None:
+    path = f"{YEAR}/statement-details"
+    ready.delete(f"{path}/{ready.get(path)['items'][0]['id']}")
+    credit = {"account_code": "rent", "tax_category_code": "purchase_taxable_standard"}
+    lines = [
+        {"side": "DEBIT", "account_code": "owner_draw", "amount": 360000},
+        {"side": "CREDIT", **credit, "amount": 360000},
+    ]
+    body = {"entry_date": "2026-12-31", "kind": "ADJUSTMENT", "lines": lines}
+    ready.post("/journal-entries", body)
+    assert [x["amount"] for x in ready.get(path)["suggestions"]] == [240000]
+
+
+def test_reversing_too_much_allowance_is_blocked(ready: Api) -> None:
+    _enter(ready, "bad_debt_allowance", "bad_debt_allowance_reversal", 7000)
+    assert "7,000 円多く" in _status(ready, "BLOCKER")["allowance_not_reversed"]
+
+
+@pytest.mark.parametrize(
+    ("registered_on", "is_blocked"),
+    [("2026-12-31", True), (None, True), ("2027-01-01", False)],
+)
+def test_registered_business_cannot_close_as_exempt(
+    ready: Api, registered_on: str | None, is_blocked: bool
+) -> None:
+    number = {"invoice_registration_no": "T1234567890123", "invoice_registered_on": registered_on}
+    ready.put(f"{YEAR}/settings", {**SETTINGS, **number})
+    assert ("registered_as_exempt" in _status(ready, "BLOCKER")) == is_blocked
+
+
+def test_early_closing_is_noticed(ready: Api, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("books.usecase.closing.today_jst", lambda: date(2026, 12, 30))
+    assert "year_not_ended" in _status(ready, "NOTICE")
+    monkeypatch.setattr("books.usecase.closing.today_jst", lambda: date(2026, 12, 31))
+    assert "year_not_ended" not in _status(ready, "NOTICE")
+
+
+def test_unexpected_failure_after_closing_is_not_an_error(
+    ready: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*_: Any) -> None:
+        raise ValueError
+
+    monkeypatch.setattr("books.usecase.ledger_files.save", fail)
+    ready.close()
+    assert ready.get(YEAR.replace("/2026", ""))["items"][0]["state"] == "CLOSED"
+    # 帳簿の保存に失敗しても、バックアップは取る
+    assert len(ready.get("/backups")["items"]) == 1
+
+
 def test_missing_depreciation_of_the_previous_year(ready: Api) -> None:
     ready.post("/fiscal-years", {"year": 2027})
     ready.post("/fiscal-years", {"year": 2028})
@@ -496,6 +547,7 @@ def test_notices_do_not_stop_the_closing(ready: Api, store: MemoryStore) -> None
     ready.document(b"%PDF-1.7 a", kind="OTHER")
     store.objects.clear()
     notices = _status(ready, "NOTICE")
+    notices.pop("year_not_ended", None)
     assert set(notices) == {
         "other_taxable_sales",
         "expenses_without_document",
