@@ -29,13 +29,13 @@ class _Remaining:
     listed_stock: int
     futures: int
 
-    def take(self, names: Iterable[str], amount: int) -> int:
-        used = 0
+    def take(self, names: Iterable[str], amount: int) -> dict[str, int]:
+        """所得の種類ごとの、差し引いた額。"""
+        taken: dict[str, int] = {}
         for name in names:
-            part = min(amount - used, getattr(self, name))
-            setattr(self, name, getattr(self, name) - part)
-            used += part
-        return used
+            taken[name] = min(amount - sum(taken.values()), getattr(self, name))
+            setattr(self, name, getattr(self, name) - taken[name])
+        return taken
 
     def separate(self) -> Separate:
         return Separate(self.general_stock, self.listed_stock, self.listed_dividend, self.futures)
@@ -90,16 +90,24 @@ def _use(ctx: Context, index: int, loss: LossCarryover, rest: _Remaining) -> Car
     years = rule.amount(key.value) if rule else 0
     passed = ctx.year - loss.origin_year
     if rule is None or passed > years:
-        return CarryoverUse(loss, used=0, remaining=0, expired=True)
+        return CarryoverUse(loss, used=0, remaining=0, expired=True, from_separate=Separate())
+    taken = rest.take(_TARGETS[loss.kind], loss.amount)
     used = ctx.step(
         "繰越損失を差し引く（損失が生じた年から毎年、確定申告をしている前提）",
         {"生じた年分": loss.origin_year, "種類": loss.kind.value, "残っている損失": loss.amount},
-        rest.take(_TARGETS[loss.kind], loss.amount),
+        sum(taken.values()),
         rule.reference(rule.row(key.value)),
         target=f"after_carryover.uses.{index}.used",
     )
     remaining = loss.amount - used
-    return CarryoverUse(loss, used, remaining if passed < years else 0, expired=False)
+    taken.pop("comprehensive", None)
+    return CarryoverUse(
+        loss,
+        used,
+        remaining if passed < years else 0,
+        expired=False,
+        from_separate=Separate(**taken),
+    )
 
 
 def new_losses(
