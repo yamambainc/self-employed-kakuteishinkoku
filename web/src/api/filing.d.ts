@@ -707,6 +707,11 @@ export interface components {
              */
             amount: number;
             /**
+             * Year End Adjusted Amount
+             * @default 0
+             */
+            year_end_adjusted_amount: number;
+            /**
              * Reimbursed Amount
              * @default 0
              */
@@ -1063,6 +1068,13 @@ export interface components {
             /** Items */
             items: components["schemas"]["RegisteredLoss"][];
         };
+        /** NotMade */
+        NotMade: {
+            /** Name */
+            name: string;
+            /** Reason */
+            reason: string;
+        };
         /** OtherIncomeInput */
         OtherIncomeInput: {
             /**
@@ -1080,6 +1092,11 @@ export interface components {
              * @default
              */
             payer_name: string;
+            /**
+             * Payer Place
+             * @default
+             */
+            payer_place: string;
             /**
              * Description
              * @default
@@ -1227,6 +1244,8 @@ export interface components {
             reports: components["schemas"]["SavedReport"][];
             /** Blocked */
             blocked: components["schemas"]["FilingNotice"][];
+            /** Not Made */
+            not_made: components["schemas"]["NotMade"][];
             /** Consumption Tax Note */
             consumption_tax_note: string;
         };

@@ -164,6 +164,68 @@ def test_return_details(rich: calculation.Calculated) -> None:
     assert lines["配偶者 障害者"] == "1"
 
 
+def _transcribed(api: Any) -> list[dict[str, str]]:
+    pages = api.get("/filing-years/2026/transcription/income-tax-return")["pages"]
+    return [{x["label"]: x["text"] for x in page["lines"]} for page in pages]
+
+
+LOSS = {"origin_year": 2025, "kind": "NET_LOSS", "origin_return_type": "BLUE"}
+
+
+def _carry(api: Any, amount: int) -> None:
+    api.post("/loss-carryovers", {**LOSS, "amount": amount})
+    answer = {"code": "UNSUPPORTED_LOSS", "answer": "NONE"}
+    api.post("/filing-years/2026/confirmations", answer)
+
+
+def test_total_income_is_after_the_used_loss(filled: Any) -> None:
+    _carry(filled, 300_000)
+    first = _transcribed(filled)[0]
+    assert first["⑫ 所得 合計"] == "1,950,000"
+    assert first["62 本年分で差し引く繰越損失額"] == "300,000"
+    assert first["㉛ 課税される所得金額"] == "910,000"
+
+
+def test_loss_form_leaves_the_first_page_blank(filled: Any) -> None:
+    _carry(filled, 9_000_000)
+    first, *_, third, fourth = _transcribed(filled)
+    for name in ("⑫ 所得 合計", "⑪ 所得 総合譲渡・一時", "㉛ 課税される所得金額"):
+        assert first[name] == ""
+    assert first["㉜ 上の㉛に対する税額 又は第三表の 94"] == "0"
+    assert third["81 損失額又は所得金額の合計額"] == "2,250,000"
+    assert fourth["前年 青色 翌年分以後に繰り越す損失額"] == "6,750,000"
+
+
+def test_only_relevant_family_is_listed(filled: Any) -> None:
+    far = {"lives_together": False, "address": "別の市"}
+    child = {"type": "FAMILY", "relation": "OTHER", "relation_name": "子"}
+    for body in (
+        {"type": "FAMILY", "name": "花子", "relation": "SPOUSE", "birth_date": "1991-01-01",
+         "income_amount": 5_000_000, **far},
+        {**child, "name": "一郎", "birth_date": "1996-01-01", "income_amount": 5_000_000, **far},
+        # 特定親族
+        {**child, "name": "次郎", "birth_date": "2006-01-01", "income_amount": 900_000, **far},
+        {**child, "name": "三郎", "birth_date": "2015-01-01", "income_amount": 0},
+    ):  # fmt: skip
+        filled.post(INPUTS, body)
+    answer = {"code": "UNSUPPORTED_DEDUCTION", "answer": "NONE"}
+    filled.post("/filing-years/2026/confirmations", answer)
+    second = _transcribed(filled)[1]
+    assert second["配偶者 氏名"] == ""
+    assert (second["親族 1 氏名"], second["親族 2 氏名"]) == ("次郎", "三郎")
+    assert "親族 3 氏名" not in second
+    assert second["別居の者の氏名"] == "次郎"
+
+
+def test_year_end_adjusted_premiums_are_separated(filled: Any) -> None:
+    life = {"type": "DEDUCTION", "kind": "LIFE_NEW", "payee_name": "架空生命", "amount": 90_000}
+    filled.post(INPUTS, {**life, "year_end_adjusted_amount": 90_001}, 400)
+    filled.post(INPUTS, {**life, "year_end_adjusted_amount": 50_000})
+    second = _transcribed(filled)[1]
+    assert second["新生命保険料"] == "90,000"
+    assert second["新生命保険料のうち年末調整等以外"] == "40,000"
+
+
 def test_white_return(api: Any, books: Any) -> None:
     books.put("/fiscal-years/2026/settings",
               {"return_type": "WHITE", "consumption_tax_method": "EXEMPT"})  # fmt: skip

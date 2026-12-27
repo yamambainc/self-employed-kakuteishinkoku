@@ -10,7 +10,7 @@ import { Questions } from './Confirmations'
 import { LOSS_KINDS, useFiling } from './context'
 import {
   BUSINESS,
-  DEDUCTION,
+  deduction,
   deductionName,
   FAMILY,
   incomeName,
@@ -96,6 +96,7 @@ export function InputsTab({ go }: { go: (tab: Tab) => void }) {
   const [prepayment] = of('PREPAYMENT')
   const unpaid = of('UNPAID_WITHHOLDING')
   const kinds = year.settings.income_kinds
+  const hasSalary = kinds.includes('SALARY')
   const carried = (losses.data ?? []).filter((x) => x.origin_year < year.year)
 
   const edit = (next: Editing) => {
@@ -285,7 +286,7 @@ export function InputsTab({ go }: { go: (tab: Tab) => void }) {
             <thead>
               <tr>
                 <th>種類</th>
-                <th>支払先</th>
+                <th>支払先、保険料の種類</th>
                 <th className="n">支払った額</th>
                 <th>証明書</th>
                 <th />
@@ -313,7 +314,9 @@ export function InputsTab({ go }: { go: (tab: Tab) => void }) {
                       onAttach={() => setAttaching({ filing_input_id: id })}
                     />
                   </td>
-                  <td className="n">{actions(id, deductionName(x), 'DEDUCTION', DEDUCTION, x)}</td>
+                  <td className="n">
+                    {actions(id, deductionName(x), 'DEDUCTION', deduction(hasSalary), x)}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -323,7 +326,7 @@ export function InputsTab({ go }: { go: (tab: Tab) => void }) {
           {add('控除を足す', {
             title: '所得控除',
             type: 'DEDUCTION',
-            fields: DEDUCTION,
+            fields: deduction(hasSalary),
             initial: {},
           })}{' '}
           <span className="sub sm">基礎控除は、入力しなくても計算します。</span>

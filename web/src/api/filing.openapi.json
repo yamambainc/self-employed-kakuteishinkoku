@@ -3336,6 +3336,13 @@
             "title": "Amount",
             "default": 0
           },
+          "year_end_adjusted_amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "minimum": 0.0,
+            "title": "Year End Adjusted Amount",
+            "default": 0
+          },
           "reimbursed_amount": {
             "type": "integer",
             "maximum": 10000000000000.0,
@@ -4270,6 +4277,25 @@
         ],
         "title": "LossList"
       },
+      "NotMade": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "reason"
+        ],
+        "title": "NotMade"
+      },
       "OtherIncomeInput": {
         "properties": {
           "type": {
@@ -4301,6 +4327,12 @@
             "type": "string",
             "maxLength": 100,
             "title": "Payer Name",
+            "default": ""
+          },
+          "payer_place": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Payer Place",
             "default": ""
           },
           "description": {
@@ -4704,6 +4736,13 @@
             "type": "array",
             "title": "Blocked"
           },
+          "not_made": {
+            "items": {
+              "$ref": "#/components/schemas/NotMade"
+            },
+            "type": "array",
+            "title": "Not Made"
+          },
           "consumption_tax_note": {
             "type": "string",
             "title": "Consumption Tax Note"
@@ -4716,6 +4755,7 @@
           "finalized_at",
           "reports",
           "blocked",
+          "not_made",
           "consumption_tax_note"
         ],
         "title": "ReportList"

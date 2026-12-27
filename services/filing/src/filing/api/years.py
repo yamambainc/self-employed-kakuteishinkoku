@@ -3,7 +3,8 @@ from typing import Any
 from fastapi import APIRouter
 
 from filing.api.deps import CommandsDep, IdempotencyKey, ReadContext, Year
-from filing.usecase import confirmations, year_settings, years
+from filing.usecase import calculation, confirmations, year_settings, years
+from filing.usecase.context import Context
 
 router = APIRouter(tags=["年分"])
 
@@ -51,7 +52,7 @@ def put_settings(year: Year, body: years.YearSettings, commands: CommandsDep) ->
     summary="利用者が答える確認の一覧",
 )
 def list_confirmations(year: Year, ctx: ReadContext) -> confirmations.ConfirmationList:
-    return confirmations.list_confirmations(ctx, year)
+    return calculation.confirmations_of(ctx, year)
 
 
 @router.post(
@@ -61,10 +62,14 @@ def list_confirmations(year: Year, ctx: ReadContext) -> confirmations.Confirmati
     status_code=201,
     response_model=confirmations.ConfirmationList,
 )
-def confirm(
+def answer(
     year: Year,
     body: confirmations.ConfirmationInput,
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
 ) -> Any:
-    return commands.post(idempotency_key, body, lambda ctx: confirmations.confirm(ctx, year, body))
+    def confirm(ctx: Context) -> confirmations.ConfirmationList:
+        confirmations.confirm(ctx, year, body)
+        return calculation.confirmations_of(ctx, year)
+
+    return commands.post(idempotency_key, body, confirm)

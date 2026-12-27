@@ -99,6 +99,14 @@ def create_year(ctx: Context, data: YearInput) -> FilingYear:
     c, y = ctx.connection, schema.filing_year
     if c.execute(select(y.c.year).where(y.c.year == data.year)).first():
         raise conflict("year_exists", "この年分は作成済みです")
+    later = [x.year for x in list_years(ctx).items if x.year > data.year and x.state == "FINALIZED"]
+    if later:
+        # 前の年分の損失が変わると、確定した計算と合わなくなる
+        raise conflict(
+            "later_year_finalized",
+            "後の年分の申告が確定しています。先に、新しい年分から順に確定を解除してください",
+            years=later,
+        )
     last = c.execute(select(func.max(y.c.year)).where(y.c.year < data.year)).scalar()
     settings = get_year(ctx, last).settings if last else YearSettings()
     c.execute(y.insert().values(year=data.year, state="OPEN"))

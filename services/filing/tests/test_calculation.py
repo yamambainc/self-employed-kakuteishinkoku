@@ -151,6 +151,17 @@ def test_loss_of_an_open_year_is_carried_to_the_next(filled: Any, books: Any) ->
     assert result["losses_carried_forward"][0]["amount"] == 5_750_000
 
 
+def test_entered_loss_of_a_calculated_year_is_not_used(filled: Any, books: Any) -> None:
+    """前の年分に決算があれば、その年分の損失は計算で決まる。"""
+    filled.post("/loss-carryovers", {**LOSS, "origin_year": 2026, "amount": 500_000})
+    books.post("/fiscal-years", {"year": 2027})
+    books.entry("ordinary_deposit", "sales", 1_650_000, "2027-04-10")
+    filled.post("/filing-years", {"year": 2027})
+    filled.import_closing("TRIAL", 2027)
+    result = filled.get("/filing-years/2027/calculation")
+    assert not any(code.startswith("after_carryover") for code in rows(result))
+
+
 def test_missing_rule_stops_the_calculation(filled: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     def fail(*_: Any) -> None:
         raise RuleMissingError("income_tax_rate", date(2026, 12, 31))

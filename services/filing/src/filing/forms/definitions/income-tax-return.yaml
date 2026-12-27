@@ -30,9 +30,9 @@ pages:
       - {code: G33, label: ㋕ 収入 雑（公的年金等）, tag: ABB00100, value: revenues.PUBLIC_PENSION}
       - {code: G34, label: ㋖ 収入 雑（業務）, tag: ABB00105, value: revenues.MISC_BUSINESS}
       - {code: G35, label: ㋗ 収入 雑（その他）, tag: ABB00110, value: revenues.MISC_OTHER}
-      - {code: G36, label: ㋘ 収入 総合譲渡（短期）, tag: ABB00130, value: incomes.transfer_short}
-      - {code: G37, label: ㋙ 収入 総合譲渡（長期）, tag: ABB00180, value: incomes.transfer_long}
-      - {code: G38, label: ㋚ 収入 一時, tag: ABB00230, value: incomes.occasional}
+      - {code: G36, label: ㋘ 収入 総合譲渡（短期）, tag: ABB00130, value: first.transfer_short}
+      - {code: G37, label: ㋙ 収入 総合譲渡（長期）, tag: ABB00180, value: first.transfer_long}
+      - {code: G38, label: ㋚ 収入 一時, tag: ABB00230, value: first.occasional}
       - {code: G39, label: ① 所得 事業（営業等）, tag: ABB00300, value: incomes.business, total: true}
       - {code: G41, label: ③ 所得 不動産, tag: ABB00340, value: incomes.real_estate}
       - {code: G42, label: ④ 所得 利子, tag: ABB00350, value: incomes.interest}
@@ -42,8 +42,8 @@ pages:
       - {code: G46, label: ⑧ 所得 雑（業務）, tag: ABB01090, value: incomes.misc_business}
       - {code: G47, label: ⑨ 所得 雑（その他）, tag: ABB01120, value: incomes.misc_other}
       - {code: G48, label: ⑩ 所得 雑の計, tag: ABB01130, value: incomes.misc, total: true}
-      - {code: G49, label: ⑪ 所得 総合譲渡・一時, tag: ABB00400, value: netting.transfer_and_occasional}
-      - {code: G50, label: ⑫ 所得 合計, tag: ABB00410, value: netting.total, total: true}
+      - {code: G49, label: ⑪ 所得 総合譲渡・一時, tag: ABB00400, value: first.transfer_and_occasional}
+      - {code: G50, label: ⑫ 所得 合計, tag: ABB00410, value: first.total, total: true}
       - {code: G51, label: ⑬ 社会保険料控除, tag: ABB00450, value: deductions.social_insurance}
       - {code: G52, label: ⑭ 小規模企業共済等掛金控除, tag: ABB00460, value: deductions.mutual_aid}
       - {code: G53, label: ⑮ 生命保険料控除, tag: ABB00470, value: deductions.life_insurance}
@@ -115,21 +115,21 @@ pages:
         fields:
           - {label: 種類, tag: ABH00130, format: TEXT, value: name}
           - {label: 支払保険料等の計, tag: ABH00140, value: amount}
-          - {label: うち年末調整等以外, tag: ABH00580, value: amount}
+          - {label: うち年末調整等以外, tag: ABH00580, value: unadjusted}
       - {label: 新生命保険料, tag: ABH00215, value: premiums.LIFE_NEW}
-      - {label: 新生命保険料のうち年末調整等以外, tag: ABH00217, value: premiums.LIFE_NEW}
+      - {label: 新生命保険料のうち年末調整等以外, tag: ABH00217, value: unadjusted.LIFE_NEW}
       - {label: 旧生命保険料, tag: ABH00220, value: premiums.LIFE_OLD}
-      - {label: 旧生命保険料のうち年末調整等以外, tag: ABH00222, value: premiums.LIFE_OLD}
+      - {label: 旧生命保険料のうち年末調整等以外, tag: ABH00222, value: unadjusted.LIFE_OLD}
       - {label: 新個人年金保険料, tag: ABH00225, value: premiums.PENSION_NEW}
-      - {label: 新個人年金保険料のうち年末調整等以外, tag: ABH00227, value: premiums.PENSION_NEW}
+      - {label: 新個人年金保険料のうち年末調整等以外, tag: ABH00227, value: unadjusted.PENSION_NEW}
       - {label: 旧個人年金保険料, tag: ABH00230, value: premiums.PENSION_OLD}
-      - {label: 旧個人年金保険料のうち年末調整等以外, tag: ABH00232, value: premiums.PENSION_OLD}
+      - {label: 旧個人年金保険料のうち年末調整等以外, tag: ABH00232, value: unadjusted.PENSION_OLD}
       - {label: 介護医療保険料, tag: ABH00235, value: premiums.MEDICAL_CARE}
-      - {label: 介護医療保険料のうち年末調整等以外, tag: ABH00237, value: premiums.MEDICAL_CARE}
+      - {label: 介護医療保険料のうち年末調整等以外, tag: ABH00237, value: unadjusted.MEDICAL_CARE}
       - {label: 地震保険料, tag: ABH00250, value: premiums.EARTHQUAKE}
-      - {label: 地震保険料のうち年末調整等以外, tag: ABH00255, value: premiums.EARTHQUAKE}
+      - {label: 地震保険料のうち年末調整等以外, tag: ABH00255, value: unadjusted.EARTHQUAKE}
       - {label: 旧長期損害保険料, tag: ABH00260, value: premiums.OLD_LONG_TERM}
-      - {label: 旧長期損害保険料のうち年末調整等以外, tag: ABH00265, value: premiums.OLD_LONG_TERM}
+      - {label: 旧長期損害保険料のうち年末調整等以外, tag: ABH00265, value: unadjusted.OLD_LONG_TERM}
       - {label: 雑損控除 損害金額, tag: ABH00050, value: casualty.amount}
       - {label: 雑損控除 保険金などで補填される金額, tag: ABH00060, value: casualty.reimbursed}
       - {label: 雑損控除 差引損失額のうち災害関連支出の金額, tag: ABH00070, value: casualty.disaster_related}
@@ -145,6 +145,7 @@ pages:
       - {label: 配偶者 生年月日, tag: ABY00040, format: DATE, value: spouse.birth_date}
       - {label: 配偶者 障害者, tag: ABY00060, format: CODE, value: spouse.disabled}
       - {label: 配偶者 特別障害者, tag: ABY00070, format: CODE, value: spouse.special_disabled}
+      - {label: 配偶者 住民税の同一生計配偶者, tag: ABY00120, format: CODE, value: spouse.same_livelihood}
       - {label: 配偶者 別居, tag: ABY00130, format: CODE, value: spouse.lives_apart}
       - label: 親族
         tag: ABY00150
@@ -191,7 +192,7 @@ pages:
       - {label: 73 所得 上場株式等の譲渡, tag: ABL00310, value: incomes.listed_stock}
       - {label: 74 所得 上場株式等の配当等, tag: ABL00325, value: incomes.listed_dividend}
       - {label: 75 所得 先物取引, tag: ABL00350, value: incomes.futures}
-      - {label: ⑫ 総合課税の合計額, tag: ABL00440, value: netting.total, total: true}
+      - {label: ⑫ 総合課税の合計額, tag: ABL00440, value: first.total, total: true}
       - {label: ㉚ 所得から差し引かれる金額, tag: ABL00450, value: deductions.total, total: true}
       - {code: G43, label: 78 課税所得 ⑫対応分, tag: ABL00470, value: tax.taxable, total: true}
       - {label: 81 課税所得 72・73 対応分, tag: ABL00500, value: separate.taxable_stock}
@@ -219,6 +220,7 @@ pages:
       - {label: 収入 上場株式等の譲渡, tag: ABN00620, value: revenues.LISTED_STOCK}
       - {label: 76 上場株式等の譲渡, tag: ABN00630, value: incomes.listed_stock}
       - {label: 収入 上場株式等の配当等, tag: ABN01560, value: revenues.LISTED_DIVIDEND}
+      - {label: 必要経費 上場株式等の配当等, tag: ABN01570, value: loss_form.dividend_expense}
       - {label: 77 上場株式等の配当等, tag: ABN01590, value: incomes.listed_dividend}
       - {label: 収入 先物取引, tag: ABN00680, value: revenues.FUTURES}
       - {label: 78 先物取引, tag: ABN00690, value: incomes.futures}

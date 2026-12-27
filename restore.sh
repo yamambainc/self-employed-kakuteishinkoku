@@ -60,9 +60,13 @@ docker compose up -d objectstore
 # shellcheck disable=SC2086
 docker compose stop $services
 status=0
+restored=
 for service in $services; do
-  run "$service" restore "$1" || { status=$?; break; }
+  run "$service" restore "$1" && restored="$restored $service" || { status=$?; break; }
 done
 # shellcheck disable=SC2086
 docker compose up -d $services
+if [ "$status" != 0 ] && [ -n "$restored" ]; then
+  echo "$restored は、もう $1 の内容に戻しています。復元の前の内容は、名前に before-restore の付いたバックアップにあります" >&2
+fi
 exit "$status"

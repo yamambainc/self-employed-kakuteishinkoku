@@ -140,6 +140,12 @@ export const otherIncome = (kinds: string[]): FieldSpec[] => [
     when: (v) => v.kind !== 'TRANSFER',
   },
   { name: 'description', label: '種目や内容', type: 'text' },
+  {
+    name: 'payer_place',
+    label: '支払者の法人番号か所在地',
+    type: 'text',
+    when: (v) => v.kind !== 'TRANSFER',
+  },
   { name: 'revenue_amount', label: '収入金額', type: 'yen', required: true },
   {
     name: 'expense_amount',
@@ -208,6 +214,7 @@ export const DEDUCTION_KINDS: [string, string][] = [
 ]
 const DEDUCTION_NAMES = Object.fromEntries(DEDUCTION_KINDS)
 const PERSONAL = ['SINGLE_PARENT', 'WIDOW', 'WORKING_STUDENT', 'DISABLED']
+const NOT_PAYEE = [...PERSONAL, 'MEDICAL', 'CASUALTY', 'SOCIAL_INSURANCE', 'MUTUAL_AID']
 export const isPersonal = (kind: string): boolean => PERSONAL.includes(kind)
 const RECIPIENTS: [string, string][] = [
   ['HOMETOWN', '都道府県、市区町村（ふるさと納税）'],
@@ -222,14 +229,22 @@ export function deductionName(x: FilingSchemas['DeductionInput']): string {
   return DEDUCTION_NAMES[x.kind] ?? x.kind
 }
 
-export const DEDUCTION: FieldSpec[] = [
+/** 年末調整の額は、給与のある年分だけで入力する。 */
+export const deduction = (hasSalary: boolean): FieldSpec[] => [
   { name: 'kind', label: '控除の種類', type: 'select', required: true, options: DEDUCTION_KINDS },
+  {
+    name: 'payee_name',
+    label: '保険料の種類（国民年金など）',
+    type: 'text',
+    required: true,
+    when: is('kind', 'SOCIAL_INSURANCE', 'MUTUAL_AID'),
+  },
   {
     name: 'payee_name',
     label: '支払先',
     type: 'text',
     required: true,
-    when: (v) => !!v.kind && ![...PERSONAL, 'MEDICAL', 'CASUALTY'].includes(v.kind),
+    when: (v) => !!v.kind && !NOT_PAYEE.includes(v.kind),
   },
   {
     name: 'amount',
@@ -237,6 +252,13 @@ export const DEDUCTION: FieldSpec[] = [
     type: 'yen',
     required: true,
     when: (v) => !!v.kind && !isPersonal(v.kind),
+  },
+  {
+    name: 'year_end_adjusted_amount',
+    label: 'うち、勤務先の年末調整で控除を受けた額',
+    type: 'yen',
+    when: (v) =>
+      hasSalary && !!v.kind && ![...PERSONAL, 'MEDICAL', 'CASUALTY', 'DONATION'].includes(v.kind),
   },
   {
     name: 'donation_recipient',
