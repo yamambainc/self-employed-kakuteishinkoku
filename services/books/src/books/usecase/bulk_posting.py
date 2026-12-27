@@ -67,6 +67,7 @@ class GroupTemplate(Output):
     account_code: str
     partner_id: str | None
     tax_category_code: str | None
+    # 仕訳ルールで決めた摘要。過去の仕訳の摘要は、その取引だけの内容がありうるので使わない
     description: str | None
 
 
@@ -222,7 +223,7 @@ def _template(ctx: Context, transaction: transactions.Transaction) -> GroupTempl
                 account_code=line.account_code,
                 partner_id=line.partner_id,
                 tax_category_code=line.tax_category_code,
-                description=found.description,
+                description=found.description if found.reason == "RULE" else None,
             )
     return None
 
