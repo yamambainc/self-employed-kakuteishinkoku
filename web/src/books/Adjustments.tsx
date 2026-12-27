@@ -148,7 +148,12 @@ function Shares({ shares }: { shares: Schemas['PrivateShare'][] }) {
         <tbody>
           {shares.map((x, i) => (
             <tr key={i}>
-              <td>{x.account_name}</td>
+              <td>
+                {x.account_name}
+                {shares.some((y, j) => j !== i && y.account_name === x.account_name) && (
+                  <div className="sub sm">{x.tax_note}</div>
+                )}
+              </td>
               <td className="n">{yen(x.total_amount)}</td>
               <td className="n">{percent(x)}</td>
               <td className="n">{yen(x.private_amount)}</td>

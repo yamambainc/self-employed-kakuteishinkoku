@@ -10,7 +10,7 @@ from sqlalchemy import Row, func, select
 
 from books.store import schema, tax
 from books.usecase.context import Context
-from books.usecase.values import MAX_AMOUNT
+from books.usecase.values import MAX_AMOUNT, RegistrationNo
 
 ReturnType = Literal["BLUE", "WHITE"]
 ConsumptionTaxMethod = Literal["EXEMPT", "SIMPLIFIED", "STANDARD"]
@@ -27,7 +27,7 @@ class Settings(Input):
     interim_local_amount: int | None = Field(default=None, ge=0, le=MAX_AMOUNT)
     simplified_category: str | None = None
     tax_accounting: Literal["INCLUDED", "EXCLUDED"] = "INCLUDED"
-    invoice_registration_no: str | None = Field(default=None, pattern=r"^T[0-9]{13}$")
+    invoice_registration_no: RegistrationNo | None = None
     invoice_registered_on: date | None = Field(default=None, strict=False)
     # 課税事業者選択届出書の効力がある
     has_taxable_election: bool = False

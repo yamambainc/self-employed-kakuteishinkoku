@@ -23,6 +23,12 @@ TAXPAYER = {
 }
 
 
+@pytest.mark.parametrize("code", ["100-0000", "1000000"])
+def test_postal_code_may_omit_the_hyphen(api: Any, code: str) -> None:
+    made = api.post(INPUTS, {**TAXPAYER, "postal_code": code})["items"][0]
+    assert made["input"]["postal_code"] == "100-0000"
+
+
 def test_input_is_registered_changed_and_deleted(api: Any) -> None:
     made = api.post(INPUTS, PENSION)["items"][0]
     assert made["input"]["amount"] == 213_810

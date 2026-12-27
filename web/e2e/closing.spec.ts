@@ -65,7 +65,7 @@ test('年分、期首残高、取引先、ルールを用意する', async () =>
   await page.getByRole('tab', { name: '期首残高' }).click()
   await page.getByLabel('1 行目の科目').selectOption({ label: '普通預金' })
   await page.getByLabel('1 行目の残高').fill('1,000,000')
-  await page.getByLabel('2 行目の科目').selectOption({ label: '未払金' })
+  await page.getByLabel('2 行目の科目').selectOption('accrued_liabilities')
   await page.getByLabel('2 行目の残高').fill('200,000')
   await page.getByRole('button', { name: '期首残高を保存する' }).click()
   await expect(row(page, '元入金')).toContainText('800,000')
@@ -176,7 +176,7 @@ test('1 年分の明細を取り込み、残りを仕訳する', async () => {
   await menu(page, '取引の仕訳')
   for (const amount of ['280,000', '150,000']) {
     await row(page, `△ ${amount}`).click()
-    await page.getByLabel('借方の科目').selectOption({ label: '工具器具備品' })
+    await page.getByLabel('借方の科目').selectOption('tools')
     await page.getByLabel('摘要').fill(amount === '280,000' ? '作業用 PC' : '作業机')
     await page.getByRole('button', { name: '確定する' }).click()
     await expect(row(page, `△ ${amount}`)).toHaveCount(0)
@@ -274,7 +274,7 @@ test('決算の仕訳と、内訳と、確認を済ませる', async () => {
 
   await page.getByRole('tab', { name: '1 設定' }).click()
   const questions = page.getByRole('region', { name: '確認が要ること' })
-  await expect(questions).toContainText('答えていない確認が 3 つあります')
+  await expect(questions).toContainText('決算を締められない確認が、3 つ残っています')
   const answers = [
     [/青色申告の承認/, 'はい'],
     [/消費税の設定/, 'はい'],
@@ -300,7 +300,7 @@ test('決算を締め、解除して直し、締め直す', async () => {
   await expect(figures).toContainText('控除前の所得3,150,000')
   await expect(row(page, '証憑の無い経費')).toContainText('締められる')
   await page.getByRole('button', { name: '決算を締める' }).click()
-  await expect(page.getByText('2026 年分の決算は、締めてあります。')).toBeVisible({
+  await expect(page.getByText('2026 年分の決算は締めてあります。')).toBeVisible({
     timeout: 30_000,
   })
   await expect(page.locator('.state')).toContainText('締め済み')
@@ -312,6 +312,10 @@ test('決算を締め、解除して直し、締め直す', async () => {
     page.getByRole('link', { name: '仕訳帳の PDF' }).click(),
   ])
   expect(file.suggestedFilename()).toBe('2026年分_仕訳帳.pdf')
+
+  // 次は申告に進むことを、ホームにも示す
+  await menu(page, 'ホーム')
+  await expect(page.getByRole('link', { name: '申告へ進む' })).toBeVisible()
 
   // 締めた年分は、直せない
   await menu(page, '仕訳帳')

@@ -12,7 +12,7 @@ from service_platform.ids import new_id
 from service_platform.problems import conflict, not_found, unprocessable
 from service_platform.tax_rules import RuleUse
 from sqlalchemy import Row, func, select
-from taxrules import RuleMissingError, TransactionDate, codes
+from taxrules import RuleMissingError, TaxYear, codes
 
 from books.domain import consumption_tax as tax
 from books.store import schema
@@ -352,9 +352,18 @@ def _split_is_zero(ctx: Context, line: Row[Any]) -> bool:
     """控除の割合が小さく、分ける額が 0 円になる行か。分けていなくてよい。"""
     if line.invoice_status != "TRANSITIONAL":
         return False
-    day = TransactionDate(date.fromisoformat(line.tax_date))
-    ratio = DatabaseRules(ctx.connection).find(codes.TRANSITIONAL_CREDIT_RATIO, day).ratio()
-    return bool(line.tax_amount * ratio.num < ratio.den)
+    rules, day = DatabaseRules(ctx.connection), date.fromisoformat(line.tax_date)
+    calculated = tax.split_line(line.gross_amount, line.rate_kind, day, rules).tax
+    parts = tax.split_line(
+        line.gross_amount,
+        line.rate_kind,
+        day,
+        rules,
+        invoice_status="TRANSITIONAL",
+        # 請求書の税額を入れた行だけ、その額から求める
+        stated_tax=None if line.tax_amount == calculated else line.tax_amount,
+    )
+    return parts.tax == 0
 
 
 def unmatched_entries(ctx: Context, year: FiscalYear) -> set[str]:
@@ -365,7 +374,7 @@ def unmatched_entries(ctx: Context, year: FiscalYear) -> set[str]:
     is_excluded = s.tax_accounting == "EXCLUDED"
     found: set[str] = set()
     for r in ctx.connection.execute(
-        select(x, t.c.side.label("tax_side"))
+        select(x, t.c.rate_kind)
         .join(t, t.c.code == x.c.tax_category_code)
         .outerjoin(undone, undone.c.reverses_entry_id == x.c.entry_id)
         .where(
@@ -555,6 +564,97 @@ class TaxOptions(Output):
 
 def options(ctx: Context, year: int) -> TaxOptions:
     return TaxOptions(special_codes=sorted(special_codes(ctx.connection, year)))
+
+
+class TaxStatusQuery(Input):
+    """納税義務の判定に使う、利用者の答え。"""
+
+    year: int = Field(ge=2025, le=2100, strict=False)
+    # 適格請求書発行事業者の登録
+    is_registered: bool = Field(default=False, strict=False)
+    registered_on: date | None = Field(default=None, strict=False)
+    has_taxable_election: bool = Field(default=False, strict=False)
+    has_simplified_notice: bool = Field(default=False, strict=False)
+    is_exemption_restricted: bool = Field(default=False, strict=False)
+    base_period_sales_amount: int | None = Field(default=None, ge=0, le=MAX_AMOUNT, strict=False)
+    specified_period_sales_amount: int | None = Field(
+        default=None, ge=0, le=MAX_AMOUNT, strict=False
+    )
+    specified_period_salary_amount: int | None = Field(
+        default=None, ge=0, le=MAX_AMOUNT, strict=False
+    )
+
+
+class TaxStatus(Output):
+    # 課税事業者か。金額が足りず、判定できなければ空
+    is_taxable: bool | None
+    # 課税事業者になる理由
+    reasons: list[str]
+    # 答えに合う設定。判定できなければ空
+    consumption_tax_method: Literal["EXEMPT", "SIMPLIFIED", "STANDARD"] | None
+    taxable_from: date | None
+    # その年分の特例。使えなければ空
+    special_code: str | None
+    # 特例を使えるか。過去の売上が足りず、判定できなければ空
+    is_special_available: bool | None
+    # 判定に足りない、過去の売上
+    missing: list[Literal["BASE_PERIOD_SALES", "SPECIFIED_PERIOD_SALES"]]
+    # 過去の課税売上高の境界額。超えると課税事業者になる
+    sales_limit_amount: int
+
+
+LIABILITY_REASONS = {
+    tax.LiabilityReason.REGISTERED: "インボイスの登録を受けている",
+    tax.LiabilityReason.ELECTED: "課税事業者選択届出書の効力がある",
+    tax.LiabilityReason.BASE_PERIOD_SALES: "2 年前の売上が境界額を超える",
+    tax.LiabilityReason.SPECIFIED_PERIOD_SALES: "前の年の 1〜6 月の売上と給与が境界額を超える",
+    tax.LiabilityReason.RESTRICTED: "免税事業者になれない年に当たる",
+}
+
+
+def status(ctx: Context, q: TaxStatusQuery) -> TaxStatus:
+    """最初の年分の設定を選ぶための、納税義務の判定。"""
+    rules = DatabaseRules(ctx.connection)
+    last_day = date(q.year, 12, 31)
+    data = tax.LiabilityInput(
+        year=q.year,
+        is_registered=q.is_registered and (q.registered_on is None or q.registered_on <= last_day),
+        has_elected=q.has_taxable_election,
+        base_period_sales=q.base_period_sales_amount,
+        specified_period_sales=q.specified_period_sales_amount,
+        specified_period_salary=q.specified_period_salary_amount,
+        is_restricted=q.is_exemption_restricted,
+    )
+    found = tax.judge_liability(data, rules)
+    limits = rules.find(codes.CONSUMPTION_TAX_LIABILITY_LIMIT, TaxYear(q.year))
+    special = tax.can_use_special(data, rules)
+    method: Literal["EXEMPT", "SIMPLIFIED", "STANDARD"] | None = None
+    if found.is_taxable:
+        simplified = tax.can_use_simplified(
+            q.year, q.base_period_sales_amount, rules, has_notice=q.has_simplified_notice
+        )
+        # 届出があって売上が分からないときは、届出のとおりとする
+        method = "STANDARD" if simplified is False else "SIMPLIFIED"
+    elif found.is_taxable is False:
+        method = "EXEMPT"
+    return TaxStatus(
+        is_taxable=found.is_taxable,
+        reasons=[LIABILITY_REASONS[r] for r in found.reasons],
+        consumption_tax_method=method,
+        taxable_from=_taxable_from(q, found) if found.is_taxable else None,
+        special_code=None if special is False else tax.special_code(q.year, rules),
+        is_special_available=special,
+        missing=[r.value for r in found.unknown],
+        sales_limit_amount=limits.amount("BASE_PERIOD_SALES"),
+    )
+
+
+def _taxable_from(q: TaxStatusQuery, found: tax.Liability) -> date:
+    """登録だけで課税事業者になる年は登録日、ほかは 1 月 1 日。"""
+    first = date(q.year, 1, 1)
+    if found.reasons == (tax.LiabilityReason.REGISTERED,) and q.registered_on:
+        return max(first, q.registered_on)
+    return first
 
 
 def report(ctx: Context, year: int) -> ConsumptionTax:

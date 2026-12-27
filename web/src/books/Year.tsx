@@ -95,7 +95,7 @@ function SettingsTab() {
           <ErrorNote error={save.error} />
           {save.isSuccess && (
             <div className="note in2" role="status">
-              保存しました。登録済みの仕訳は変わりません。
+              保存しました。登録済みの仕訳は変わりません。次は「2 決算の仕訳」です。
             </div>
           )}
           <div className="row end" style={{ marginTop: 16 }}>
@@ -212,9 +212,20 @@ function ClosedBusiness() {
 function OpeningTab() {
   const { year } = useYear()
   const { data, error } = useOpening(year.year)
+  // 保存すると開始仕訳が変わり、入力欄を作り直すので、外側で持つ
+  const [isSaved, setIsSaved] = useState(false)
   if (error) return <ErrorNote error={error} />
   if (!data) return <Loading />
-  return <OpeningForm key={data.entry?.id ?? 'new'} saved={data} />
+  return (
+    <>
+      <OpeningForm key={data.entry?.id ?? 'new'} saved={data} onSaved={() => setIsSaved(true)} />
+      {isSaved && (
+        <div className="note in2" role="status" style={{ maxWidth: 640 }}>
+          期首残高を保存しました。次は、<Link to="/books/imports">明細を取り込みます</Link>。
+        </div>
+      )}
+    </>
+  )
 }
 
 interface Row {
@@ -223,20 +234,28 @@ interface Row {
   amount: string
 }
 
-function OpeningForm({ saved }: { saved: Schemas['OpeningBalances'] }) {
+function OpeningForm({
+  saved,
+  onSaved,
+}: {
+  saved: Schemas['OpeningBalances']
+  onSaved: () => void
+}) {
   const { year, isOpen } = useYear()
   const { data: accounts = [] } = useAccounts()
   const [rows, setRows] = useState<Row[]>(() => [
     ...saved.lines.map((l, key) => ({ key, account: l.account_code, amount: yen(l.amount) })),
     { key: saved.lines.length, account: '', amount: '' },
   ])
-  const save = useCommand((input: Schemas['OpeningInput']) =>
-    unwrap(
-      api.PUT('/api/books/v1/fiscal-years/{year}/opening-balances', {
-        params: { path: { year: year.year } },
-        body: input,
-      }),
-    ),
+  const save = useCommand(
+    (input: Schemas['OpeningInput']) =>
+      unwrap(
+        api.PUT('/api/books/v1/fiscal-years/{year}/opening-balances', {
+          params: { path: { year: year.year } },
+          body: input,
+        }),
+      ),
+    onSaved,
   )
   const filled = rows.filter((r) => r.account || r.amount)
   const capital = filled.reduce((sum, r) => {
@@ -268,6 +287,10 @@ function OpeningForm({ saved }: { saved: Schemas['OpeningBalances'] }) {
           ? '開業したときの残高を入力します。残高が無ければ省けます。'
           : `${year.year - 1} 年の貸借対照表の、期末の残高を入力します。`}
         元入金は計算するので、入力しません。
+      </p>
+      <p className="sub sm">
+        例：普通預金、売掛金、前払金、工具器具備品（まだ償却していない額）、未払金、預り金、借入金。明細を取り込む口座の残高は、通帳の{' '}
+        {year.book_start_date} より前の、最後の残高と合わせます。
       </p>
       <table>
         <thead>
@@ -318,11 +341,6 @@ function OpeningForm({ saved }: { saved: Schemas['OpeningBalances'] }) {
         </tbody>
       </table>
       <ErrorNote error={save.error} />
-      {save.isSuccess && (
-        <div className="note in2" role="status">
-          期首残高を保存しました。
-        </div>
-      )}
       <div className="row end" style={{ marginTop: 16 }}>
         <button type="submit" className="btn pri" disabled={!valid || !isOpen || save.isPending}>
           期首残高を保存する

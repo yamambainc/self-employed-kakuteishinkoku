@@ -553,6 +553,9 @@ function TranscriptionDialog({
           閉じる
         </button>
       </div>
+      <p className="sub sm">
+        申告書の欄ごとの値です。.xtx を使わずに、ほかの画面や用紙に写すときに使います。
+      </p>
       <ErrorNote error={error} />
       {!data && !error && <Loading />}
       <div style={{ maxHeight: '65vh', overflowY: 'auto', marginTop: 10 }}>

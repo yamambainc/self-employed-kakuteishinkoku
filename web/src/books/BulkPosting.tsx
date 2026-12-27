@@ -11,6 +11,7 @@ import {
   useTransactionGroups,
 } from '../api/hooks'
 import { assetCandidates, AssetExplanation, ReviewReason } from '../components/AssetReview'
+import { CreditSelect, usesCredit } from '../components/CreditSelect'
 import { IncomeNote } from '../components/IncomeNote'
 import { AccountSelect, PartnerSelect, TaxCategorySelect } from '../components/selects'
 import { ErrorNote, Field, Loading } from '../components/ui'
@@ -141,7 +142,7 @@ function GroupPanel({ group, range, onDone }: { group: Group; range: Range; onDo
 }
 
 function GroupForm({ group, detail, onDone }: { group: Group; detail: Detail; onDone: OnDone }) {
-  const { isOpen } = useYear()
+  const { year, isOpen } = useYear()
   const client = useQueryClient()
   const { data: accounts = [] } = useAccounts()
   const { data: categories = [] } = useTaxCategories()
@@ -336,23 +337,21 @@ function GroupForm({ group, detail, onDone }: { group: Group; detail: Detail; on
             }}
           />
         </Field>
+        {isExpense && !found.default_tax_category && !tax && found.tax_note && (
+          <span className="sub sm">{found.tax_note}</span>
+        )}
         <Field label="取引先" error={error?.at('/partner_id')}>
           <PartnerSelect label="取引先" value={partner} onChange={setPartner} />
         </Field>
         {isPurchase && (
           <Field label="控除の根拠" error={error?.at('/invoice_status')}>
-            <select
-              className="in"
-              aria-label="控除の根拠"
+            <CreditSelect
+              label="控除の根拠"
+              empty="自動"
               value={invoice}
-              onChange={(e) => setInvoice(e.target.value)}
-            >
-              <option value="">自動</option>
-              <option value="QUALIFIED">適格請求書あり</option>
-              <option value="LEDGER_ONLY">帳簿だけでよい取引</option>
-              <option value="TRANSITIONAL">経過措置（適格請求書なし）</option>
-              <option value="NONE">控除しない</option>
-            </select>
+              isUsed={usesCredit(year.settings)}
+              onChange={setInvoice}
+            />
           </Field>
         )}
         {isExpense && (

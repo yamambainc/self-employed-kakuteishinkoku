@@ -6,8 +6,9 @@
 from datetime import date
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import AfterValidator, Field, model_validator
 from service_platform.api import Input
+from service_platform.problems import text_pattern
 
 from filing.usecase.values import PersonalInput, Yen
 from filing.usecase.years import IncomeKind
@@ -15,8 +16,18 @@ from filing.usecase.years import IncomeKind
 Text = Annotated[str, Field(max_length=100)]
 Name = Annotated[str, Field(min_length=1, max_length=50)]
 Day = Annotated[date, Field(strict=False)]
-PostalCode = Annotated[str, Field(pattern=r"^[0-9]{3}-[0-9]{4}$")]
-Phone = Annotated[str, Field(pattern=r"^0[0-9]{1,4}-[0-9]{1,4}-[0-9]{3,4}$")]
+PostalCode = Annotated[
+    str,
+    text_pattern(r"^[0-9]{3}-?[0-9]{4}$", "7 桁の数字で入力してください（例：100-0000）"),
+    AfterValidator(lambda x: x if "-" in x else f"{x[:3]}-{x[3:]}"),
+]
+Phone = Annotated[
+    str,
+    text_pattern(
+        r"^0[0-9]{1,4}-[0-9]{1,4}-[0-9]{3,4}$",
+        "ハイフンで区切って入力してください（例：03-0000-0000）",
+    ),
+]
 Disability = Literal["NONE", "GENERAL", "SPECIAL"]
 
 
@@ -28,9 +39,13 @@ class RefundAccount(Input):
     # ゆうちょ銀行では使わない
     account_type: Literal["ORDINARY", "CURRENT", "TAX_RESERVE", "SAVINGS"] | None = None
     # ゆうちょ銀行では、通帳の番号
-    account_number: Annotated[str, Field(pattern=r"^[0-9]{1,8}$")]
+    account_number: Annotated[
+        str, text_pattern(r"^[0-9]{1,8}$", "8 桁までの数字で入力してください")
+    ]
     # ゆうちょ銀行だけ。通帳の記号
-    postal_symbol: Annotated[str, Field(pattern=r"^[0-9]{5}$")] | None = None
+    postal_symbol: (
+        Annotated[str, text_pattern(r"^[0-9]{5}$", "5 桁の数字で入力してください")] | None
+    ) = None
 
     @property
     def is_postal(self) -> bool:
@@ -59,7 +74,9 @@ class TaxpayerInput(PersonalInput):
     tax_office: Annotated[str, Field(min_length=1, max_length=20)]
     refund_account: RefundAccount | None = None
     # e-Tax の利用者識別番号
-    etax_user_id: Annotated[str, Field(pattern=r"^[0-9]{16}$")] | None = None
+    etax_user_id: (
+        Annotated[str, text_pattern(r"^[0-9]{16}$", "16 桁の数字で入力してください")] | None
+    ) = None
     # 住民税と事業税に関する事項
     resident_tax_collection: Literal["WITHHELD", "SELF"] | None = None
     has_other_prefecture_office: bool = False

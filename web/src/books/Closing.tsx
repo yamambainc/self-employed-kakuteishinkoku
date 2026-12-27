@@ -13,6 +13,7 @@ import { ReasonDialog } from '../components/Reason'
 import { ErrorNote, Loading } from '../components/ui'
 import { dateOf, dayInYear, yen } from '../format'
 import { useYear } from '../year'
+import { NextStep } from './NextStep'
 import { LedgerFiles } from './Reports'
 
 const STATUS = {
@@ -31,6 +32,7 @@ export function CloseTab() {
   const { year, isOpen } = useYear()
   return (
     <>
+      {!isOpen && <NextStep />}
       {isOpen ? <Checks /> : <Closed />}
       <Versions />
       {!isOpen && (
@@ -208,7 +210,7 @@ function Closed() {
   return (
     <>
       <div className="note in2">
-        <b>{year.year} 年分の決算は、締めてあります。</b>仕訳と設定は変更できません。
+        <b>締めた年分です。</b>仕訳と設定は変更できません。
       </div>
       {(data?.withholding_difference_amount ?? 0) !== 0 && (
         <div className="note wa">

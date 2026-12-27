@@ -24,9 +24,12 @@ test.describe.configure({ mode: 'serial' })
 test('課税事業者の年分を、精算の仕訳まで済ませて締める', async ({ page }) => {
   await page.goto('/')
   await page.getByLabel('年分').selectOption('2026')
-  await page.getByRole('radio', { name: '本則課税' }).check()
+  await page.getByLabel('2024 年の売上').fill('12,000,000')
+  await expect(page.getByText('課税事業者です（本則課税）')).toBeVisible()
+  await page.getByRole('button', { name: 'すべての項目を自分で選びます' }).click()
+  await expect(page.getByRole('radio', { name: '本則課税' })).toBeChecked()
+  await expect(page.getByLabel('2 年前の 1 年間')).toHaveValue('12,000,000')
   await page.getByRole('radio', { name: '税抜', exact: true }).check()
-  await page.getByLabel('2 年前の 1 年間').fill('12,000,000')
   await page.getByRole('button', { name: '2026 年分を作る' }).click()
   await expect(page.getByRole('heading', { name: 'ホーム' })).toBeVisible()
 
@@ -85,7 +88,7 @@ test('課税事業者の年分を、精算の仕訳まで済ませて締める',
 
   await page.getByRole('tab', { name: '4 締め' }).click()
   await page.getByRole('button', { name: '決算を締める' }).click()
-  await expect(page.getByText('2026 年分の決算は、締めてあります。')).toBeVisible()
+  await expect(page.getByText('2026 年分の決算は締めてあります。')).toBeVisible()
 })
 
 test('消費税の申告書を、申告の確定を待たずに確定版で開く', async ({ page }) => {

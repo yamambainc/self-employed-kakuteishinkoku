@@ -1,3 +1,5 @@
+import { useState, type ReactNode } from 'react'
+
 import type { Schemas } from '../api/client'
 import { useTaxOptions } from '../api/hooks'
 import { CATEGORIES } from '../components/entry'
@@ -6,7 +8,7 @@ import { parseYen, yen } from '../format'
 export type Settings = Schemas['Settings']
 
 /** 特例の名前。選べる年分は、税マスタで決まる。 */
-const SPECIALS: Record<string, string> = {
+export const SPECIALS: Record<string, string> = {
   TWENTY_PERCENT: '2 割特例',
   THIRTY_PERCENT: '3 割特例',
 }
@@ -25,6 +27,12 @@ const METHODS = [
   ['SIMPLIFIED', '簡易課税'],
   ['STANDARD', '本則課税'],
 ] as const
+
+const METHOD_HELP = {
+  EXEMPT: '消費税を納めない。インボイスの登録が無く、過去の売上も少ない人',
+  SIMPLIFIED: '売上の消費税から、業種ごとの割合で納付額を求める。届出を出した人だけ',
+  STANDARD: '売上の消費税から、仕入れや経費の消費税を引く。ほかに当てはまらない課税事業者',
+}
 
 /** 前の年分と同じ値の項目。空の項目と、毎年変わる項目は除く。 */
 export const sameSettings = (before: Settings, now: Settings): (keyof Settings)[] =>
@@ -61,23 +69,22 @@ export function SettingsFields({
   const { data: options } = useTaxOptions(year)
   const special = options?.special_codes[0]
   const excluded = value.tax_accounting === 'EXCLUDED'
+  // 入力のある欄は、たたまずに見せる
+  const [isOpen] = useState(
+    value.tax_accrued_in === 'NEXT_YEAR' ||
+      value.interim_national_amount != null ||
+      value.interim_local_amount != null ||
+      value.has_taxable_election ||
+      value.is_exemption_restricted,
+  )
   return (
     <>
-      <span className="lb">申告の種類</span>
-      <span className="row" role="radiogroup" aria-label="申告の種類">
-        {(['BLUE', 'WHITE'] as const).map((type) => (
-          <label key={type} className="plain">
-            <input
-              type="radio"
-              name="return_type"
-              checked={value.return_type === type}
-              onChange={() => set({ return_type: type })}
-            />
-            {type === 'BLUE' ? '青色' : '白色'}
-          </label>
-        ))}
+      <ReturnType value={value} onChange={set}>
         {mark('return_type')}
-      </span>
+      </ReturnType>
+      <Registration value={value} onChange={set}>
+        {mark('invoice_registration_no')}
+      </Registration>
       <span className="lb">消費税</span>
       <span className="row" role="radiogroup" aria-label="消費税">
         {METHODS.map(([method, label]) => (
@@ -107,6 +114,8 @@ export function SettingsFields({
         ))}
         {mark('consumption_tax_method')}
       </span>
+      <span />
+      <span className="sub sm">{METHOD_HELP[value.consumption_tax_method]}</span>
       {!exempt && (
         <>
           <label htmlFor="taxable-from">課税事業者になった日</label>
@@ -176,39 +185,6 @@ export function SettingsFields({
             <span className="sub sm">仕訳を登録した後に変えると、登録し直しが要ります</span>
             {mark('tax_accounting')}
           </span>
-          {!excluded && (
-            <>
-              <span className="lb">納付額の計上</span>
-              <span className="row" role="radiogroup" aria-label="納付額の計上">
-                {(['THIS_YEAR', 'NEXT_YEAR'] as const).map((x) => (
-                  <label key={x} className="plain">
-                    <input
-                      type="radio"
-                      name="tax_accrued_in"
-                      checked={value.tax_accrued_in === x}
-                      onChange={() => set({ tax_accrued_in: x })}
-                    />
-                    {x === 'THIS_YEAR' ? 'この年の経費にする' : '納付した年の経費にする'}
-                  </label>
-                ))}
-                {mark('tax_accrued_in')}
-              </span>
-            </>
-          )}
-          <span className="lb">中間納付</span>
-          <span className="row">
-            <Yen
-              label="国税"
-              value={value.interim_national_amount}
-              onChange={(x) => set({ interim_national_amount: x })}
-            />
-            <Yen
-              label="地方消費税"
-              value={value.interim_local_amount}
-              onChange={(x) => set({ interim_local_amount: x })}
-            />
-            <span className="sub sm">納付書の、納める額。無ければ空にします</span>
-          </span>
         </>
       )}
       <span className="lb">過去の課税売上高</span>
@@ -234,38 +210,116 @@ export function SettingsFields({
         免税でよいかの判定に使います。帳簿がこのツールにある年の売上高は、空なら帳簿から求めます
       </span>
       {!exempt && (
-        <>
-          <span className="lb">届出など</span>
-          <span>
-            <label className="plain">
-              <input
-                type="checkbox"
-                checked={value.has_taxable_election}
-                onChange={(e) => set({ has_taxable_election: e.target.checked })}
+        <details className="fold" open={isOpen}>
+          <summary>当てはまる人だけ：納付額の計上、中間納付、届出</summary>
+          <div className="form">
+            {!excluded && (
+              <>
+                <span className="lb">納付額の計上</span>
+                <span className="row" role="radiogroup" aria-label="納付額の計上">
+                  {(['THIS_YEAR', 'NEXT_YEAR'] as const).map((x) => (
+                    <label key={x} className="plain">
+                      <input
+                        type="radio"
+                        name="tax_accrued_in"
+                        checked={value.tax_accrued_in === x}
+                        onChange={() => set({ tax_accrued_in: x })}
+                      />
+                      {x === 'THIS_YEAR' ? 'この年の経費にする' : '納付した年の経費にする'}
+                    </label>
+                  ))}
+                  {mark('tax_accrued_in')}
+                </span>
+              </>
+            )}
+            <span className="lb">中間納付</span>
+            <span className="row">
+              <Yen
+                label="国税"
+                value={value.interim_national_amount}
+                onChange={(x) => set({ interim_national_amount: x })}
               />
-              課税事業者選択届出書の効力がある
-              {mark('has_taxable_election')}
-            </label>
-            <br />
-            <label className="plain">
-              <input
-                type="checkbox"
-                checked={value.is_exemption_restricted}
-                onChange={(e) => set({ is_exemption_restricted: e.target.checked })}
+              <Yen
+                label="地方消費税"
+                value={value.interim_local_amount}
+                onChange={(x) => set({ interim_local_amount: x })}
               />
-              高額な資産を買ったことなどで、免税事業者になれない年
-            </label>
-          </span>
-        </>
+              <span className="sub sm">納付書の、納める額。無ければ空にします</span>
+            </span>
+            <span className="lb">届出など</span>
+            <span>
+              <label className="plain">
+                <input
+                  type="checkbox"
+                  checked={value.has_taxable_election}
+                  onChange={(e) => set({ has_taxable_election: e.target.checked })}
+                />
+                課税事業者選択届出書の効力がある
+                {mark('has_taxable_election')}
+              </label>
+              <br />
+              <label className="plain">
+                <input
+                  type="checkbox"
+                  checked={value.is_exemption_restricted}
+                  onChange={(e) => set({ is_exemption_restricted: e.target.checked })}
+                />
+                高額な資産を買ったことなどで、免税事業者になれない年
+              </label>
+            </span>
+          </div>
+        </details>
       )}
+    </>
+  )
+}
+
+interface FieldProps {
+  value: Settings
+  onChange: (values: Partial<Settings>) => void
+  children?: ReactNode
+}
+
+export function ReturnType({ value, onChange, children }: FieldProps) {
+  return (
+    <>
+      <span className="lb">申告の種類</span>
+      <span className="row" role="radiogroup" aria-label="申告の種類">
+        {(['BLUE', 'WHITE'] as const).map((type) => (
+          <label key={type} className="plain">
+            <input
+              type="radio"
+              name="return_type"
+              checked={value.return_type === type}
+              onChange={() => onChange({ return_type: type })}
+            />
+            {type === 'BLUE' ? '青色' : '白色'}
+          </label>
+        ))}
+        {children}
+      </span>
+    </>
+  )
+}
+
+/** インボイスの登録番号と登録日。 */
+export function Registration({
+  value,
+  required = false,
+  onChange,
+  children,
+}: FieldProps & { required?: boolean }) {
+  return (
+    <>
       <label htmlFor="registration-no">登録番号</label>
       <span className="row">
         <input
           id="registration-no"
           className="in"
+          required={required}
           placeholder="T で始まる 14 文字"
           value={value.invoice_registration_no ?? ''}
-          onChange={(e) => set({ invoice_registration_no: e.target.value.trim() || null })}
+          onChange={(e) => onChange({ invoice_registration_no: e.target.value.trim() || null })}
         />
         <label htmlFor="registered-on">登録日</label>
         <input
@@ -273,21 +327,28 @@ export function SettingsFields({
           type="date"
           className="in"
           value={value.invoice_registered_on ?? ''}
-          onChange={(e) => set({ invoice_registered_on: e.target.value || null })}
+          onChange={(e) => onChange({ invoice_registered_on: e.target.value || null })}
         />
-        <span className="sub sm">適格請求書発行事業者だけ</span>
-        {mark('invoice_registration_no')}
+        <span className="sub sm">
+          {required
+            ? '登録日は、この年の途中で登録したときに要ります'
+            : 'インボイスの登録を受けた人だけ'}
+        </span>
+        {children}
       </span>
     </>
   )
 }
 
-function Yen({
+export function Yen({
   label,
+  name,
   value,
   onChange,
 }: {
-  label: string
+  label?: string
+  /** 名前を欄の外に出すときの、読み上げの名前。 */
+  name?: string
   value: number | null | undefined
   onChange: (value: number | null) => void
 }) {
@@ -298,6 +359,7 @@ function Yen({
         className="in num"
         style={{ width: 120 }}
         inputMode="numeric"
+        aria-label={name}
         value={value == null ? '' : yen(value)}
         onChange={(e) => onChange(parseYen(e.target.value))}
       />

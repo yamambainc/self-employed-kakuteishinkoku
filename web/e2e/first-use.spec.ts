@@ -27,11 +27,13 @@ test.afterAll(async () => {
 test('期首残高を入れて、1 年分の明細を取り込む', async () => {
   await page.goto('/')
   await page.getByLabel('年分').selectOption('2026')
+  await page.getByLabel('2024 年の売上').fill('0')
+  await page.getByLabel('2025 年の 1〜6 月の売上').fill('0')
   await page.getByRole('button', { name: '2026 年分を作る' }).click()
   await expect(page.getByRole('heading', { name: 'ホーム' })).toBeVisible()
   await menu(page, '年分の決算')
   await page.getByRole('tab', { name: '期首残高' }).click()
-  await page.getByRole('combobox', { name: /科目/ }).first().selectOption({ label: '普通預金' })
+  await page.getByRole('combobox', { name: /科目/ }).first().selectOption('ordinary_deposit')
   await page.locator('main input').first().fill('600,000')
   await page.getByRole('button', { name: '期首残高を保存する' }).click()
   await menu(page, '取込')
@@ -50,7 +52,7 @@ test('手数料と利息は、相手の名前が無くても、科目の候補�
     ['利息', '事業主借'],
   ] as const) {
     await row(page, text).first().click()
-    await expect(page.getByLabel('科目', { exact: true }).locator('option:checked')).toHaveText(
+    await expect(page.getByLabel('科目', { exact: true }).locator('option:checked')).toContainText(
       account,
     )
     await page.getByRole('button', { name: '作られる仕訳を確かめる' }).click()
@@ -63,7 +65,7 @@ test('源泉徴収された入金から、請求の登録と消込に進む', as
   await page.getByRole('tab', { name: /未仕訳/ }).click()
   await row(page, '299,370').first().click()
   await expect(page.getByText(/入金 299,370 円/)).toBeVisible()
-  await page.getByLabel('貸方の科目').selectOption({ label: '売上高' })
+  await page.getByLabel('貸方の科目').selectOption('sales')
   await expect(page.getByText('源泉徴収された後の額かもしれません。')).toBeVisible()
   await page.getByRole('link', { name: '請求を登録する' }).click()
   await expect(page.getByLabel('請求の額')).toHaveValue('330,000')
@@ -85,7 +87,7 @@ test('額の大きい買い物を、固定資産として登録する', async ()
   await menu(page, '取引の仕訳')
   await page.getByRole('tab', { name: 'まとめて仕訳' }).click()
   await row(page, 'カクウデンキ').first().click()
-  await page.getByLabel('科目', { exact: true }).selectOption({ label: '消耗品費' })
+  await page.getByLabel('科目', { exact: true }).selectOption('supplies')
   await page.getByRole('button', { name: '作られる仕訳を確かめる' }).click()
   const alert = page.getByRole('alert')
   await expect(alert).toContainText('1 件は、固定資産かもしれない買い物です')
@@ -95,10 +97,12 @@ test('額の大きい買い物を、固定資産として登録する', async ()
   await alert.getByRole('link', { name: '1 件ずつ仕訳する' }).click()
 
   await expect(page.getByText(/出金 198,000 円/)).toBeVisible()
-  await page.getByLabel('借方の科目').selectOption({ label: '消耗品費' })
+  await page.getByLabel('借方の科目').selectOption('supplies')
   await page.getByRole('button', { name: /^確定する/ }).click()
   await page.getByRole('button', { name: '固定資産として登録する' }).click()
-  await expect(page.getByLabel('借方の科目').locator('option:checked')).toHaveText('工具器具備品')
+  await expect(page.getByLabel('借方の科目').locator('option:checked')).toContainText(
+    '工具器具備品',
+  )
   await page.getByRole('button', { name: /^確定する/ }).click()
   await expect(page.getByRole('heading', { name: '資産を登録' })).toBeVisible()
   await expect(page.getByRole('textbox', { name: '取得価額' })).toHaveValue('198,000')

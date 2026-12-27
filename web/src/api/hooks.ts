@@ -382,6 +382,14 @@ export const useTaxOptions = (year: number) =>
     queryFn: () => unwrap(api.GET('/api/books/v1/tax-options', { params: { query: { year } } })),
   })
 
+/** 答えから求めた納税義務と、それに合う設定。 */
+export const useTaxStatus = (query: Query<'/api/books/v1/tax-status'>) =>
+  useQuery({
+    queryKey: ['tax-status', query],
+    placeholderData: keepPreviousData,
+    queryFn: () => unwrap(api.GET('/api/books/v1/tax-status', { params: { query } })),
+  })
+
 /** 年分の設定が、税制の条件や、登録済みのものと合うか。 */
 export const useSettingsCheck = (year: number) =>
   useQuery({

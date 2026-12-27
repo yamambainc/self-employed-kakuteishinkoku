@@ -340,11 +340,12 @@ def test_purchase_without_an_invoice_is_also_checked(api: Api) -> None:
     """経過措置の仕入れも、分ける額があれば、登録し直す仕訳に入れる。"""
     api.put(f"{YEAR}/settings", TAXABLE)
     _enter(api, "supplies", "cash", 11_000, invoice_status="TRANSITIONAL")
-    # 消費税 1 円の 80% は、切り捨てで 0 円になる
-    _enter(api, "supplies", "cash", 11, invoice_status="TRANSITIONAL")
+    # 11 円は、消費税 1 円の 80% が切り捨てで 0 円になる。14 円は、1.27 円の 80% で 1 円になる
+    for amount in (11, 14):
+        _enter(api, "supplies", "cash", amount, invoice_status="TRANSITIONAL")
     api.put(f"{YEAR}/settings", EXCLUDED)
-    [entry] = api.get("/journal-entries", mismatched_year=2026)["items"]
-    assert entry["amount"] == 11_000
+    found = api.get("/journal-entries", mismatched_year=2026)["items"]
+    assert {x["amount"] for x in found} == {11_000, 14}
 
 
 def test_unanswered_question_is_the_only_thing_to_do(api: Api) -> None:
@@ -364,3 +365,85 @@ def test_unanswered_question_is_the_only_thing_to_do(api: Api) -> None:
     found = api.get(f"{YEAR}/consumption-tax")
     assert (found["status"], found["is_stopped"]) == ("NOT_CALCULATED", False)
     assert "答えてください" in found["reasons"][0]
+
+
+_LOW = {"base_period_sales_amount": 0, "specified_period_sales_amount": 0}
+
+
+@pytest.mark.parametrize(
+    ("answers", "method", "taxable_from", "special"),
+    [
+        (_LOW, "EXEMPT", None, None),
+        # 売上が分からなければ、免税とは言えない
+        ({}, None, None, None),
+        (
+            {"base_period_sales_amount": 10_000_000, "specified_period_sales_amount": 0},
+            "EXEMPT",
+            None,
+            None,
+        ),
+        ({"base_period_sales_amount": 10_000_001}, "STANDARD", "2026-01-01", None),
+        (_LOW | {"is_registered": True}, "STANDARD", "2026-01-01", "TWENTY_PERCENT"),
+        # 年の途中の登録では、登録日から
+        (
+            _LOW | {"is_registered": True, "registered_on": "2026-04-01"},
+            "STANDARD",
+            "2026-04-01",
+            "TWENTY_PERCENT",
+        ),
+        # 翌年の登録は、この年に影響しない
+        (_LOW | {"is_registered": True, "registered_on": "2027-01-01"}, "EXEMPT", None, None),
+        # 売上でも課税事業者になる年は、年の初めからで、特例は使えない
+        (
+            {"base_period_sales_amount": 12_000_000, "is_registered": True}
+            | {"registered_on": "2026-04-01"},
+            "STANDARD",
+            "2026-01-01",
+            None,
+        ),
+        # 売上が分からなければ、特例は判定できないまま返す
+        ({"is_registered": True}, "STANDARD", "2026-01-01", "TWENTY_PERCENT"),
+        (
+            _LOW | {"is_registered": True, "has_simplified_notice": True},
+            "SIMPLIFIED",
+            "2026-01-01",
+            "TWENTY_PERCENT",
+        ),
+        # 5,000 万円を超える年は、届出があっても本則課税になる
+        (
+            {"base_period_sales_amount": 50_000_001, "has_simplified_notice": True},
+            "STANDARD",
+            "2026-01-01",
+            None,
+        ),
+        # 給与が境界額以下なら、特定期間の条件に当たらない
+        (
+            {"base_period_sales_amount": 0, "specified_period_sales_amount": 11_000_000}
+            | {"specified_period_salary_amount": 0},
+            "EXEMPT",
+            None,
+            None,
+        ),
+    ],
+)
+def test_settings_from_the_answers(
+    api: Api,
+    answers: dict[str, Any],
+    method: str | None,
+    taxable_from: str | None,
+    special: str | None,
+) -> None:
+    found = api.get("/tax-status", year=2026, **answers)
+    assert found["consumption_tax_method"] == method
+    assert (found["taxable_from"], found["special_code"]) == (taxable_from, special)
+    assert found["sales_limit_amount"] == 10_000_000
+
+
+def test_special_is_undecided_without_the_past_sales(api: Api) -> None:
+    """登録だけで課税事業者になっても、過去の売上が無ければ、特例を使えるか分からない。"""
+    answers = {"year": 2026, "is_registered": True, "registered_on": "2026-04-01"}
+    found = api.get("/tax-status", **answers, specified_period_sales_amount=0)
+    assert (found["special_code"], found["is_special_available"]) == ("TWENTY_PERCENT", None)
+    assert (found["taxable_from"], found["missing"]) == ("2026-04-01", ["BASE_PERIOD_SALES"])
+    decided = api.get("/tax-status", **answers, **_LOW)
+    assert (decided["is_special_available"], decided["missing"]) == (True, [])

@@ -126,7 +126,7 @@ function Totals({
                   <td className="n">{x.annual_amount !== null && yen(x.annual_amount)}</td>
                   <td>
                     {x.is_available === null
-                      ? '過去の課税売上高が無く、判定できません'
+                      ? `${missingSales(data)}の売上が分からず、判定できません。「1 設定」の過去の課税売上高に入れてください`
                       : x.is_available
                         ? '選べます'
                         : '選べません'}
@@ -145,6 +145,15 @@ function Totals({
     </>
   )
 }
+
+/** 判定に足りない、過去の売上の期間。 */
+const missingSales = (data: Schemas['ConsumptionTax']) =>
+  [
+    data.base_period_sales_amount === null && '2 年前の 1 年間',
+    data.specified_period_sales_amount === null && '前の年の 1〜6 月',
+  ]
+    .filter(Boolean)
+    .join('と、')
 
 const KINDS = {
   OPENING: '課税事業者になった日の前日の在庫',

@@ -1,3 +1,4 @@
+import type { Schemas } from '../api/client'
 import { useAccounts, usePartners, useTaxCategories } from '../api/hooks'
 
 const CATEGORIES = [
@@ -28,6 +29,18 @@ export function AccountSelect({
 }: Props & { categories?: string[] }) {
   const { data = [] } = useAccounts()
   const groups = CATEGORIES.filter(([c]) => !categories || categories.includes(c))
+  const shown = data.filter(
+    (a) => (a.is_active || a.code === value) && (!categories || categories.includes(a.category)),
+  )
+  // 種類を絞った一覧は短いので、分けない
+  const common = categories
+    ? []
+    : CATEGORIES.flatMap(([c]) => shown.filter((a) => a.is_common && a.category === c))
+  const option = (a: Schemas['Account']) => (
+    <option key={a.code} value={a.code}>
+      {a.example ? `${a.name}：${a.example}` : a.name}
+    </option>
+  )
   return (
     <select
       className="in"
@@ -38,15 +51,10 @@ export function AccountSelect({
       onChange={(e) => onChange(e.target.value)}
     >
       <option value="">{empty}</option>
+      {common.length > 0 && <optgroup label="よく使う科目">{common.map(option)}</optgroup>}
       {groups.map(([category, name]) => (
         <optgroup key={category} label={name}>
-          {data
-            .filter((a) => a.category === category && (a.is_active || a.code === value))
-            .map((a) => (
-              <option key={a.code} value={a.code}>
-                {a.name}
-              </option>
-            ))}
+          {shown.filter((a) => a.category === category && !common.includes(a)).map(option)}
         </optgroup>
       ))}
     </select>

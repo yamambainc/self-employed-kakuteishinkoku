@@ -5778,7 +5778,7 @@
           },
           "postal_code": {
             "type": "string",
-            "pattern": "^[0-9]{3}-[0-9]{4}$",
+            "pattern": "^[0-9]{3}-?[0-9]{4}$",
             "title": "Postal Code"
           },
           "address": {
