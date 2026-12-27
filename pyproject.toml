@@ -1,0 +1,65 @@
+[project]
+name = "kakuteishinkoku"
+version = "0.0.0"
+description = "個人事業主向けの確定申告ツール"
+requires-python = ">=3.14,<3.15"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["packages/arithmetic", "packages/taxrules", "packages/platform", "services/books"]
+
+[tool.uv.sources]
+arithmetic = { workspace = true }
+taxrules = { workspace = true }
+service-platform = { workspace = true }
+books = { workspace = true }
+
+[dependency-groups]
+dev = [
+  "arithmetic",
+  "books",
+  "httpx2",
+  "hypothesis",
+  "mypy",
+  "pytest",
+  "ruff",
+  "schemathesis",
+  "service-platform",
+  "taxrules",
+  "types-pyyaml",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+extend-exclude = ["docs", "web"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "C4", "SIM", "RUF", "S", "DTZ", "PT", "TID", "ERA"]
+# 日本語の文と記号を使うため、似た文字の警告を外す。行の長さは formatter に任せる
+ignore = ["E501", "RUF012", "RUF001", "RUF002", "RUF003", "S101", "N818", "PT012", "S608"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S105", "S106", "S608", "S603", "S607"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.mypy]
+strict = true
+python_version = "3.14"
+packages = ["arithmetic", "taxrules", "service_platform", "books"]
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["boto3.*", "botocore.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["packages", "services"]
+addopts = "--import-mode=importlib --strict-markers"
+pythonpath = ["services/books/tests"]
+markers = ["objectstore: versitygw の実物が要る。VERSITYGW に実行ファイルのパスを入れると動く"]

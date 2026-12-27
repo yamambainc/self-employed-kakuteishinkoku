@@ -1,0 +1,12 @@
+code: casualty_loss_deduction
+name: 雑損控除
+date_basis: TAX_YEAR
+sets:
+  - valid_from: 2025-01-01
+    valid_to: OPEN
+    source:
+      title: 国税庁 令和8年分 確定申告の手引き
+      url: https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2026/pdf/060.pdf
+    rows:
+      - {key1: INCOME_RATIO, rate: 10/100}
+      - {key1: DISASTER_FLOOR_AMOUNT, amount: 50000}

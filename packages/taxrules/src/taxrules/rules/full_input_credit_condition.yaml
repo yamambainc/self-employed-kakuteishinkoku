@@ -1,0 +1,13 @@
+# 課税売上高がこの額以下で、課税売上割合がこの率以上
+code: full_input_credit_condition
+name: 仕入税額の全額を控除できる条件
+date_basis: TAX_YEAR
+sets:
+  - valid_from: 2025-01-01
+    valid_to: OPEN
+    source:
+      title: 国税庁 令和8年分 消費税の手引き（一般用）
+      url: https://www.nta.go.jp/publication/pamph/pdf/0026010-079_01.pdf
+    rows:
+      - {key1: TAXABLE_SALES, amount: 500000000}
+      - {key1: TAXABLE_SALES_RATIO, rate: 95/100}

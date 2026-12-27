@@ -59,6 +59,7 @@
 - 3 つの手順は 1 つのトランザクションで行う。`BUILDING` の行は、ほかの処理から見えない。
 - 集計は、`POSTED` だけを返すビューから行う。
 - `POSTED` の仕訳と仕訳行の `UPDATE` と `DELETE` は、トリガーで拒否する。`POSTED` の仕訳に行を足すことも拒否する。
+- `INSERT OR REPLACE` と `UPDATE OR REPLACE` で、ある行と同じキーを書くことも拒否する。REPLACE による削除では、既定では `DELETE` のトリガーが動かないため。
 
 ## 訂正と取り消し
 

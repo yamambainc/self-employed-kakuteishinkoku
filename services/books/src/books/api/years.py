@@ -1,0 +1,60 @@
+from typing import Any
+
+from fastapi import APIRouter
+
+from books.api.deps import CommandsDep, IdempotencyKey, ReadContext, Year
+from books.usecase import opening, years
+
+router = APIRouter(tags=["年分"])
+
+
+@router.get("/fiscal-years", operation_id="listFiscalYears", summary="年分の一覧")
+def list_years(ctx: ReadContext) -> years.FiscalYearList:
+    return years.list_years(ctx)
+
+
+@router.post(
+    "/fiscal-years",
+    operation_id="createFiscalYear",
+    summary="年分の作成",
+    status_code=201,
+    response_model=years.FiscalYear,
+)
+def create_year(
+    body: years.YearInput, commands: CommandsDep, idempotency_key: IdempotencyKey
+) -> Any:
+    return commands.post(idempotency_key, body, lambda ctx: years.create_year(ctx, body))
+
+
+@router.get(
+    "/fiscal-years/{year}/settings", operation_id="getFiscalYearSettings", summary="設定の取得"
+)
+def get_settings(year: Year, ctx: ReadContext) -> years.Settings:
+    return years.get_year(ctx, year).settings
+
+
+@router.put(
+    "/fiscal-years/{year}/settings", operation_id="putFiscalYearSettings", summary="設定の変更"
+)
+def put_settings(year: Year, body: years.Settings, commands: CommandsDep) -> years.FiscalYear:
+    return commands.write(lambda ctx: years.update_settings(ctx, year, body))
+
+
+@router.get(
+    "/fiscal-years/{year}/opening-balances",
+    operation_id="getOpeningBalances",
+    summary="最初の年分の期首残高の取得",
+)
+def get_opening(year: Year, ctx: ReadContext) -> opening.OpeningBalances:
+    return opening.get_opening(ctx, year)
+
+
+@router.put(
+    "/fiscal-years/{year}/opening-balances",
+    operation_id="putOpeningBalances",
+    summary="最初の年分の期首残高の入力",
+)
+def put_opening(
+    year: Year, body: opening.OpeningInput, commands: CommandsDep
+) -> opening.OpeningBalances:
+    return commands.write(lambda ctx: opening.put_opening(ctx, year, body))

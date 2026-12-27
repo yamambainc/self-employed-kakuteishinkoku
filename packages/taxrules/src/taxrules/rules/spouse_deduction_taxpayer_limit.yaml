@@ -1,0 +1,14 @@
+# 本人の合計所得金額がこの額以下になる最初の区分が、spouse_deduction の key2 になる。どれにも当たらなければ OVER_10M とする
+code: spouse_deduction_taxpayer_limit
+name: 配偶者控除の、本人の所得の区分
+date_basis: TAX_YEAR
+sets:
+  - valid_from: 2025-01-01
+    valid_to: OPEN
+    source:
+      title: 国税庁 令和8年分 確定申告の手引き
+      url: https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2026/pdf/060.pdf
+    rows:
+      - {key1: UP_TO_9M, amount: 9000000}
+      - {key1: UP_TO_9_5M, amount: 9500000}
+      - {key1: UP_TO_10M, amount: 10000000}

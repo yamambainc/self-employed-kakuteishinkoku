@@ -1,0 +1,15 @@
+# 損失が生じた年分で引く
+code: loss_carryover_years
+name: 損失を繰り越せる年数
+date_basis: TAX_YEAR
+sets:
+  - valid_from: 2022-01-01
+    valid_to: OPEN
+    source:
+      title: 所得税法
+      url: https://laws.e-gov.go.jp/law/340AC0000000033
+    rows:
+      - {key1: NET_LOSS, amount: 3}
+      - {key1: CASUALTY_LOSS, amount: 3}
+      - {key1: LISTED_STOCK, amount: 3}
+      - {key1: FUTURES, amount: 3}

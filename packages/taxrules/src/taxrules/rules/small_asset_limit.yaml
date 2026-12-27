@@ -1,0 +1,13 @@
+# 取得価額がこの額未満なら使える
+code: small_asset_limit
+name: 少額の資産の境界額
+date_basis: ACQUISITION_DATE
+sets:
+  - valid_from: 2007-04-01
+    valid_to: OPEN
+    source:
+      title: 国税庁 No.2100
+      url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2100.htm
+    rows:
+      - {key1: EXPENSE, amount: 100000}
+      - {key1: LUMP_SUM_3Y, amount: 200000}

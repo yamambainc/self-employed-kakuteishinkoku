@@ -67,6 +67,7 @@ flowchart LR
 | `web` | 画面 |
 
 - 共有ライブラリは、サービスのコードを import しない。
+- `packages/platform` の import 名は `service_platform` とする。`platform` は Python の標準モジュールの名前と重なるため。
 
 サービスの内部は次のパッケージに分ける。依存は上から下への一方向とする。
 

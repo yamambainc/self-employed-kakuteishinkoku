@@ -1,0 +1,16 @@
+code: separate_income_tax_rate
+name: 分離課税の所得税率
+date_basis: TAX_YEAR
+rounding: FLOOR
+rounding_unit: 1
+sets:
+  - valid_from: 2025-01-01
+    valid_to: OPEN
+    source:
+      title: 国税庁 No.1463
+      url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1463.htm
+    rows:
+      - {key1: LISTED_STOCK, rate: 15/100}
+      - {key1: GENERAL_STOCK, rate: 15/100}
+      - {key1: LISTED_DIVIDEND, rate: 15/100}
+      - {key1: FUTURES, rate: 15/100}

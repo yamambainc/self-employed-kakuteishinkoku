@@ -1,0 +1,285 @@
+import { useState } from 'react'
+
+import { type ApiError } from '../api/client'
+import { useAccounts, useTaxCategories } from '../api/hooks'
+import { parseYen, yen } from '../format'
+import { DocumentPicker } from './DocumentPicker'
+import { lineError, splitLine, totals, type Draft, type DraftLine } from './entry'
+import { AccountSelect, PartnerSelect, TaxCategorySelect } from './selects'
+
+const SIDES = [
+  ['DEBIT', '借方'],
+  ['CREDIT', '貸方'],
+] as const
+
+interface Props {
+  draft: Draft
+  onChange: (draft: Draft) => void
+  error?: ApiError | null
+  /** 取引から作る仕訳では、日付を明細に合わせる。 */
+  fixedDate?: boolean
+  /** API の誤りの位置の前に付く部分。 */
+  prefix?: string
+}
+
+export function EntryEditor({ draft, onChange, error, fixedDate = false, prefix = '' }: Props) {
+  const [picking, setPicking] = useState(false)
+  const { difference } = totals(draft.lines)
+  const setLine = (key: string, values: Partial<DraftLine>) =>
+    onChange({
+      ...draft,
+      lines: draft.lines.map((l) => (l.key === key ? { ...l, ...values } : l)),
+    })
+  const at = (path: string) => error?.at(`${prefix}/${path}`)
+
+  return (
+    <div>
+      {!fixedDate && (
+        <div className="row" style={{ marginBottom: 12 }}>
+          <label htmlFor="entry-date">取引日</label>
+          <input
+            id="entry-date"
+            type="date"
+            className="in"
+            required
+            value={draft.date}
+            onChange={(e) => onChange({ ...draft, date: e.target.value })}
+          />
+          <span className="err">{at('entry_date')}</span>
+        </div>
+      )}
+      {SIDES.map(([side, name]) => (
+        <div key={side}>
+          {draft.lines.map((line, index) =>
+            line.side === side ? (
+              <LineEditor
+                key={line.key}
+                line={line}
+                name={name}
+                isFirst={draft.lines.findIndex((l) => l.side === side) === index}
+                canRemove={draft.lines.filter((l) => l.side === side).length > 1}
+                error={lineError(index, at)}
+                onChange={(values) => setLine(line.key, values)}
+                onSplit={() => onChange(splitLine(draft, side))}
+                onRemove={() =>
+                  onChange({ ...draft, lines: draft.lines.filter((l) => l.key !== line.key) })
+                }
+              />
+            ) : null,
+          )}
+        </div>
+      ))}
+      <div className="entry-line">
+        <label htmlFor="entry-description" style={{ paddingTop: 6 }}>
+          摘要
+        </label>
+        <input
+          id="entry-description"
+          className="in"
+          style={{ gridColumn: '2 / 5' }}
+          maxLength={200}
+          value={draft.description}
+          onChange={(e) => onChange({ ...draft, description: e.target.value })}
+        />
+      </div>
+      <div className="entry-line">
+        <span className="lb">証憑</span>
+        <div className="row" style={{ gridColumn: '2 / 5' }}>
+          {draft.documents.map((d) => (
+            <span key={d.id}>
+              <a href={`/api/books/v1/documents/${d.id}/content`} target="_blank" rel="noreferrer">
+                {d.file_name}
+              </a>{' '}
+              <button
+                type="button"
+                className="link sm"
+                aria-label={`${d.file_name} を外す`}
+                onClick={() =>
+                  onChange({ ...draft, documents: draft.documents.filter((x) => x.id !== d.id) })
+                }
+              >
+                外す
+              </button>
+            </span>
+          ))}
+          <button type="button" className="btn s" onClick={() => setPicking(true)}>
+            証憑を追加
+          </button>
+        </div>
+      </div>
+      <p className={difference === 0 ? 'sub sm' : 'err'} aria-live="polite">
+        借方 {yen(totals(draft.lines).debit)}　貸方 {yen(totals(draft.lines).credit)}　差額{' '}
+        {yen(Math.abs(difference))}
+      </p>
+      {picking && (
+        <DocumentPicker
+          date={draft.date}
+          amount={Math.max(0, ...draft.lines.map((l) => parseYen(l.amount) ?? 0))}
+          chosen={draft.documents.map((d) => d.id)}
+          onClose={() => setPicking(false)}
+          onPick={(document) => {
+            setPicking(false)
+            onChange({ ...draft, documents: [...draft.documents, document] })
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function LineEditor({
+  line,
+  name,
+  isFirst,
+  canRemove,
+  error,
+  onChange,
+  onSplit,
+  onRemove,
+}: {
+  line: DraftLine
+  name: string
+  isFirst: boolean
+  canRemove: boolean
+  error: string | undefined
+  onChange: (values: Partial<DraftLine>) => void
+  onSplit: () => void
+  onRemove: () => void
+}) {
+  const [details, setDetails] = useState(line.taxDate !== '' || line.taxAmount !== '')
+  const { data: accounts = [] } = useAccounts()
+  const { data: categories = [] } = useTaxCategories()
+  const account = accounts.find((a) => a.code === line.account)
+  // 償却や売却で資産を減らす行には、既定の税区分を使わない
+  const reducesAsset = account?.category === 'ASSET' && line.side === 'CREDIT'
+  const defaultTax = reducesAsset ? null : account?.default_tax_category
+  const tax = categories.find((t) => t.code === (line.tax || defaultTax))
+  const isPurchase = tax?.treatment === 'TAXABLE' && tax.side.startsWith('PURCHASE')
+
+  const mustChoose =
+    (account?.category === 'EXPENSE' || account?.category === 'REVENUE') &&
+    !account.default_tax_category
+  const emptyTax = mustChoose
+    ? '税区分を選んでください'
+    : tax && !line.tax
+      ? `${tax.name}（既定）`
+      : '税区分なし'
+
+  if (line.fixed) {
+    return (
+      <div className="entry-line">
+        <span className="lb">{isFirst ? name : ''}</span>
+        <AccountSelect
+          label={`${name}の科目`}
+          value={line.account}
+          disabled
+          onChange={() => undefined}
+        />
+        <input className="in num" aria-label={`${name}の金額`} disabled value={amountText(line)} />
+        <span className="sub sm" style={{ paddingTop: 5 }}>
+          明細の金額で固定
+        </span>
+      </div>
+    )
+  }
+  return (
+    <div className="entry-line">
+      <span className="lb">{isFirst ? name : ''}</span>
+      <AccountSelect
+        label={`${name}の科目`}
+        value={line.account}
+        invalid={error !== undefined}
+        onChange={(value) => onChange({ account: value, tax: '', invoice: '', taxAmount: '' })}
+      />
+      <input
+        className="in num"
+        inputMode="numeric"
+        aria-label={`${name}の金額`}
+        value={line.amount}
+        onChange={(e) => onChange({ amount: e.target.value, taxAmount: '' })}
+        onBlur={() => onChange({ amount: amountText(line) })}
+      />
+      <span className="row">
+        {isFirst ? (
+          <button type="button" className="btn s" onClick={onSplit}>
+            行を分ける
+          </button>
+        ) : null}
+        {canRemove && (
+          <button type="button" className="link sm" onClick={onRemove}>
+            行を消す
+          </button>
+        )}
+      </span>
+      <div className="entry-extra">
+        <TaxCategorySelect
+          label={`${name}の税区分`}
+          value={line.tax}
+          category={account?.category}
+          empty={emptyTax}
+          onChange={(value) => onChange({ tax: value, invoice: '', taxAmount: '' })}
+        />
+        <PartnerSelect
+          label={`${name}の取引先`}
+          value={line.partner}
+          onChange={(value) => onChange({ partner: value })}
+        />
+        {isPurchase && (
+          <select
+            className="in"
+            aria-label={`${name}の控除の根拠`}
+            value={line.invoice}
+            onChange={(e) => onChange({ invoice: e.target.value as DraftLine['invoice'] })}
+          >
+            <option value="">控除の根拠: 自動</option>
+            <option value="QUALIFIED">適格請求書あり</option>
+            <option value="LEDGER_ONLY">帳簿だけでよい取引</option>
+            <option value="TRANSITIONAL">経過措置（適格請求書なし）</option>
+            <option value="NONE">控除しない</option>
+          </select>
+        )}
+        {tax && !details && (
+          <button type="button" className="link sm" onClick={() => setDetails(true)}>
+            税率を決める日、税額
+          </button>
+        )}
+        {tax && details && (
+          <>
+            <label className="row">
+              引き渡しの日
+              <input
+                type="date"
+                className="in"
+                value={line.taxDate}
+                onChange={(e) => onChange({ taxDate: e.target.value, taxAmount: '' })}
+              />
+            </label>
+            {tax.treatment === 'TAXABLE' && (
+              <label className="row">
+                消費税額
+                <input
+                  className="in num"
+                  style={{ width: 100 }}
+                  inputMode="numeric"
+                  placeholder="自動"
+                  value={line.taxAmount}
+                  onChange={(e) => onChange({ taxAmount: e.target.value })}
+                />
+              </label>
+            )}
+          </>
+        )}
+        {error && (
+          <span className="err" role="alert">
+            {error}
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function amountText(line: DraftLine): string {
+  const amount = parseYen(line.amount)
+  return amount === null ? line.amount : yen(amount)
+}

@@ -1,0 +1,119 @@
+from datetime import date
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Query
+
+from books.api.deps import (
+    PAGE_LIMIT,
+    Amount,
+    CommandsDep,
+    Cursor,
+    DryRun,
+    IdempotencyKey,
+    Limit,
+    ReadContext,
+)
+from books.usecase import suggestions, transactions
+
+router = APIRouter(prefix="/transactions", tags=["取引"])
+
+
+@router.get("", operation_id="listTransactions", summary="取引の検索")
+def search(
+    ctx: ReadContext,
+    status: Literal["unposted", "posted"] | None = None,
+    source_id: str | None = None,
+    date_from: Annotated[date | None, Query(alias="from")] = None,
+    date_to: Annotated[date | None, Query(alias="to")] = None,
+    min_amount: Amount = None,
+    max_amount: Amount = None,
+    q: str | None = None,
+    cursor: Cursor = None,
+    limit: Limit = PAGE_LIMIT,
+) -> transactions.TransactionPage:
+    query = transactions.TransactionQuery(
+        status=status,
+        source_id=source_id,
+        date_from=date_from,
+        date_to=date_to,
+        min_amount=min_amount,
+        max_amount=max_amount,
+        q=q,
+    )
+    return transactions.search(ctx, query, cursor, limit)
+
+
+@router.get("/{transaction_id}", operation_id="getTransaction", summary="取引の取得")
+def get(transaction_id: str, ctx: ReadContext) -> transactions.Transaction:
+    return transactions.get(ctx, transaction_id)
+
+
+@router.get("/{transaction_id}/suggestions", operation_id="listSuggestions", summary="仕訳の候補")
+def suggest(transaction_id: str, ctx: ReadContext) -> suggestions.SuggestionList:
+    return suggestions.suggest(ctx, transaction_id)
+
+
+@router.post(
+    "/{transaction_id}/posting",
+    operation_id="postTransaction",
+    summary="取引の仕訳",
+    status_code=201,
+    response_model=transactions.PostingResult,
+)
+def post(
+    transaction_id: str,
+    body: transactions.PostingInput,
+    commands: CommandsDep,
+    idempotency_key: IdempotencyKey,
+    dry_run: DryRun = False,
+) -> Any:
+    return commands.post(
+        idempotency_key,
+        body,
+        lambda ctx: transactions.post(ctx, transaction_id, body),
+        dry_run=dry_run,
+    )
+
+
+@router.post(
+    "/{transaction_id}/posting/release",
+    operation_id="releasePosting",
+    summary="登録済みの仕訳との対応を外す",
+    response_model=transactions.Transaction,
+)
+def release(transaction_id: str, commands: CommandsDep, idempotency_key: IdempotencyKey) -> Any:
+    return commands.post(
+        idempotency_key, None, lambda ctx: transactions.release(ctx, transaction_id), status=200
+    )
+
+
+@router.post(
+    "/{transaction_id}/merge",
+    operation_id="mergeTransactions",
+    summary="口座間の移動のまとめ",
+    response_model=transactions.Transaction,
+)
+def merge(
+    transaction_id: str,
+    body: transactions.MergeInput,
+    commands: CommandsDep,
+    idempotency_key: IdempotencyKey,
+) -> Any:
+    return commands.post(
+        idempotency_key,
+        body,
+        lambda ctx: transactions.merge(ctx, transaction_id, body),
+        status=200,
+    )
+
+
+@router.post(
+    "/{transaction_id}/unmerge",
+    operation_id="unmergeTransaction",
+    summary="口座間の移動のまとめの取り消し",
+    response_model=transactions.Transaction,
+)
+def unmerge(transaction_id: str, commands: CommandsDep, idempotency_key: IdempotencyKey) -> Any:
+    return commands.post(
+        idempotency_key, None, lambda ctx: transactions.unmerge(ctx, transaction_id), status=200
+    )

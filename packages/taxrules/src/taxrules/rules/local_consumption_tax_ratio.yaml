@@ -1,0 +1,12 @@
+# 消費税の差引税額に掛ける。端数処理は、納付と還付のそれぞれの種類に従う
+code: local_consumption_tax_ratio
+name: 地方消費税の割合
+date_basis: TAX_YEAR
+sets:
+  - valid_from: 2025-01-01
+    valid_to: OPEN
+    source:
+      title: 国税庁 令和8年分 消費税の手引き（一般用）
+      url: https://www.nta.go.jp/publication/pamph/pdf/0026010-079_01.pdf
+    rows:
+      - {rate: 22/78}

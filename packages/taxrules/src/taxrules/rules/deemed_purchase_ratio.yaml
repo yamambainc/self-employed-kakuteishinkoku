@@ -1,0 +1,20 @@
+# MAJOR_TYPE_CONDITION は、1つか2つの事業区分の率を全体に使える、売上高の割合（以上）
+code: deemed_purchase_ratio
+name: みなし仕入率
+date_basis: TAX_YEAR
+rounding: FLOOR
+rounding_unit: 1
+sets:
+  - valid_from: 2025-01-01
+    valid_to: OPEN
+    source:
+      title: 国税庁 No.6509
+      url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shohi/6509.htm
+    rows:
+      - {key1: TYPE_1, rate: 90/100}
+      - {key1: TYPE_2, rate: 80/100}
+      - {key1: TYPE_3, rate: 70/100}
+      - {key1: TYPE_4, rate: 60/100}
+      - {key1: TYPE_5, rate: 50/100}
+      - {key1: TYPE_6, rate: 40/100}
+      - {key1: MAJOR_TYPE_CONDITION, rate: 75/100}

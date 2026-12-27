@@ -1,0 +1,30 @@
+# NEW_AND_OLD は、1つの区分に新旧の両方の契約があるときの上限
+code: life_insurance_deduction_limit
+name: 生命保険料控除の上限額
+date_basis: TAX_YEAR
+sets:
+  - valid_from: 2025-01-01
+    valid_to: 2025-12-31
+    source:
+      title: 国税庁 No.1140
+      url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1140.htm
+    rows:
+      - {key1: TOTAL, amount: 120000}
+      - {key1: NEW_AND_OLD, amount: 40000}
+  - valid_from: 2026-01-01
+    valid_to: 2027-12-31
+    source:
+      title: 国税庁 No.1140
+      url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1140.htm
+    rows:
+      - {key1: TOTAL, amount: 120000}
+      - {key1: NEW_AND_OLD, amount: 40000}
+      - {key1: NEW_AND_OLD_LIFE_WITH_CHILD, amount: 60000}
+  - valid_from: 2028-01-01
+    valid_to: OPEN
+    source:
+      title: 国税庁 No.1140
+      url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1140.htm
+    rows:
+      - {key1: TOTAL, amount: 120000}
+      - {key1: NEW_AND_OLD, amount: 40000}

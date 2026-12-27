@@ -1,0 +1,51 @@
+name: kakuteishinkoku
+
+services:
+  gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      - books
+    restart: unless-stopped
+
+  books:
+    build:
+      context: .
+      dockerfile: services/books/Dockerfile
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    environment:
+      BOOKS_DATABASE: /data/books.sqlite
+      BACKUP_DIR: /backup
+      S3_ENDPOINT: http://objectstore:7070
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?.env に S3_ACCESS_KEY を設定してください}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?.env に S3_SECRET_KEY を設定してください}
+      BOOKS_BUCKET: books
+    volumes:
+      - books-db:/data
+      - ./backup:/backup
+    depends_on:
+      - objectstore
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/api/books/v1/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 1s
+    restart: unless-stopped
+
+  objectstore:
+    image: versity/versitygw:v1.12.0
+    command: ["--port", ":7070", "--quiet", "posix", "--fsync", "/objects"]
+    environment:
+      ROOT_ACCESS_KEY: ${S3_ACCESS_KEY:?.env に S3_ACCESS_KEY を設定してください}
+      ROOT_SECRET_KEY: ${S3_SECRET_KEY:?.env に S3_SECRET_KEY を設定してください}
+    volumes:
+      - objects:/objects
+    restart: unless-stopped
+
+volumes:
+  books-db:
+  objects:

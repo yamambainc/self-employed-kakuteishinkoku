@@ -1,0 +1,14 @@
+# 簡易課税、2割特例、3割特例のどれでも、この期間の飲食料品の売上げに使う
+code: reduced_food_deemed_purchase_ratio
+name: 税率1%の飲食料品のみなし仕入率
+date_basis: TRANSACTION_DATE
+rounding: FLOOR
+rounding_unit: 1
+sets:
+  - valid_from: 2027-04-01
+    valid_to: 2029-03-31
+    source:
+      title: 国税庁 飲食料品に係る消費税率引下げに関するQ&A
+      url: https://www.nta.go.jp/taxes/shiraberu/zeimokubetsu/shohi/keigenzeiritsu/pdf/0026008-127_qa.pdf
+    rows:
+      - {rate: 100/100}

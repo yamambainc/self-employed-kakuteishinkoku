@@ -1,0 +1,13 @@
+# この額未満の仕入れが対象
+code: ledger_only_purchase_limit
+name: 帳簿だけでよい仕入れの境界額
+date_basis: TRANSACTION_DATE
+sets:
+  - valid_from: 2025-01-01
+    valid_to: OPEN
+    source:
+      title: 国税庁 No.6496
+      url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shohi/6496.htm
+    rows:
+      - {key1: PUBLIC_TRANSPORT, amount: 30000}
+      - {key1: VENDING_MACHINE, amount: 30000}

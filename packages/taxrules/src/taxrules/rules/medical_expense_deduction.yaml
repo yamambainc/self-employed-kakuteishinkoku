@@ -1,0 +1,14 @@
+# FLOOR_ は、支払額から引く額。2つのうち少ない方を使う
+code: medical_expense_deduction
+name: 医療費控除
+date_basis: TAX_YEAR
+sets:
+  - valid_from: 2025-01-01
+    valid_to: OPEN
+    source:
+      title: 国税庁 令和8年分 確定申告の手引き
+      url: https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2026/pdf/060.pdf
+    rows:
+      - {key1: FLOOR_AMOUNT, amount: 100000}
+      - {key1: FLOOR_INCOME_RATIO, rate: 5/100}
+      - {key1: LIMIT, amount: 2000000}

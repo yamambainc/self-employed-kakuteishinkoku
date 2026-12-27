@@ -1,0 +1,52 @@
+# key1 は税率の種類、key2 は TOTAL（合計）、NATIONAL（消費税）、LOCAL（地方消費税）
+code: consumption_tax_rate
+name: 消費税率
+date_basis: TRANSACTION_DATE
+rounding: FLOOR
+rounding_unit: 1
+sets:
+  - valid_from: 2019-10-01
+    valid_to: 2027-03-31
+    source:
+      title: 国税庁 No.6102
+      url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shohi/6102.htm
+    rows:
+      - {key1: STANDARD, key2: TOTAL, rate: 1000/10000}
+      - {key1: STANDARD, key2: NATIONAL, rate: 780/10000}
+      - {key1: STANDARD, key2: LOCAL, rate: 220/10000}
+      - {key1: REDUCED_FOOD, key2: TOTAL, rate: 800/10000}
+      - {key1: REDUCED_FOOD, key2: NATIONAL, rate: 624/10000}
+      - {key1: REDUCED_FOOD, key2: LOCAL, rate: 176/10000}
+      - {key1: REDUCED_NEWSPAPER, key2: TOTAL, rate: 800/10000}
+      - {key1: REDUCED_NEWSPAPER, key2: NATIONAL, rate: 624/10000}
+      - {key1: REDUCED_NEWSPAPER, key2: LOCAL, rate: 176/10000}
+  - valid_from: 2027-04-01
+    valid_to: 2029-03-31
+    source:
+      title: 国税庁 飲食料品に係る消費税率引下げに関するQ&A
+      url: https://www.nta.go.jp/taxes/shiraberu/zeimokubetsu/shohi/keigenzeiritsu/pdf/0026008-127_qa.pdf
+    rows:
+      - {key1: STANDARD, key2: TOTAL, rate: 1000/10000}
+      - {key1: STANDARD, key2: NATIONAL, rate: 780/10000}
+      - {key1: STANDARD, key2: LOCAL, rate: 220/10000}
+      - {key1: REDUCED_FOOD, key2: TOTAL, rate: 100/10000}
+      - {key1: REDUCED_FOOD, key2: NATIONAL, rate: 78/10000}
+      - {key1: REDUCED_FOOD, key2: LOCAL, rate: 22/10000}
+      - {key1: REDUCED_NEWSPAPER, key2: TOTAL, rate: 800/10000}
+      - {key1: REDUCED_NEWSPAPER, key2: NATIONAL, rate: 624/10000}
+      - {key1: REDUCED_NEWSPAPER, key2: LOCAL, rate: 176/10000}
+  - valid_from: 2029-04-01
+    valid_to: OPEN
+    source:
+      title: 国税庁 飲食料品に係る消費税率引下げに関するQ&A
+      url: https://www.nta.go.jp/taxes/shiraberu/zeimokubetsu/shohi/keigenzeiritsu/pdf/0026008-127_qa.pdf
+    rows:
+      - {key1: STANDARD, key2: TOTAL, rate: 1000/10000}
+      - {key1: STANDARD, key2: NATIONAL, rate: 780/10000}
+      - {key1: STANDARD, key2: LOCAL, rate: 220/10000}
+      - {key1: REDUCED_FOOD, key2: TOTAL, rate: 800/10000}
+      - {key1: REDUCED_FOOD, key2: NATIONAL, rate: 624/10000}
+      - {key1: REDUCED_FOOD, key2: LOCAL, rate: 176/10000}
+      - {key1: REDUCED_NEWSPAPER, key2: TOTAL, rate: 800/10000}
+      - {key1: REDUCED_NEWSPAPER, key2: NATIONAL, rate: 624/10000}
+      - {key1: REDUCED_NEWSPAPER, key2: LOCAL, rate: 176/10000}

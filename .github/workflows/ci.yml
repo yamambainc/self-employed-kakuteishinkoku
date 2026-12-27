@@ -1,0 +1,103 @@
+name: ci
+
+on:
+  push:
+    branches: [main, "milestone/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.14.0
+      - run: uv sync --locked
+      - run: uv run ruff check
+      - run: uv run ruff format --check
+      - run: uv run mypy
+      - name: versitygw を取得する
+        run: |
+          curl -fsSL -o /tmp/versitygw.tar.gz "https://github.com/versity/versitygw/releases/download/v1.12.0/versitygw_v1.12.0_Linux_x86_64.tar.gz"
+          echo "15b44981a0e50e3c96eaa44c416b396a12122fe3f625e71f2db1c26cf36d508e  /tmp/versitygw.tar.gz" | sha256sum -c
+          tar -xzf /tmp/versitygw.tar.gz -C /tmp --strip-components=1
+      - run: uv run pytest
+        env:
+          VERSITYGW: /tmp/versitygw
+
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npm test
+
+  api-types:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.14.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: uv sync --locked
+      - run: npm --prefix web ci
+      - run: scripts/generate-api.sh
+      - run: git diff --exit-code
+
+  compose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: .env を作る
+        run: |
+          echo "S3_ACCESS_KEY=ci$(openssl rand -hex 8)" >> .env
+          echo "S3_SECRET_KEY=$(openssl rand -hex 24)" >> .env
+          echo "APP_UID=$(id -u)" >> .env
+          echo "APP_GID=$(id -g)" >> .env
+      - run: docker compose up --build --wait --wait-timeout 120
+      - run: scripts/smoke.sh
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm --prefix web ci
+      - run: npx playwright install --with-deps --only-shell chromium
+        working-directory: web
+      - name: 画面から一連の操作を通す
+        run: npm --prefix web run e2e
+      - name: 作り直しと復元の後に、内容が同じことを確かめる
+        run: scripts/check-persistence.sh
+      - name: ログに帳簿の値が無いことを確かめる
+        run: |
+          ! docker compose logs --no-color books gateway | grep -E "架空|ｶｸｳ|receipt|5500|60000"
+      - if: failure()
+        run: docker compose logs --no-color
+      # 記録に入るのは、testdata/synthetic の架空のデータだけ
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: web/playwright-report
+          retention-days: 3

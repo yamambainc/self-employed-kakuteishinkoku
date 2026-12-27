@@ -1,0 +1,23 @@
+# この額以下なら要件に合う。DEPENDENT は同一生計配偶者と扶養親族
+code: dependent_income_limit
+name: 扶養親族などの合計所得金額の上限
+date_basis: TAX_YEAR
+sets:
+  - valid_from: 2025-01-01
+    valid_to: 2025-12-31
+    source:
+      title: 財務省 令和8年度税制改正の解説（所得税法等の改正）
+      url: https://www.mof.go.jp/tax_policy/tax_reform/outline/fy2026/explanation/PDF/p0089-0140.pdf
+    rows:
+      - {key1: DEPENDENT, amount: 580000}
+      - {key1: SINGLE_PARENT_CHILD, amount: 580000}
+      - {key1: WORKING_STUDENT, amount: 850000}
+  - valid_from: 2026-01-01
+    valid_to: OPEN
+    source:
+      title: 財務省 令和8年度税制改正の解説（所得税法等の改正）
+      url: https://www.mof.go.jp/tax_policy/tax_reform/outline/fy2026/explanation/PDF/p0089-0140.pdf
+    rows:
+      - {key1: DEPENDENT, amount: 620000}
+      - {key1: SINGLE_PARENT_CHILD, amount: 620000}
+      - {key1: WORKING_STUDENT, amount: 890000}

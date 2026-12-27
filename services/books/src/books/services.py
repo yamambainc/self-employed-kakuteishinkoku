@@ -1,0 +1,67 @@
+"""起動の処理と、API が使う道具の組。"""
+
+import logging
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from service_platform import migration
+from service_platform.backup import BackupDirectory
+from service_platform.database import Database
+from service_platform.objectstore import ObjectStore, ObjectStoreUnavailable
+
+from books.settings import Settings
+from books.store import tax
+from books.usecase import integrity, masters
+from books.usecase.context import Context
+
+logger = logging.getLogger(__name__)
+
+MIGRATIONS = Path(__file__).parent / "migrations"
+SERVICE = "books"
+
+
+@dataclass
+class Services:
+    database: Database
+    store: ObjectStore
+    backups: BackupDirectory
+    # 起動時の検査で見つかった誤りと件数
+    problems: dict[str, int] = field(default_factory=dict)
+
+    @staticmethod
+    def create(settings: Settings, store: ObjectStore | None = None) -> Services:
+        return Services(
+            database=Database(settings.database_path),
+            store=store
+            or ObjectStore(
+                endpoint=settings.s3_endpoint,
+                bucket=settings.s3_bucket,
+                access_key=settings.s3_access_key,
+                secret_key=settings.s3_secret_key,
+            ),
+            backups=BackupDirectory(settings.backup_dir, SERVICE),
+        )
+
+    def start(self) -> None:
+        migration.upgrade(self.database, MIGRATIONS, self.backups)
+        with self.database.write() as connection:
+            tax.load(connection)
+            masters.load_initial_chart(Context(connection, "system"))
+        self.problems = self.inspect()
+        if self.problems:
+            logger.error("integrity problems: %s", self.problems)
+
+    def inspect(self) -> dict[str, int]:
+        with self.database.read() as connection:
+            problems = integrity.check(connection)
+            try:
+                missing = integrity.missing_files(connection, self.store.keys)
+            except ObjectStoreUnavailable:
+                logger.warning("object store is unavailable; skipped the document file check")
+            else:
+                if missing:
+                    problems["missing_document_file"] = missing
+        return problems
+
+    def stop(self) -> None:
+        self.database.dispose()

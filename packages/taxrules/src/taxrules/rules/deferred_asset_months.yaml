@@ -1,0 +1,13 @@
+code: deferred_asset_months
+name: 開業費を均等に償却する月数
+date_basis: ACQUISITION_DATE
+rounding: FLOOR
+rounding_unit: 1
+sets:
+  - valid_from: 2007-04-01
+    valid_to: OPEN
+    source:
+      title: 所得税法施行令
+      url: https://laws.e-gov.go.jp/law/340CO0000000096
+    rows:
+      - {amount: 60}

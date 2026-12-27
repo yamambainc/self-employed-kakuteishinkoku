@@ -1,0 +1,13 @@
+# この額以下なら受けられる
+code: personal_deduction_income_limit
+name: ひとり親控除と寡婦控除の、本人の合計所得金額の上限
+date_basis: TAX_YEAR
+sets:
+  - valid_from: 2025-01-01
+    valid_to: OPEN
+    source:
+      title: 財務省 令和8年度税制改正の解説（所得税法等の改正）
+      url: https://www.mof.go.jp/tax_policy/tax_reform/outline/fy2026/explanation/PDF/p0089-0140.pdf
+    rows:
+      - {key1: SINGLE_PARENT, amount: 5000000}
+      - {key1: WIDOW, amount: 5000000}

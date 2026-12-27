@@ -12,7 +12,7 @@
 | `source_id` | 取込元 |
 | `from`、`to` | 日付の範囲 |
 | `min_amount`、`max_amount` | 金額の範囲 |
-| `q` | 相手の名前と摘要の部分一致 |
+| `q` | 相手の名前と摘要、結び付いた利用明細の店名の部分一致 |
 
 - 応答には、`status` ごとの全体の件数を含める。
 
@@ -23,7 +23,8 @@
   "suggestions": [
     {
       "reason": "RULE",
-      "reason_detail": "通信費のルール",
+      "title": "通信費",
+      "reason_detail": "ルール「通信費」に一致",
       "lines": [
         {"side": "DEBIT", "account_code": "communication", "amount": 5500, "tax_category_code": "purchase_taxable_standard"},
         {"side": "CREDIT", "account_code": "ordinary_deposit", "amount": 5500}
@@ -46,8 +47,9 @@
 | `code` | 状態コード | 条件 |
 |---|---|---|
 | `already_posted` | 409 | 有効な仕訳がある |
-| `possible_duplicate` | 409 | 対応していない登録済みの仕訳がある。候補を返す |
+| `possible_duplicate` | 409 | 同じ動きを表す可能性がある、登録済みの仕訳がある。候補を返す |
 | `source_amount_mismatch` | 422 | 明細の科目と金額が仕訳に無い |
+| `entry_date_year_mismatch` | 422 | 仕訳の取引日が、明細と違う年である |
 
 - `possible_duplicate` は、利用者が確認したうえで `acknowledged_entry_ids` に候補の ID を入れて送れば登録できる。
 
@@ -78,5 +80,8 @@
 | `both_posted` | 409 | 両方に仕訳がある |
 | `same_source` | 422 | 同じ取込元の取引である |
 | `same_direction` | 422 | 入金と出金の組でない |
+| `crosses_year` | 422 | 2 つの取引の年が違う |
+| `already_merged` | 409 | どちらかが、ほかの取引とまとめてある |
 
+- 仕訳がある方の取引を残し、もう一方をまとめる。応答は、残した取引とする。
 - 片方に仕訳があるときは、もう一方の口座の科目が仕訳に無ければ `source_amount_mismatch` とする。先に仕訳を訂正する。

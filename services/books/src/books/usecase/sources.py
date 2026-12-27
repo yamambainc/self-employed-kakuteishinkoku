@@ -1,0 +1,431 @@
+"""取込元と、取り込んだ明細。"""
+
+from collections import defaultdict
+from datetime import date, timedelta
+from typing import Any, Literal, Self
+
+from pydantic import ConfigDict, Field, model_validator
+from service_platform.api import Input, Output
+from service_platform.clock import now_utc, today_jst
+from service_platform.ids import new_id
+from service_platform.problems import conflict, not_found, unprocessable
+from sqlalchemy import ColumnElement, Row, and_, exists, func, or_, select
+
+from books.domain.coverage import Coverage, missing_periods
+from books.domain.names import normalize
+from books.domain.statement import Direction, KindCode
+from books.store import schema
+from books.usecase import masters, paging
+from books.usecase.context import Context
+
+Nature = Literal["LEDGER", "DETAIL"]
+
+
+class ImportSourceInput(Input):
+    name: str = Field(min_length=1, max_length=60)
+    nature: Nature
+    ledger_account_code: str | None = None
+    parent_source_id: str | None = None
+    # クレジットカードだけで指定する。省くと、最初の年分の帳簿の開始日にする
+    booking_started_on: date | None = Field(default=None, strict=False)
+    opened_on: date | None = Field(default=None, strict=False)
+    closed_on: date | None = Field(default=None, strict=False)
+    # 取込の応答の detected に入る値
+    external_account_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    account_label: str | None = Field(default=None, max_length=3)
+
+    @model_validator(mode="after")
+    def _matches_nature(self) -> Self:
+        if self.nature == "LEDGER":
+            if not self.ledger_account_code:
+                raise ValueError("口座やカードには、残高を持つ科目が要ります")
+            if self.parent_source_id:
+                raise ValueError("口座やカードには、親の取込元を指定できません")
+        elif not self.parent_source_id or self.ledger_account_code or self.booking_started_on:
+            raise ValueError("利用明細には、実際にお金が動く取込元だけを指定してください")
+        return self
+
+
+class ImportSourcePatch(Input):
+    name: str | None = Field(default=None, min_length=1, max_length=60)
+    opened_on: date | None = Field(default=None, strict=False)
+    closed_on: date | None = Field(default=None, strict=False)
+    # クレジットカードだけで変えられる。取り込んだ後は、早める方向だけに変えられる
+    booking_started_on: date | None = Field(default=None, strict=False)
+
+
+class Period(Output):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    start: date = Field(alias="from")
+    end: date = Field(alias="to")
+
+
+class ImportSource(Output):
+    id: str
+    name: str
+    nature: Nature
+    ledger_account_code: str | None
+    ledger_account_name: str | None
+    parent_source_id: str | None
+    booking_started_on: date | None
+    opened_on: date | None
+    closed_on: date | None
+    account_label: str | None
+    has_imports: bool
+    # 取引を作り始める日より前で、取引を作っていない明細
+    before_booking_count: int
+    # 取引を作り始める日以後で、取引になっていない明細。いつも 0 になる
+    unbooked_count: int
+    # 先月末までの、明細の無い期間
+    missing_periods: list[Period]
+
+
+class ImportSourceList(Output):
+    items: list[ImportSource]
+
+
+def periods(found: list[Any]) -> list[Period]:
+    return [Period(start=p.start, end=p.end) for p in found]
+
+
+def coverages(ctx: Context, source_id: str) -> list[Coverage]:
+    f = schema.import_file
+    rows = ctx.connection.execute(select(f).where(f.c.source_id == source_id))
+    return [
+        Coverage(
+            date.fromisoformat(r.period_from),
+            date.fromisoformat(r.period_to),
+            date.fromisoformat(r.exported_on),
+            r.opening_amount,
+        )
+        for r in rows
+    ]
+
+
+def list_sources(ctx: Context) -> ImportSourceList:
+    s, a = schema.import_source, schema.account
+    rows = ctx.connection.execute(
+        select(s, a.c.name.label("ledger_account_name"))
+        .outerjoin(a, a.c.code == s.c.ledger_account_code)
+        .order_by(s.c.nature.desc(), s.c.name)
+    ).all()
+    return ImportSourceList(items=[_source(ctx, r) for r in rows])
+
+
+def _source(ctx: Context, row: Row[Any]) -> ImportSource:
+    found = coverages(ctx, row.id)
+    starts = [date.fromisoformat(d) for d in (row.booking_started_on, row.opened_on) if d]
+    end = today_jst().replace(day=1) - timedelta(days=1)
+    if row.closed_on:
+        end = min(end, date.fromisoformat(row.closed_on))
+    missing = missing_periods(found, max(starts, default=None), end) if found else []
+    computed = {"has_imports", "missing_periods", "before_booking_count", "unbooked_count"}
+    names = set(ImportSource.model_fields) - computed
+    return ImportSource(
+        **{n: row._mapping[n] for n in names},
+        has_imports=bool(found),
+        before_booking_count=_before_booking(ctx, row),
+        unbooked_count=len(unbooked_lines(ctx, row.id)),
+        missing_periods=periods(missing),
+    )
+
+
+def _before_booking(ctx: Context, row: Row[Any]) -> int:
+    if row.nature != "LEDGER":
+        return 0
+    x = schema.source_line
+    return ctx.connection.execute(
+        select(func.count()).where(x.c.source_id == row.id, x.c.line_date < row.booking_started_on)
+    ).scalar_one()
+
+
+def _first_book_day(ctx: Context) -> date:
+    y = schema.fiscal_year
+    found = ctx.connection.execute(select(func.min(y.c.book_start_date))).scalar()
+    if found is None:
+        raise unprocessable("year_not_found", "先に、最初の年分を作成してください")
+    return date.fromisoformat(found)
+
+
+def _booking_start(ctx: Context, account_category: str, chosen: date | None) -> date:
+    """取引を作り始める日。
+
+    資産の口座の残高は期首残高から続くので、帳簿の開始日から始める。
+    カードは、引き落としの仕訳で内訳を計上していた分と重ならないように、利用者が決められる。
+    """
+    first = _first_book_day(ctx)
+    pointer = "/booking_started_on"
+    if chosen is None or chosen == first:
+        return first
+    if account_category == "ASSET":
+        raise unprocessable(
+            "invalid_import_source",
+            "預金などの口座では、取引を作り始める日を選べません",
+            [(pointer, f"帳簿の開始日（{first}）から始めます")],
+        )
+    if chosen < first:
+        raise unprocessable(
+            "invalid_import_source",
+            "取引を作り始める日が、帳簿の開始日より前です",
+            [(pointer, f"{first} 以後の日にしてください")],
+        )
+    return chosen
+
+
+def get_source(ctx: Context, source_id: str) -> ImportSource:
+    for item in list_sources(ctx).items:
+        if item.id == source_id:
+            return item
+    raise not_found("取込元")
+
+
+def create_source(ctx: Context, data: ImportSourceInput) -> ImportSource:
+    c, s = ctx.connection, schema.import_source
+    start: date | None = None
+    if data.ledger_account_code:
+        account = masters.check_account_code(ctx, data.ledger_account_code, "/ledger_account_code")
+        if account.category not in ("ASSET", "LIABILITY"):
+            raise unprocessable(
+                "invalid_import_source",
+                "残高を持つ科目を選んでください",
+                [("/ledger_account_code", "資産か負債の科目を選んでください")],
+            )
+        start = _booking_start(ctx, account.category, data.booking_started_on)
+    if data.parent_source_id and get_source(ctx, data.parent_source_id).nature != "LEDGER":
+        raise unprocessable(
+            "invalid_import_source",
+            "親の取込元が正しくありません",
+            [("/parent_source_id", "口座かカードを選んでください")],
+        )
+    for column, value, title in (
+        (s.c.name, data.name, "同じ名前の取込元があります"),
+        (
+            s.c.ledger_account_code,
+            data.ledger_account_code,
+            "この科目は、ほかの取込元が使っています。マスタで、この口座の科目を追加してください",
+        ),
+        (s.c.external_account_hash, data.external_account_hash, "この口座は登録済みです"),
+    ):
+        if value and c.execute(select(s.c.id).where(column == value)).first():
+            raise conflict("import_source_exists", title)
+    source_id = new_id()
+    values = {
+        **data.model_dump(mode="json"),
+        "booking_started_on": start.isoformat() if start else None,
+    }
+    c.execute(s.insert().values(id=source_id, **values))
+    ctx.audit("import_source", source_id, "CREATE", None, values)
+    return get_source(ctx, source_id)
+
+
+def update_source(ctx: Context, source_id: str, patch: ImportSourcePatch) -> ImportSource:
+    before = get_source(ctx, source_id)
+    values = patch.model_dump(mode="json", exclude_unset=True)
+    s = schema.import_source
+    if "name" in values:
+        same = select(s.c.id).where(s.c.name == values["name"], s.c.id != source_id)
+        if values["name"] is None or ctx.connection.execute(same).first():
+            raise conflict("import_source_exists", "同じ名前の取込元があります")
+    if "booking_started_on" in values:
+        _check_new_start(ctx, before, patch.booking_started_on)
+    if values:
+        ctx.connection.execute(s.update().where(s.c.id == source_id).values(**values))
+        ctx.audit("import_source", source_id, "UPDATE", before.model_dump(mode="json"), values)
+    return get_source(ctx, source_id)
+
+
+def _check_new_start(ctx: Context, source: ImportSource, chosen: date | None) -> None:
+    if source.ledger_account_code is None or chosen is None:
+        raise unprocessable(
+            "invalid_import_source",
+            "取引を作り始める日が正しくありません",
+            [("/booking_started_on", "カードに、日付を指定してください")],
+        )
+    account = masters.check_account_code(ctx, source.ledger_account_code, "/booking_started_on")
+    _booking_start(ctx, account.category, chosen)
+    if source.has_imports and source.booking_started_on and chosen > source.booking_started_on:
+        raise conflict(
+            "import_source_in_use", "取り込んだ後は、取引を作り始める日を早めることだけができます"
+        )
+
+
+def unbooked_lines(ctx: Context, source_id: str) -> list[str]:
+    """取引を作り始める日以後で、まだ取引になっていない明細。"""
+    x, i, k = schema.source_line, schema.import_source, schema.transaction_link
+    return list(
+        ctx.connection.execute(
+            select(x.c.id)
+            .join(i, i.c.id == x.c.source_id)
+            .where(
+                i.c.id == source_id,
+                i.c.nature == "LEDGER",
+                x.c.state == "CONFIRMED",
+                x.c.line_date >= i.c.booking_started_on,
+                ~exists().where(k.c.source_line_id == x.c.id, k.c.unlinked_at.is_(None)),
+            )
+            .order_by(x.c.line_date, x.c.id)
+        ).scalars()
+    )
+
+
+# 明細
+
+
+class SourceLine(Output):
+    id: str
+    source_id: str
+    source_name: str
+    nature: Nature
+    line_date: date
+    direction: Direction
+    amount: int
+    balance_amount: int | None
+    kind_code: KindCode
+    counterparty: str | None
+    description: str | None
+    transaction_id: str | None
+    excluded_reason: str | None
+    origins: list[LineOrigin]
+
+
+class LineOrigin(Output):
+    """この明細が現れた、取込元のファイルと行。"""
+
+    document_id: str
+    file_name: str
+    row_no: int
+
+
+class SourceLinePage(paging.Page):
+    items: list[SourceLine]
+
+
+class SourceLineQuery(Input):
+    nature: Nature | None = None
+    source_id: str | None = None
+    link: Literal["unlinked", "linked", "excluded"] | None = None
+    date_from: date | None = None
+    date_to: date | None = None
+    q: str | None = None
+
+
+def search_lines(
+    ctx: Context, query: SourceLineQuery, cursor: str | None, limit: int
+) -> SourceLinePage:
+    x, i, k = schema.source_line, schema.import_source, schema.transaction_link
+    linked = exists().where(k.c.source_line_id == x.c.id, k.c.unlinked_at.is_(None))
+    where: list[ColumnElement[bool]] = [i.c.id == x.c.source_id]
+    if query.nature:
+        where.append(i.c.nature == query.nature)
+    if query.source_id:
+        where.append(x.c.source_id == query.source_id)
+    if query.link == "linked":
+        where.append(linked)
+    elif query.link == "unlinked":
+        where += [~linked, x.c.excluded_at.is_(None), x.c.state != "SUPERSEDED"]
+    elif query.link == "excluded":
+        where.append(x.c.excluded_at.is_not(None))
+    if query.date_from:
+        where.append(x.c.line_date >= query.date_from.isoformat())
+    if query.date_to:
+        where.append(x.c.line_date <= query.date_to.isoformat())
+    if query.q:
+        where.append(text_match(query.q))
+    c = ctx.connection
+    total = c.execute(select(func.count()).select_from(x, i).where(*where)).scalar_one()
+    order = (x.c.line_date, x.c.id)
+    if (following := paging.after(cursor, order)) is not None:
+        where.append(following)
+    rows = c.execute(select(*order).where(*where).order_by(*order).limit(limit + 1)).all()
+    page = rows[:limit]
+    return SourceLinePage(
+        items=load_lines(ctx, [r.id for r in page]),
+        total=total,
+        next_cursor=paging.encode(tuple(page[-1])) if len(rows) > limit else None,
+    )
+
+
+def text_match(q: str) -> ColumnElement[bool]:
+    x = schema.source_line
+    options: list[ColumnElement[bool]] = [
+        x.c.counterparty_raw.contains(q, autoescape=True),
+        x.c.description.contains(q, autoescape=True),
+    ]
+    if norm := normalize(q):
+        options.append(x.c.counterparty_norm.contains(norm, autoescape=True))
+    return or_(*options)
+
+
+def load_lines(ctx: Context, ids: list[str]) -> list[SourceLine]:
+    c = ctx.connection
+    x, i, k = schema.source_line, schema.import_source, schema.transaction_link
+    o, f, d = schema.source_line_origin, schema.import_file, schema.document
+    origins: dict[str, list[LineOrigin]] = defaultdict(list)
+    for r in c.execute(
+        select(o.c.source_line_id, d.c.id, d.c.file_name, o.c.row_no)
+        .join(f, f.c.id == o.c.import_file_id)
+        .join(d, d.c.id == f.c.document_id)
+        .where(o.c.source_line_id.in_(ids))
+        .order_by(f.c.imported_at)
+    ):
+        origins[r.source_line_id].append(
+            LineOrigin(document_id=r.id, file_name=r.file_name, row_no=r.row_no)
+        )
+    rows = {
+        r.id: r
+        for r in c.execute(
+            select(x, i.c.name.label("source_name"), i.c.nature, k.c.transaction_id)
+            .join(i, i.c.id == x.c.source_id)
+            .outerjoin(k, and_(k.c.source_line_id == x.c.id, k.c.unlinked_at.is_(None)))
+            .where(x.c.id.in_(ids))
+        )
+    }
+    return [
+        SourceLine(
+            id=r.id,
+            source_id=r.source_id,
+            source_name=r.source_name,
+            nature=r.nature,
+            line_date=r.line_date,
+            direction=r.direction,
+            amount=r.amount,
+            balance_amount=r.balance_amount,
+            kind_code=r.kind_code,
+            counterparty=r.counterparty_raw,
+            description=r.description,
+            transaction_id=r.transaction_id,
+            excluded_reason=r.excluded_reason,
+            origins=origins[r.id],
+        )
+        for r in (rows[n] for n in ids if n in rows)
+    ]
+
+
+def get_line(ctx: Context, line_id: str) -> SourceLine:
+    found = load_lines(ctx, [line_id])
+    if not found:
+        raise not_found("明細")
+    return found[0]
+
+
+class ExcludeInput(Input):
+    reason: str = Field(min_length=1, max_length=200)
+
+
+def exclude_line(ctx: Context, line_id: str, data: ExcludeInput) -> SourceLine:
+    line = get_line(ctx, line_id)
+    if line.nature != "DETAIL":
+        raise unprocessable(
+            "not_excludable", "口座やカードの明細は、残高を合わせるため対象外にできません"
+        )
+    if line.transaction_id:
+        raise conflict("already_linked", "先に結び付けを取り消してください")
+    x = schema.source_line
+    ctx.connection.execute(
+        x.update()
+        .where(x.c.id == line_id)
+        .values(excluded_at=now_utc(), excluded_reason=data.reason)
+    )
+    ctx.audit("source_line", line_id, "UPDATE", None, {"excluded_reason": data.reason})
+    return get_line(ctx, line_id)

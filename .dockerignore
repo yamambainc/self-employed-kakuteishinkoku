@@ -1,0 +1,13 @@
+**
+!pyproject.toml
+!uv.lock
+!packages
+!services
+!gateway/Caddyfile
+!web
+**/node_modules
+**/dist
+**/.venv
+**/__pycache__
+**/tests
+web/e2e

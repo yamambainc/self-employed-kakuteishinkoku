@@ -10,11 +10,13 @@
 | `name` | 画面と帳簿に出す名前 |
 | `category` | `ASSET`、`LIABILITY`、`EQUITY`、`REVENUE`、`EXPENSE` |
 | `report_line` | 決算書の行。[`report_line` の一覧](../snapshot/statement-items.md#report_line)から選ぶ |
-| `default_tax_category` | 既定の税区分 |
+| `default_tax_category` | 既定の税区分。内容によって変わる科目では空 |
 | `system_role` | 処理が参照する役割。無ければ空 |
 | `is_active` | 新しい仕訳で選べるか |
 
 - 決算書に印刷されている科目は、初期データとして登録する。
+- 地代家賃には、既定の税区分を置かない。住宅は非課税、事務所は課税で、決めつけると控除を誤るため。
+- `code`、`category`、`system_role` は変えない。過去の帳簿の意味が変わるため。
 - 利用者は経費などの科目を追加できる。`report_line` の指定を必須とする。
   - 決算書のどの行にも載らない科目があると、決算書と帳簿の合計が合わなくなるため。
 - 追加用の行に入る科目の数を超えるときは、追加した科目の `report_line` を雑費にまとめるよう求める。
@@ -42,7 +44,7 @@
 | `code` | 主キー |
 | `side` | `SALE`（売上）、`SALE_RETURN`（売上の返品と値引き）、`PURCHASE`（仕入）、`PURCHASE_RETURN`（仕入の返品と値引き）、`BAD_DEBT`（貸倒れ）、`BAD_DEBT_RECOVERY`（貸倒れの回収） |
 | `treatment` | 課税、輸出免税、非課税、不課税 |
-| `rate_kind` | 標準、軽減（飲食料品）、軽減（新聞）。課税でなければ空 |
+| `rate_kind` | `STANDARD`（標準）、`REDUCED_FOOD`（軽減、飲食料品）、`REDUCED_NEWSPAPER`（軽減、新聞）。課税でなければ空 |
 
 - 飲食料品と新聞を分けるのは、同じ期間に税率が違うことがあるため。
 

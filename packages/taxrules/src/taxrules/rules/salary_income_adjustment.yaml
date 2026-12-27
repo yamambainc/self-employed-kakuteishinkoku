@@ -1,0 +1,19 @@
+# SALARY_ は特別障害者か23歳未満の扶養親族などがいる人の計算
+# PENSION_COMBINED_ は給与と年金の両方がある人の計算。CAP はそれぞれの所得の上限、FLOOR は合計から引く額
+code: salary_income_adjustment
+name: 所得金額調整控除
+date_basis: TAX_YEAR
+rounding: CEIL
+rounding_unit: 1
+sets:
+  - valid_from: 2025-01-01
+    valid_to: OPEN
+    source:
+      title: 国税庁 No.1411
+      url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1411.htm
+    rows:
+      - {key1: SALARY_FLOOR, amount: 8500000}
+      - {key1: SALARY_CAP, amount: 10000000}
+      - {key1: SALARY_RATIO, rate: 10/100}
+      - {key1: PENSION_COMBINED_CAP, amount: 100000}
+      - {key1: PENSION_COMBINED_FLOOR, amount: 100000}

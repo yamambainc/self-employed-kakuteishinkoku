@@ -1,0 +1,37 @@
+# key1 は記帳と提出の方法、key2 は電子帳簿の種類
+# E_FILED、PAPER、LATE は複式簿記。順に、期限内の e-Tax、期限内の書面、期限後
+# SIMPLE は簡易な記帳、SIMPLE_OVER_LIMIT は前々年の収入が境界額を超える簡易な記帳、CASH_BASIS は現金主義の特例
+code: blue_special_deduction
+name: 青色申告特別控除の上限額
+date_basis: TAX_YEAR
+sets:
+  - valid_from: 2020-01-01
+    valid_to: 2026-12-31
+    source:
+      title: 国税庁 No.2072
+      url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2072.htm
+    rows:
+      - {key1: E_FILED, key2: SUPERIOR, amount: 650000}
+      - {key1: E_FILED, key2: SEAMLESS, amount: 650000}
+      - {key1: E_FILED, key2: NONE, amount: 650000}
+      - {key1: PAPER, key2: SUPERIOR, amount: 650000}
+      - {key1: PAPER, key2: NONE, amount: 550000}
+      - {key1: LATE, key2: NONE, amount: 100000}
+      - {key1: SIMPLE, key2: NONE, amount: 100000}
+      - {key1: SIMPLE_OVER_LIMIT, key2: NONE, amount: 100000}
+      - {key1: CASH_BASIS, key2: NONE, amount: 100000}
+  - valid_from: 2027-01-01
+    valid_to: OPEN
+    source:
+      title: 租税特別措置法 第25条の2
+      url: https://laws.e-gov.go.jp/law/332AC0000000026
+    rows:
+      - {key1: E_FILED, key2: SUPERIOR, amount: 750000}
+      - {key1: E_FILED, key2: SEAMLESS, amount: 750000}
+      - {key1: E_FILED, key2: NONE, amount: 650000}
+      - {key1: PAPER, key2: SUPERIOR, amount: 100000}
+      - {key1: PAPER, key2: NONE, amount: 100000}
+      - {key1: LATE, key2: NONE, amount: 100000}
+      - {key1: SIMPLE, key2: NONE, amount: 100000}
+      - {key1: SIMPLE_OVER_LIMIT, key2: NONE, amount: 0}
+      - {key1: CASH_BASIS, key2: NONE, amount: 100000}

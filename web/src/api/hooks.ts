@@ -1,0 +1,262 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useRef } from 'react'
+
+import { api, ApiError, unwrap, type Schemas } from './client'
+
+type Query<P extends keyof import('./books').paths> = import('./books').paths[P] extends {
+  get: { parameters: { query?: infer Q } }
+}
+  ? NonNullable<Q>
+  : never
+
+/** 一覧の上限。1 回で足りない分は、続きを読む。 */
+const PAGE = 200
+
+/** cursor をたどって、一覧の全体を読む。1 年分の件数を想定する。 */
+async function readAll<P extends { items: unknown[]; next_cursor: string | null }>(
+  read: (cursor: string | undefined) => Promise<P>,
+): Promise<P> {
+  const first = await read(undefined)
+  const items = [...first.items]
+  let cursor = first.next_cursor
+  while (cursor) {
+    const next = await read(cursor)
+    items.push(...next.items)
+    cursor = next.next_cursor
+  }
+  return { ...first, items, next_cursor: null }
+}
+
+export const useYears = () =>
+  useQuery({
+    queryKey: ['years'],
+    queryFn: () => unwrap(api.GET('/api/books/v1/fiscal-years')),
+  })
+
+export const useOpening = (year: number) =>
+  useQuery({
+    queryKey: ['opening', year],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/books/v1/fiscal-years/{year}/opening-balances', {
+          params: { path: { year } },
+        }),
+      ),
+  })
+
+export const useAccounts = () =>
+  useQuery({
+    queryKey: ['accounts'],
+    queryFn: async () => (await unwrap(api.GET('/api/books/v1/accounts'))).items,
+  })
+
+export const useReportLines = () =>
+  useQuery({
+    queryKey: ['report-lines'],
+    queryFn: async () => (await unwrap(api.GET('/api/books/v1/report-lines'))).items,
+  })
+
+export const useTaxCategories = () =>
+  useQuery({
+    queryKey: ['tax-categories'],
+    queryFn: async () => (await unwrap(api.GET('/api/books/v1/tax-categories'))).items,
+  })
+
+export const usePartners = () =>
+  useQuery({
+    queryKey: ['partners'],
+    queryFn: async () => (await unwrap(api.GET('/api/books/v1/partners'))).items,
+  })
+
+export const useRules = () =>
+  useQuery({
+    queryKey: ['rules'],
+    queryFn: async () => (await unwrap(api.GET('/api/books/v1/posting-rules'))).items,
+  })
+
+export const useSources = () =>
+  useQuery({
+    queryKey: ['sources'],
+    queryFn: async () => (await unwrap(api.GET('/api/books/v1/import-sources'))).items,
+  })
+
+export const useImports = () =>
+  useQuery({
+    queryKey: ['imports'],
+    queryFn: () =>
+      readAll((cursor) =>
+        unwrap(
+          api.GET('/api/books/v1/imports', { params: { query: { limit: PAGE, ...on(cursor) } } }),
+        ),
+      ),
+  })
+
+export const useTransactions = (query: Query<'/api/books/v1/transactions'>, enabled = true) =>
+  useQuery({
+    queryKey: ['transactions', query],
+    enabled,
+    placeholderData: keepPreviousData,
+    queryFn: () =>
+      readAll((cursor) =>
+        unwrap(
+          api.GET('/api/books/v1/transactions', {
+            params: { query: { ...query, limit: PAGE, ...on(cursor) } },
+          }),
+        ),
+      ),
+  })
+
+/** 件数だけを読む。 */
+export const useTransactionCounts = (year: number | undefined) =>
+  useQuery({
+    queryKey: ['transactions', 'counts', year],
+    enabled: year !== undefined,
+    queryFn: async () =>
+      (
+        await unwrap(
+          api.GET('/api/books/v1/transactions', {
+            params: { query: { from: `${year ?? 0}-01-01`, to: `${year ?? 0}-12-31`, limit: 1 } },
+          }),
+        )
+      ).counts,
+  })
+
+export const useSuggestions = (id: string, enabled = true) =>
+  useQuery({
+    enabled,
+    queryKey: ['suggestions', id],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/books/v1/transactions/{transaction_id}/suggestions', {
+          params: { path: { transaction_id: id } },
+        }),
+      ),
+  })
+
+export const useSourceLines = (query: Query<'/api/books/v1/source-lines'>) =>
+  useQuery({
+    queryKey: ['source-lines', query],
+    placeholderData: keepPreviousData,
+    queryFn: () =>
+      readAll((cursor) =>
+        unwrap(
+          api.GET('/api/books/v1/source-lines', {
+            params: { query: { ...query, limit: PAGE, ...on(cursor) } },
+          }),
+        ),
+      ),
+  })
+
+export const useEntries = (query: Query<'/api/books/v1/journal-entries'>) =>
+  useQuery({
+    queryKey: ['entries', query],
+    placeholderData: keepPreviousData,
+    queryFn: () =>
+      readAll((cursor) =>
+        unwrap(
+          api.GET('/api/books/v1/journal-entries', {
+            params: { query: { ...query, limit: PAGE, ...on(cursor) } },
+          }),
+        ),
+      ),
+  })
+
+export const useEntryCount = (query: Query<'/api/books/v1/journal-entries'>) =>
+  useQuery({
+    queryKey: ['entries', 'count', query],
+    queryFn: async () =>
+      (
+        await unwrap(
+          api.GET('/api/books/v1/journal-entries', { params: { query: { ...query, limit: 1 } } }),
+        )
+      ).total,
+  })
+
+export const useEntry = (id: string | undefined) =>
+  useQuery({
+    queryKey: ['entry', id],
+    enabled: id !== undefined,
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/books/v1/journal-entries/{entry_id}', {
+          params: { path: { entry_id: id ?? '' } },
+        }),
+      ),
+  })
+
+export const useDocuments = (query: Query<'/api/books/v1/documents'>) =>
+  useQuery({
+    queryKey: ['documents', query],
+    placeholderData: keepPreviousData,
+    queryFn: () =>
+      readAll((cursor) =>
+        unwrap(
+          api.GET('/api/books/v1/documents', {
+            params: { query: { ...query, limit: PAGE, ...on(cursor) } },
+          }),
+        ),
+      ),
+  })
+
+export const useBackups = (enabled: boolean) =>
+  useQuery({
+    queryKey: ['backups'],
+    enabled,
+    queryFn: async () => (await unwrap(api.GET('/api/books/v1/backups'))).items,
+  })
+
+export const useHealth = () =>
+  useQuery({
+    queryKey: ['health'],
+    queryFn: () => unwrap(api.GET('/api/books/v1/health')),
+  })
+
+const on = (cursor: string | undefined) => (cursor === undefined ? {} : { cursor })
+
+/** 登録の要求に付けるヘッダ。 */
+export interface Key {
+  'idempotency-key': string
+}
+
+/**
+ * 登録や変更の操作。
+ *
+ * 応答を受け取れなかったときに同じ操作をやり直しても 2 回登録されないように、
+ * API が結果を返すまで、同じ内容には同じキーを使う。
+ */
+export function useCommand<I, O>(
+  run: (input: I, key: Key) => Promise<O>,
+  /** 一覧を読み直す前にする処理。読み直した一覧から消えるものを、先に画面から外す。 */
+  onSaved?: (result: O) => void,
+) {
+  const client = useQueryClient()
+  const pending = useRef<{ content: string; key: string } | null>(null)
+  return useMutation<O, unknown, I>({
+    mutationFn: async (input) => {
+      const content = fingerprint(input)
+      if (pending.current?.content !== content) {
+        pending.current = { content, key: crypto.randomUUID() }
+      }
+      try {
+        const result = await run(input, { 'idempotency-key': pending.current.key })
+        pending.current = null
+        return result
+      } catch (error) {
+        if (error instanceof ApiError && error.body.status < 500) pending.current = null
+        throw error
+      }
+    },
+    onSuccess: (result) => {
+      onSaved?.(result)
+      return client.invalidateQueries()
+    },
+  })
+}
+
+function fingerprint(input: unknown): string {
+  return JSON.stringify(input, (_key, value: unknown) =>
+    value instanceof File ? [value.name, value.size, value.lastModified] : value,
+  )
+}
+
+export type { Schemas }

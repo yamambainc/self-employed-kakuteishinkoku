@@ -1,0 +1,15 @@
+# COST は取得価額、LIFE は法定耐用年数に掛ける
+code: private_use_reduction
+name: 家事用から転用した資産の減価の計算
+date_basis: ACQUISITION_DATE
+rounding: CEIL
+rounding_unit: 1
+sets:
+  - valid_from: 2007-04-01
+    valid_to: OPEN
+    source:
+      title: 国税庁 No.2109
+      url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2109.htm
+    rows:
+      - {key1: COST, rate: 90/100}
+      - {key1: LIFE, rate: 150/100}

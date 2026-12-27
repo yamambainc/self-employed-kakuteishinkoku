@@ -1,0 +1,14 @@
+# PURCHASE は、この額未満の仕入れが対象。売上高は、どちらかがこの額以下の人が使える
+code: small_purchase_limit
+name: 少額特例の境界額
+date_basis: TRANSACTION_DATE
+sets:
+  - valid_from: 2023-10-01
+    valid_to: 2029-09-30
+    source:
+      title: 国税庁 No.6496
+      url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shohi/6496.htm
+    rows:
+      - {key1: PURCHASE, amount: 10000}
+      - {key1: BASE_PERIOD_SALES, amount: 100000000}
+      - {key1: SPECIFIED_PERIOD_SALES, amount: 50000000}

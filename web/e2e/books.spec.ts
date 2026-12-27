@@ -1,0 +1,293 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, test, type Page } from '@playwright/test'
+
+/** 架空の明細。中身は scripts/make-synthetic.py にある。 */
+const statement = (name: string) => join(import.meta.dirname, '../../testdata/synthetic', name)
+
+const PDF = Buffer.from(
+  `%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents 4 0 R/Resources<</Font<</F 5 0 R>>>>>>endobj
+4 0 obj<</Length 42>>stream
+BT /F 18 Tf 20 40 Td (5,500 YEN) Tj ET
+endstream endobj
+5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj
+trailer<</Root 1 0 R>>
+`,
+)
+
+/** 画面を移り、移り終わるまで待つ。 */
+async function menu(page: Page, name: string) {
+  await page
+    .getByRole('navigation')
+    .getByRole('link', { name: new RegExp(`^${name}`) })
+    .click()
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+}
+const row = (page: Page, text: string | RegExp) => page.getByRole('row').filter({ hasText: text })
+/** 一覧の行を選び、右の内容が切り替わるまで待つ。 */
+async function pick(page: Page, text: string) {
+  await row(page, text).click()
+  await expect(row(page, text)).toHaveAttribute('aria-current', 'true')
+}
+const unposted = (page: Page) => page.locator('.state').getByText(/未仕訳/)
+
+test.describe.configure({ mode: 'serial' })
+
+let page: Page
+const problems: string[] = []
+
+test.beforeAll(async ({ browser }) => {
+  page = await browser.newPage()
+  page.on('pageerror', (e) => problems.push(e.message))
+  page.on('console', (m) => {
+    // 422 と 409 は、画面が理由を示すための応答
+    if (m.type() === 'error' && !/status of (409|422)/.test(m.text())) problems.push(m.text())
+  })
+})
+
+test.afterAll(async () => {
+  await page.close()
+})
+
+test('最初の年分と期首残高を作る', async () => {
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: '最初の年分を作る' })).toBeVisible()
+  await page.getByLabel('年分').selectOption('2026')
+  await page.getByRole('button', { name: '2026 年分を作る' }).click()
+  await expect(page.getByRole('heading', { name: 'ホーム' })).toBeVisible()
+
+  await menu(page, '年分の決算')
+  await page.getByRole('tab', { name: '期首残高' }).click()
+  await page.getByLabel('1 行目の科目').selectOption({ label: '普通預金' })
+  await page.getByLabel('1 行目の残高').fill('1,000,000')
+  await page.getByLabel('2 行目の科目').selectOption({ label: '未払金' })
+  await page.getByLabel('2 行目の残高').fill('200000')
+  await expect(row(page, '元入金')).toContainText('800,000')
+  await page.getByRole('button', { name: '期首残高を保存する' }).click()
+  await expect(page.getByLabel('2 行目の残高')).toHaveValue('200,000')
+})
+
+test('明細を取り込む', async () => {
+  await menu(page, '取込')
+  await page.getByTestId('import-file').setInputFiles(statement('gmo_aozora_2026-04.csv'))
+  await expect(page.getByText('この口座は、まだ登録されていません。')).toBeVisible()
+  await page.getByLabel('名前').fill('事業用口座')
+  await page.getByRole('button', { name: '取込元を登録する' }).click()
+  await expect(page.getByText('新しい 7 件')).toBeVisible()
+  await expect(page.getByText('残高 一致')).toBeVisible()
+  await expect(unposted(page)).toContainText('0 件')
+  await page.getByRole('button', { name: '取り込む', exact: true }).click()
+  await expect(page.getByText('取り込みました。')).toBeVisible()
+  await expect(unposted(page)).toContainText('7 件')
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('link', { name: '元のファイル' }).click(),
+  ])
+  const saved = readFileSync(await download.path())
+  expect(saved.equals(readFileSync(statement('gmo_aozora_2026-04.csv')))).toBe(true)
+})
+
+test('証憑を登録し、候補から仕訳する', async () => {
+  await menu(page, '証憑')
+  await page
+    .getByTestId('document-files')
+    .setInputFiles({ name: 'receipt.pdf', mimeType: 'application/pdf', buffer: PDF })
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: '登録する' }).click()
+  await expect(dialog.getByText('取引日を入力してください')).toBeVisible()
+  await dialog.getByLabel('取引日').fill('2026-04-09')
+  await dialog.getByLabel('金額').fill('5500')
+  await dialog.getByRole('button', { name: '取引先を追加' }).click()
+  await dialog.getByLabel('新しい取引先の名前').fill('架空通信')
+  await dialog.getByRole('button', { name: 'この名前で追加' }).click()
+  await expect(dialog.getByLabel('取引先').locator('option:checked')).toHaveText('架空通信')
+  await dialog.getByRole('button', { name: '登録する' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(row(page, '架空通信')).toContainText('なし')
+
+  await menu(page, '取引の仕訳')
+  await expect(page.getByText('2026-04-10　出金 5,500 円')).toBeVisible()
+  await page.getByRole('radio', { name: /架空通信の証憑/ }).check()
+  await expect(page.getByRole('link', { name: 'receipt.pdf' })).toBeVisible()
+  await page.getByLabel('借方の科目').selectOption({ label: '消耗品費' })
+  await page.getByLabel('摘要').fill('4 月分 通信料')
+  // 確定は、キーボードだけでもできる
+  await page.getByLabel('摘要').press('Enter')
+  await expect(unposted(page)).toContainText('6 件')
+  // 次の未仕訳の取引に移る
+  await expect(page.getByText('2026-04-10　出金 3,300 円')).toBeVisible()
+  // 候補が無いので、科目から入力を続けられる
+  await expect(page.getByLabel('借方の科目')).toBeFocused()
+})
+
+test('検索や期間の欄の Enter では、確定しない', async () => {
+  await menu(page, '取引の仕訳')
+  await pick(page, '12,000')
+  await page.getByLabel('借方の科目').selectOption({ label: '消耗品費' })
+  await expect(page.getByRole('button', { name: '確定する' })).toBeEnabled()
+  const posted: string[] = []
+  page.on('request', (q) => {
+    if (q.method() === 'POST') posted.push(q.url())
+  })
+  await page.getByLabel('検索').press('Enter')
+  await page.getByLabel('期間の始まり').press('Enter')
+  await page.waitForTimeout(300)
+  expect(posted).toEqual([])
+  await expect(unposted(page)).toContainText('6 件')
+})
+
+test('仕訳帳で訂正する', async () => {
+  await menu(page, '仕訳帳')
+  await row(page, '4 月分 通信料').click()
+  // 読み直した後でも、口座の行は固定する
+  await page.reload()
+  const detail = page.getByRole('region', { name: '仕訳 2' })
+  await expect(detail).toContainText('消耗品費')
+  await expect(detail).toContainText('事業用口座')
+  await detail.getByRole('button', { name: '訂正する' }).click()
+
+  await expect(page.getByLabel('貸方の金額')).toBeDisabled()
+  await page.getByLabel('借方の科目').selectOption({ label: '通信費' })
+  await page.getByLabel('訂正の理由').fill('科目の誤り')
+  await page.getByRole('button', { name: '訂正する' }).click()
+  const corrected = page.getByRole('region', { name: '仕訳 4' })
+  await expect(corrected).toContainText('通信費')
+  await expect(corrected).toContainText('訂正前 仕訳 2')
+  await expect(corrected).toContainText('科目の誤り')
+  await expect(corrected.getByRole('link', { name: 'receipt.pdf' })).toBeVisible()
+
+  // 開始仕訳と訂正後の仕訳だけが見える
+  await expect(page.locator('tbody tr.pick-row')).toHaveCount(2)
+  await page.getByLabel('訂正前の仕訳と反対仕訳を隠す').uncheck()
+  await expect(page.locator('tbody tr.pick-row')).toHaveCount(4)
+  await expect(unposted(page)).toContainText('6 件')
+})
+
+test('取引を選ぶと、前の取引の入力欄がその場で消える', async () => {
+  await menu(page, '取引の仕訳')
+  await pick(page, '12,000')
+  await page.getByLabel('借方の科目').selectOption({ label: '消耗品費' })
+  await expect(page.getByRole('button', { name: '確定する' })).toBeEnabled()
+  const after = await row(page, '60,000').evaluate(async (element: HTMLElement) => {
+    element.click()
+    // 次の操作を受け付ける前に、切り替わっていること
+    await Promise.resolve()
+    const confirm = [...document.querySelectorAll('button')].find((b) =>
+      b.textContent.startsWith('確定する'),
+    )
+    return { title: document.querySelector('.r .big')?.textContent, disabled: confirm?.disabled }
+  })
+  expect(after).toEqual({ title: '2026-04-25　出金 60,000 円', disabled: true })
+})
+
+test('住宅の家賃は、税区分を選んでから、家事の分と分けて仕訳する', async () => {
+  await menu(page, '取引の仕訳')
+  await pick(page, '60,000')
+  await page.getByLabel('借方の科目').selectOption({ label: '地代家賃' })
+  await page.getByRole('button', { name: '確定する' }).click()
+  await expect(page.getByText('税区分を選んでください').last()).toBeVisible()
+  await page.getByLabel('借方の税区分').selectOption({ label: '非課税仕入' })
+  await page.getByLabel('借方の金額').fill('24,000')
+  await expect(page.getByRole('button', { name: '確定する' })).toBeDisabled()
+  await page.getByRole('button', { name: '行を分ける' }).first().click()
+  await expect(page.getByLabel('借方の金額').nth(1)).toHaveValue('36,000')
+  await page.getByLabel('借方の科目').nth(1).selectOption({ label: '事業主貸' })
+  await page.getByRole('button', { name: '確定する' }).click()
+  await expect(unposted(page)).toContainText('5 件')
+})
+
+test('ルールを作り、期間の重なる明細を取り込む', async () => {
+  await menu(page, '取引の仕訳')
+  await pick(page, '8,640')
+  await page.getByLabel('借方の科目').selectOption({ label: '水道光熱費' })
+  await page.getByRole('button', { name: 'ルールにする' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('取り込んだときに、自動で確定する').check()
+  await dialog.getByRole('button', { name: 'ルールを作る' }).click()
+  await expect(dialog).toBeHidden()
+
+  await menu(page, '取込')
+  await page.getByTestId('import-file').setInputFiles(statement('gmo_aozora_2026-04_05.csv'))
+  await expect(page.getByText('新しい 4 件')).toBeVisible()
+  await expect(page.getByText('取込済み 7 件')).toBeVisible()
+  await page.getByRole('button', { name: '取り込む', exact: true }).click()
+  await expect(page.getByText('自動の確定 1 件')).toBeVisible()
+  // 5 件に、自動で確定した 1 件を除く 3 件が加わる
+  await expect(unposted(page)).toContainText('8 件')
+
+  await page.getByTestId('import-file').setInputFiles(statement('gmo_aozora_2026-04.csv'))
+  await expect(page.getByText('同じ内容のファイルを取り込み済みです')).toBeVisible()
+  await expect(page.getByRole('button', { name: '取り込む', exact: true })).toBeHidden()
+})
+
+test('同じ動きを表す仕訳を、2 回計上しない', async () => {
+  await menu(page, '仕訳帳')
+  await page.getByRole('button', { name: '仕訳を登録' }).click()
+  await page.getByLabel('取引日').fill('2026-05-06')
+  await page.getByLabel('借方の科目').selectOption({ label: '消耗品費' })
+  await page.getByLabel('借方の金額').fill('4320')
+  await page.getByLabel('貸方の科目').selectOption({ label: '普通預金' })
+  await expect(page.getByRole('button', { name: '登録する' })).toBeDisabled()
+  await page.getByLabel('貸方の金額').fill('4320')
+  await page.getByRole('button', { name: '登録する' }).click()
+  await expect(page.getByRole('region', { name: /仕訳 \d+/ })).toContainText('消耗品費')
+
+  await menu(page, '取引の仕訳')
+  await pick(page, '4,320')
+  await expect(page.getByText('すでに登録されている可能性があります')).toBeVisible()
+  await expect(page.getByRole('button', { name: '確定する' })).toBeDisabled()
+  await page.getByRole('radio', { name: /登録済みの仕訳/ }).check()
+  await page.getByRole('button', { name: 'この仕訳に対応させる' }).click()
+  await expect(unposted(page)).toContainText('7 件')
+  // 一覧の先頭ではなく、隣の取引に移る
+  await expect(page.locator('tbody tr.pick-row').first()).toHaveAttribute('aria-current', 'false')
+})
+
+test('口座間の移動をまとめ、1 つの仕訳にする', async () => {
+  await menu(page, '取込')
+  await page.getByTestId('import-file').setInputFiles(statement('gmo_aozora_savings_2026-04.csv'))
+  await page.getByLabel('名前').fill('積立口座')
+  await page.getByLabel('残高を持つ科目').selectOption({ label: '定期預金' })
+  await page.getByRole('button', { name: '取込元を登録する' }).click()
+  await page.getByRole('button', { name: '取り込む', exact: true }).click()
+  await expect(unposted(page)).toContainText('8 件')
+
+  await menu(page, '取引の仕訳')
+  await pick(page, '△ 12,000')
+  const combine = async () => {
+    await page.getByRole('radio', { name: /口座間の移動/ }).check()
+    await page.getByRole('button', { name: '口座間の移動としてまとめる' }).click()
+    await expect(page.getByLabel('借方の科目')).toHaveValue('time_deposit')
+    await expect(page.getByLabel('貸方の科目')).toHaveValue('ordinary_deposit')
+    await expect(unposted(page)).toContainText('7 件')
+  }
+  await combine()
+  // 取り消すと、相手の科目を選ぶ形に戻る
+  await page.getByRole('button', { name: 'まとめを取り消す' }).click()
+  await expect(page.getByLabel('借方の科目')).toHaveValue('')
+  await expect(page.getByRole('button', { name: '確定する' })).toBeDisabled()
+  await expect(unposted(page)).toContainText('8 件')
+  await combine()
+  await page.getByRole('button', { name: '確定する' }).click()
+  await expect(unposted(page)).toContainText('6 件')
+})
+
+test('バックアップを保存する', async () => {
+  await page.getByRole('button', { name: 'バックアップ' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: '今の内容を保存する' }).click()
+  await expect(dialog.getByText('保存しました')).toBeVisible()
+  await expect(dialog.getByRole('cell', { name: '帳簿と証憑' })).toBeVisible()
+  await dialog.getByRole('button', { name: '閉じる' }).click()
+})
+
+test('ホームに残りの作業が出る', async () => {
+  await menu(page, 'ホーム')
+  await expect(row(page, '未仕訳の取引')).toContainText('6 件')
+  await expect(row(page, '証憑の無い経費')).toBeVisible()
+  expect(problems).toEqual([])
+})

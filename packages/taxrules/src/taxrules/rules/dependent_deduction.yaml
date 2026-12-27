@@ -1,0 +1,14 @@
+code: dependent_deduction
+name: 扶養控除
+date_basis: TAX_YEAR
+sets:
+  - valid_from: 2025-01-01
+    valid_to: OPEN
+    source:
+      title: 国税庁 令和8年分 確定申告の手引き
+      url: https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2026/pdf/060.pdf
+    rows:
+      - {key1: GENERAL, amount: 380000}
+      - {key1: SPECIFIC, amount: 630000}
+      - {key1: ELDERLY, amount: 480000}
+      - {key1: ELDERLY_LIVING_TOGETHER, amount: 580000}

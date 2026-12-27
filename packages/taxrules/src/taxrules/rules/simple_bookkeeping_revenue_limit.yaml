@@ -1,0 +1,12 @@
+# この額を超えると受けられない
+code: simple_bookkeeping_revenue_limit
+name: 簡易な記帳で青色申告特別控除を受けられる前々年の収入
+date_basis: TAX_YEAR
+sets:
+  - valid_from: 2027-01-01
+    valid_to: OPEN
+    source:
+      title: 租税特別措置法 第25条の2
+      url: https://laws.e-gov.go.jp/law/332AC0000000026
+    rows:
+      - {amount: 10000000}
