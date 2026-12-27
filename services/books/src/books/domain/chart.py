@@ -91,6 +91,7 @@ ACCOUNTS: Final = (
     Account("communication", "通信費", "COMMUNICATION", STANDARD),
     Account("advertising", "広告宣伝費", "ADVERTISING", STANDARD),
     Account("entertainment", "接待交際費", "ENTERTAINMENT", STANDARD),
+    Account("meetings", "会議費", "EXPENSE_EXTRA", STANDARD),
     Account("insurance", "損害保険料", "INSURANCE", PURCHASE_EXEMPT),
     Account("repairs", "修繕費", "REPAIRS", STANDARD),
     Account("supplies", "消耗品費", "SUPPLIES", STANDARD),
@@ -120,6 +121,48 @@ ACCOUNTS: Final = (
     ),
     Account("family_employee_salaries", "専従者給与", "FAMILY_EMPLOYEE_SALARIES", PURCHASE_OUT),
 )
+
+
+class Hint(NamedTuple):
+    """科目を選ぶ画面に出す説明。"""
+
+    example: str
+    is_common: bool = False
+    tax_note: str | None = None
+
+
+HINTS: Final = {
+    "sales": Hint("仕事の報酬、商品の代金", is_common=True),
+    "communication": Hint("電話、ネット回線、切手", is_common=True),
+    "supplies": Hint("文具、少額の機器", is_common=True),
+    "travel": Hint("電車、タクシー、出張の宿泊", is_common=True),
+    "meetings": Hint("打合せの飲食、会場代", is_common=True),
+    "entertainment": Hint("取引先との会食、贈り物", is_common=True),
+    "fees": Hint("振込や決済の手数料", is_common=True),
+    "books": Hint("書籍、有料の記事", is_common=True),
+    "outsourcing": Hint("ほかの事業者に頼んだ仕事", is_common=True),
+    "rent": Hint(
+        "事務所や駐車場の賃料",
+        is_common=True,
+        tax_note="住宅として借りた家は「非課税仕入」、事務所や駐車場は「課税仕入」",
+    ),
+    "utilities": Hint("電気、ガス、水道", is_common=True),
+    "taxes_and_dues": Hint("個人事業税、固定資産税、印紙", is_common=True),
+    "owner_draw": Hint("生活費、所得税、住民税、国民健康保険", is_common=True),
+    "owner_contribution": Hint("個人のお金での支払い、預金の利息", is_common=True),
+    "advertising": Hint("広告、宣伝用のサイト"),
+    "insurance": Hint("事務所や事業用の物の保険"),
+    "repairs": Hint("機器や事務所の修理"),
+    "packing_and_freight": Hint("商品の発送、梱包の材料"),
+    "welfare": Hint("従業員の健康診断や慶弔"),
+    "interest": Hint("事業の借入金の利息"),
+    "miscellaneous": Hint("ほかに当てはまらない少額の経費"),
+    "other_income": Hint("事業に伴う、売上でない収入"),
+    "tools": Hint("高額な機器や家具。固定資産にも登録する"),
+    "prepaid_expenses": Hint("翌年の分を先に払った経費"),
+    "accrued_liabilities": Hint("まだ払っていない経費"),
+    "deposits_received": Hint("源泉徴収した所得税など"),
+}
 
 
 class TaxCategory(NamedTuple):

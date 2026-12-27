@@ -1571,6 +1571,12 @@ export interface components {
             system_role: string | null;
             /** Is Active */
             is_active: boolean;
+            /** Example */
+            example: string | null;
+            /** Is Common */
+            is_common: boolean;
+            /** Tax Note */
+            tax_note: string | null;
         };
         /** AccountAmount */
         AccountAmount: {

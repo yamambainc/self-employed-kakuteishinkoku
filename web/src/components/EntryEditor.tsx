@@ -9,6 +9,7 @@ import {
   useYears,
 } from '../api/hooks'
 import { parseYen, percent, yen } from '../format'
+import { CreditSelect, usesCredit } from './CreditSelect'
 import { DocumentPicker } from './DocumentPicker'
 import {
   apportion,
@@ -181,8 +182,8 @@ function LineEditor({
   const tax = categories.find((t) => t.code === (line.tax || defaultTax))
   const isSale = tax?.treatment === 'TAXABLE' && ['SALE', 'SALE_RETURN'].includes(tax.side)
   const { data: years } = useYears()
-  const method = years?.items.find((y) => String(y.year) === day.slice(0, 4))?.settings
-    .consumption_tax_method
+  const settings = years?.items.find((y) => String(y.year) === day.slice(0, 4))?.settings
+  const method = settings?.consumption_tax_method
   const isPurchase = tax?.treatment === 'TAXABLE' && tax.side.startsWith('PURCHASE')
 
   const isPayment = account?.category === 'LIABILITY' && line.side === 'DEBIT'
@@ -276,24 +277,22 @@ function LineEditor({
           empty={emptyTax}
           onChange={(value) => onChange({ tax: value, invoice: '', taxAmount: '', category: '' })}
         />
+        {mustChoose && !line.tax && account.tax_note && (
+          <span className="sub sm">{account.tax_note}</span>
+        )}
         <PartnerSelect
           label={`${name}の取引先`}
           value={line.partner}
           onChange={(value) => onChange({ partner: value })}
         />
         {isPurchase && (
-          <select
-            className="in"
-            aria-label={`${name}の控除の根拠`}
+          <CreditSelect
+            label={`${name}の控除の根拠`}
+            empty="控除の根拠: 自動"
             value={line.invoice}
-            onChange={(e) => onChange({ invoice: e.target.value as DraftLine['invoice'] })}
-          >
-            <option value="">控除の根拠: 自動</option>
-            <option value="QUALIFIED">適格請求書あり</option>
-            <option value="LEDGER_ONLY">帳簿だけでよい取引</option>
-            <option value="TRANSITIONAL">経過措置（適格請求書なし）</option>
-            <option value="NONE">控除しない</option>
-          </select>
+            isUsed={usesCredit(settings)}
+            onChange={(value) => onChange({ invoice: value as DraftLine['invoice'] })}
+          />
         )}
         {isSale && (method === 'SIMPLIFIED' || line.category !== '') && (
           <select

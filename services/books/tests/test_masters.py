@@ -1,6 +1,7 @@
 from typing import Any
 
 import pytest
+from books.domain.chart import ACCOUNTS, HINTS
 from conftest import SETTINGS, Api
 
 
@@ -8,6 +9,8 @@ def test_initial_accounts_and_added_account(api: Api) -> None:
     accounts = {a["code"]: a for a in api.get("/accounts")["items"]}
     assert accounts["ordinary_deposit"]["report_line_name"] == "その他の預金"
     assert accounts["owner_draw"]["system_role"] == "OWNER_DRAW"
+    assert accounts["meetings"]["report_line_name"] == "経費の追加"
+    assert (accounts["meetings"]["is_common"], accounts["cash"]["is_common"]) == (True, False)
     created = api.post(
         "/accounts",
         {
@@ -167,3 +170,7 @@ def test_yearly_amounts_are_not_copied(api: Api) -> None:
     api.put("/fiscal-years/2026/settings", settings)
     made = api.post("/fiscal-years", {"year": 2027})
     assert made["settings"]["base_period_sales_amount"] is None
+
+
+def test_hints_are_for_known_accounts() -> None:
+    assert set(HINTS) <= {a.code for a in ACCOUNTS}

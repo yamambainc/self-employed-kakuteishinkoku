@@ -13,7 +13,7 @@ from service_platform.ids import new_id
 from service_platform.problems import conflict, not_found, unprocessable
 from sqlalchemy import Row, func, select
 
-from books.domain.chart import ACCOUNTS, TAX_CATEGORIES
+from books.domain.chart import ACCOUNTS, HINTS, TAX_CATEGORIES
 from books.domain.names import normalize
 from books.domain.statement import Direction, KindCode
 from books.store import schema
@@ -54,6 +54,10 @@ class Account(Output):
     default_tax_category: str | None
     system_role: str | None
     is_active: bool
+    # 科目を選ぶ画面に出す説明。利用者が足した科目では空
+    example: str | None
+    is_common: bool
+    tax_note: str | None
 
 
 class AccountList(Output):
@@ -122,6 +126,7 @@ def list_accounts(ctx: Context) -> AccountList:
 
 
 def _account(row: Row[Any]) -> Account:
+    hint = HINTS.get(row.code)
     return Account(
         code=row.code,
         name=row.name,
@@ -131,6 +136,9 @@ def _account(row: Row[Any]) -> Account:
         default_tax_category=row.default_tax_category,
         system_role=row.system_role,
         is_active=bool(row.is_active),
+        example=hint.example if hint else None,
+        is_common=hint is not None and hint.is_common,
+        tax_note=hint.tax_note if hint else None,
     )
 
 
