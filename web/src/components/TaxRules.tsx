@@ -1,9 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
 import { api, filingApi, unwrap, type Schemas } from '../api/client'
-import { yen } from '../format'
 import { ErrorNote, Loading } from './ui'
 
 type Service = 'books' | 'filing'
@@ -48,6 +47,11 @@ export function TaxRules({ service, year }: { service: Service; year: number }) 
   const wanted = params.get('rule')
   const code = data?.items.find((x) => x.code === wanted)?.code ?? items[0]?.code ?? ''
   const rule = useTaxRule(service, code)
+  // 計算の根拠から開いたとき、選んだ種類が一覧の見える所に来るようにする
+  const selected = useRef<HTMLTableRowElement>(null)
+  useEffect(() => {
+    selected.current?.scrollIntoView({ block: 'nearest' })
+  }, [code])
   const select = (next: string) => {
     const values = new URLSearchParams(params)
     values.set('rule', next)
@@ -79,6 +83,7 @@ export function TaxRules({ service, year }: { service: Service; year: number }) 
                 {items.map((x) => (
                   <tr
                     key={x.code}
+                    ref={x.code === code ? selected : null}
                     className={`pick-row ${x.code === code ? 'on' : ''}`}
                     aria-current={x.code === code}
                     onClick={() => select(x.code)}
@@ -130,7 +135,7 @@ function Detail({ rule, year }: { rule: Rule; year: number }) {
 
 function Period({ found, year }: { found: RuleSet; year: number }) {
   const hasName = found.rows.some((x) => x.name !== '')
-  const hasBand = found.rows.some((x) => x.lower_amount > 0 || x.upper_amount !== null)
+  const hasBand = found.rows.some((x) => x.band !== '')
   const hasValue = found.rows.some((x) => x.text !== '')
   return (
     <>
@@ -158,7 +163,7 @@ function Period({ found, year }: { found: RuleSet; year: number }) {
               {found.rows.map((x) => (
                 <tr key={`${x.key1} ${x.key2} ${x.lower_amount}`}>
                   {hasName && <td>{x.name}</td>}
-                  {hasBand && <td>{band(x)}</td>}
+                  {hasBand && <td>{x.band}</td>}
                   {hasValue && <td className="n">{x.text}</td>}
                 </tr>
               ))}
@@ -169,14 +174,6 @@ function Period({ found, year }: { found: RuleSet; year: number }) {
     </>
   )
 }
-
-const band = (x: Schemas['TaxRuleRow']): string =>
-  [
-    x.lower_amount > 0 && `${yen(x.lower_amount)} 円以上`,
-    x.upper_amount !== null && `${yen(x.upper_amount)} 円未満`,
-  ]
-    .filter(Boolean)
-    .join(' ')
 
 /** 計算の根拠に使った、税マスタの値と適用期間、出典。 */
 export function UsedRule({ rule, service }: { rule: Schemas['RuleUse']; service: Service }) {

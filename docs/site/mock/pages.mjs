@@ -43,7 +43,7 @@ import:books('取込',`<h1>取込</h1>
 <tr><td>2026-01-10<td>デビットカード<td>2025-12-01 〜 2025-12-31<td class="n">8<td class="n">0<td class="n"><a>元のファイル</a></tr></table>`,{count:0}),
 
 posting:books('取引の仕訳',`<h1>取引の仕訳</h1>
-<div class="tabs" style="margin-bottom:10px"><span class="on">未仕訳 12</span><span>仕訳済み</span><span>未結付の利用明細 5</span></div>
+<div class="tabs" style="margin-bottom:10px"><span class="on">未仕訳 12</span><span>まとめて仕訳</span><span>仕訳済み</span><span>未結付の利用明細 5</span></div>
 <div class="row" style="margin-bottom:14px"><span class="lb">期間</span>${inp('2026-04-01',118)}<span class="sub">〜</span>${inp('2026-05-31',118)}<span class="lb" style="margin-left:14px">検索</span>${inp('相手の名前、摘要',230,'ph')}</div>
 <div class="split"><div class="l"><table>
 <tr><th style="padding-left:24px">日付<th>相手 / 摘要<th class="n" style="padding-right:18px">金額</tr>
@@ -63,8 +63,28 @@ ${[['2026-04-10','',-5500,1],['2026-04-10','',-3300],['2026-04-12','',-2468],['2
 <div class="row" style="margin-top:20px;padding-top:14px;border-top:1px solid var(--line)"><span class="btn s">私的な支出</span><span class="btn s">口座間の移動</span><span class="btn s off">ルールにする</span><span class="grow"></span><span class="btn pri">確定する<kbd>Enter</kbd></span></div>
 <div class="sub sm" style="margin-top:8px">相手の名前も摘要も無い取引は、ルールにできません。</div></div></div>`),
 
+bulk:books('取引の仕訳',`<h1>取引の仕訳</h1>
+<div class="tabs" style="margin-bottom:10px"><span>未仕訳 12</span><span class="on">まとめて仕訳</span><span>仕訳済み</span><span>未結付の利用明細 5</span></div>
+<div class="sub sm" style="margin-bottom:8px">相手の名前の無い 2 件は、まとめられません。<a>1 件ずつ仕訳する</a></div>
+<div class="split"><div class="l"><table>
+<tr><th style="padding-left:24px">相手<th class="n">件数<th class="n" style="padding-right:18px">合計</tr>
+${[['架空文具','2026-04-01 〜 2026-05-20',5,-12500,1],['架空スーパー','2026-04-03 〜 2026-05-28',3,-6900],['架空クラウド','2026-04-10 〜 2026-05-10',2,-6600]].map(([p,d,c,a,on])=>`<tr class="${on?'on':''}"><td style="padding-left:24px">${p}<div class="sub sm">${d}</div><td class="n">${c}<td class="n" style="padding-right:18px">${neg(-a)}</tr>`).join('')}</table></div>
+<div class="r"><div class="b" style="font-size:16px">架空文具　出金 5 件　12,500 円</div>
+<h2 style="margin-top:12px">取引</h2>
+<table><tr><th style="width:30px"><span class="ck"></span><th>日付<th class="n">金額<th>口座 / 摘要</tr>
+${[['2026-04-01','1,500',1],['2026-04-14','2,000',1],['2026-04-28','3,000',0],['2026-05-09','2,500',2],['2026-05-20','3,500',1]].map(([d,a,k])=>`<tr><td>${k===2?'':`<span class="ck ${k?'on':''}"></span>`}<td style="white-space:nowrap">${d}<td class="n">${a}<td class="sm">${k===2?'<span class="tag wa">対象外</span> 口座間の移動の可能性があります　<a>1 件ずつ仕訳する</a>':'<span class="sub">事業用口座</span>'}</tr>`).join('')}</table>
+<div class="sub" style="margin-top:6px">選んだ 3 件　7,000 円</div>
+<h2>仕訳</h2>
+<div class="row" style="align-items:flex-start;gap:12px 14px">${[['科目',sel('消耗品費',150)],['税区分',sel('科目の既定',150)],['取引先',sel('架空文具',150)],['控除の根拠',sel('自動',150)],['事業で使う割合',inp('登録した割合',150,'ph')],['摘要（空なら相手の名前）',inp('',170)]].map(([a,b])=>`<div><div class="lb">${a}</div>${b}</div>`).join('')}</div>
+<div style="margin-top:12px"><span class="btn s">私的な支出</span></div>
+<h2>この相手の、今後の取込</h2>
+${[['何もしない'],['仕訳ルールを作り、候補に出す',1],['仕訳ルールを作り、自動で確定する']].map(([t,on])=>`<div class="pick ${on?'on':''}"><span class="rd ${on?'on':''}"></span>${t}</div>`).join('')}
+<h2>作られる仕訳　3 件</h2>
+<table style="max-width:460px"><tr><th>科目<th class="n">借方<th class="n">貸方</tr><tr><td>消耗品費<td class="n">7,000<td></tr><tr><td>普通預金<td><td class="n">7,000</tr></table>
+<div class="row end" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line)"><span class="btn pri">3 件を確定する</span></div></div></div>`),
+
 link:books('取引の仕訳',`<h1>取引の仕訳</h1>
-<div class="tabs"><span>未仕訳 12</span><span>仕訳済み</span><span class="on">未結付の利用明細 5</span></div>
+<div class="tabs"><span>未仕訳 12</span><span>まとめて仕訳</span><span>仕訳済み</span><span class="on">未結付の利用明細 5</span></div>
 <div class="split"><div class="l"><table><tr><th style="padding-left:24px">利用日<th>店名<th class="n" style="padding-right:18px">金額</tr>
 ${[['2026-04-09','架空ソフト','3,300',1],['2026-04-15','架空ホテル','12,000'],['2026-04-21','架空カフェ','1,764'],['2026-05-06','架空文具','4,320'],['2026-05-10','架空クラウド','10,000']].map(([d,p,a,on])=>`<tr class="${on?'on':''}"><td style="padding-left:24px">${d}<td>${p}<td class="n" style="padding-right:18px">${a}</tr>`).join('')}</table></div>
 <div class="r"><div class="b" style="font-size:16px">2026-04-09　架空ソフト　3,300 円</div><div class="sub sm">デビットカードの利用明細</div>

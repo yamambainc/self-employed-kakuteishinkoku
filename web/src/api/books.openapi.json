@@ -2632,6 +2632,307 @@
         }
       }
     },
+    "/api/books/v1/transaction-groups": {
+      "get": {
+        "tags": [
+          "取引"
+        ],
+        "summary": "相手ごとの未仕訳の取引",
+        "operationId": "listTransactionGroups",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionGroupList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/transaction-groups/transactions": {
+      "get": {
+        "tags": [
+          "取引"
+        ],
+        "summary": "1 つの相手の未仕訳の取引と、仕訳の候補",
+        "operationId": "getTransactionGroup",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 1000,
+              "title": "Name"
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "IN",
+                "OUT"
+              ],
+              "type": "string",
+              "title": "Direction"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupDetail"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/transactions/bulk-posting": {
+      "post": {
+        "tags": [
+          "取引"
+        ],
+        "summary": "同じ相手の取引をまとめて仕訳",
+        "operationId": "postTransactions",
+        "parameters": [
+          {
+            "name": "dry_run",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "検査と結果だけを返し、何も保存しない",
+              "default": false,
+              "title": "Dry Run"
+            },
+            "description": "検査と結果だけを返し、何も保存しない"
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkPostingInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkPostingResult"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/books/v1/transactions/{transaction_id}": {
       "get": {
         "tags": [
@@ -10344,6 +10645,254 @@
         ],
         "title": "Body_createImport"
       },
+      "BulkEntry": {
+        "properties": {
+          "transaction_id": {
+            "type": "string",
+            "title": "Transaction Id"
+          },
+          "entry": {
+            "$ref": "#/components/schemas/EntryRef"
+          },
+          "entry_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Entry Date"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/BulkLine"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "transaction_id",
+          "entry",
+          "entry_date",
+          "description",
+          "lines"
+        ],
+        "title": "BulkEntry"
+      },
+      "BulkLine": {
+        "properties": {
+          "side": {
+            "type": "string",
+            "enum": [
+              "DEBIT",
+              "CREDIT"
+            ],
+            "title": "Side"
+          },
+          "account_name": {
+            "type": "string",
+            "title": "Account Name"
+          },
+          "amount": {
+            "type": "integer",
+            "title": "Amount"
+          },
+          "tax_category_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Category Name"
+          },
+          "invoice_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "QUALIFIED",
+                  "LEDGER_ONLY",
+                  "TRANSITIONAL",
+                  "NONE"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "side",
+          "account_name",
+          "amount",
+          "tax_category_name",
+          "invoice_status"
+        ],
+        "title": "BulkLine"
+      },
+      "BulkPostingInput": {
+        "properties": {
+          "transaction_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Transaction Ids"
+          },
+          "account_code": {
+            "type": "string",
+            "title": "Account Code"
+          },
+          "partner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partner Id"
+          },
+          "tax_category_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Category Code"
+          },
+          "invoice_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "QUALIFIED",
+                  "LEDGER_ONLY",
+                  "TRANSITIONAL",
+                  "NONE"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Status"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "business_num": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Num"
+          },
+          "business_den": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Den"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BulkRuleInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "transaction_ids",
+          "account_code"
+        ],
+        "title": "BulkPostingInput"
+      },
+      "BulkPostingResult": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BulkEntry"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PostingRule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "rule"
+        ],
+        "title": "BulkPostingResult"
+      },
+      "BulkRuleInput": {
+        "properties": {
+          "auto_post": {
+            "type": "boolean",
+            "title": "Auto Post"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "auto_post"
+        ],
+        "title": "BulkRuleInput"
+      },
       "CalculationProblem": {
         "properties": {
           "code": {
@@ -12085,6 +12634,165 @@
           "voided_at"
         ],
         "title": "FixedAsset"
+      },
+      "GroupDetail": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GroupedTransaction"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "template": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GroupTemplate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "partner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partner Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "template",
+          "partner_id"
+        ],
+        "title": "GroupDetail"
+      },
+      "GroupTemplate": {
+        "properties": {
+          "reason_detail": {
+            "type": "string",
+            "title": "Reason Detail"
+          },
+          "account_code": {
+            "type": "string",
+            "title": "Account Code"
+          },
+          "partner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partner Id"
+          },
+          "tax_category_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Category Code"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reason_detail",
+          "account_code",
+          "partner_id",
+          "tax_category_code",
+          "description"
+        ],
+        "title": "GroupTemplate",
+        "description": "仕訳の内容の初めの候補。"
+      },
+      "GroupedTransaction": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "line_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Line Date"
+          },
+          "amount": {
+            "type": "integer",
+            "title": "Amount"
+          },
+          "counterparty": {
+            "type": "string",
+            "title": "Counterparty"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "source_name": {
+            "type": "string",
+            "title": "Source Name"
+          },
+          "obstacle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Obstacle"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "line_date",
+          "amount",
+          "counterparty",
+          "description",
+          "source_name",
+          "obstacle"
+        ],
+        "title": "GroupedTransaction"
       },
       "Health": {
         "properties": {
@@ -14153,6 +14861,37 @@
           "is_current"
         ],
         "title": "MethodChoice"
+      },
+      "Obstacle": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "ALREADY_POSTED",
+              "MERGED",
+              "REFUND",
+              "CORRECTION",
+              "YEAR_NOT_OPEN",
+              "EXISTING_ENTRY",
+              "TRANSFER",
+              "PAYABLE",
+              "RECEIVABLE"
+            ],
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "Obstacle",
+        "description": "1 件ずつ確かめて仕訳する理由。"
       },
       "OpenLiability": {
         "properties": {
@@ -17158,6 +17897,10 @@
             "type": "string",
             "title": "Name"
           },
+          "band": {
+            "type": "string",
+            "title": "Band"
+          },
           "lower_amount": {
             "type": "integer",
             "title": "Lower Amount"
@@ -17238,6 +17981,7 @@
           "key1",
           "key2",
           "name",
+          "band",
           "lower_amount",
           "upper_amount",
           "amount",
@@ -17555,6 +18299,79 @@
           "related"
         ],
         "title": "Transaction"
+      },
+      "TransactionGroup": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "counterparty": {
+            "type": "string",
+            "title": "Counterparty"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "IN",
+              "OUT"
+            ],
+            "title": "Direction"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "total_amount": {
+            "type": "integer",
+            "title": "Total Amount"
+          },
+          "first_date": {
+            "type": "string",
+            "format": "date",
+            "title": "First Date"
+          },
+          "last_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Last Date"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "counterparty",
+          "direction",
+          "count",
+          "total_amount",
+          "first_date",
+          "last_date"
+        ],
+        "title": "TransactionGroup",
+        "description": "相手の名前と、入金か出金かが同じ、未仕訳の取引。"
+      },
+      "TransactionGroupList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TransactionGroup"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "unnamed_count": {
+            "type": "integer",
+            "title": "Unnamed Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "unnamed_count"
+        ],
+        "title": "TransactionGroupList"
       },
       "TransactionPage": {
         "properties": {

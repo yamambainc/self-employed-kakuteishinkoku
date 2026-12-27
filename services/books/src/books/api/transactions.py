@@ -13,18 +13,21 @@ from books.api.deps import (
     Limit,
     ReadContext,
 )
-from books.usecase import suggestions, transactions
+from books.domain.statement import Direction
+from books.usecase import bulk_posting, suggestions, transactions
 
-router = APIRouter(prefix="/transactions", tags=["取引"])
+router = APIRouter(tags=["取引"])
+DateFrom = Annotated[date | None, Query(alias="from")]
+DateTo = Annotated[date | None, Query(alias="to")]
 
 
-@router.get("", operation_id="listTransactions", summary="取引の検索")
+@router.get("/transactions", operation_id="listTransactions", summary="取引の検索")
 def search(
     ctx: ReadContext,
     status: Literal["unposted", "posted"] | None = None,
     source_id: str | None = None,
-    date_from: Annotated[date | None, Query(alias="from")] = None,
-    date_to: Annotated[date | None, Query(alias="to")] = None,
+    date_from: DateFrom = None,
+    date_to: DateTo = None,
     min_amount: Amount = None,
     max_amount: Amount = None,
     q: str | None = None,
@@ -43,18 +46,64 @@ def search(
     return transactions.search(ctx, query, cursor, limit)
 
 
-@router.get("/{transaction_id}", operation_id="getTransaction", summary="取引の取得")
+@router.get(
+    "/transaction-groups", operation_id="listTransactionGroups", summary="相手ごとの未仕訳の取引"
+)
+def groups(
+    ctx: ReadContext, date_from: DateFrom = None, date_to: DateTo = None
+) -> bulk_posting.TransactionGroupList:
+    return bulk_posting.list_groups(ctx, date_from, date_to)
+
+
+@router.get(
+    "/transaction-groups/transactions",
+    operation_id="getTransactionGroup",
+    summary="1 つの相手の未仕訳の取引と、仕訳の候補",
+)
+def group(
+    ctx: ReadContext,
+    name: Annotated[str, Query(max_length=1000)],
+    direction: Direction,
+    date_from: DateFrom = None,
+    date_to: DateTo = None,
+) -> bulk_posting.GroupDetail:
+    return bulk_posting.get_group(ctx, name, direction, date_from, date_to)
+
+
+@router.post(
+    "/transactions/bulk-posting",
+    operation_id="postTransactions",
+    summary="同じ相手の取引をまとめて仕訳",
+    status_code=201,
+    response_model=bulk_posting.BulkPostingResult,
+)
+def post_all(
+    body: bulk_posting.BulkPostingInput,
+    commands: CommandsDep,
+    idempotency_key: IdempotencyKey,
+    dry_run: DryRun = False,
+) -> Any:
+    return commands.post(
+        idempotency_key, body, lambda ctx: bulk_posting.post(ctx, body), dry_run=dry_run
+    )
+
+
+@router.get("/transactions/{transaction_id}", operation_id="getTransaction", summary="取引の取得")
 def get(transaction_id: str, ctx: ReadContext) -> transactions.Transaction:
     return transactions.get(ctx, transaction_id)
 
 
-@router.get("/{transaction_id}/suggestions", operation_id="listSuggestions", summary="仕訳の候補")
+@router.get(
+    "/transactions/{transaction_id}/suggestions",
+    operation_id="listSuggestions",
+    summary="仕訳の候補",
+)
 def suggest(transaction_id: str, ctx: ReadContext) -> suggestions.SuggestionList:
     return suggestions.suggest(ctx, transaction_id)
 
 
 @router.post(
-    "/{transaction_id}/posting",
+    "/transactions/{transaction_id}/posting",
     operation_id="postTransaction",
     summary="取引の仕訳",
     status_code=201,
@@ -76,7 +125,7 @@ def post(
 
 
 @router.post(
-    "/{transaction_id}/posting/release",
+    "/transactions/{transaction_id}/posting/release",
     operation_id="releasePosting",
     summary="登録済みの仕訳との対応を外す",
     response_model=transactions.Transaction,
@@ -88,7 +137,7 @@ def release(transaction_id: str, commands: CommandsDep, idempotency_key: Idempot
 
 
 @router.post(
-    "/{transaction_id}/merge",
+    "/transactions/{transaction_id}/merge",
     operation_id="mergeTransactions",
     summary="口座間の移動のまとめ",
     response_model=transactions.Transaction,
@@ -108,7 +157,7 @@ def merge(
 
 
 @router.post(
-    "/{transaction_id}/unmerge",
+    "/transactions/{transaction_id}/unmerge",
     operation_id="unmergeTransaction",
     summary="口座間の移動のまとめの取り消し",
     response_model=transactions.Transaction,

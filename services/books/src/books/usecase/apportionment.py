@@ -196,9 +196,9 @@ def find(
     return best if best.timing == timing else None
 
 
-def business_part(amount: int, rule: ApportionmentRule) -> int:
+def business_part(amount: int, ratio: Ratio) -> int:
     """事業の分。経費を多く見積もらないように、端数を切り捨てる。"""
-    return multiply(amount, Ratio(rule.business_num, rule.business_den), Rounding.FLOOR)
+    return multiply(amount, ratio, Rounding.FLOOR)
 
 
 # 年末の按分
@@ -264,7 +264,7 @@ def plan(ctx: Context, year: int) -> adjustments.AdjustmentPlan:
         # 税抜経理でも、消費税を含む額を分ける。登録するときに、もう一度分けられる
         total = sum(_gross(row) for _, row, _ in members)
         # 返品などで支払いより戻りが多いまとまりでは、向きを逆にする
-        part = abs(total) - business_part(abs(total), rule)
+        part = abs(total) - business_part(abs(total), Ratio(rule.business_num, rule.business_den))
         if part == 0:
             continue
         day = date(year, 12, 31)

@@ -3,9 +3,10 @@
 from datetime import date
 from typing import Literal
 
+from arithmetic import Ratio
 from service_platform.api import Output
 from service_platform.problems import Problem
-from sqlalchemy import exists, func, select
+from sqlalchemy import func, select
 
 from books.domain.names import normalize_or_none
 from books.store import schema
@@ -15,6 +16,7 @@ from books.usecase import (
     journal,
     liabilities,
     masters,
+    screening,
     settlements,
     transactions,
 )
@@ -23,7 +25,6 @@ from books.usecase.context import Context
 Reason = Literal["REFUND", "TRANSFER", "SETTLEMENT", "PAYMENT", "RULE", "DOCUMENT", "HISTORY"]
 OUT_DOCUMENTS = ("RECEIPT", "INVOICE_RECEIVED")
 IN_DOCUMENTS = ("INVOICE_ISSUED",)
-TRANSFER_DAYS = 3
 REFUND_DAYS = 180
 REFUND_CANDIDATES = 5
 
@@ -69,7 +70,7 @@ def suggest(ctx: Context, transaction_id: str) -> SuggestionList:
     if transaction.entry:
         return SuggestionList(existing_entry_candidates=[], suggestions=[], payable_entry_ids=[])
     existing = transactions.existing_entry_ids(ctx, transaction)
-    payables = _payables(ctx, transaction)
+    payables = screening.payables(screening.read_facts(ctx), transaction)
     return SuggestionList(
         payable_entry_ids=[
             x.entry_id for x in payables if x.remaining_amount == transaction.amount
@@ -80,27 +81,35 @@ def suggest(ctx: Context, transaction_id: str) -> SuggestionList:
             *_transfers(ctx, transaction),
             *_settlements(ctx, transaction),
             *(_payment(ctx, transaction, x) for x in payables),
-            *_rules(ctx, transaction),
+            *by_rule(ctx, transaction),
             *_documents(ctx, transaction),
-            *_history(ctx, transaction),
+            *by_history(ctx, transaction),
         ],
     )
 
 
-def _lines(
+def posting_lines(
     ctx: Context,
     transaction: transactions.Transaction,
     account_code: str,
     partner_id: str | None = None,
     tax_category_code: str | None = None,
+    *,
+    ratio: Ratio | None = None,
+    invoice_status: journal.InvoiceStatus | None = None,
 ) -> list[SuggestedLine]:
-    """口座の行と、相手の科目の仕訳。支払いのときに按分する科目では、家事の分を分ける。"""
+    """口座の行と、相手の科目の仕訳。支払いのときに按分する科目では、家事の分を分ける。
+
+    ratio は事業の割合で、省くと、登録してある割合を使う。
+    """
     base = transaction.ledger_lines[0]
     side: journal.Side = "CREDIT" if base.direction == "IN" else "DEBIT"
-    rule = apportionment.find(
-        apportionment.list_rules(ctx).items, "ENTRY", account_code, partner_id, base.line_date
-    )
-    business = apportionment.business_part(base.amount, rule) if rule else base.amount
+    if ratio is None:
+        rule = apportionment.find(
+            apportionment.list_rules(ctx).items, "ENTRY", account_code, partner_id, base.line_date
+        )
+        ratio = Ratio(rule.business_num, rule.business_den) if rule else Ratio(1, 1)
+    business = apportionment.business_part(base.amount, ratio)
     others = [
         SuggestedLine(
             side=side,
@@ -108,6 +117,7 @@ def _lines(
             amount=business,
             partner_id=partner_id,
             tax_category_code=tax_category_code,
+            invoice_status=invoice_status,
         ),
         SuggestedLine(
             side=side,
@@ -220,32 +230,6 @@ def _refund_lines(
 
 
 def _transfers(ctx: Context, transaction: transactions.Transaction) -> list[Suggestion]:
-    """別の口座の、逆向きで同じ額の、日付が近い取引。"""
-    if transaction.is_merged:
-        return []
-    base = transaction.ledger_lines[0]
-    t, k = schema.transaction, schema.transaction_link
-    x, i = schema.source_line, schema.import_source
-    child = t.alias()
-    rows = ctx.connection.execute(
-        select(t.c.id)
-        .join(k, k.c.transaction_id == t.c.id)
-        .join(x, x.c.id == k.c.source_line_id)
-        .join(i, i.c.id == x.c.source_id)
-        .where(
-            t.c.merged_into_id.is_(None),
-            ~exists().where(child.c.merged_into_id == t.c.id),
-            k.c.unlinked_at.is_(None),
-            i.c.nature == "LEDGER",
-            x.c.source_id != base.source_id,
-            x.c.direction != base.direction,
-            x.c.amount == base.amount,
-            func.substr(x.c.line_date, 1, 4) == str(base.line_date.year),
-            func.abs(func.julianday(x.c.line_date) - func.julianday(base.line_date.isoformat()))
-            <= TRANSFER_DAYS,
-        )
-        .order_by(x.c.line_date)
-    ).scalars()
     return [
         Suggestion(
             reason="TRANSFER",
@@ -253,7 +237,7 @@ def _transfers(ctx: Context, transaction: transactions.Transaction) -> list[Sugg
             reason_detail=f"{other.line_date} に、逆向きで同じ額の取引がある",
             other_transaction_id=other.id,
         )
-        for other in transactions.load(ctx, list(rows))
+        for other in transactions.load(ctx, screening.transfer_ids(ctx, transaction))
     ]
 
 
@@ -273,29 +257,10 @@ def _settlements(ctx: Context, transaction: transactions.Transaction) -> list[Su
     ]
 
 
-def _payables(
-    ctx: Context, transaction: transactions.Transaction
-) -> list[liabilities.OpenLiability]:
-    """額が一致するか、取引先が同じ、支払いの残っている計上。"""
-    if transaction.direction != "OUT" or transaction.is_merged:
-        return []
-    partners = settlements.matched_partners(ctx, transaction)
-    found = [
-        x
-        for x in liabilities.open_liabilities(ctx, until=transaction.line_date)
-        if x.remaining_amount == transaction.amount
-        or (x.partner_id in partners and x.remaining_amount > transaction.amount)
-    ]
-    return sorted(
-        found,
-        key=lambda x: (x.partner_id not in partners, x.remaining_amount != transaction.amount),
-    )
-
-
 def _payment(
     ctx: Context, transaction: transactions.Transaction, payable: liabilities.OpenLiability
 ) -> Suggestion:
-    lines = _lines(ctx, transaction, payable.account_code, payable.partner_id)
+    lines = posting_lines(ctx, transaction, payable.account_code, payable.partner_id)
     return Suggestion(
         reason="PAYMENT",
         title=f"{payable.account_name}の支払い",
@@ -311,7 +276,7 @@ def _payment(
     )
 
 
-def _names(transaction: transactions.Transaction) -> list[str]:
+def names_of(transaction: transactions.Transaction) -> list[str]:
     """照合に使う、正規化した相手の名前と摘要。"""
     raw = [n for x in transaction.ledger_lines for n in (x.counterparty, x.description)]
     raw += [n for d in transaction.detail_lines for n in (d.counterparty, d.description)]
@@ -322,7 +287,7 @@ def matching_rules(
     ctx: Context, transaction: transactions.Transaction
 ) -> list[masters.PostingRule]:
     base = transaction.ledger_lines[0]
-    names = _names(transaction)
+    names = names_of(transaction)
     return [
         r
         for r in masters.list_rules(ctx, active_only=True).items
@@ -335,7 +300,7 @@ def matching_rules(
     ]
 
 
-def _rules(ctx: Context, transaction: transactions.Transaction) -> list[Suggestion]:
+def by_rule(ctx: Context, transaction: transactions.Transaction) -> list[Suggestion]:
     accounts = {a.code: a.name for a in masters.list_accounts(ctx).items if a.is_active}
     return [
         Suggestion(
@@ -344,7 +309,9 @@ def _rules(ctx: Context, transaction: transactions.Transaction) -> list[Suggesti
             reason_detail=f"ルール「{r.name}」に一致",
             description=r.description,
             partner_id=r.partner_id,
-            lines=_lines(ctx, transaction, r.account_code, r.partner_id, r.tax_category_code),
+            lines=posting_lines(
+                ctx, transaction, r.account_code, r.partner_id, r.tax_category_code
+            ),
         )
         for r in matching_rules(ctx, transaction)
         if r.account_code in accounts
@@ -377,17 +344,17 @@ def _documents(ctx: Context, transaction: transactions.Transaction) -> list[Sugg
             title=r.account_name or r.partner_name,
             reason_detail=f"{r.partner_name}の証憑「{r.file_name}」と、金額と日付が一致",
             partner_id=r.counterparty,
-            lines=_lines(ctx, transaction, r.code, r.counterparty) if r.code else [],
+            lines=posting_lines(ctx, transaction, r.code, r.counterparty) if r.code else [],
             document_ids=[r.id],
         )
         for r in rows
     ]
 
 
-def _history(ctx: Context, transaction: transactions.Transaction) -> list[Suggestion]:
+def by_history(ctx: Context, transaction: transactions.Transaction) -> list[Suggestion]:
     """同じ相手の、最後に確定した仕訳の科目。"""
     base = transaction.ledger_lines[0]
-    names = _names(transaction)
+    names = names_of(transaction)
     if not names:
         return []
     g, e = schema.transaction_posting, schema.journal_entry
@@ -416,7 +383,7 @@ def _history(ctx: Context, transaction: transactions.Transaction) -> list[Sugges
             reason_detail=f"{entry.entry_date} の仕訳 {entry.entry_no} と同じ相手",
             description=entry.description,
             partner_id=line.partner_id,
-            lines=_lines(
+            lines=posting_lines(
                 ctx, transaction, line.account_code, line.partner_id, line.tax_category_code
             ),
         )
@@ -429,25 +396,12 @@ def _history(ctx: Context, transaction: transactions.Transaction) -> list[Sugges
 def auto_post(ctx: Context, transaction_id: str) -> bool:
     """条件をすべて満たす取引だけを確定する。確定したら True。"""
     transaction = transactions.get(ctx, transaction_id)
-    base = transaction.ledger_lines[0]
-    # 返金は、元の支払いを確かめて仕訳する。店名のルールで、もう一度経費や売上にしない
-    if not _names(transaction) or base.kind_code == "CORRECTION" or transaction.is_card_refund:
+    if not names_of(transaction):
         return False
     rules = [r for r in matching_rules(ctx, transaction) if r.auto_post]
     if len(rules) != 1:
         return False
-    y = schema.fiscal_year
-    year = ctx.connection.execute(select(y).where(y.c.year == base.line_date.year)).one_or_none()
-    if (
-        year is None
-        or year.state != "OPEN"
-        or base.line_date.isoformat() < year.book_start_date
-        or transactions.existing_entry_ids(ctx, transaction)
-        or _transfers(ctx, transaction)
-        or _payables(ctx, transaction)
-        or settlements.candidates(ctx, transaction).candidates
-        or settlements.has_open_invoice(ctx, transaction)
-    ):
+    if screening.find_obstacle(ctx, screening.read_facts(ctx), transaction):
         return False
     rule = rules[0]
     accounts = {a.code for a in masters.list_accounts(ctx).items if a.is_active}
@@ -468,7 +422,9 @@ def auto_post(ctx: Context, transaction_id: str) -> bool:
 def _post_by_rule(
     ctx: Context, transaction: transactions.Transaction, rule: masters.PostingRule
 ) -> str:
-    lines = _lines(ctx, transaction, rule.account_code, rule.partner_id, rule.tax_category_code)
+    lines = posting_lines(
+        ctx, transaction, rule.account_code, rule.partner_id, rule.tax_category_code
+    )
     return journal.post(
         Context(ctx.connection, f"rule:{rule.id}"),
         journal.EntryContent(

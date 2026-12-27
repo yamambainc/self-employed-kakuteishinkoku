@@ -2,7 +2,7 @@
 notes:
   basic_deduction: 本人の合計所得金額で決まる
   blue_special_deduction: 記帳と提出の方法と、電子帳簿の種類で決まる
-  consumption_tax_liability_limit: この額を超えると、課税事業者になる
+  consumption_tax_liability_limit: 基準期間は、この額を超えると課税事業者になる。特定期間は、売上高と給与の両方がこの額を超えるとき
   consumption_tax_special_ratio: 売上税額にこの割合を掛けた額を差し引く
   deemed_purchase_ratio: 売上税額に、事業区分ごとの率を掛けた額を差し引く
   dependent_income_limit: この額以下なら、要件に合う
@@ -11,7 +11,7 @@ notes:
   donation_deduction: 寄附金の合計は、総所得金額等にこの割合を掛けた額まで
   earthquake_insurance_deduction: 支払った保険料で決まる
   full_input_credit_condition: 課税売上高がこの額以下で、課税売上割合がこの率以上なら、全額を控除できる
-  high_income_tax_limit: 総所得金額等がこの額を超えると、追加の課税がある
+  high_income_tax_limit: 基準所得金額（総所得金額等と、申告しない配当などの合計）がこの額を超えると、追加の課税がある
   income_tax_payment_rounding: 還付される額は丸めない
   income_tax_rate: 1,000 円未満を切り捨てた、課税所得で決まる
   ledger_only_purchase_limit: この額未満の仕入れは、帳簿だけで控除できる
@@ -44,6 +44,10 @@ units:
   loss_carryover_years: 年
   small_asset_special_limit.EMPLOYEES: 人
   used_asset_life.MINIMUM_YEARS: 年
+
+# 端数処理の単位。書かない種類は円
+rounding_units:
+  used_asset_life: 年
 
 # 耐用年数を区分にする種類。数字の後に付ける
 number_keys: [straight_line_rate, declining_balance_rate, old_straight_line_rate]

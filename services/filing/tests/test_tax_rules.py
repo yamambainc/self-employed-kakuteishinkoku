@@ -20,3 +20,5 @@ def test_basis_shows_the_used_value(filled: Any) -> None:
     assert "%" in rate["text"]
     blue = next(r for r in rules if r["code"] == "blue_special_deduction")
     assert "円" in blue["text"]
+    rounding = next(r for r in rules if r["code"] == "taxable_income_rounding")
+    assert rounding["text"] == "1,000 円未満切捨て"
