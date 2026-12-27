@@ -229,7 +229,7 @@ def test_later_year_and_old_previous_closing(
     form = next(f for f in load() if f.report == "income-tax-return")
     monkeypatch.setattr(
         "filing.usecase.reports.find",
-        lambda report, year: next(
+        lambda report, year: tuple(
             f.model_copy(update={"year_to": 9999}) for f in load() if f.report == report
         ),
     )
