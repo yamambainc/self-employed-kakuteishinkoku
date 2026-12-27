@@ -18,6 +18,7 @@
 |---|---|
 | `GET /fiscal-years`、`POST /fiscal-years`、`PATCH /fiscal-years/{year}` | 年分の一覧、作成、廃業した日の変更 |
 | `GET /fiscal-years/{year}/settings`、`PUT` 同じ | 設定の取得、[変更](fiscal-years.md) |
+| `GET /fiscal-years/{year}/settings-check` | [設定と合わないものの検査](fiscal-years.md#get-fiscal-yearsyearsettings-check) |
 | `GET /fiscal-years/{year}/opening-balances`、`PUT` 同じ | 最初の年分の期首残高 |
 | `GET /fiscal-years/{year}/confirmations`、`POST` 同じ | 確認の一覧、登録 |
 | `GET /fiscal-years/{year}/statement-details`、`POST`、`PUT`、`DELETE` | [決算書の内訳](../data-model/statement-details.md) |
@@ -41,7 +42,7 @@
 | `GET /import-sources`、`POST`、`PATCH /import-sources/{id}` | 取込元 |
 | `POST /imports` | [ファイルの取込](imports.md) |
 | `GET /import-sources/{id}/balance-confirmations`、`POST` 同じ | 残高の確認 |
-| `GET /imports`、`GET /imports/{id}` | 取込の履歴 |
+| `GET /imports` | 取込の履歴 |
 | `GET /source-lines` | 明細の検索 |
 | `GET /transactions`、`GET /transactions/{id}` | [取引の検索](transactions.md) |
 | `GET /transactions/{id}/suggestions` | 仕訳の候補 |

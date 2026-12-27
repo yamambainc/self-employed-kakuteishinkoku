@@ -3,6 +3,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { filingApi, unwrap, type FilingSchemas } from '../api/client'
 import { useFilingInputs, useLosses } from '../api/filing-hooks'
 import { useCommand } from '../api/hooks'
+import { ConfirmButton } from '../components/Confirm'
 import { FormDialog, type FieldSpec, type Values } from '../components/FormDialog'
 import { Dialog, ErrorNote, Field, Loading } from '../components/ui'
 import { parseYen, yen } from '../format'
@@ -41,6 +42,31 @@ type Target = { filing_input_id: string } | { loss_carryover_id: string }
 
 const INPUTS = '/api/filing/v1/filing-years/{year}/filing-inputs'
 const RELATION_NAMES = Object.fromEntries(RELATIONS)
+
+/** 削除の前に示す、入力の内容。 */
+function summary(x: Input): string {
+  const yenOf = (label: string, amount: number | null | undefined) =>
+    amount ? `${label} ${yen(amount)} 円` : ''
+  switch (x.type) {
+    case 'OTHER_INCOME':
+      return [
+        x.payer_name,
+        yenOf('収入', x.revenue_amount),
+        yenOf('経費など', x.expense_amount),
+        yenOf('源泉徴収税額', x.withheld_amount),
+      ]
+        .filter(Boolean)
+        .join('　')
+    case 'DEDUCTION':
+      return [deductionName(x), x.payee_name, yenOf('支払った額', x.amount)]
+        .filter(Boolean)
+        .join('　')
+    case 'FAMILY':
+      return [x.name, x.birth_date].join('　')
+    default:
+      return ''
+  }
+}
 
 function useSaveInput() {
   const { year } = useFiling()
@@ -146,6 +172,7 @@ export function InputsTab({ go }: { go: (tab: Tab) => void }) {
   ) => (
     <Actions
       name={title}
+      detail={summary(x)}
       disabled={!isOpen || remove.isPending}
       onEdit={() => edit({ title, type, id, fields, initial: x as unknown as Values })}
       onRemove={() => remove.mutate(id)}
@@ -441,14 +468,17 @@ export function InputsTab({ go }: { go: (tab: Tab) => void }) {
                   </td>
                   <td className="n">
                     {x.source === 'ENTERED' && (
-                      <button
-                        type="button"
-                        className="btn s"
+                      <ConfirmButton
+                        label="取り消す"
+                        name={`${x.origin_year} 年分の${LOSS_KINDS[x.kind]}を取り消す`}
                         disabled={!isOpen || removeLoss.isPending}
-                        onClick={() => removeLoss.mutate(x.id)}
+                        onConfirm={() => removeLoss.mutate(x.id)}
                       >
-                        取り消す
-                      </button>
+                        <b>
+                          {x.origin_year} 年分の{LOSS_KINDS[x.kind]}
+                        </b>
+                        <p>繰り越した額 {yen(x.amount)} 円</p>
+                      </ConfirmButton>
                     )}
                   </td>
                 </tr>
@@ -544,11 +574,14 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function Actions({
   name,
+  detail,
   disabled,
   onEdit,
   onRemove,
 }: {
   name: string
+  /** 消える内容。 */
+  detail: string
   disabled: boolean
   onEdit: () => void
   onRemove: () => void
@@ -564,15 +597,10 @@ function Actions({
       >
         変更
       </button>{' '}
-      <button
-        type="button"
-        className="btn s"
-        aria-label={`${name}を削除`}
-        disabled={disabled}
-        onClick={onRemove}
-      >
-        削除
-      </button>
+      <ConfirmButton label="削除" name={`${name}を削除`} disabled={disabled} onConfirm={onRemove}>
+        <b>{name}</b>
+        {detail && <p>{detail}</p>}
+      </ConfirmButton>
     </>
   )
 }

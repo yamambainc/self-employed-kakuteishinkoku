@@ -12,6 +12,7 @@ import {
   toContent,
   type Draft,
 } from '../components/entry'
+import { Origins } from '../components/Origins'
 import { Dialog, ErrorNote, Loading } from '../components/ui'
 import { KINDS, readable, yen } from '../format'
 import { useYear } from '../year'
@@ -94,6 +95,12 @@ export function TransactionTitle({ transaction: t }: { transaction: Transaction 
           {KINDS[line?.kind_code ?? 'OTHER']}
         </span>
       </div>
+      <div className="sub sm">
+        取込元のファイル　
+        {t.ledger_lines.map((l) => (
+          <Origins key={l.id} origins={l.origins} />
+        ))}
+      </div>
       {t.counterparty && (
         <div className="sub">
           {readable(t.counterparty)}
@@ -135,6 +142,9 @@ function DetailLine({ line }: { line: Schemas['SourceLine'] }) {
       >
         結び付けを取り消す
       </button>
+      <div>
+        <Origins origins={line.origins} />
+      </div>
       <ErrorNote error={unlink.error} />
     </div>
   )
@@ -446,6 +456,13 @@ export function PostingPanel({
                 {transaction.direction === 'IN' ? '私的な入金' : '私的な支出'}
               </button>
             )}
+            {transaction.direction === 'IN' &&
+              !transaction.is_merged &&
+              !transaction.is_card_refund && (
+                <Link className="btn s" to={`/books/settlements?transaction=${transaction.id}`}>
+                  売掛金の消込
+                </Link>
+              )}
             {transaction.is_merged && (
               <button
                 type="button"

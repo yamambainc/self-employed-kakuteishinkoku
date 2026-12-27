@@ -50,6 +50,19 @@ class CalculationProblem(Output):
     target_id: str | None = None
 
 
+class PrivateShare(Output):
+    """家事按分の根拠。同じ割合で分ける仕訳のまとまり。"""
+
+    account_name: str
+    entry_date: date
+    # まとまりの税込の合計と、事業で使う割合、除く家事の分
+    total_amount: int
+    business_num: int
+    business_den: int
+    private_amount: int
+    basis_note: str
+
+
 class AdjustmentPlan(Output):
     year: int
     status: Status
@@ -58,6 +71,8 @@ class AdjustmentPlan(Output):
     entries: list[PlannedEntry]
     registered: list[journal.JournalEntry]
     problems: list[CalculationProblem]
+    # 家事按分だけ
+    shares: list[PrivateShare] = []
 
 
 class ApplyInput(Input):

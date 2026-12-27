@@ -1,8 +1,15 @@
 import { useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 
 import { api, unwrap, type Schemas } from '../api/client'
-import { useAccounts, useCommand, useOpening, useYears } from '../api/hooks'
+import {
+  useAccounts,
+  useCommand,
+  useConfirmations,
+  useOpening,
+  useSettingsCheck,
+  useYears,
+} from '../api/hooks'
 import { AccountSelect } from '../components/selects'
 import { ErrorNote, Loading, Tabs } from '../components/ui'
 import { parseYen, yen } from '../format'
@@ -11,7 +18,7 @@ import { AdjustmentsTab } from './Adjustments'
 import { CloseTab } from './Closing'
 import { ConfirmationList } from './Confirmations'
 import { DetailsTab } from './Details'
-import { SettingsFields } from './SettingsForm'
+import { sameSettings, SettingsFields } from './SettingsForm'
 
 type Tab = 'settings' | 'opening' | 'adjustments' | 'details' | 'close'
 
@@ -49,6 +56,11 @@ function SettingsTab() {
   const { year, isOpen, setYear } = useYear()
   const { data } = useYears()
   const [settings, setSettings] = useState(year.settings)
+  const { data: questions } = useConfirmations(year.year)
+  // 写した設定の確認に答えるまで、前の年分と同じ項目に印を付ける
+  const isCopied = questions?.some((x) => x.code === 'COPIED_SETTINGS' && x.answer === null)
+  const previous = data?.items.find((y) => y.year === year.year - 1)?.settings
+  const copied = isCopied && previous ? sameSettings(previous, year.settings) : []
   const save = useCommand((input: Schemas['Settings']) =>
     unwrap(
       api.PUT('/api/books/v1/fiscal-years/{year}/settings', {
@@ -73,7 +85,12 @@ function SettingsTab() {
           <div className="form">
             <span className="lb">帳簿の開始日</span>
             <span>{year.book_start_date}</span>
-            <SettingsFields value={settings} year={year.year} onChange={setSettings} />
+            <SettingsFields
+              value={settings}
+              year={year.year}
+              copied={copied}
+              onChange={setSettings}
+            />
           </div>
           <ErrorNote error={save.error} />
           {save.isSuccess && (
@@ -88,6 +105,7 @@ function SettingsTab() {
           </div>
         </fieldset>
       </form>
+      <Problems />
       <ConfirmationList />
       <ClosedBusiness />
       <h2>次の年分</h2>
@@ -109,6 +127,36 @@ function SettingsTab() {
       </div>
       <ErrorNote error={create.error} />
     </>
+  )
+}
+
+/** 設定と合わない登録と、税制の条件。保存は止めず、直す場所を示す。 */
+function Problems() {
+  const { year, isOpen } = useYear()
+  const { data, error } = useSettingsCheck(year.year)
+  if (!isOpen) return null
+  return (
+    <section aria-label="設定の検査">
+      <ErrorNote error={error} />
+      {(data?.items.length ?? 0) > 0 && (
+        <div className="note wa">
+          <b>設定と合わないものがあります。</b>
+          <ul>
+            {data?.items.map((x) => (
+              <li key={x.code}>
+                {x.name}：{x.message}{' '}
+                {x.link && !x.link.endsWith('tab=settings') && <Link to={x.link}>確認する</Link>}
+              </li>
+            ))}
+          </ul>
+          {(data?.mismatched_entry_count ?? 0) > 0 && (
+            <Link to="/books/journal-entries?mismatched=1">
+              合わない仕訳 {data?.mismatched_entry_count} 件を見る
+            </Link>
+          )}
+        </div>
+      )}
+    </section>
   )
 }
 

@@ -334,6 +334,16 @@ export const useTaxOptions = (year: number) =>
     queryFn: () => unwrap(api.GET('/api/books/v1/tax-options', { params: { query: { year } } })),
   })
 
+/** 年分の設定が、税制の条件や、登録済みのものと合うか。 */
+export const useSettingsCheck = (year: number) =>
+  useQuery({
+    queryKey: ['settings-check', year],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/books/v1/fiscal-years/{year}/settings-check', { params: { path: { year } } }),
+      ),
+  })
+
 export const useConsumptionTax = (year: number) =>
   useQuery({
     queryKey: ['consumption-tax', year],

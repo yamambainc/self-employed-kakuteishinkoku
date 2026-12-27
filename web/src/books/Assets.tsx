@@ -804,6 +804,12 @@ function AssetForm({
               />
               <b>{o.name}</b>
               <span className="sub sm">{o.note ?? NOTES[o.treatment]}</span>
+              {o.treatment === 'SMALL_ASSET_SPECIAL' && (
+                <span className="sub sm">
+                  ほかの資産の合計 {yen(options.data.special_used_amount)} 円 / 限度額{' '}
+                  {yen(options.data.special_limit_amount)} 円
+                </span>
+              )}
               {treatment === o.treatment && isRegular && (
                 <>
                   <span className="lb">耐用年数</span>

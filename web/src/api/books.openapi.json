@@ -3342,6 +3342,26 @@
             }
           },
           {
+            "name": "mismatched_year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2100,
+                  "minimum": 2000
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "この年分の設定と合わない仕訳だけにする",
+              "title": "Mismatched Year"
+            },
+            "description": "この年分の設定と合わない仕訳だけにする"
+          },
+          {
             "name": "cursor",
             "in": "query",
             "required": false,
@@ -7122,6 +7142,76 @@
         }
       }
     },
+    "/api/books/v1/fiscal-years/{year}/settings-check": {
+      "get": {
+        "tags": [
+          "締め"
+        ],
+        "summary": "年分の設定と合わないものの検査",
+        "operationId": "checkFiscalYearSettings",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsCheck"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/books/v1/fiscal-years/{year}/statement-details": {
       "get": {
         "tags": [
@@ -9249,6 +9339,14 @@
             },
             "type": "array",
             "title": "Problems"
+          },
+          "shares": {
+            "items": {
+              "$ref": "#/components/schemas/PrivateShare"
+            },
+            "type": "array",
+            "title": "Shares",
+            "default": []
           }
         },
         "additionalProperties": false,
@@ -13629,6 +13727,13 @@
               }
             ],
             "title": "Approval No"
+          },
+          "origins": {
+            "items": {
+              "$ref": "#/components/schemas/LineOrigin"
+            },
+            "type": "array",
+            "title": "Origins"
           }
         },
         "additionalProperties": false,
@@ -13645,7 +13750,8 @@
           "kind_code",
           "counterparty",
           "description",
-          "approval_no"
+          "approval_no",
+          "origins"
         ],
         "title": "LedgerLine",
         "description": "口座やカードの明細。取引の日付と金額の根拠になる。"
@@ -15284,6 +15390,52 @@
         "type": "object",
         "title": "PostingRulePatch"
       },
+      "PrivateShare": {
+        "properties": {
+          "account_name": {
+            "type": "string",
+            "title": "Account Name"
+          },
+          "entry_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Entry Date"
+          },
+          "total_amount": {
+            "type": "integer",
+            "title": "Total Amount"
+          },
+          "business_num": {
+            "type": "integer",
+            "title": "Business Num"
+          },
+          "business_den": {
+            "type": "integer",
+            "title": "Business Den"
+          },
+          "private_amount": {
+            "type": "integer",
+            "title": "Private Amount"
+          },
+          "basis_note": {
+            "type": "string",
+            "title": "Basis Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_name",
+          "entry_date",
+          "total_amount",
+          "business_num",
+          "business_den",
+          "private_amount",
+          "basis_note"
+        ],
+        "title": "PrivateShare",
+        "description": "家事按分の根拠。同じ割合で分ける仕訳のまとまり。"
+      },
       "ProfessionalFeeInput": {
         "properties": {
           "kind": {
@@ -15873,6 +16025,34 @@
           "consumption_tax_method"
         ],
         "title": "Settings"
+      },
+      "SettingsCheck": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CheckItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "mismatched_entry_count": {
+            "type": "integer",
+            "title": "Mismatched Entry Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "year",
+          "items",
+          "mismatched_entry_count"
+        ],
+        "title": "SettingsCheck",
+        "description": "年分の設定が、税制の条件や、登録済みのものと合うか。"
       },
       "Settlement": {
         "properties": {

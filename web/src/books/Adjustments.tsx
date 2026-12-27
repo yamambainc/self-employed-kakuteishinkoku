@@ -1,10 +1,17 @@
 import { Link } from 'react-router'
 
 import { api, unwrap, type Schemas } from '../api/client'
-import { useAccounts, useAdjustment, useCommand, type AdjustmentKind } from '../api/hooks'
+import {
+  useAccounts,
+  useAdjustment,
+  useCommand,
+  useDepreciation,
+  type AdjustmentKind,
+} from '../api/hooks'
 import { ErrorNote, Loading } from '../components/ui'
-import { yen } from '../format'
+import { percent, yen } from '../format'
 import { useYear } from '../year'
+import { Steps } from './Assets'
 import { ConsumptionTax } from './ConsumptionTax'
 
 const STATUS = {
@@ -87,6 +94,8 @@ export function Card({
         </div>
       ))}
       {data && data.entries.length > 0 && <PlannedTable entries={data.entries} />}
+      {data && data.shares.length > 0 && <Shares shares={data.shares} />}
+      {kind === 'depreciation' && <DepreciationSteps />}
       {data && data.status === 'CURRENT' && data.registered.length > 0 && (
         <p className="sub sm">
           登録した仕訳：
@@ -118,6 +127,57 @@ export function Card({
         </div>
       )}
     </section>
+  )
+}
+
+/** 家事按分の、まとまりごとの額と割合。 */
+function Shares({ shares }: { shares: Schemas['PrivateShare'][] }) {
+  return (
+    <details>
+      <summary>計算の根拠</summary>
+      <table aria-label="家事按分の根拠">
+        <thead>
+          <tr>
+            <th>科目</th>
+            <th className="n">対象の合計</th>
+            <th className="n">事業の割合</th>
+            <th className="n">除く家事の分</th>
+            <th>割合の根拠</th>
+          </tr>
+        </thead>
+        <tbody>
+          {shares.map((x, i) => (
+            <tr key={i}>
+              <td>{x.account_name}</td>
+              <td className="n">{yen(x.total_amount)}</td>
+              <td className="n">{percent(x)}</td>
+              <td className="n">{yen(x.private_amount)}</td>
+              <td>{x.basis_note}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="sub sm">事業の分は、1 円未満を切り捨てます。</p>
+    </details>
+  )
+}
+
+/** 資産ごとの、償却の計算の段階。 */
+function DepreciationSteps() {
+  const { year } = useYear()
+  const { data } = useDepreciation(year.year)
+  const items = data?.items.filter((x) => x.result.steps.length > 0) ?? []
+  if (items.length === 0) return null
+  return (
+    <details>
+      <summary>計算の根拠</summary>
+      {items.map((x) => (
+        <section key={x.asset.id} aria-label={`${x.asset.name}の根拠`}>
+          <h3>{x.asset.name}</h3>
+          <Steps steps={x.result.steps} />
+        </section>
+      ))}
+    </details>
   )
 }
 

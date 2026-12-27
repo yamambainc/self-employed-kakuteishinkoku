@@ -18,6 +18,14 @@ const FIGURES = [
   ['withheld_amount', '源泉徴収税額'],
 ] as const
 
+/** 決算の金額のもとを見る、決算の画面。今の帳簿の金額を示す。 */
+const REPORTS = {
+  revenue_amount: '/books/reports?tab=income',
+  expense_amount: '/books/reports?tab=income',
+  income_before_deductions_amount: '/books/reports?tab=income',
+  withheld_amount: '/books/invoices?tab=all',
+} as const
+
 export const settingNames = (x: Closing): string =>
   [
     x.return_type === 'BLUE' ? '青色' : '白色',
@@ -211,7 +219,7 @@ function Comparison({ before, next }: { before: Closing | null; next: Closing | 
             <td>{label}</td>
             {shown.map((x) => (
               <td key={x.id} className="n">
-                {yen(x.figures[key])}
+                <Link to={REPORTS[key]}>{yen(x.figures[key])}</Link>
               </td>
             ))}
             {both && <td className="n">{yen(next.figures[key] - before.figures[key])}</td>}

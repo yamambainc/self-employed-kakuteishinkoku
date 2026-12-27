@@ -299,3 +299,38 @@ def test_past_sales_need_every_transaction_to_be_posted(api: Api, source: Any) -
     assert api.get(path)["base_period_sales_amount"] == 10_000_001
     api.upload((SYNTHETIC / "gmo_aozora_2026-04_05.csv").read_bytes())
     assert api.get(path)["base_period_sales_amount"] is None
+
+
+def test_settings_check_lists_the_entries_to_correct(api: Api) -> None:
+    """設定の保存は止めず、合わない理由と、直す仕訳を示す。"""
+    _books(api)
+    path = f"{YEAR}/settings-check"
+    assert api.get(path) == {"year": 2026, "items": [], "mismatched_entry_count": 0}
+    api.put(f"{YEAR}/settings", EXCLUDED)
+    found = api.get(path)
+    assert [x["code"] for x in found["items"]] == ["tax_lines_mismatch"]
+    assert found["mismatched_entry_count"] == 2
+    listed = api.get("/journal-entries", mismatched_year=2026)
+    assert listed["total"] == 2
+    # 訂正して登録し直すと、一覧から消える
+    entry = listed["items"][0]
+    lines = [
+        {"side": x["side"], "account_code": x["account_code"], "amount": x["amount"]}
+        for x in entry["lines"]
+    ]
+    body = {
+        "reason": "経理方式の変更",
+        "entry": {"entry_date": entry["entry_date"], "lines": lines},
+    }
+    api.post(f"/journal-entries/{entry['id']}/correct", body)
+    assert api.get("/journal-entries", mismatched_year=2026)["total"] == 1
+
+
+def test_settings_check_explains_the_conditions(api: Api) -> None:
+    _enter(api, "family_employee_salaries", "cash", 100_000)
+    blue = {**SETTINGS, "base_period_sales_amount": 10_000_001}
+    api.put(f"{YEAR}/settings", {**blue, "return_type": "WHITE"})
+    found = {x["code"]: x["message"] for x in api.get(f"{YEAR}/settings-check")["items"]}
+    assert found["unusable_report_line"] == "専従者給与"
+    assert "課税事業者になる条件" in found["tax_liability_suspected"]
+    assert api.get("/journal-entries", mismatched_year=2026)["total"] == 1

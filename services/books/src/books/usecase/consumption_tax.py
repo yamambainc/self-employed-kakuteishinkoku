@@ -344,13 +344,13 @@ def remaining_balances(ctx: Context, year: FiscalYear) -> list[str]:
     return [f"{a.name} {abs(current[a.code]):,} 円" for a in found if current.get(a.code)]
 
 
-def unmatched_entries(ctx: Context, year: FiscalYear) -> int:
-    """経理方式と、消費税の行の分け方が合わない仕訳の数。経理方式を変えた後に残る。"""
+def unmatched_entries(ctx: Context, year: FiscalYear) -> set[str]:
+    """経理方式と、消費税の行の分け方が合わない仕訳。経理方式を変えた後に残る。"""
     x, t, e = schema.posted_line, schema.tax_category, schema.journal_entry
     undone = e.alias()
     s, periods = year.settings, taxable_periods(ctx)
     is_excluded = s.tax_accounting == "EXCLUDED"
-    found = set()
+    found: set[str] = set()
     for r in ctx.connection.execute(
         select(x, t.c.side.label("tax_side"))
         .join(t, t.c.code == x.c.tax_category_code)
@@ -374,7 +374,7 @@ def unmatched_entries(ctx: Context, year: FiscalYear) -> int:
         # 控除の割合が小さく、分ける額が 0 円になる行は、分けていなくてよい
         if is_split != should and not (should and r.invoice_status == "TRANSITIONAL"):
             found.add(r.entry_id)
-    return len(found)
+    return found
 
 
 # 棚卸資産の調整

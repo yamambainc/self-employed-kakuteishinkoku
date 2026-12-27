@@ -91,6 +91,17 @@ test('明細を取り込む', async () => {
   expect(saved.equals(readFileSync(statement('gmo_aozora_2026-04.csv')))).toBe(true)
 })
 
+test('明細の元のファイルと行を示し、請求の候補が無い入金からも消込に進む', async () => {
+  await menu(page, '取引の仕訳')
+  await row(page, /(?<!△ )98,790/)
+    .first()
+    .click()
+  await expect(page.getByText(/入金 98,790 円/)).toBeVisible()
+  await expect(page.locator('main')).toContainText(/\.csv の \d+ 行目/)
+  await page.getByRole('link', { name: '売掛金の消込' }).click()
+  await expect(page.getByRole('heading', { name: '売掛金の消込' })).toBeVisible()
+})
+
 test('証憑を登録し、候補から仕訳する', async () => {
   await menu(page, '証憑')
   await page

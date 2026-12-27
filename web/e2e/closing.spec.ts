@@ -256,6 +256,10 @@ test('決算の仕訳と、内訳と、確認を済ませる', async () => {
   await page.getByRole('tab', { name: '2 決算の仕訳' }).click()
   for (const name of ['2. 減価償却', '3. 家事按分']) {
     const card = page.getByRole('region', { name })
+    await card.getByText('計算の根拠').click()
+    await expect(
+      card.getByText(name === '3. 家事按分' ? '割合の根拠' : /定額法/).first(),
+    ).toBeVisible()
     await card.getByRole('button', { name: '登録する' }).click()
     await expect(card).toContainText('登録済み')
   }

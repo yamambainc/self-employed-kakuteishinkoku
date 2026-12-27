@@ -94,6 +94,59 @@ class ReopenResult(Output):
     message: str
 
 
+# 設定と合わない仕訳の一覧
+_MISMATCHED = "/books/journal-entries?mismatched=1"
+
+
+class SettingsCheck(Output):
+    """年分の設定が、税制の条件や、登録済みのものと合うか。"""
+
+    year: int
+    # 合わないものと、判定できないもの。無ければ空
+    items: list[CheckItem]
+    # 直す仕訳の数
+    mismatched_entry_count: int
+
+
+def check_settings(ctx: Context, year: int) -> SettingsCheck:
+    """締めの前の検査のうち、設定を直したときに見るもの。"""
+    fiscal_year = get_year(ctx, year)
+    found = Checks()
+    _settings(ctx, fiscal_year, found)
+    _unusable(ctx, fiscal_year, found)
+    link = f"/books/years/{year}?tab=adjustments"
+    _consumption_tax_entries(ctx, fiscal_year, found, link)
+    _liability(ctx, fiscal_year, found)
+    return SettingsCheck(
+        year=year,
+        items=[x for x in found.items if x.status != "OK"],
+        mismatched_entry_count=len(mismatched_entries(ctx, year)),
+    )
+
+
+def mismatched_entries(ctx: Context, year: int) -> set[str]:
+    """申告の種類で使えない科目か、経理方式と違う分け方の、直す仕訳。"""
+    fiscal_year = get_year(ctx, year)
+    accounts = balances.load_accounts(ctx)
+    unusable = [
+        code
+        for code, x in accounts.items()
+        if contract.destination(x.report_line, fiscal_year.settings.return_type) is None
+    ]
+    x, undone = schema.posted_line, schema.journal_entry.alias()
+    found = ctx.connection.execute(
+        select(x.c.entry_id)
+        .outerjoin(undone, undone.c.reverses_entry_id == x.c.entry_id)
+        .where(
+            x.c.year == year,
+            x.c.kind.in_(("NORMAL", "ADJUSTMENT")),
+            x.c.account_code.in_(unusable),
+            undone.c.id.is_(None),
+        )
+    ).scalars()
+    return {*found, *consumption_tax.unmatched_entries(ctx, fiscal_year)}
+
+
 # 締めの前の検査
 
 
@@ -110,6 +163,7 @@ def check(ctx: Context, year: int, missing_files: Callable[[], int] | None = Non
         _allowance,
         _balance,
         _details,
+        _unusable,
         _report_lines,
         _settings,
         _confirmations,
@@ -276,13 +330,13 @@ def _consumption_tax_entries(ctx: Context, year: FiscalYear, found: Checks, link
         link,
         passed="要りません",
     )
-    count = consumption_tax.unmatched_entries(ctx, year)
+    count = len(consumption_tax.unmatched_entries(ctx, year))
     found.add(
         "tax_lines_mismatch",
         "経理方式と仕訳の消費税の行",
         count,
         f"{count} 件の仕訳が、年分の設定の経理方式と合いません。訂正して登録し直してください",
-        "/books/journal-entries",
+        _MISMATCHED,
         passed="合っています",
     )
     # 登録や作り直しで 0 になるものは、上の項目で示す
@@ -421,16 +475,19 @@ def unusable_lines(ctx: Context, year: FiscalYear) -> list[str]:
     ]
 
 
-def _report_lines(ctx: Context, year: FiscalYear, found: Checks) -> None:
+def _unusable(ctx: Context, year: FiscalYear, found: Checks) -> None:
     unusable = unusable_lines(ctx, year)
     found.add(
         "unusable_report_line",
         "申告の種類で使えない科目",
         len(unusable),
         "、".join(unusable),
-        "/books/journal-entries",
+        _MISMATCHED,
         passed="ありません",
     )
+
+
+def _report_lines(ctx: Context, year: FiscalYear, found: Checks) -> None:
     accounts = balances.load_accounts(ctx)
     opening = balances.openings(ctx)[year.year]
     current = balances.at(ctx, date(year.year, 12, 31), opening)

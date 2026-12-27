@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 
 import { api, unwrap, type Schemas } from '../api/client'
 import { useCommand, useConsumptionTax, useInventoryAdjustments } from '../api/hooks'
+import { ConfirmButton } from '../components/Confirm'
 import { UsedRule } from '../components/TaxRules'
 import { ErrorNote, Loading } from '../components/ui'
 import { parseYen, yen } from '../format'
@@ -197,14 +198,17 @@ function Inventory() {
                 <td>{x.purchased_on} に仕入れ</td>
                 <td className="n">{yen(x.cost_amount)}</td>
                 <td>
-                  <button
-                    type="button"
+                  <ConfirmButton
+                    label="削除"
                     className="link sm"
                     disabled={!isOpen || remove.isPending}
-                    onClick={() => remove.mutate(x.id)}
+                    onConfirm={() => remove.mutate(x.id)}
                   >
-                    削除
-                  </button>
+                    <b>{x.description}</b>
+                    <p>
+                      {KINDS[x.kind]}　{yen(x.cost_amount)} 円
+                    </p>
+                  </ConfirmButton>
                 </td>
               </tr>
             ))}
