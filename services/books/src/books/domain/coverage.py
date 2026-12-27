@@ -19,6 +19,9 @@ class Coverage:
     period_to: date
     exported_on: date
     opening_amount: int | None
+    closing_amount: int | None = None
+    # 期間がファイルに入っているか。無ければ、最初と最後の明細の日を期間としている
+    has_period: bool = True
 
     @property
     def complete_to(self) -> date:
@@ -75,7 +78,39 @@ def balance_after(
         if c.is_complete(day) and c.opening_amount is not None:
             moved = sum(t for d, t in daily_totals.items() if c.period_from <= d <= day)
             return c.opening_amount + moved
+        if c.is_complete(day) and c.closing_amount is not None:
+            # bridged が補った、明細の無い間
+            return c.closing_amount
     return None
+
+
+def bridged(coverages: Sequence[Coverage]) -> list[Coverage]:
+    """期間の入っていない形式で、明細の無かった間を、残高のつながりで補う。
+
+    前のファイルの最後の残高と、次のファイルの最初の残高が同じなら、間に明細は無かったとみなす。
+    食い違いの検出には使わない。その間の明細が、本当に無いと確かめたわけではないため。
+    """
+    ordered = sorted(coverages, key=lambda c: (c.period_from, c.period_to))
+    found = list(coverages)
+    for i, before in enumerate(ordered[:-1]):
+        after = min(
+            (c for c in ordered[i + 1 :] if c.period_to > before.period_to),
+            key=lambda c: c.period_from,
+            default=None,
+        )
+        if (
+            after is None
+            or (before.has_period and after.has_period)
+            or before.closing_amount is None
+            or before.closing_amount != after.opening_amount
+            or after.period_from <= before.complete_to + DAY
+        ):
+            continue
+        start = before.complete_to + DAY
+        found.append(
+            Coverage(start, after.period_from - DAY, after.period_from, None, before.closing_amount)
+        )
+    return found
 
 
 def missing_periods(

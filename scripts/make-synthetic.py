@@ -2,6 +2,7 @@
 
 import csv
 import io
+import unicodedata
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -56,6 +57,70 @@ MAY: Sequence[Row] = (
 # 4 月 15 日の出金の、移動先の口座
 SAVINGS: Sequence[Row] = (("080415", "1", "18", 12000, ""),)
 OPENING = 1_000_000
+
+
+# 通常の CSV とデビットの利用明細。カードの支払いの、日付と金額ごとの店名と承認番号
+CARD = {
+    ("080410", 5500): [("カクウ　ブング", "100001")],
+    ("080410", 3300): [("KAKU *BOOKS", "100002"), ("KAKU *BOOKS", "100003")],
+    ("080507", 4320): [("KAKU CLOUD", "100004")],
+}
+CSV_HEADER = ("日付", "摘要", "入金金額", "出金金額", "残高", "メモ")
+DEBIT_HEADER = (
+    "利用日",
+    "利用内容",
+    "金額",
+    "現地通貨(額)",
+    "通貨コード",
+    "円換算レート",
+    "ATM手数料",
+    "承認番号",
+    "ステータス",
+)
+
+
+def _table(header: Sequence[str], rows: Sequence[Sequence[str]]) -> bytes:
+    out = io.StringIO()
+    writer = csv.writer(out, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
+    writer.writerows([header, *rows])
+    return out.getvalue().encode("cp932")
+
+
+def _day(day: str) -> str:
+    return f"{2018 + int(day[:2])}{day[2:]}"
+
+
+def plain_csv(opening: int, rows: Sequence[Row]) -> bytes:
+    """全銀協形式と同じ明細の、通常の CSV。新しい順に並べる。"""
+    shops = {key: list(value) for key, value in CARD.items()}
+    balance = opening
+    found = []
+    for day, direction, kind, amount, name in rows:
+        balance += amount if direction == "1" else -amount
+        if (day, amount) in shops:
+            shop, approval = shops[day, amount].pop(0)
+            abroad = "　海外" if shop == "KAKU CLOUD" else ""
+            text = f"Visaデビット利用{abroad} {shop} 承認番号：{approval} TID：{'0' * 15}"
+        elif kind == "11":
+            text = f"振込 {unicodedata.normalize('NFKC', name)}"
+        else:
+            text = "口座振替" if name else "普通預金"
+        amounts = (str(amount), "") if direction == "1" else ("", str(amount))
+        found.append((_day(day), text, *amounts, str(balance), ""))
+    return _table(CSV_HEADER, found[::-1])
+
+
+def debit_csv() -> bytes:
+    """デビットの利用明細。1 件は、銀行の明細より 1 日早い。"""
+    rows = []
+    for (day, amount), shops in CARD.items():
+        for shop, approval in shops:
+            used = f"{int(day) - 1:06}" if shop == "KAKU CLOUD" else day
+            foreign = (
+                ("28.80", "USD", "150.00") if shop == "KAKU CLOUD" else (f"{amount}.0", "", "")
+            )
+            rows.append((_day(used), shop, str(amount), *foreign, "", approval, "確定済"))
+    return _table(DEBIT_HEADER, rows)
 
 
 def _year() -> Sequence[Row]:
@@ -115,6 +180,8 @@ def main() -> None:
             ("080401", "080531"), "080601", OPENING, (*APRIL, *MAY)
         ),
         "gmo_aozora_2026_year.csv": zengin(("080101", "081231"), "090101", OPENING, _year()),
+        "gmo_aozora_csv_2026-04_05.csv": plain_csv(OPENING, (*APRIL, *MAY)),
+        "gmo_aozora_debit_2026-04_05.csv": debit_csv(),
         "gmo_aozora_savings_2026-04.csv": zengin(
             ("080401", "080430"), "080501", OPENING, SAVINGS, account="3333333"
         ),

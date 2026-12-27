@@ -11526,9 +11526,21 @@
             "type": "integer",
             "title": "Duplicate Count"
           },
+          "filled_count": {
+            "type": "integer",
+            "title": "Filled Count"
+          },
           "auto_posted_count": {
             "type": "integer",
             "title": "Auto Posted Count"
+          },
+          "auto_linked_count": {
+            "type": "integer",
+            "title": "Auto Linked Count"
+          },
+          "pending_count": {
+            "type": "integer",
+            "title": "Pending Count"
           },
           "before_booking_count": {
             "type": "integer",
@@ -11554,7 +11566,10 @@
           "checks",
           "new_count",
           "duplicate_count",
+          "filled_count",
           "auto_posted_count",
+          "auto_linked_count",
+          "pending_count",
           "before_booking_count",
           "missing_periods"
         ],
@@ -12800,6 +12815,17 @@
               }
             ],
             "title": "Description"
+          },
+          "approval_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval No"
           }
         },
         "additionalProperties": false,
@@ -12815,7 +12841,8 @@
           "amount",
           "kind_code",
           "counterparty",
-          "description"
+          "description",
+          "approval_no"
         ],
         "title": "LedgerLine",
         "description": "口座やカードの明細。取引の日付と金額の根拠になる。"
@@ -13836,6 +13863,17 @@
             "maxItems": 50,
             "title": "Acknowledged Entry Ids",
             "default": []
+          },
+          "related_transaction_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Related Transaction Id"
           }
         },
         "additionalProperties": false,
@@ -14434,6 +14472,55 @@
           "items"
         ],
         "title": "ReceiptList"
+      },
+      "RelatedTransaction": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "line_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Line Date"
+          },
+          "amount": {
+            "type": "integer",
+            "title": "Amount"
+          },
+          "counterparty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counterparty"
+          },
+          "entry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EntryRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "line_date",
+          "amount",
+          "counterparty",
+          "entry"
+        ],
+        "title": "RelatedTransaction",
+        "description": "返金の、元の支払い。"
       },
       "RentInput": {
         "properties": {
@@ -15294,6 +15381,43 @@
             ],
             "title": "Description"
           },
+          "approval_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval No"
+          },
+          "original_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Amount"
+          },
+          "original_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Currency"
+          },
+          "is_pending": {
+            "type": "boolean",
+            "title": "Is Pending"
+          },
           "transaction_id": {
             "anyOf": [
               {
@@ -15304,6 +15428,10 @@
               }
             ],
             "title": "Transaction Id"
+          },
+          "is_auto_linked": {
+            "type": "boolean",
+            "title": "Is Auto Linked"
           },
           "excluded_reason": {
             "anyOf": [
@@ -15338,7 +15466,12 @@
           "kind_code",
           "counterparty",
           "description",
+          "approval_no",
+          "original_amount",
+          "original_currency",
+          "is_pending",
           "transaction_id",
+          "is_auto_linked",
           "excluded_reason",
           "origins"
         ],
@@ -15524,6 +15657,35 @@
               }
             ],
             "title": "Settles Line Id"
+          },
+          "tax_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Date"
+          },
+          "invoice_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "QUALIFIED",
+                  "LEDGER_ONLY",
+                  "TRANSITIONAL",
+                  "NONE"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Status"
           }
         },
         "additionalProperties": false,
@@ -15540,6 +15702,7 @@
           "reason": {
             "type": "string",
             "enum": [
+              "REFUND",
               "TRANSFER",
               "SETTLEMENT",
               "PAYMENT",
@@ -15616,6 +15779,17 @@
               }
             ],
             "title": "Accrual Entry Id"
+          },
+          "related_transaction_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Related Transaction Id"
           }
         },
         "additionalProperties": false,
@@ -15805,6 +15979,20 @@
           "is_merged": {
             "type": "boolean",
             "title": "Is Merged"
+          },
+          "is_card_refund": {
+            "type": "boolean",
+            "title": "Is Card Refund"
+          },
+          "related": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RelatedTransaction"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -15821,7 +16009,9 @@
           "entry_accounts",
           "ledger_lines",
           "detail_lines",
-          "is_merged"
+          "is_merged",
+          "is_card_refund",
+          "related"
         ],
         "title": "Transaction"
       },

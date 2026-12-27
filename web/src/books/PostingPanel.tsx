@@ -22,6 +22,7 @@ type Transaction = Schemas['Transaction']
 type Suggestion = Schemas['Suggestion']
 
 const REASONS = {
+  REFUND: '返金',
   TRANSFER: '口座間の移動',
   SETTLEMENT: '売掛金',
   PAYMENT: '未払金などの支払い',
@@ -63,6 +64,8 @@ function fromSuggestion(t: Transaction, s: Suggestion): Draft {
         partner: l.partner_id ?? '',
         tax: l.tax_category_code ?? '',
         settles: l.settles_line_id ?? '',
+        taxDate: l.tax_date ?? '',
+        invoice: l.invoice_status ?? '',
       }),
     )
   const empty = base.lines
@@ -91,7 +94,20 @@ export function TransactionTitle({ transaction: t }: { transaction: Transaction 
           {KINDS[line?.kind_code ?? 'OTHER']}
         </span>
       </div>
-      {t.counterparty && <div className="sub">{readable(t.counterparty)}</div>}
+      {t.counterparty && (
+        <div className="sub">
+          {readable(t.counterparty)}
+          {t.description &&
+            t.description !== t.counterparty &&
+            `　${readable(t.description) ?? ''}`}
+        </div>
+      )}
+      {t.related && (
+        <div className="sub sm">
+          元の支払い　{t.related.line_date}　{readable(t.related.counterparty)}　
+          {yen(t.related.amount)} 円
+        </div>
+      )}
       {t.detail_lines.map((d) => (
         <DetailLine key={d.id} line={d} />
       ))}
@@ -110,7 +126,7 @@ function DetailLine({ line }: { line: Schemas['SourceLine'] }) {
   return (
     <div className="sub sm">
       利用明細　{line.line_date}　{readable(line.counterparty ?? line.description)}　
-      {yen(line.amount)} 円{' '}
+      {yen(line.amount)} 円 {line.is_auto_linked && <span className="tag">自動で結び付け</span>}{' '}
       <button
         type="button"
         className="link"
@@ -210,6 +226,9 @@ export function PostingPanel({
       body: {
         entry: toContent(draft),
         acknowledged_entry_ids: [...existing.map((e) => e.id), ...(notPayment ? payables : [])],
+        ...(chosen?.related_transaction_id && {
+          related_transaction_id: chosen.related_transaction_id,
+        }),
       },
     })
   }
@@ -254,6 +273,11 @@ export function PostingPanel({
       {!data && !loadError && <Loading />}
       {data && existing.length === 0 && suggestions.length === 0 && (
         <p className="sub sm">候補はありません。科目を選んでください。</p>
+      )}
+      {transaction.is_card_refund && (
+        <div className="note wa">
+          カードの支払いの取消や返金です。売上ではありません。元の支払いを選ぶと、その経費を戻す仕訳になります。
+        </div>
       )}
       {existing.length > 0 && (
         <div className="note wa">
