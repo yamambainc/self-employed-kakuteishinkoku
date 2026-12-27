@@ -1345,7 +1345,9 @@ def _disposal_entries(
                 ],
             )
         scrap, _ = split(data.proceeds_amount)
-        loss = calc.retirement_loss(removed, recovered, ratio)
+        # 税抜経理では、廃材の代金に含まれる消費税は、資産の回収にならない
+        scrap_tax = journal.output_tax(ctx, scrap, data.tax_category_code, data.disposed_on)
+        loss = calc.retirement_loss(removed, recovered - scrap_tax, ratio)
         drafts.append(
             (
                 "除却",
@@ -1355,7 +1357,7 @@ def _disposal_entries(
                     line("DEBIT", draw, loss.private_amount),
                     # 廃材を売った額は、消費税の売上として集計する
                     line("CREDIT", asset.account_code, scrap, data.tax_category_code),
-                    line("CREDIT", asset.account_code, removed - scrap),
+                    line("CREDIT", asset.account_code, removed - (scrap - scrap_tax)),
                 ],
             )
         )

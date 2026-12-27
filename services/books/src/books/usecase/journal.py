@@ -3,11 +3,11 @@
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
 from arithmetic import Rounding, tax_included
 from closing_contract import REPORT_LINES
-from pydantic import Field
+from pydantic import Field, model_validator
 from service_platform import paging
 from service_platform.api import Input, Output
 from service_platform.clock import now_utc
@@ -15,18 +15,26 @@ from service_platform.ids import new_id
 from service_platform.problems import conflict, not_found, unprocessable
 from sqlalchemy import ColumnElement, Row, and_, exists, func, or_, select
 
+from books.domain.consumption_tax import split_line
 from books.store import schema, tax
 from books.usecase import liabilities
 from books.usecase.context import Context
+from books.usecase.tax_periods import covers, taxable_periods
 from books.usecase.values import MAX_AMOUNT
-from books.usecase.years import year_closed
+from books.usecase.years import get_year, year_closed
 
 Side = Literal["DEBIT", "CREDIT"]
 InvoiceStatus = Literal["QUALIFIED", "LEDGER_ONLY", "TRANSITIONAL", "NONE"]
 EntryKind = Literal["OPENING", "NORMAL", "ADJUSTMENT", "REVERSAL"]
 AdjustmentType = Literal["DEPRECIATION", "APPORTIONMENT", "CONSUMPTION_TAX"]
 ManagerKind = Literal[
-    "OPENING", "INVOICE", "SETTLEMENT", "ASSET", "DISPOSAL", "DEPRECIATION", "APPORTIONMENT"
+    "OPENING",
+    "INVOICE",
+    "SETTLEMENT",
+    "ASSET",
+    "DISPOSAL",
+    "DEPRECIATION",
+    "APPORTIONMENT",
 ]
 
 OPPOSITE: Mapping[str, Side] = {"DEBIT": "CREDIT", "CREDIT": "DEBIT"}
@@ -76,6 +84,8 @@ class LineInput(Input):
     tax_date: date | None = Field(default=None, strict=False)
     tax_amount: int | None = Field(default=None, ge=0)
     invoice_status: InvoiceStatus | None = None
+    # 課税売上の行だけ。省くと、簡易課税の計算では年分の設定の事業区分を使う
+    simplified_category: str | None = None
     # 負債の支払いの行で、計上したときの仕訳行を指す
     settles_line_id: str | None = None
     memo: str | None = Field(default=None, max_length=200)
@@ -92,6 +102,17 @@ class EntryContent(Input):
 
 class EntryInput(EntryContent):
     kind: Literal["NORMAL", "ADJUSTMENT"] = "NORMAL"
+    # 消費税の精算の仕訳を、利用者が登録するとき
+    adjustment_type: Literal["CONSUMPTION_TAX"] | None = None
+    target_year: int | None = Field(default=None, ge=2000, le=2100)
+
+    @model_validator(mode="after")
+    def _has_target(self) -> Self:
+        if (self.adjustment_type is None) != (self.target_year is None):
+            raise ValueError("精算の仕訳では、計算の対象の年分を指定してください")
+        if self.adjustment_type and self.kind != "ADJUSTMENT":
+            raise ValueError("精算の仕訳は、決算の仕訳として登録してください")
+        return self
 
 
 class CorrectionInput(Input):
@@ -117,6 +138,11 @@ class JournalLine(Output):
     tax_date: date | None
     tax_amount: int | None
     invoice_status: InvoiceStatus | None
+    simplified_category: str | None
+    # 税抜経理の消費税の行で、本体の行の番号
+    tax_parent_line_no: int | None
+    # 分けた消費税の行を足した、税込の額
+    gross_amount: int
     settles_line_id: str | None
     memo: str | None
 
@@ -153,6 +179,9 @@ class JournalEntry(Output):
     entry_no: int
     entry_date: date
     kind: EntryKind
+    # 決算の仕訳の種類と、計算の対象の年分
+    adjustment_type: AdjustmentType | None
+    target_year: int | None
     description: str
     amount: int
     lines: list[JournalLine]
@@ -184,7 +213,14 @@ class CorrectionResult(Output):
 
 
 def create_entry(ctx: Context, data: EntryInput) -> JournalEntry:
-    return get_entry(ctx, post(ctx, data, kind=data.kind))
+    entry_id = post(
+        ctx,
+        data,
+        kind=data.kind,
+        adjustment_type=data.adjustment_type,
+        target_year=data.target_year,
+    )
+    return get_entry(ctx, entry_id)
 
 
 def post(
@@ -195,6 +231,7 @@ def post(
     corrects: str | None = None,
     reason: str | None = None,
     adjustment_type: AdjustmentType | None = None,
+    target_year: int | None = None,
 ) -> str:
     """検査して仕訳を確定し、ID を返す。"""
     lines = _complete(ctx, data, with_tax=kind != "OPENING")
@@ -208,7 +245,7 @@ def post(
         corrects_entry_id=corrects,
         reason=reason,
         adjustment_type=adjustment_type,
-        target_year=data.entry_date.year if adjustment_type else None,
+        target_year=(target_year or data.entry_date.year) if adjustment_type else None,
     )
     link_documents(ctx, entry_id, data.document_ids)
     return entry_id
@@ -267,8 +304,9 @@ def _complete(ctx: Context, data: EntryContent, *, with_tax: bool) -> list[dict[
         raise unprocessable("not_allowed_by_setting", "この年分の設定では使えません", by_setting)
     check_balance(data.lines)
 
-    completed = []
+    completed: list[dict[str, Any]] = []
     undecided: list[tuple[str, str]] = []
+    splitter = _TaxSplitter(ctx, data.entry_date) if with_tax else None
     for i, line in enumerate(data.lines):
         account = accounts[line.account_code]
         code = line.tax_category_code
@@ -276,17 +314,19 @@ def _complete(ctx: Context, data: EntryContent, *, with_tax: bool) -> list[dict[
             code = _default_tax_category(account, line.side)
             if code is None and account.category in ("REVENUE", "EXPENSE"):
                 undecided.append((f"/lines/{i}/tax_category_code", "税区分を選んでください"))
-        completed.append(
-            {
-                "side": line.side,
-                "account_code": line.account_code,
-                "amount": line.amount,
-                "partner_id": line.partner_id,
-                "settles_line_id": line.settles_line_id,
-                "memo": line.memo,
-                **_tax(ctx, i, line, categories[code] if code else None, data.entry_date),
-            }
-        )
+        values = {
+            "side": line.side,
+            "account_code": line.account_code,
+            "amount": line.amount,
+            "partner_id": line.partner_id,
+            "settles_line_id": line.settles_line_id,
+            "memo": line.memo,
+            **_tax(ctx, i, line, categories[code] if code else None, data.entry_date),
+        }
+        child = splitter.split(values, line, categories[code]) if splitter and code else None
+        completed.append(values)
+        if child:
+            completed.append({**child, "tax_parent_line_no": len(completed)})
     if undecided:
         raise unprocessable(
             "tax_category_required",
@@ -294,6 +334,62 @@ def _complete(ctx: Context, data: EntryContent, *, with_tax: bool) -> list[dict[
             undecided,
         )
     return completed
+
+
+class _TaxSplitter:
+    """税抜経理の年分で、税込の行を、本体と消費税の行に分ける。"""
+
+    def __init__(self, ctx: Context, entry_date: date) -> None:
+        self._ctx = ctx
+        self._entry_date = entry_date
+        settings = get_year(ctx, entry_date.year).settings
+        starts = settings.taxable_from
+        self._is_on = (
+            settings.tax_accounting == "EXCLUDED" and starts is not None and entry_date >= starts
+        )
+
+    def split(
+        self, values: dict[str, Any], line: LineInput, category: Row[Any]
+    ) -> dict[str, Any] | None:
+        """values を本体の額に変え、消費税の行を返す。分けない行では None を返す。"""
+        if not self._is_on or category.treatment != "TAXABLE":
+            return None
+        tax_date = line.tax_date or self._entry_date
+        # 免税だった時の取引の返品や貸倒れでは、消費税を動かさない
+        if not covers(taxable_periods(self._ctx), tax_date):
+            return None
+        is_purchase = category.side in ("PURCHASE", "PURCHASE_RETURN")
+        parts = split_line(
+            line.amount,
+            category.rate_kind,
+            tax_date,
+            tax.DatabaseRules(self._ctx.connection),
+            invoice_status=values["invoice_status"] if is_purchase else None,
+            stated_tax=line.tax_amount,
+        )
+        if parts.tax == 0 or parts.net == 0:
+            return None
+        values["amount"] = parts.net
+        role = "INPUT_TAX" if is_purchase else "OUTPUT_TAX"
+        a = schema.account
+        account = self._ctx.connection.execute(
+            select(a.c.code).where(a.c.system_role == role)
+        ).scalar_one()
+        return {
+            "side": line.side,
+            "account_code": account,
+            "amount": parts.tax,
+            "partner_id": line.partner_id,
+        }
+
+
+def output_tax(ctx: Context, amount: int, category_code: str, day: date) -> int:
+    """売上の税込の額のうち、税抜経理で仮受消費税に分ける額。分けない年分では 0。"""
+    t = schema.tax_category
+    category = ctx.connection.execute(select(t).where(t.c.code == category_code)).one()
+    line = LineInput(side="CREDIT", account_code="", amount=amount) if amount else None
+    child = _TaxSplitter(ctx, day).split({}, line, category) if line else None
+    return int(child["amount"]) if child else 0
 
 
 def check_balance(lines: Sequence[LineInput]) -> None:
@@ -326,7 +422,7 @@ def _tax(
     where = f"/lines/{index}"
     given = [
         name
-        for name in ("tax_date", "tax_amount", "invoice_status")
+        for name in ("tax_date", "tax_amount", "invoice_status", "simplified_category")
         if getattr(line, name) is not None
     ]
     if category is None:
@@ -350,7 +446,7 @@ def _tax(
     }
     is_purchase = category.side in ("PURCHASE", "PURCHASE_RETURN")
     if category.treatment != "TAXABLE":
-        extra = [n for n in ("tax_amount", "invoice_status") if n in given]
+        extra = [n for n in ("tax_amount", "invoice_status", "simplified_category") if n in given]
         if extra:
             raise unprocessable(
                 "tax_not_applicable",
@@ -364,6 +460,22 @@ def _tax(
             "仕入でない行に、控除の根拠があります",
             [(f"{where}/invoice_status", "課税仕入の行だけに指定できます")],
         )
+    if line.simplified_category:
+        if category.side not in ("SALE", "SALE_RETURN"):
+            raise unprocessable(
+                "tax_not_applicable",
+                "売上でない行に、簡易課税の事業区分があります",
+                [(f"{where}/simplified_category", "課税売上の行だけに指定できます")],
+            )
+        if line.simplified_category not in tax.simplified_categories(
+            ctx.connection, entry_date.year
+        ):
+            raise unprocessable(
+                "tax_not_applicable",
+                "簡易課税の事業区分が正しくありません",
+                [(f"{where}/simplified_category", "事業区分を選んでください")],
+            )
+        values["simplified_category"] = line.simplified_category
     rate = tax.consumption_rate(ctx.connection, tax_date, category.rate_kind)
     if line.tax_amount is not None and line.tax_amount > line.amount:
         raise unprocessable(
@@ -556,6 +668,7 @@ def load_entries(ctx: Context, ids: Sequence[str]) -> list[JournalEntry]:
             a.c.name.label("account_name"),
             p.c.name.label("partner_name"),
             t.c.name.label("tax_category_name"),
+            x.c.amount.label("gross_amount"),
         )
         .join(a, a.c.code == x.c.account_code)
         .outerjoin(p, p.c.id == x.c.partner_id)
@@ -567,6 +680,10 @@ def load_entries(ctx: Context, ids: Sequence[str]) -> list[JournalEntry]:
         lines[r.entry_id].append(
             JournalLine.model_validate({n: r._mapping[n] for n in JournalLine.model_fields})
         )
+    for found in lines.values():
+        taxes = {n.tax_parent_line_no: n.amount for n in found if n.tax_parent_line_no}
+        for n in found:
+            n.gross_amount += taxes.get(n.line_no, 0)
     related = {i for r in entries.values() for i in (r.reverses_entry_id, r.corrects_entry_id) if i}
     refs = {
         r.id: EntryRef(id=r.id, entry_no=r.entry_no)
@@ -589,6 +706,8 @@ def load_entries(ctx: Context, ids: Sequence[str]) -> list[JournalEntry]:
             entry_no=r.entry_no,
             entry_date=r.entry_date,
             kind=r.kind,
+            adjustment_type=r.adjustment_type,
+            target_year=r.target_year,
             description=r.description,
             amount=sum(x.amount for x in lines[r.id] if x.side == "DEBIT"),
             lines=lines[r.id],
@@ -605,6 +724,15 @@ def load_entries(ctx: Context, ids: Sequence[str]) -> list[JournalEntry]:
             is_changeable=r.kind != "REVERSAL" and r.id not in reversed_by and r.id not in managers,
         )
         for r in (entries[i] for i in ids if i in entries)
+    ]
+
+
+def gross_lines(entry: JournalEntry) -> list[JournalLine]:
+    """入力したときの税込の行。税抜経理で分けた消費税の行を、本体に戻す。"""
+    return [
+        x.model_copy(update={"amount": x.gross_amount})
+        for x in entry.lines
+        if x.tax_parent_line_no is None
     ]
 
 

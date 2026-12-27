@@ -31,6 +31,7 @@ from sqlalchemy import (
     UniqueConstraint,
     column,
     table,
+    text,
 )
 from sqlalchemy.schema import SchemaItem
 
@@ -50,8 +51,11 @@ def _integer(name: str, *items: SchemaItem, nullable: bool = False) -> Column[in
     return Column(name, Integer, *items, nullable=nullable)
 
 
-def _flag(name: str) -> tuple[SchemaItem, ...]:
-    return _integer(name), CheckConstraint(f"{name} IN (0, 1)", name=f"{name}_is_flag")
+def _flag(name: str, *, default: int | None = None) -> tuple[SchemaItem, ...]:
+    """default は、後の版で足した列の、前からある行の値。"""
+    server_default = None if default is None else text(str(default))
+    column = Column(name, Integer, nullable=False, server_default=server_default)
+    return column, CheckConstraint(f"{name} IN (0, 1)", name=f"{name}_is_flag")
 
 
 def _positive(name: str) -> CheckConstraint:
@@ -100,6 +104,13 @@ fiscal_year_setting = _table(
     _text("tax_accounting"),
     _text("invoice_registration_no", nullable=True),
     _text("invoice_registered_on", nullable=True),
+    # 課税事業者選択届出書の効力があるか、免税事業者になれない年か
+    *_flag("has_taxable_election", default=0),
+    *_flag("is_exemption_restricted", default=0),
+    _integer("specified_period_salary_amount", nullable=True),
+    # 税込経理で、納付する消費税をどの年に計上するか
+    Column("tax_accrued_in", Text, nullable=False, server_default="THIS_YEAR"),
+    one_of("tax_accrued_in", ("THIS_YEAR", "NEXT_YEAR")),
     one_of("return_type", ("BLUE", "WHITE")),
     one_of("consumption_tax_method", ("EXEMPT", "SIMPLIFIED", "STANDARD")),
     one_of("tax_accounting", ("INCLUDED", "EXCLUDED")),
@@ -112,6 +123,26 @@ fiscal_year_setting = _table(
     CheckConstraint(
         "consumption_tax_method = 'EXEMPT' OR taxable_from IS NOT NULL", name="taxable_has_start"
     ),
+)
+
+inventory_adjustment = _table(
+    "inventory_adjustment",
+    id_column(),
+    _integer("year", ForeignKey("fiscal_year.year")),
+    # 課税事業者になった日の前日の在庫か、翌年に免税になる年の期末の在庫か
+    _text("kind"),
+    _text("description"),
+    _integer("cost_amount"),
+    _text("rate_kind"),
+    _text("purchased_on"),
+    *_flag("is_transitional"),
+    _text("created_at"),
+    _text("actor"),
+    one_of("kind", ("OPENING", "CLOSING")),
+    one_of("rate_kind", ("STANDARD", "REDUCED_FOOD", "REDUCED_NEWSPAPER")),
+    date_check("purchased_on"),
+    _positive("cost_amount"),
+    Index(None, "year"),
 )
 
 fiscal_year_confirmation = _table(
@@ -952,7 +983,7 @@ TRIGGERS = [
             "year_is_closed",
             f"(SELECT state FROM fiscal_year WHERE year = {row}.year) = 'CLOSED'",
         )
-        for table in ("fiscal_year_confirmation", "statement_detail")
+        for table in ("fiscal_year_confirmation", "statement_detail", "inventory_adjustment")
         for event, row in (("INSERT", "NEW"), ("UPDATE", "OLD"), ("DELETE", "OLD"))
         if not (table == "fiscal_year_confirmation" and event == "DELETE")
     ),
@@ -1135,6 +1166,7 @@ TRIGGERS = [
             fiscal_year_confirmation,
             source_balance_confirmation,
             statement_detail,
+            inventory_adjustment,
             closing_snapshot,
             closing_ledger,
             apportionment_rule,
@@ -1155,8 +1187,11 @@ VIEWS = [
     # base_kind は、反対仕訳では打ち消した仕訳の種類。期首残高と決算の仕訳を見分ける
     "CREATE VIEW posted_line AS SELECT l.*, e.year, e.entry_no, e.entry_date, e.kind, "
     "coalesce(o.kind, e.kind) AS base_kind, e.description, e.posted_at, e.reverses_entry_id, "
-    "CASE l.side WHEN 'DEBIT' THEN l.amount ELSE -l.amount END AS signed_amount "
+    "CASE l.side WHEN 'DEBIT' THEN l.amount ELSE -l.amount END AS signed_amount, "
+    # 税抜経理で分けた消費税の行を足した、税込の額
+    "l.amount + coalesce(t.amount, 0) AS gross_amount "
     "FROM journal_line l JOIN journal_entry e ON e.id = l.entry_id "
+    "LEFT JOIN journal_line t ON t.entry_id = l.entry_id AND t.tax_parent_line_no = l.line_no "
     "LEFT JOIN journal_entry o ON o.id = e.reverses_entry_id WHERE e.state = 'POSTED'",
 ]
 
@@ -1173,4 +1208,5 @@ posted_line = table(
     column("posted_at", Text),
     column("reverses_entry_id", Text),
     column("signed_amount", Integer),
+    column("gross_amount", Integer),
 )
