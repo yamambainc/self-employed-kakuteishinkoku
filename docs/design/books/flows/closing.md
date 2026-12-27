@@ -42,7 +42,9 @@ sequenceDiagram
 - 登録していない減価償却と按分の仕訳
 - [作り直しが必要](#決算の仕訳)な、減価償却、按分、消費税の仕訳
 - 課税事業者の年分で、消費税の仕訳の登録も、[この年分に計上しないことの確認](../calculation/consumption-tax.md#精算の仕訳)も無い
+- 消費税を計算した年分で、精算の仕訳の額と、[計算した額](../snapshot/README.md#作る側の検査)の食い違い
 - 税抜経理の年分で、仮受消費税、仮払消費税、仮払金（中間納付）のどれかの、0 でない残高
+- 少額減価償却資産の特例の、[年間の限度額](../calculation/depreciation.md#少額の資産の判定)の超過
 - 前年に繰り入れた貸倒引当金の、戻し入れの漏れ
 - [限度額](../data-model/statement-details.md#statement_detail)を超える貸倒引当金の繰り入れ
 - 貸借対照表の貸借の不一致
@@ -51,6 +53,7 @@ sequenceDiagram
 - [`report_line` の一覧](../snapshot/statement-items.md#report_line)で、使えず行き先も無い行の残高、または追加用の行に入る数を超えた科目
 - [設定](../data-model/fiscal-year.md#設定で変わるもの)と合わない仕訳
 - [確認](../data-model/fiscal-year.md#fiscal_year_confirmation)のうち、`COPIED_SETTINGS` または `PRIOR_TAXABLE_PERIOD` の未回答
+- `BLUE_RETURN_APPROVAL` または `CONSUMPTION_TAX_NOTICE` への `NO` の答え。設定を直すよう示す
 - 締めていない前の年分
 - 計算に要る税マスタの欠け
 - [データの検査](../data-model/README.md#履歴と検査)で見つかった、仕訳の貸借、参照先、取引と仕訳の対応の誤り
@@ -62,7 +65,7 @@ sequenceDiagram
 - 残高が 0 でない資金移動中の科目
 - 設定の中間納付の額と、帳簿の[中間納付](../calculation/consumption-tax.md#中間納付)の額の差
 - `OTHER_TAXABLE_SALES` の未回答と、「あり」の答え。消費税の計算だけを止めるため
-- `BLUE_RETURN_APPROVAL` と `CONSUMPTION_TAX_NOTICE` の未回答。承認と届出の有無は、金額の計算に使わないため
+- `BLUE_RETURN_APPROVAL` と `CONSUMPTION_TAX_NOTICE` の未回答。承認と届出の有無は、帳簿からは確かめられないため
 - [設定の検査](../data-model/fiscal-year.md#設定の検査)で見つかった、税制の条件に合わない設定
 - 証憑のファイルの欠け、または `objectstore` の停止で有無を確かめられないこと
 
