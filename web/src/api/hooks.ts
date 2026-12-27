@@ -417,13 +417,6 @@ export const useLedger = (query: Query<'/api/books/v1/reports/ledger'>) =>
     queryFn: () => unwrap(api.GET('/api/books/v1/reports/ledger', { params: { query } })),
   })
 
-export const useBackups = (enabled: boolean) =>
-  useQuery({
-    queryKey: ['backups'],
-    enabled,
-    queryFn: async () => (await unwrap(api.GET('/api/books/v1/backups'))).items,
-  })
-
 export const useHealth = () =>
   useQuery({
     queryKey: ['health'],

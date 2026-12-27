@@ -89,6 +89,10 @@ jobs:
         working-directory: web
       - name: 架空の 1 年分を、取込から締めまで通す
         run: npm --prefix web run e2e -- closing.spec.ts
+      - name: 架空の 1 年分の申告を、決算の取込から控えまで通す
+        run: npm --prefix web run e2e -- filing.spec.ts
+      - name: 決算と申告の組を、バックアップから戻す
+        run: scripts/check-pair.sh
       - name: 帳簿が空の状態に戻す
         run: |
           docker compose down --volumes
