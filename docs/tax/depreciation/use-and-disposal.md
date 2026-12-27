@@ -59,7 +59,8 @@
 - 業務の性質上基本的に重要な資産は、10万円未満や一括償却資産でも譲渡所得になる。
 - 譲渡所得の取得費は、売却時の未償却残高とする。
 - 売った年の償却費は、その年の必要経費に入れても、取得費に含めてもよい。
-- 帳簿では、売却額を事業所得の収入や雑収入に入れない。譲渡所得の計算は[総合課税の所得](../other-income/aggregate.md)に従う。
+- 帳簿では、売却益を事業主借、売却損を事業主貸とし、事業所得の収入や経費に入れない。
+- 譲渡所得の計算は[総合課税の譲渡所得](../other-income/aggregate.md#総合課税の譲渡所得)に従う。
 - 消費税の課税事業者は、売却額を課税売上げに含める。
 
-出典：[所得税法施行令 第81条](https://laws.e-gov.go.jp/law/340CO0000000096)、[国税庁 No.1460](https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1460.htm)、[国税庁 令和8年分 青色申告決算書の書き方](https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2026/pdf/037.pdf)
+出典：[所得税法施行令 第81条](https://laws.e-gov.go.jp/law/340CO0000000096)、[国税庁 No.1460](https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1460.htm)、[国税庁 青色申告者のための貸借対照表作成の手引き](https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2026/pdf/046.pdf)、[所得税基本通達 49-54](https://www.nta.go.jp/law/tsutatsu/kihon/shotoku/08/13.htm)

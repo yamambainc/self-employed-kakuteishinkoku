@@ -35,11 +35,23 @@
 
 ## 一覧
 
-### 帳票
+### 申告の流れ
 
-- [所得税青色申告決算書（一般用）](forms/blue-return-statement.md)
-- [収支内訳書（一般用）](forms/income-statement.md)
-- [確定申告書](forms/final-return.md)
+- [申告の全体像](filing/overview.md)：流れ、提出書類、期限、届出
+- [申告書の提出方法](filing/submission.md)：書面、e-Tax、様式とデータの利用条件
+
+### 青色申告と白色申告
+
+- [青色申告特別控除](blue-return/special-deduction.md)
+- [青色申告の帳簿と保存](blue-return/books.md)
+- [電子帳簿と電子取引データの保存](blue-return/electronic-books.md)
+- [白色申告](white-return/rules.md)
+- [青色申告と白色申告の切替](white-return/switching.md)
+
+### 事業所得
+
+- [収入と費用の計上時期と決算整理](business-income/recognition.md)：貸倒れも含む
+- [必要経費と事業主の勘定](business-income/expenses.md)：家事按分、専従者、開業費も含む
 
 ### 減価償却
 
@@ -48,3 +60,38 @@
 - [按分・転用・除却・売却](depreciation/use-and-disposal.md)
 - [償却率表](depreciation/rates.md)
 - [耐用年数](depreciation/useful-lives.md)
+
+### 所得税
+
+- [所得税の計算の流れ](income-tax/calculation.md)：税率、復興特別所得税、防衛特別所得税、予定納税
+- [報酬の源泉徴収](income-tax/withholding.md)
+- [損益通算と純損失の繰越し](income-tax/losses.md)
+- [基礎控除](income-tax/basic-deduction.md)
+- [配偶者・扶養親族などの控除](income-tax/personal-deductions.md)
+- [保険料・医療費・寄附金などの控除](income-tax/insurance-and-other-deductions.md)
+
+### 事業以外の所得
+
+- [総合課税の所得](other-income/aggregate.md)
+- [分離課税の所得](other-income/separate.md)
+
+### 消費税
+
+- [消費税の納税義務](consumption-tax/taxable-status.md)
+- [消費税の税率](consumption-tax/rates.md)
+- [消費税の納付税額の計算](consumption-tax/calculation.md)：2割特例、3割特例も含む
+- [仕入税額控除](consumption-tax/purchase-credit.md)
+- [簡易課税](consumption-tax/simplified.md)
+- [消費税の届出](consumption-tax/elections.md)
+- [消費税の経理方式](consumption-tax/accounting.md)
+
+### 帳票
+
+- [所得税青色申告決算書（一般用）](forms/blue-return-statement.md)
+- [収支内訳書（一般用）](forms/income-statement.md)
+- [確定申告書](forms/final-return.md)
+- [消費税及び地方消費税の確定申告書](forms/consumption-tax-return.md)
+
+### 地方の税と保険料
+
+- [住民税・個人事業税・国民健康保険](local-taxes.md)
