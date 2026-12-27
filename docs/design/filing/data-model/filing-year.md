@@ -41,10 +41,12 @@
 - 列は `year`、`code`（確認の種類）、`answer`、`confirmed_at`、`actor`、`invalidated_at` とする。
 - 次の `code` は、`answer` を `NONE`（なし）、`EXISTS`（あり）とする。
   - `UNSUPPORTED_INCOME`：[対応しない所得](../../../requirements/README.md#対応しないこと)
-  - `UNSUPPORTED_TAX_CREDIT`：配当控除を除く税額控除
+  - `UNSUPPORTED_TAX_CREDIT`：配当控除を除く税額控除と、外貨建ての証券投資信託の[配当控除](../../../tax/other-income/aggregate.md#配当控除)
+  - `UNSUPPORTED_DEDUCTION`：国外に住む親族についての控除
   - `UNSUPPORTED_LOSS`：特定非常災害による繰越期間の延長と、純損失の繰戻しによる還付の請求
 - `UNSUPPORTED_LOSS` は、翌年に繰り越せる損失が生じた年分と、[繰越損失](loss-carryovers.md)の登録がある年分だけで確認する。期限が切れた損失の登録も含む。
   - どちらも繰越額を変えるもので、損失の無い年分には関係しないため。
+- `UNSUPPORTED_DEDUCTION` は、[親族](filing-inputs.md)の登録がある年分だけで確認する。
 - `electronic_books` が `NONE` でないときは、次のことを確認する。
   - 年の最初の記録から、要件を満たして保存していること
   - 届出書を出したこと、または期限までに出すこと
