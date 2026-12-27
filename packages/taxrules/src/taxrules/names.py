@@ -12,6 +12,7 @@ import yaml
 from arithmetic import Ratio, Rounding
 
 from taxrules.codes import RULES
+from taxrules.model import Rule
 from taxrules.source import read_rules
 
 _ROUNDINGS = {Rounding.FLOOR: "切捨て", Rounding.CEIL: "切上げ", Rounding.HALF_UP: "四捨五入"}
@@ -31,8 +32,12 @@ def _of(group: str, code: str, key: str) -> str | None:
 
 
 @cache
+def _rule(code: str) -> Rule:
+    return read_rules([RULES[code]])[0]
+
+
 def rule_name(code: str) -> str:
-    return read_rules([RULES[code]])[0].name
+    return _rule(code).name
 
 
 def note(code: str) -> str | None:
@@ -51,10 +56,12 @@ def row_name(code: str, *keys: str) -> str:
     return "、".join(key_name(code, key) for key in keys if key)
 
 
-def rounding_text(rounding: Rounding | None, unit: int | None) -> str | None:
-    if rounding is None or unit is None:
+def rounding_text(code: str) -> str | None:
+    rule = _rule(code)
+    if rule.rounding is None or rule.rounding_unit is None:
         return None
-    return f"{unit:,} 円未満{_ROUNDINGS[rounding]}"
+    name = _names()["rounding_units"].get(code, "円")
+    return f"{rule.rounding_unit:,} {name}未満{_ROUNDINGS[rule.rounding]}"
 
 
 def value_text(code: str, values: Mapping[str, int | str]) -> str:
@@ -84,16 +91,24 @@ def _rate(ratio: Ratio) -> str:
 
 
 def reference_text(code: str, values: Mapping[str, int | str]) -> str:
-    """計算の根拠に出す、使った値。"""
+    """計算の根拠に出す、使った値。端数処理だけの種類では、その処理。"""
     keys = [str(values[k]) for k in ("key1", "key2") if k in values]
-    parts = [row_name(code, *keys), _band(values), value_text(code, values)]
-    return "　".join(p for p in parts if p)
+    lower, upper = values.get("lower"), values.get("upper")
+    band = band_text(int(lower or 0), None if upper is None else int(upper))
+    parts = [row_name(code, *keys), band, value_text(code, values)]
+    return "　".join(p for p in parts if p) or rounding_text(code) or ""
 
 
-def _band(values: Mapping[str, int | str]) -> str:
-    lower, upper = values.get("lower", 0), values.get("upper")
-    if not lower and upper is None:
-        return ""
-    start = f"{lower:,} 円以上" if lower else ""
-    end = f"{upper:,} 円未満" if upper is not None else ""
-    return " ".join(x for x in (start, end) if x)
+def band_text(lower: int, upper: int | None) -> str:
+    """額の範囲。lower 以上 upper 未満を、国税庁の表に合わせて「超」「以下」でも書く。"""
+    parts = []
+    if lower:
+        parts.append(f"{lower - 1:,} 円超" if _is_after(lower) else f"{lower:,} 円以上")
+    if upper is not None:
+        parts.append(f"{upper - 1:,} 円以下" if _is_after(upper) else f"{upper:,} 円未満")
+    return " ".join(parts)
+
+
+def _is_after(amount: int) -> bool:
+    """「超、以下」の表の境目に、1 円を足した額か。"""
+    return amount > 1 and amount % 10 == 1

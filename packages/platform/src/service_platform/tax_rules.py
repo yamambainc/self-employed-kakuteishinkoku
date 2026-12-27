@@ -23,7 +23,8 @@ class TaxRuleRow(Output):
     key2: str
     # 区分の名前
     name: str
-    # この額以上、この額未満のときの値。上限が無ければ空
+    # この額以上、この額未満のときの値。上限が無ければ空。band は、画面に出す文
+    band: str
     lower_amount: int
     upper_amount: int | None
     amount: int | None
@@ -133,7 +134,7 @@ def _summary(rule: Rule) -> dict[str, Any]:
         "name": rule.name,
         "note": names.note(rule.code),
         "date_basis": rule.date_basis,
-        "rounding_text": names.rounding_text(rule.rounding, rule.rounding_unit),
+        "rounding_text": names.rounding_text(rule.code),
     }
 
 
@@ -158,6 +159,7 @@ def _row(found: RuleSet, row: RuleRow) -> TaxRuleRow:
         key1=row.key1,
         key2=row.key2,
         name=names.row_name(found.code, row.key1, row.key2),
+        band=names.band_text(row.lower, row.upper),
         lower_amount=row.lower,
         upper_amount=row.upper,
         amount=row.amount,

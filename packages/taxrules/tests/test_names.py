@@ -4,7 +4,6 @@ from importlib.resources import files
 
 import pytest
 import yaml
-from arithmetic import Rounding
 from taxrules import names, read_rules
 
 NAMES = yaml.safe_load((files("taxrules") / "names.yaml").read_text(encoding="utf-8"))
@@ -51,6 +50,9 @@ def test_reference_shows_the_key_the_band_and_the_formula() -> None:
     found = RULES["income_tax_rate"].sets[0]
     text = names.reference_text("income_tax_rate", found.reference(found.at(2_000_000)).values)
     assert text == "1,950,000 円以上 3,300,000 円未満　10% − 97,500 円"
+    # 「超、以下」の表は、その形で書く
+    assert names.band_text(4_890_001, 6_550_001) == "4,890,000 円超 6,550,000 円以下"
+    assert names.band_text(0, None) == ""
     found = RULES["consumption_tax_rate"].sets[0]
     values = found.reference(found.row("STANDARD", "TOTAL")).values
     assert names.reference_text("consumption_tax_rate", values) == "標準税率、合計　10%"
@@ -61,5 +63,7 @@ def test_reference_shows_the_key_the_band_and_the_formula() -> None:
 
 
 def test_rounding() -> None:
-    assert names.rounding_text(Rounding.FLOOR, 1000) == "1,000 円未満切捨て"
-    assert names.rounding_text(None, None) is None
+    assert names.rounding_text("taxable_income_rounding") == "1,000 円未満切捨て"
+    assert names.reference_text("taxable_income_rounding", {}) == "1,000 円未満切捨て"
+    assert names.rounding_text("used_asset_life") == "1 年未満切捨て"
+    assert names.rounding_text("loss_carryover_years") is None

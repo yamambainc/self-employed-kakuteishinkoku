@@ -1,4 +1,4 @@
-# この額を超えると課税事業者になる
+# 基準期間は、この額を超えると課税事業者になる。特定期間は、売上高と給与の両方が超えるとき
 code: consumption_tax_liability_limit
 name: 納税義務の境界額
 date_basis: TAX_YEAR

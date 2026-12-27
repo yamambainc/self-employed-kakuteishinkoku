@@ -4091,6 +4091,8 @@ export interface components {
             key2: string;
             /** Name */
             name: string;
+            /** Band */
+            band: string;
             /** Lower Amount */
             lower_amount: number;
             /** Upper Amount */

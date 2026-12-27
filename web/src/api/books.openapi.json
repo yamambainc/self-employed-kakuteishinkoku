@@ -16978,6 +16978,10 @@
             "type": "string",
             "title": "Name"
           },
+          "band": {
+            "type": "string",
+            "title": "Band"
+          },
           "lower_amount": {
             "type": "integer",
             "title": "Lower Amount"
@@ -17058,6 +17062,7 @@
           "key1",
           "key2",
           "name",
+          "band",
           "lower_amount",
           "upper_amount",
           "amount",
