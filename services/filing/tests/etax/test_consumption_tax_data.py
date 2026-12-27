@@ -117,6 +117,46 @@ def test_every_kind_of_return(api: Any, books: Any, install: Path, name: str, so
     assert made.empty_fields == ["マイナンバー（本人）", "利用者識別番号", "提出年月日"]
 
 
+@pytest.mark.parametrize("source", ["definitions", "national"])
+def test_refund_has_the_account_and_negative_amounts(
+    api: Any, books: Any, install: Path, source: str
+) -> None:
+    books.post(
+        "/journal-entries",
+        {
+            "entry_date": "2026-06-01",
+            "lines": [
+                {
+                    "side": "DEBIT",
+                    "account_code": "supplies",
+                    "amount": 6_600_000,
+                    "invoice_status": "QUALIFIED",
+                },
+                {"side": "CREDIT", "account_code": "owner_contribution", "amount": 6_600_000},
+            ],
+        },
+    )
+    _import(api, books)
+    account = {"bank_name": "ゆうちょ銀行", "postal_symbol": "10000", "account_number": "0000000"}
+    [item] = api.get(f"{YEAR}/filing-inputs")["items"]
+    api.put(f"{YEAR}/filing-inputs/{item['id']}", {**TAXPAYER, "refund_account": account})
+    with api.services.database.read() as connection:
+        found = consumption_tax.load(api.services_context(connection), 2026)
+    [procedure] = [p for p in procedures.load()["consumption-tax"] if p.closing_form == "GENERAL"]
+    made = etax.make(
+        etax.consumption_tax_source(found), procedure, _schema(procedure, install, source)
+    )
+    assert made.problems == []
+    assert made.document is not None
+    fields = read_fields(made.document)
+    [refund] = fields["SHA010", "AAJ00090"]
+    # 第二表では、還付の額を負にする
+    assert fields["SHA010", "AAW00010"] == [f"-{refund}"]
+    assert int(fields["SHA010", "AAK00130"][0]) < 0
+    assert '<AAI00190 IDREF="KANPU_KINYUKIKAN"/>' in made.document.decode()
+    assert any("還付申告に関する明細書" in x for x in made.notes)
+
+
 def test_missing_schedule_stops_the_data(api: Any, books: Any) -> None:
     _import(api, books)
     with api.services.database.read() as connection:
