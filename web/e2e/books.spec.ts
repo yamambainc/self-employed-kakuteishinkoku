@@ -27,6 +27,11 @@ async function menu(page: Page, name: string) {
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
 }
 const row = (page: Page, text: string | RegExp) => page.getByRole('row').filter({ hasText: text })
+/** 一覧の行を選び、右の内容が切り替わるまで待つ。 */
+async function pick(page: Page, text: string) {
+  await row(page, text).click()
+  await expect(row(page, text)).toHaveAttribute('aria-current', 'true')
+}
 const unposted = (page: Page) => page.locator('.state').getByText(/未仕訳/)
 
 test.describe.configure({ mode: 'serial' })
@@ -144,7 +149,7 @@ test('仕訳帳で訂正する', async () => {
 
 test('住宅の家賃は、税区分を選んでから、家事の分と分けて仕訳する', async () => {
   await menu(page, '取引の仕訳')
-  await row(page, '60,000').click()
+  await pick(page, '60,000')
   await page.getByLabel('借方の科目').selectOption({ label: '地代家賃' })
   await page.getByRole('button', { name: '確定する' }).click()
   await expect(page.getByText('税区分を選んでください').last()).toBeVisible()
@@ -160,7 +165,7 @@ test('住宅の家賃は、税区分を選んでから、家事の分と分け�
 
 test('ルールを作り、期間の重なる明細を取り込む', async () => {
   await menu(page, '取引の仕訳')
-  await row(page, '8,640').click()
+  await pick(page, '8,640')
   await page.getByLabel('借方の科目').selectOption({ label: '水道光熱費' })
   await page.getByRole('button', { name: 'ルールにする' }).click()
   const dialog = page.getByRole('dialog')
@@ -195,7 +200,7 @@ test('同じ動きを表す仕訳を、2 回計上しない', async () => {
   await expect(page.getByRole('region', { name: /仕訳 \d+/ })).toContainText('消耗品費')
 
   await menu(page, '取引の仕訳')
-  await row(page, '4,320').click()
+  await pick(page, '4,320')
   await expect(page.getByText('すでに登録されている可能性があります')).toBeVisible()
   await expect(page.getByRole('button', { name: '確定する' })).toBeDisabled()
   await page.getByRole('radio', { name: /登録済みの仕訳/ }).check()
