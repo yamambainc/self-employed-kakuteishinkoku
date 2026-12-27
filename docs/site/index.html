@@ -9,6 +9,8 @@
 .concept text{font-size:16px;fill:var(--ink);text-anchor:middle;dominant-baseline:central}
 .concept .group{font-size:14px;fill:var(--sub)}
 .concept rect{fill:#fff;stroke:#8593a3;stroke-width:1.5}
+.concept .panel{fill:var(--soft);stroke:var(--line)}
+.concept .title{font-weight:600}
 .concept .core{fill:var(--accent-soft);stroke:var(--accent)}
 .concept .out{fill:var(--ink);stroke:var(--ink)}
 .concept .on-dark{fill:#fff}
@@ -20,31 +22,42 @@
 <nav><a href="index.html" aria-current="true">概要</a><a href="requirements/README.html">要件</a><a href="tax/README.html">税制</a><a href="design/README.html">設計</a></nav>
 <main class="wide">
 <h1>個人事業主の確定申告ツール</h1>
-<p class="lead">銀行やカードの明細と領収書から複式簿記の帳簿を作り、確定申告の書類を用意します。すべて利用者のマシンの中で動きます。</p>
+<p class="lead">銀行やカードの明細と領収書から複式簿記の帳簿を作って事業の決算をし、その結果から個人の確定申告の書類を用意します。すべて利用者のマシンの中で動きます。</p>
 
 <div class="scroll">
-<svg class="concept" viewBox="0 0 1040 340" role="img" aria-label="入力から帳簿、計算、出力までの流れ">
+<svg class="concept" viewBox="0 0 1040 370" role="img" aria-label="入力から決算サービス、申告サービス、出力までの流れ">
 <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z"/></marker></defs>
-<text class="group" x="95" y="16">入力</text><text class="group" x="425" y="16">帳簿</text><text class="group" x="725" y="16">計算</text><text class="group" x="945" y="16">出力</text>
-<path d="M170 60H200V90H238"/><path d="M170 130H200V100H238"/>
-<path d="M340 95H378"/><path d="M480 95H518"/><path d="M620 95H653"/>
-<path d="M170 200H570V122"/><path d="M170 290H690V122"/>
-<path d="M725 215V122"/><path d="M850 215V170H760V122"/>
-<path d="M795 85H825V60H858"/><path d="M795 95H838V130H858"/>
-<rect x="20" y="36" width="150" height="48" rx="6"/><text x="95" y="60">銀行の明細</text>
-<rect x="20" y="106" width="150" height="48" rx="6"/><text x="95" y="130">カードの利用明細</text>
-<rect x="20" y="176" width="150" height="48" rx="6"/><text x="95" y="200">領収書・請求書</text>
-<rect x="20" y="266" width="150" height="48" rx="6"/><text x="95" y="290">控除などの情報</text>
-<rect class="core" x="240" y="70" width="100" height="50" rx="6"/><text x="290" y="95">明細</text>
-<rect class="core" x="380" y="70" width="100" height="50" rx="6"/><text x="430" y="95">取引</text>
-<rect class="core" x="520" y="70" width="100" height="50" rx="6"/><text x="570" y="95">仕訳</text>
-<rect class="core" x="655" y="70" width="140" height="50" rx="6"/><text x="725" y="95">決算と税額</text>
-<rect x="705" y="217" width="80" height="48" rx="6"/><text x="745" y="241">税マスタ</text>
-<rect x="800" y="217" width="110" height="48" rx="6"/><text x="855" y="241">年分の設定</text>
-<rect class="out" x="860" y="36" width="170" height="48" rx="6"/><text class="on-dark" x="945" y="60">財務の画面</text>
-<rect class="out" x="860" y="106" width="170" height="48" rx="6"/><text class="on-dark" x="945" y="130">PDF・e-Tax用データ</text>
+<rect class="panel" x="195" y="12" width="400" height="236" rx="10"/><text class="title" x="395" y="38">決算サービス</text>
+<rect class="panel" x="695" y="12" width="190" height="236" rx="10"/><text class="title" x="790" y="38">申告サービス</text>
+<path d="M155 84H183V108H213"/><path d="M155 149H183V120H213"/>
+<path d="M285 114H308"/><path d="M380 114H403"/><path d="M475 114H498"/>
+<path d="M155 214H440V141"/>
+<path d="M575 114H713"/><text class="group" x="644" y="98">決算の結果</text>
+<path d="M538 139V298"/><path d="M790 298V141"/>
+<path d="M865 106H893V84H903"/><path d="M865 122H893V149H903"/>
+<rect x="5" y="60" width="150" height="48" rx="6"/><text x="80" y="84">銀行の明細</text>
+<rect x="5" y="125" width="150" height="48" rx="6"/><text x="80" y="149">カードの利用明細</text>
+<rect x="5" y="190" width="150" height="48" rx="6"/><text x="80" y="214">領収書・請求書</text>
+<rect class="core" x="215" y="89" width="70" height="50" rx="6"/><text x="250" y="114">明細</text>
+<rect class="core" x="310" y="89" width="70" height="50" rx="6"/><text x="345" y="114">取引</text>
+<rect class="core" x="405" y="89" width="70" height="50" rx="6"/><text x="440" y="114">仕訳</text>
+<rect class="core" x="500" y="89" width="75" height="50" rx="6"/><text x="538" y="114">決算</text>
+<rect class="core" x="715" y="89" width="150" height="50" rx="6"/><text x="790" y="114">税額の計算</text>
+<rect class="out" x="458" y="300" width="160" height="48" rx="6"/><text class="on-dark" x="538" y="324">帳簿・財務の画面</text>
+<rect x="705" y="300" width="170" height="48" rx="6"/><text x="790" y="324">ほかの所得・控除</text>
+<rect class="out" x="905" y="60" width="130" height="48" rx="6"/><text class="on-dark" x="970" y="84">PDF</text>
+<rect class="out" x="905" y="125" width="130" height="48" rx="6"/><text class="on-dark" x="970" y="149">e-Tax用データ</text>
 </svg>
 </div>
+
+<h2>決算と申告の分離</h2>
+<ul>
+<li>事業の決算と個人の確定申告は、データベースも API も別のサービスです。</li>
+<li>決算を締めると結果が 1 つにまとまり、申告はそれを取り込んで始めます。申告から帳簿は変えられません。</li>
+<li>締める前でも、試算として税額の見込みを確かめられます。</li>
+<li>決算をやり直すと、古い決算のままでは申告を確定できません。</li>
+</ul>
+<p><a href="design/system/README.html#サービスの境界">サービスの境界</a>、<a href="design/books/snapshot/README.html">決算スナップショット</a>、<a href="design/filing/flows/closing-import.html">決算の取込</a></p>
 
 <h2>明細から仕訳まで</h2>
 <ul>
@@ -60,7 +73,7 @@
 <li>青色申告か白色申告か、消費税の扱い、事業以外の所得は、年ごとに選びます。</li>
 <li>税制が変わったら、税マスタに控除額や税率の値を足します。</li>
 </ul>
-<p><a href="design/books/data-model/fiscal-year.html">年分の設定</a>、<a href="design/shared/tax-master.html">税マスタ</a>、<a href="tax/README.html">税制の一覧</a></p>
+<p><a href="design/books/data-model/fiscal-year.html">決算の設定</a>、<a href="design/filing/data-model/filing-year.html">申告の設定</a>、<a href="design/shared/tax-master.html">税マスタ</a>、<a href="tax/README.html">税制の一覧</a></p>
 
 <h2>売掛金と固定資産</h2>
 <p>売上は発生した日に計上し、入金を請求に割り当てます。固定資産は、台帳から償却費を計算して決算の仕訳を作ります。<a href="design/books/flows/settlement.html">消込の流れ</a>、<a href="design/books/calculation/depreciation.html">減価償却の計算</a></p>
@@ -69,7 +82,7 @@
 <p>申告書類は PDF で出力します。所得税の書類は、e-Tax で読み込むデータでも出力します。書面で提出すると、青色申告特別控除の上限が下がることがあるためです。<a href="tax/blue-return/special-deduction.html">青色申告特別控除</a>、<a href="design/filing/output/README.html">書類の出力</a></p>
 
 <h2>動かす環境</h2>
-<p>サーバ、画面、証憑の保管場所を Docker で動かします。<a href="design/system/README.html">構成</a>、<a href="design/system/technology.html">技術の選定</a></p>
+<p>2 つのサービス、画面、証憑の保管場所を Docker で動かします。<a href="design/system/README.html">構成</a>、<a href="design/system/technology.html">技術の選定</a></p>
 </main>
 </body>
 </html>
