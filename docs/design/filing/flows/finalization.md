@@ -26,7 +26,7 @@ sequenceDiagram
 - 取り込んだ決算が無い、または `TRIAL` である
 - [照合](closing-import.md#決算サービスとの照合)の結果が「最新」でない
   - 決算サービスに接続できないときも確定しない。古い決算で確定することを防ぐため。
-- 答えていない[確認](../data-model/filing-year.md#filing_year_confirmation)、または[対応していない条件](../README.md#対応していない条件)があるという答え
+- 答えていない[確認](../data-model/filing-year.md#filing_year_confirmation)（[送信の確認](../data-model/filing-year.md#送信の確認)を除く）、または[対応していない条件](../README.md#対応していない条件)があるという答え
 - 書類の必須の欄に値が無い
 - 計算の[検算](../calculation/income-tax.md#検算)の不一致
 - 確定していない前の年分
@@ -48,7 +48,7 @@ sequenceDiagram
 
 1. 決算サービスの現在の版を、もう一度照合する
 2. 年分を `FINALIZED` にし、`calculation_run` を固定し、[繰越損失](../data-model/loss-carryovers.md)の行を作る。1 つのトランザクションで行う
-3. [書類](../output/README.md)の確定版を保存する。[スキーマ](../output/etax-schema.md)が無ければ控えだけを保存し、`.xtx` を保存しなかったことを示す
+3. [書類](../output/README.md)の確定版を保存する。[スキーマ](../output/etax-schema.md)が無ければ控えだけを保存し、`.xtx` を保存しなかったことを示す。[申告期限の後](../output/README.md#申告期限を過ぎたとき)に `.xtx` を作らないときも同じとする
 4. `filing` の[バックアップ](../../system/backup.md#2-つのサービスの組)を取る
 
 - 3 と 4 に失敗しても、確定は有効とする。画面からやり直せる。
