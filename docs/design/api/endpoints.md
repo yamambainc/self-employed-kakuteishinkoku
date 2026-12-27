@@ -10,9 +10,10 @@
 | `GET /tax-years/{year}/settings`、`PUT` 同じ | 設定の取得、変更 |
 | `GET /tax-years/{year}/filing-inputs` | 申告情報のまとめての取得 |
 | `POST /tax-years/{year}/{種類}`、`PUT`、`DELETE` | 申告情報の種類ごとの登録、変更、取り消し |
+| `GET /loss-carryovers`、`POST`、`DELETE /loss-carryovers/{id}` | 繰越損失の一覧と、過去の損失の登録、取り消し |
 | `GET /tax-rules`、`GET /tax-rules/{code}?date=` | 税マスタの参照 |
 
-- 申告情報の種類は、`profile`、`other-incomes`、`deductions`、`family-members`、`prepayments`、`loss-carryovers` とする。
+- 申告情報の種類は、`profile`、`other-incomes`、`deductions`、`family-members`、`prepayments` とする。
 
 ## 科目と取引先
 
@@ -74,5 +75,7 @@
 | `POST /tax-years/{year}/close`、`POST /tax-years/{year}/reopen` | 締め、締めの解除 |
 | `GET /tax-years/{year}/calculation` | 申告の計算結果と根拠 |
 | `GET /tax-years/{year}/reports/{書類}.pdf` | 書類の PDF |
+| `GET /tax-years/{year}/etax-data` | `.xtx` の出力 |
+| `GET /tax-years/{year}/transcription` | 転記の一覧 |
 | `POST /backups`、`GET /backups` | バックアップ |
 | `GET /health` | 起動の確認 |

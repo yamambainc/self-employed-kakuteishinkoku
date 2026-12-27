@@ -4,12 +4,13 @@
 
 | テーブル | 内容 | 主な列 |
 |---|---|---|
-| `taxpayer_profile` | 氏名、住所、納税地、生年月日、職業、屋号、電話番号、提出先の税務署、還付金の受取口座 | 年分ごとに 1 行 |
+| `taxpayer_profile` | 氏名、住所、納税地、生年月日、職業、屋号、電話番号、提出先の税務署、還付金の受取口座、利用者識別番号 | 年分ごとに 1 行 |
 | `other_income` | 事業以外の所得 | `kind`、`payer_name`、`revenue_amount`、`expense_amount`、`withheld_amount`、`detail_json` |
 | `deduction_item` | 保険料、寄附金、医療費などの控除 | `kind`、`payee_name`、`paid_amount`、`detail_json` |
 | `family_member` | 配偶者、扶養親族、事業専従者 | `relation`、`birth_date`、`income_amount`、`disability`、`lives_together`、`role` |
 | `tax_prepayment` | 予定納税と、消費税の中間納付 | `tax_kind`、`amount` |
-| `loss_carryover` | 前年から繰り越した損失 | `origin_year`、`kind`、`amount` |
+
+- 前年までの損失は[繰越損失](loss-carryovers.md)に登録する。
 
 ## 決まり
 
@@ -17,6 +18,7 @@
 - `kind` ごとに要る項目は、`detail_json` の型として app で定義し、保存の前に検査する。
   - 控除の種類ごとの項目は改正で変わり、列にすると過去の年分の形も変わるため。
 - 控除の額は保存しない。支払った額と条件を保存し、税マスタで計算する。
+- 利用者識別番号は任意とする。[e-Tax データ](../output/etax-data.md)に入れるために使う。
 - マイナンバーを入れる列は作らない。
   - 自由記述の欄に 12 桁の数字が入力されたときは、保存せずにエラーにする。
 - 控除証明書などのファイルは[証憑](documents.md)に登録し、申告情報の行に結び付ける。

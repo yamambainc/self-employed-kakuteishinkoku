@@ -49,6 +49,8 @@
 - HTML から作る方式は採らない。様式の欄に座標で合わせる用途に向かないため。
 - フォントは BIZ UDGothic（SIL Open Font License）を同梱する。
 
+`.xtx` は [lxml](https://pypi.org/project/lxml/) で作り、国税庁の XML スキーマで検証する。標準の XML モジュールには、スキーマの検証が無いため。
+
 ## 画面
 
 - React、TypeScript、Vite を使う。

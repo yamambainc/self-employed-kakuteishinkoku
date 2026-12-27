@@ -12,7 +12,7 @@
 | 事業所得 | 損益計算書、設定 | [青色申告特別控除](../../tax/blue-return/special-deduction.md)、[白色申告](../../tax/white-return/rules.md) |
 | 総合課税の所得 | `other_income` | [総合課税の所得](../../tax/other-income/aggregate.md) |
 | 分離課税の所得 | `other_income` | [分離課税の所得](../../tax/other-income/separate.md) |
-| 損益通算と繰越 | 各所得、`loss_carryover` | [損失](../../tax/income-tax/losses.md) |
+| 損益通算と繰越 | 各所得、[繰越損失](../data-model/loss-carryovers.md) | [損失](../../tax/income-tax/losses.md) |
 | 所得控除 | `deduction_item`、`family_member`、合計所得金額 | [人に関する控除](../../tax/income-tax/personal-deductions.md)、[保険料などの控除](../../tax/income-tax/insurance-and-other-deductions.md)、[基礎控除](../../tax/income-tax/basic-deduction.md) |
 | 税額 | 課税所得 | [計算の流れ](../../tax/income-tax/calculation.md) |
 | 納付額 | 税額、源泉徴収税額、予定納税額 | [源泉徴収](../../tax/income-tax/withholding.md) |
@@ -31,7 +31,16 @@
 
 - 白色の年は、青色申告特別控除を計算しない。
 - 専従者は、青色では支払った給与、白色では専従者控除として計算する。
-- 繰越損失は、発生した年分の `return_type` によって使える範囲を変える。
+
+## 損失の繰越
+
+1. その年の所得を、決められた順序で損益通算する
+2. 前の年分までの繰越損失のうち、期限内のものを、古い年分から差し引く
+3. 控除しきれない損失を、種類ごとに翌年への繰越として結果に残す
+
+- 青色申告特別控除は、損失を増やさない。赤字の事業所得からは差し引かない。
+- 差し引いた額は、発生した年分ごとに結果に残す。第四表の行に対応させるため。
+- 繰り越すための申告の条件は app では判定できない。期限までの提出と、その後の毎年の申告が要ることを画面に示す。
 
 ## 検算
 
@@ -40,4 +49,5 @@
 - 決算書または収支内訳書の所得金額と、申告書の事業所得の金額が一致する
 - 決算書の売上と、申告書の事業の収入金額が一致する
 - 控除の内訳の合計と、合計の欄が一致する
+- 第四表の翌年への繰越額と、繰越損失の残りが一致する
 - 第三表を使う年分では、第三表の税額と第一表の税額が一致する

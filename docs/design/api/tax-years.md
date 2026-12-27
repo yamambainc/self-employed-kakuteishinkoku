@@ -56,5 +56,19 @@
 | `code` | 状態コード | 条件 |
 |---|---|---|
 | `report_not_applicable` | 409 | 年分の設定では使わない書類 |
-| `form_not_installed` | 409 | 様式のファイルを取り込んでいない |
+| `form_not_installed` | 409 | 様式またはスキーマのファイルを取り込んでいない |
 | `verification_failed` | 422 | 検算に合わない |
+
+## GET /tax-years/{year}/etax-data
+
+[e-Tax データ](../output/etax-data.md)のファイルを返す。
+
+- `?dry_run=true` では、ファイルの代わりに、検査の結果と、利用者が補う項目を返す。
+- 締めていない年分では `year_not_closed`（409）とする。途中の金額を送信することを防ぐため。`dry_run` は使える。
+
+| `code` | 状態コード | 条件 |
+|---|---|---|
+| `form_not_installed` | 409 | スキーマのファイルを取り込んでいない |
+| `required_field_missing` | 422 | 必須の欄に値が無い。欄の一覧を返す |
+| `schema_validation_failed` | 422 | スキーマの検証に通らない |
+| `verification_failed` | 422 | 検算、または帳票の間の一致に合わない |

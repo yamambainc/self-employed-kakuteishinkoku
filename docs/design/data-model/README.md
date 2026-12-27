@@ -6,6 +6,7 @@ SQLite に持つテーブルと、データベースで守る制約です。
 - [税マスタ](tax-master.md)
 - [年分と設定](tax-year.md)
 - [申告情報](filing-inputs.md)
+- [繰越損失](loss-carryovers.md)
 - [勘定科目と取引先](accounts.md)
 - [明細の取込](source-lines.md)
 - [取引と明細の結び付け](transactions.md)
