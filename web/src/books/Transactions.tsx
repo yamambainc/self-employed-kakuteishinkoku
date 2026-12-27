@@ -28,8 +28,13 @@ export function TransactionsPage() {
   )
   const counts = useTransactions({ ...range, status: 'unposted' })
   const lines = useSourceLines({ ...range, nature: 'DETAIL', link: 'unlinked' })
-  const open = (next: Tab, id?: string) =>
+  // URL の変更は遅れて届くので、選んだ取引を先に持ち、その場で右の内容を切り替える
+  const [chosen, setChosen] = useState<string | null>(null)
+  const selected = chosen ?? params.get('id')
+  const open = (next: Tab, id?: string) => {
+    setChosen(id ?? null)
     setParams({ tab: next, ...(id && { id }) }, { replace: id !== undefined })
+  }
 
   return (
     <>
@@ -70,7 +75,7 @@ export function TransactionsPage() {
         ? lines.data && (
             <LineSplit
               lines={lines.data.items}
-              selected={params.get('id')}
+              selected={selected}
               onSelect={(id) => open(tab, id)}
             />
           )
@@ -78,7 +83,7 @@ export function TransactionsPage() {
             <TransactionSplit
               tab={tab}
               items={transactions.data.items.filter((t) => t.status === tab)}
-              selected={params.get('id')}
+              selected={selected}
               onSelect={(id) => open(tab, id)}
             />
           )}

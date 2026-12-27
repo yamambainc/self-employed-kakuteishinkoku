@@ -41,7 +41,8 @@ const client = new QueryClient({
 export function App() {
   return (
     <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
+      {/* 移る前の画面を残さない。残すと、前の取引を操作できてしまう */}
+      <RouterProvider router={router} useTransitions={false} />
     </QueryClientProvider>
   )
 }

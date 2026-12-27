@@ -147,6 +147,23 @@ test('仕訳帳で訂正する', async () => {
   await expect(unposted(page)).toContainText('6 件')
 })
 
+test('取引を選ぶと、前の取引の入力欄がその場で消える', async () => {
+  await menu(page, '取引の仕訳')
+  await pick(page, '12,000')
+  await page.getByLabel('借方の科目').selectOption({ label: '消耗品費' })
+  await expect(page.getByRole('button', { name: '確定する' })).toBeEnabled()
+  const after = await row(page, '60,000').evaluate(async (element: HTMLElement) => {
+    element.click()
+    // 次の操作を受け付ける前に、切り替わっていること
+    await Promise.resolve()
+    const confirm = [...document.querySelectorAll('button')].find((b) =>
+      b.textContent.startsWith('確定する'),
+    )
+    return { title: document.querySelector('.r .big')?.textContent, disabled: confirm?.disabled }
+  })
+  expect(after).toEqual({ title: '2026-04-25　出金 60,000 円', disabled: true })
+})
+
 test('住宅の家賃は、税区分を選んでから、家事の分と分けて仕訳する', async () => {
   await menu(page, '取引の仕訳')
   await pick(page, '60,000')
