@@ -130,10 +130,36 @@ closing:books('年分の決算',`<h1>2026 年分の決算</h1><div class="steps"
 <div class="row" style="margin-top:16px"><span class="btn pri">決算を締める</span><span class="sub sm">締めると、仕訳と設定を変更できなくなります。解除すれば直せます。</span></div>
 <h2 style="margin-top:28px">締めた決算</h2><table><tr><th class="n" style="width:60px">版<th>締めた日<th class="n">控除前の所得<th>状態</tr><tr><td class="n">1<td>2027-02-10<td class="n">3,130,000<td><span class="tag">取り下げ</span> <span class="sub sm">2027-02-18 に締めを解除（理由: 経費の二重計上の訂正）</span></tr></table>`,{count:0}),
 
+closing_settings:books('年分の決算',`<h1>2026 年分の決算</h1><div class="steps"><span class="on">1 設定</span><span>2 決算の仕訳</span><span>3 内訳</span><span>4 締め</span></div>
+<div class="grid" style="grid-template-columns:130px 1fr;gap:12px 14px"><span class="lb">申告の種類</span><span><span class="rd on"></span> 青色　　<span class="rd"></span> 白色　　<span class="tag">前の年分から写した</span></span>
+<span class="lb">消費税</span><span><span class="rd on"></span> 免税　　<span class="rd"></span> 簡易課税　　<span class="rd"></span> 本則課税　　<span class="tag">前の年分から写した</span></span>
+<span class="lb">特例</span><span>${inp('使わない',150,'fix')}　<span class="sub sm">課税事業者の年だけ選べます</span></span>
+<span class="lb">経理方式</span><span><span class="rd on"></span> 税込　　<span class="faint"><span class="rd"></span> 税抜</span>　　<span class="sub sm">免税の年は税込だけです</span></span>
+<span class="lb">登録番号</span><span>${inp('',190)}　<span class="lb">登録日</span>　${inp('',124)}</span></div>
+<h2 style="margin-top:28px">確認が要ること</h2><table>${[['青色申告の承認を受けていますか','はい','いいえ',1,''],['消費税の設定は、届出やインボイスの登録と合っていますか','はい','いいえ',0,'<span class="tag wa">未回答</span>'],['帳簿に無い課税売上げ（事務所や駐車場の賃貸など）がありますか','ない','ある',1,'']].map(([q,a,b,on,t])=>`<tr><td>${q}<td style="width:110px" class="n">${t}<td style="width:230px"><span class="rd ${on?'on':''}"></span> ${a}　　<span class="rd"></span> ${b}</tr>`).join('')}</table>
+<div class="note wa" style="margin-top:16px">答えていない確認が 1 つあります。答えるまで、決算を締められません。</div>
+<div class="row end" style="margin-top:16px"><span class="btn pri">設定を保存する</span></div>`,{count:0,h:560}),
+
+invoices:books('売掛金',`<div class="row" style="margin-bottom:14px"><h1 style="margin:0">売掛金</h1><span class="grow"></span><span class="btn pri">請求を登録</span></div>
+<div class="tabs"><span class="on">残高あり</span><span>すべて</span></div>
+<div class="row" style="margin-bottom:10px"><span class="lb">取引先</span>${sel('すべて',150)}<span class="lb" style="margin-left:12px">残高を見る日</span>${inp('2026-05-31',124)}</div>
+<table><tr><th>発生日<th>取引先<th>番号<th class="n">請求の額<th class="n">源泉徴収の見込み<th class="n">残高<th>請求書</tr>
+${[['2026-03-31','A-003'],['2026-04-30','A-004']].map(([d,n])=>`<tr><td>${d}<td>架空商事<td>${n}<td class="n">110,000<td class="n">10,210<td class="n b">110,000<td><a>${n}.pdf</a></tr>`).join('')}
+<tr class="sum"><td>合計<td><td><td><td><td class="n">220,000<td></tr></table>
+<h2 style="margin-top:28px">請求に割り当てていない入金</h2><table><tr><td style="width:130px">2026-05-29<td>カクウシヨウジ<td class="n b">98,790<td class="n" style="width:120px"><span class="btn s pri">消し込む</span></tr></table>`,{h:480}),
+
 import_closing:filing(0,`<div class="note wa" style="margin-bottom:18px"><b>新しい決算があります。</b>取り込むまで、申告は確定できません。申告の金額も変わりません。</div>
 <table><tr><th><th class="n">取り込んだ決算　版 1<th class="n">新しい決算　版 2<th class="n">差</tr><tr><td class="sub">締めた日<td class="n">2027-02-10<td class="n">2027-02-20<td></tr>${[['売上','4,800,000','4,800,000','0'],['経費','1,670,000','1,650,000','△ 20,000'],['控除前の所得','3,130,000','3,150,000','20,000',1],['源泉徴収税額','122,520','122,520','0']].map(r=>`<tr class="${r[4]?'b':''}"><td>${r[0]}<td class="n">${r[1]}<td class="n">${r[2]}<td class="n">${r[3]}</tr>`).join('')}</table>
 <div class="row end" style="margin-top:16px"><span class="btn pri">この決算を取り込む</span></div>
 <h2 style="margin-top:30px">締める前の見込み</h2><div class="row"><span class="btn">試算を取り込む</span><span class="sub sm">締める前の帳簿で、税額の見込みを計算します。申告の確定には使えません。</span></div>`,{v:1,res:'<span class="tag wa">新しい決算がある</span>',h:520}),
+
+filing_settings:filing(1,`<div class="grid" style="grid-template-columns:150px 1fr;gap:14px 14px"><span class="lb">決算の設定</span><span>青色 / 免税 / 税込　<a>決算の画面で変更</a></span>
+<span class="lb">電子帳簿</span><span>${sel('届け出ていない',220)}</span>
+<span class="lb">延長後の期限</span><span>${inp('',124)}　<span class="sub sm">災害などで申告期限が延長された人だけ</span></span></div>
+<h2 style="margin-top:26px">事業以外の所得</h2><div class="sub sm" style="margin-bottom:10px">その年にあるものを選びます。選んだ種類の入力欄が、次の「申告情報」に出ます。</div>
+<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px 14px;max-width:820px">${['給与','雑（年金）','雑（業務）','雑（その他）','配当','利子','一時','不動産','総合課税の譲渡','上場株式等の譲渡','上場株式等の配当','先物取引'].map(t=>`<span><span class="ck"></span> ${t}</span>`).join('')}</div>
+<div class="note in2" style="margin-top:22px">何も選んでいません。事業所得だけで申告します。</div>
+<div class="row end" style="margin-top:16px"><span class="btn pri">申告情報へ</span></div>`,{h:500}),
 
 inputs:filing(2,`<h2>対応していないものの確認</h2>
 <table>${[['土地建物の譲渡、山林、退職の所得がありますか','ない','ある'],['住宅ローン控除など、配当控除のほかの税額控除を受けますか','受けない','受ける']].map(([q,a,b])=>`<tr><td>${q}<td style="width:260px"><span class="rd on"></span> ${a}　　<span class="rd"></span> ${b}</tr>`).join('')}</table>

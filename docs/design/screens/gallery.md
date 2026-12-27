@@ -24,6 +24,10 @@
 
 ![仕訳帳](images/journal.png)
 
+### [売掛金の一覧](../books/screens/receivables.md)
+
+![売掛金の一覧](images/invoices.png)
+
 ### [売掛金の消込](../books/screens/receivables.md)
 
 ![売掛金の消込](images/settlement.png)
@@ -44,6 +48,10 @@
 
 ![資産推移](images/trend.png)
 
+### [決算の設定](../books/screens/closing.md#設定)
+
+![決算の設定](images/closing-settings.png)
+
 ### [決算の締め](../books/screens/closing.md#締め)
 
 ![決算の締め](images/closing.png)
@@ -53,6 +61,10 @@
 ### [決算の取込](../filing/screens/filing-year.md#決算)
 
 ![決算の取込](images/import-closing.png)
+
+### [申告の設定](../filing/screens/filing-year.md#設定)
+
+![申告の設定](images/filing-settings.png)
 
 ### [申告情報の入力](../filing/screens/filing-year.md#申告情報)
 
