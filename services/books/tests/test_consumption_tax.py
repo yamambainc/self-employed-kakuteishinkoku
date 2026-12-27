@@ -814,7 +814,13 @@ some_lines = st.lists(
             kinds,
             st.integers(1, 6),
         ),
-        st.builds(lambda g, k: purchase(g, rate_kind=k), amounts, kinds),
+        st.builds(
+            lambda g, k, i: purchase(g, rate_kind=k, invoice_status=i),
+            amounts,
+            kinds,
+            st.sampled_from(["QUALIFIED", "TRANSITIONAL"]),
+        ),
+        st.builds(lambda g, k: line(g, side="PURCHASE_RETURN", rate_kind=k), amounts, kinds),
         st.builds(lambda g, k: line(g, side="SALE_RETURN", rate_kind=k), amounts, kinds),
     ),
     max_size=8,
@@ -867,3 +873,19 @@ def test_simplified_credit_stays_between_the_ratios(sales: list[tuple[int, int]]
     # 事業区分ごとの切捨てで、低い方は 7 円まで下回る
     assert tax * 40 // 100 - 7 <= detail.chosen.total <= tax * 90 // 100
     assert detail.chosen.total == max(f.total for f in detail.formulas)
+
+
+@given(some_lines, st.sampled_from([{}, {"uses_special": True}, {"method": Method.SIMPLIFIED}]))
+def test_steps_name_the_result_they_explain(lines: list[TaxLine], changes: dict[str, Any]) -> None:
+    if changes.get("method"):
+        lines = [x for x in lines if x.side == "SALE"]
+    result = calculate(data(*lines, **changes), BOOK)
+    if isinstance(result, Stopped):
+        return
+    columns = {f"{rate.national / 100:g}%": column for rate, column in result.columns.items()}
+    last = {step.target: step.result for step in result.steps}
+    for target, amount in last.items():
+        group, _, rest = target.partition(".")
+        name, _, item = rest.rpartition(".")
+        found = getattr(columns[name], item) if group == "columns" else getattr(result.totals, rest)
+        assert found == amount, target

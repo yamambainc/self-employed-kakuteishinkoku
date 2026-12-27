@@ -44,6 +44,7 @@ def standard_detail(totaled: Totaled, rounding: RuleSet, trace: Trace) -> Standa
             {"税込の仕入": group.purchases},
             rounding.round(group.purchases * rate.national, rate.gross),
             rounding.reference(),
+            target=f"columns.{name}.credit",
         )
         transitional = 0
         if group.transitional:
@@ -55,14 +56,27 @@ def standard_detail(totaled: Totaled, rounding: RuleSet, trace: Trace) -> Standa
                 },
                 _reduced_tax(group.transitional, rate, rounding),
                 rounding.reference(),
+                target=f"columns.{name}.credit",
             )
-        purchases[rate] = PurchaseColumn(
+        column = PurchaseColumn(
             gross=group.purchases,
             tax=tax,
             transitional_gross=sum(group.transitional.values()),
             transitional_tax=transitional,
             inventory_tax=_reduced_tax(group.inventory, rate, rounding),
         )
+        purchases[rate] = column
+        if column.total != tax or tax < 0:
+            trace.step(
+                f"控除対象仕入税額（{name}） = 合計（負の額は、控除過大調整税額として売上税額に足す）",
+                {
+                    "課税仕入れ": tax,
+                    "経過措置の仕入れ": transitional,
+                    "棚卸資産の調整": column.inventory_tax,
+                },
+                max(0, column.total),
+                target=f"columns.{name}.credit",
+            )
     return StandardDetail(
         purchases=purchases,
         net_sales={r: net_sales(g, r, rounding) for r, g in totaled.groups.items()},
@@ -142,6 +156,7 @@ def simplified_detail(
         {_formula_name(f): f.total for f in formulas},
         best.total,
         *(rule.reference(rule.row(f"TYPE_{c}")) for c in categories),
+        target="totals.credit",
     )
     return SimplifiedDetail(
         net_sales={r: net_sales(g, r, rounding) for r, g in totaled.groups.items()},
@@ -233,4 +248,5 @@ def special_credit(
         {"基礎となる消費税額": column.basis},
         rule.round(column.basis * ratio.num, ratio.den),
         rule.reference(row),
+        target=f"columns.{label(rate)}.credit",
     )

@@ -301,9 +301,15 @@ class Trace:
         self._steps: list[Step] = []
 
     def step(
-        self, formula: str, inputs: Mapping[str, int | str], result: int, *rules: RuleReference
+        self,
+        formula: str,
+        inputs: Mapping[str, int | str],
+        result: int,
+        *rules: RuleReference,
+        target: str,
     ) -> int:
-        self._steps.append(Step(formula, dict(inputs), result, rules))
+        """target は、結果の項目の名前。税率ごとの項目は columns.7.8%.tax のように書く。"""
+        self._steps.append(Step(formula, dict(inputs), result, rules, target))
         return result
 
     @property

@@ -113,15 +113,17 @@ def _sales_column(
         {"税込の課税売上": gross, "税抜の対価": consideration},
         base_rounding.round(consideration),
         base_rounding.reference(),
+        target=f"columns.{name}.base",
     )
     tax = trace.step(
         f"売上税額（{name}） = 課税標準額 × {name}",
         {"課税標準額": base},
         rounding.round(base * rate.national, 10_000),
         rounding.reference(),
+        target=f"columns.{name}.tax",
     )
 
-    def included(title: str, amount: int) -> int:
+    def included(title: str, amount: int, item: str) -> int:
         if amount == 0:
             return 0
         return trace.step(
@@ -129,6 +131,7 @@ def _sales_column(
             {"税込の額": amount},
             rounding.round(amount * rate.national, rate.gross),
             rounding.reference(),
+            target=f"columns.{name}.{item}",
         )
 
     return RateColumn(
@@ -136,9 +139,9 @@ def _sales_column(
         base=base,
         tax=tax,
         credit=0,
-        returns=included("返還等対価に係る税額", sum(group.returns.values())),
-        bad_debt=included("貸倒れに係る税額", group.bad_debt),
-        recovery=included("貸倒回収に係る消費税額", group.recovery),
+        returns=included("返還等対価に係る税額", sum(group.returns.values()), "returns"),
+        bad_debt=included("貸倒れに係る税額", group.bad_debt, "bad_debt"),
+        recovery=included("貸倒回収に係る消費税額", group.recovery, "recovery"),
     )
 
 
@@ -164,6 +167,7 @@ def _settle(
         {"売上税額": tax, "控除過大調整税額": excess, "控除税額": deduction},
         payment.round(max(0, balance)),
         payment.reference(),
+        target="totals.national",
     )
     national_refund = max(0, -balance)
     local = trace.step(
@@ -172,6 +176,7 @@ def _settle(
         payment.round(national * ratio.num, ratio.den),
         local_rule.reference(local_rule.row()),
         payment.reference(),
+        target="totals.local",
     )
     local_refund = refund.round(national_refund * ratio.num, ratio.den)
     if national_refund:
@@ -181,6 +186,7 @@ def _settle(
             local_refund,
             local_rule.reference(local_rule.row()),
             refund.reference(),
+            target="totals.local_refund",
         )
     return Totals(
         base=sum(c.base for c in columns.values()),
