@@ -22,9 +22,10 @@
 - 減価の額は、`取得価額 × 0.9 × 旧定額法の償却率 × 家事に使っていた年数` とする。
 - [旧定額法の償却率](old-straight-line-rates.md)は、法定耐用年数の1.5倍の年数に応じたものを使う。1.5倍した年数の1年未満は切り捨てる。
 - 家事に使っていた年数の端数は、6か月以上を1年とし、6か月未満を切り捨てる。
+- 減価の額は、取得価額の95%を上限とする。
 - 転用した後の償却方法は、最初に取得した日で決める。
 
-出典：[国税庁 No.2109](https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2109.htm)
+出典：[国税庁 No.2109](https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2109.htm)、[国税庁 No.2105](https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2105.htm)
 
 ## 資本的支出と修繕費
 

@@ -487,6 +487,7 @@ def test_ratios_in_text(code: RuleCode[Basis], key: str, page: str, pattern: str
         (codes.USED_ASSET_LIFE, "EXPIRED", "depreciation/useful-lives.md", "法定耐用年数 × 0.2", Fraction(1, 5)),
         (codes.USED_ASSET_LIFE, "ELAPSED", "depreciation/useful-lives.md", "経過年数 × 0.8", Fraction(4, 5)),
         (codes.PRIVATE_USE_REDUCTION, "COST", "depreciation/use-and-disposal.md", "取得価額 × 0.9", Fraction(9, 10)),
+        (codes.PRIVATE_USE_REDUCTION, "LIMIT", "depreciation/use-and-disposal.md", "取得価額の95%を上限", Fraction(95, 100)),
         (codes.PRIVATE_USE_REDUCTION, "LIFE", "depreciation/use-and-disposal.md", "法定耐用年数の1.5倍", Fraction(3, 2)),
     ],
 )  # fmt: skip

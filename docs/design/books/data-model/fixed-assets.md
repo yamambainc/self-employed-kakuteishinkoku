@@ -18,6 +18,7 @@
 | `acquisition_entry_id` | 取得の仕訳 |
 | `private_use_reduction_amount` | 家事用から転用した資産の、転用日までの減価の額 |
 | `opening_year`、`opening_book_amount` | 帳簿の開始より前に取得した資産の、期首の未償却残高 |
+| `opening_revised_cost_amount` | 引き継いだ資産が、すでに改定償却率を使っているときの改定取得価額。使っていなければ空 |
 
 | `treatment` | 処理 |
 |---|---|

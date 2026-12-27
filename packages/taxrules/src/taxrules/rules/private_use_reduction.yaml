@@ -1,4 +1,4 @@
-# COST は取得価額、LIFE は法定耐用年数に掛ける
+# COST は取得価額、LIFE は法定耐用年数に掛ける。LIMIT は取得価額に対する減価の額の上限
 code: private_use_reduction
 name: 家事用から転用した資産の減価の計算
 date_basis: ACQUISITION_DATE
@@ -13,3 +13,4 @@ sets:
     rows:
       - {key1: COST, rate: 90/100}
       - {key1: LIFE, rate: 150/100}
+      - {key1: LIMIT, rate: 95/100}
