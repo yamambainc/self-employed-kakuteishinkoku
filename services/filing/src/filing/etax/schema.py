@@ -118,7 +118,7 @@ class Violation:
     reason: str
 
 
-_LIMIT = re.compile(r"length of '(\d+)'")
+_LIMIT = re.compile(r"maximum length of '(\d+)'")
 
 
 @cache
