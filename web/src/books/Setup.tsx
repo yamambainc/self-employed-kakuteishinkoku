@@ -123,7 +123,7 @@ export function SetupPage() {
           <button
             type="submit"
             className="btn pri"
-            disabled={create.isPending || (!isManual && status.isPlaceholderData)}
+            disabled={create.isPending || (!isManual && (!status.data || status.isPlaceholderData))}
           >
             {year} 年分を作る
           </button>
