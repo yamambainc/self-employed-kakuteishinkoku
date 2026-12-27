@@ -17,6 +17,8 @@ from books.store import schema
 from books.usecase import journal, paging, sources
 from books.usecase.context import Context
 
+NEAR_DAYS = 7
+
 
 class LedgerLine(Output):
     """口座やカードの明細。取引の日付と金額の根拠になる。"""
@@ -276,6 +278,7 @@ def post(ctx: Context, transaction_id: str, data: PostingInput) -> PostingResult
         )
     if data.entry is not None:
         lines = data.entry.lines
+        check_entry_year(transaction, data.entry.entry_date)
         check_ledger_amounts(transaction, [(x.account_code, x.side, x.amount) for x in lines])
         duplicates = [
             i for i in existing_entry_ids(ctx, transaction) if i not in data.acknowledged_entry_ids
@@ -293,6 +296,7 @@ def post(ctx: Context, transaction_id: str, data: PostingInput) -> PostingResult
         if entry.transactions or not entry.is_changeable:
             raise conflict("already_posted", "この仕訳は、取引に対応させられません")
         journal.open_year(ctx, entry.entry_date)
+        check_entry_year(transaction, entry.entry_date)
         check_ledger_amounts(transaction, [(x.account_code, x.side, x.amount) for x in entry.lines])
     attach(ctx, transaction_id, entry_id, created=data.entry is not None)
     return PostingResult(
@@ -309,6 +313,16 @@ def attach(ctx: Context, transaction_id: str, entry_id: str, *, created: bool) -
             is_entry_created=int(created),
         )
     )
+
+
+def check_entry_year(transaction: Transaction, entry_date: date) -> None:
+    """年が違うと、年末の口座の残高が帳簿と合わなくなる。"""
+    if any(x.line_date.year != entry_date.year for x in transaction.ledger_lines):
+        raise unprocessable(
+            "entry_date_year_mismatch",
+            "取引日が、明細と違う年です",
+            [("/entry/entry_date", "明細と同じ年の日にしてください")],
+        )
 
 
 def check_ledger_amounts(transaction: Transaction, lines: Sequence[tuple[str, str, int]]) -> None:
@@ -332,13 +346,27 @@ def check_ledger_amounts(transaction: Transaction, lines: Sequence[tuple[str, st
 
 
 def existing_entry_ids(ctx: Context, transaction: Transaction) -> list[str]:
-    """取引と対応していない仕訳のうち、同じ科目の額が一致し、日付が近いもの。"""
-    g = schema.transaction_posting
+    """この取引と同じ動きを表す可能性がある仕訳。
+
+    同じ科目の額が一致し、日付が近い仕訳のうち、この口座の明細にまだ対応していないもの。
+    もう一方の口座の取引から作った、口座間の移動の仕訳も含む。
+    """
+    g, k = schema.transaction_posting, schema.transaction_link
+    t, s = schema.transaction, schema.source_line
     e, x = schema.journal_entry, schema.journal_line
     other = e.alias()
     found: list[str] = []
     for line in transaction.ledger_lines:
         signed = func.sum(func.iif(x.c.side == "DEBIT", x.c.amount, -x.c.amount))
+        same_account = exists().where(
+            g.c.journal_entry_id == e.c.id,
+            g.c.released_at.is_(None),
+            or_(t.c.id == g.c.transaction_id, t.c.merged_into_id == g.c.transaction_id),
+            k.c.transaction_id == t.c.id,
+            k.c.unlinked_at.is_(None),
+            s.c.id == k.c.source_line_id,
+            s.c.source_id == line.source_id,
+        )
         rows = ctx.connection.execute(
             select(e.c.id)
             .join(x, and_(x.c.entry_id == e.c.id, x.c.account_code == line.account_code))
@@ -348,9 +376,9 @@ def existing_entry_ids(ctx: Context, transaction: Transaction) -> list[str]:
                 func.abs(
                     func.julianday(e.c.entry_date) - func.julianday(line.line_date.isoformat())
                 )
-                <= 7,
+                <= NEAR_DAYS,
                 ~exists().where(other.c.reverses_entry_id == e.c.id),
-                ~exists().where(g.c.journal_entry_id == e.c.id, g.c.released_at.is_(None)),
+                ~same_account,
             )
             .group_by(e.c.id)
             .having(signed == (line.amount if line.direction == "IN" else -line.amount))
@@ -398,9 +426,10 @@ def correct_entry(
         select(g).where(g.c.journal_entry_id == entry_id, g.c.released_at.is_(None))
     ).one_or_none()
     if posting:
+        transaction = get(ctx, posting.transaction_id)
+        check_entry_year(transaction, data.entry.entry_date)
         check_ledger_amounts(
-            get(ctx, posting.transaction_id),
-            [(x.account_code, x.side, x.amount) for x in data.entry.lines],
+            transaction, [(x.account_code, x.side, x.amount) for x in data.entry.lines]
         )
     reversal_id = journal.reverse(ctx, entry_id, data.reason)
     documents = [d.id for d in before.documents]

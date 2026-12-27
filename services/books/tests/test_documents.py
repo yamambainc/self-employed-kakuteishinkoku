@@ -119,3 +119,13 @@ def test_missing_file_is_reported(api: Api, store: MemoryStore) -> None:
     path = f"/documents/{created['id']}/content"
     assert api.get(path, 404)["code"] == "file_missing"
     assert api.services.inspect() == {"missing_document_file": 1}
+
+
+def test_document_is_free_again_after_the_entry_is_reversed(api: Api, partner: str) -> None:
+    created = api.document(PDF, **_fields(partner))
+    entry = api.entry("supplies", "cash", 3300, "2026-04-10", document_ids=[created["id"]])
+    assert api.get("/documents", linked=False)["total"] == 0
+    api.post(f"/journal-entries/{entry['id']}/reverse", {"reason": "誤り"})
+    assert api.get("/documents", linked=False)["items"][0]["links"] == []
+    # 打ち消した仕訳からは、証憑をたどれる
+    assert api.get(f"/journal-entries/{entry['id']}")["documents"][0]["id"] == created["id"]

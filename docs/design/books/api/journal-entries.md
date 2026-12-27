@@ -21,7 +21,7 @@
 - `kind` は `NORMAL` か `ADJUSTMENT` だけを受け付ける。
 - 消費税の精算の仕訳を利用者が登録するときは、`kind` を `ADJUSTMENT`、`adjustment_type` を `CONSUMPTION_TAX` とし、`target_year` を必須とする。
   - 償却と按分の `adjustment_type` は受け付けない。[決算の仕訳の API](fiscal-years.md#post-fiscal-yearsyearadjustments種類)だけで作る。
-- `tax_category_code` を省くと、科目の既定の税区分を使う。費用の貸方と収益の借方では、返品と値引きの税区分にする。
+- `tax_category_code` を省くと、科目の既定の税区分を使う。費用の貸方と収益の借方では、返品と値引きの税区分にする。資産の貸方では、既定を使わない。
 - `tax_amount` を省くと、税込の額から計算した値を入れる。
 - 税抜経理の年分では、`expand_tax: true` を付けると、税込の額から本体と消費税の行を作る。
 - 応答（201）は、`entry_no` と作られた行を含む仕訳とする。
@@ -33,6 +33,7 @@
 | `tax_rule_missing` | 422 | `tax_date` の消費税率が無い |
 | `tax_date_year_mismatch` | 422 | 売上または仕入の行の `tax_date` が、`entry_date` と違う年である |
 | `adjustment_type_not_allowed` | 422 | 利用者が登録できない種類の `adjustment_type` である |
+| `tax_category_required` | 422 | 既定の税区分が無い収益か費用の科目で、税区分を省いた |
 | `tax_not_applicable` | 422 | 課税でない行に消費税額がある、または課税仕入でない行に `invoice_status` がある |
 | `tax_amount_too_large` | 422 | 消費税額が行の金額より大きい |
 | `not_allowed_by_setting` | 422 | 年分の設定で使えない |

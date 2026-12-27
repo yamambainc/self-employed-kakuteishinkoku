@@ -11,6 +11,7 @@ from sqlalchemy import exists, select
 from books.store import schema
 from books.usecase import journal, masters
 from books.usecase.context import Context
+from books.usecase.values import MAX_AMOUNT
 from books.usecase.years import get_year, year_closed
 
 DEBIT_CATEGORIES = {"ASSET"}
@@ -19,7 +20,7 @@ DEBIT_CATEGORIES = {"ASSET"}
 class OpeningLine(Input):
     account_code: str
     # 資産は借方、負債は貸方の残高を正とする
-    amount: int = Field(gt=0, le=10**13)
+    amount: int = Field(gt=0, le=MAX_AMOUNT)
 
 
 class OpeningInput(Input):

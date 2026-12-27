@@ -1,0 +1,449 @@
+import { useEffect, useEffectEvent, useState } from 'react'
+import { Link } from 'react-router'
+
+import { api, toApiError, unwrap, type Schemas } from '../api/client'
+import { useAccounts, useCommand, useEntry, useSuggestions } from '../api/hooks'
+import { EntryEditor } from '../components/EntryEditor'
+import { debitFirst, isComplete, newLine, toContent, type Draft } from '../components/entry'
+import { Dialog, ErrorNote, Loading } from '../components/ui'
+import { KINDS, readable, yen } from '../format'
+import { useYear } from '../year'
+import { EntryLines } from './EntryLines'
+import { RuleForm } from './RuleForm'
+
+type Transaction = Schemas['Transaction']
+type Suggestion = Schemas['Suggestion']
+
+const REASONS = {
+  TRANSFER: '口座間の移動',
+  RULE: '仕訳ルール',
+  DOCUMENT: '証憑',
+  HISTORY: '過去の仕訳',
+}
+
+/** 口座の行だけを決めた、取引の仕訳の下書き。 */
+function blank(t: Transaction): Draft {
+  const ledger = t.ledger_lines.map((l) =>
+    newLine(l.direction === 'IN' ? 'DEBIT' : 'CREDIT', {
+      account: l.account_code,
+      amount: yen(l.amount),
+      fixed: true,
+    }),
+  )
+  const other = t.is_merged
+    ? []
+    : [newLine(t.direction === 'IN' ? 'CREDIT' : 'DEBIT', { amount: yen(t.amount) })]
+  return {
+    date: t.line_date,
+    description: t.is_merged ? '口座間の移動' : (readable(t.counterparty ?? t.description) ?? ''),
+    lines: debitFirst([...ledger, ...other]),
+    documents: [],
+  }
+}
+
+function fromSuggestion(t: Transaction, s: Suggestion): Draft {
+  const base = blank(t)
+  const accounts = t.ledger_lines.map((l) => l.account_code)
+  const fixed = base.lines.filter((l) => l.fixed)
+  const others = s.lines
+    .filter((l) => !accounts.includes(l.account_code))
+    .map((l) =>
+      newLine(l.side, {
+        account: l.account_code,
+        amount: yen(l.amount),
+        partner: l.partner_id ?? '',
+        tax: l.tax_category_code ?? '',
+      }),
+    )
+  const empty = base.lines
+    .filter((l) => !l.fixed)
+    .map((l) => ({ ...l, partner: s.partner_id ?? '' }))
+  const name = /証憑「(.*)」/.exec(s.reason_detail)?.[1] ?? '証憑'
+  return {
+    ...base,
+    description: s.description ?? base.description,
+    lines: debitFirst([...fixed, ...(others.length > 0 ? others : empty)]),
+    documents: s.document_ids.map((id) => ({ id, file_name: name })),
+  }
+}
+
+export function TransactionTitle({ transaction: t }: { transaction: Transaction }) {
+  const line = t.ledger_lines[0]
+  return (
+    <>
+      <div className="row">
+        <span className="big">
+          {t.line_date}　{t.direction === 'IN' ? '入金' : '出金'} {yen(t.amount)} 円
+        </span>
+        <span className="grow" />
+        <span className="sub sm">
+          {t.ledger_lines.map((l) => l.source_name).join(' と ')}　区分:{' '}
+          {KINDS[line?.kind_code ?? 'OTHER']}
+        </span>
+      </div>
+      {t.counterparty && <div className="sub">{readable(t.counterparty)}</div>}
+      {t.detail_lines.map((d) => (
+        <DetailLine key={d.id} line={d} />
+      ))}
+    </>
+  )
+}
+
+function DetailLine({ line }: { line: Schemas['SourceLine'] }) {
+  const unlink = useCommand((id: string, key) =>
+    unwrap(
+      api.POST('/api/books/v1/source-lines/{line_id}/unlink', {
+        params: { path: { line_id: id }, header: key },
+      }),
+    ),
+  )
+  return (
+    <div className="sub sm">
+      利用明細　{line.line_date}　{readable(line.counterparty ?? line.description)}　
+      {yen(line.amount)} 円{' '}
+      <button
+        type="button"
+        className="link"
+        disabled={unlink.isPending}
+        onClick={() => unlink.mutate(line.id)}
+      >
+        結び付けを取り消す
+      </button>
+      <ErrorNote error={unlink.error} />
+    </div>
+  )
+}
+
+interface PostInput {
+  body: Schemas['PostingInput']
+}
+
+export function PostingPanel({
+  transaction,
+  onDone,
+}: {
+  transaction: Transaction
+  onDone: () => void
+}) {
+  const { isOpen } = useYear()
+  const { data, error: loadError } = useSuggestions(transaction.id)
+  const { data: accounts = [] } = useAccounts()
+  const [draft, setDraft] = useState(() => blank(transaction))
+  const [choice, setChoice] = useState('')
+  const [dialog, setDialog] = useState<'rule' | null>(null)
+  const path = { transaction_id: transaction.id }
+  const post = useCommand((input: PostInput, key) =>
+    unwrap(
+      api.POST('/api/books/v1/transactions/{transaction_id}/posting', {
+        params: { path, header: key },
+        body: input.body,
+      }),
+    ),
+  )
+  const merge = useCommand((other: string, key) =>
+    unwrap(
+      api.POST('/api/books/v1/transactions/{transaction_id}/merge', {
+        params: { path, header: key },
+        body: { other_transaction_id: other },
+      }),
+    ),
+  )
+  const unmerge = useCommand((_: null, key) =>
+    unwrap(
+      api.POST('/api/books/v1/transactions/{transaction_id}/unmerge', {
+        params: { path, header: key },
+      }),
+    ),
+  )
+
+  const existing = data?.existing_entry_candidates ?? []
+  const suggestions = data?.suggestions ?? []
+  const picked = existing.find((e) => e.id === choice)
+  // もう一方の口座の取引に対応済みの仕訳は、取引どうしをまとめる
+  const other = picked?.transactions[0]
+  const transfer = suggestions.find((s) => s.other_transaction_id === choice && choice !== '')
+  const error = post.error ? toApiError(post.error) : null
+  const ready = isComplete(draft) && data !== undefined && !picked && !transfer
+  // 登録済みの仕訳と重なる可能性があるときは、別の取引だと確認するまで確定できない
+  const mustConfirm = existing.length > 0 && choice !== 'separate'
+
+  const save = () => {
+    if (!ready || mustConfirm || !isOpen || post.isPending) return
+    post.mutate(
+      {
+        body: { entry: toContent(draft), acknowledged_entry_ids: existing.map((e) => e.id) },
+      },
+      { onSuccess: onDone },
+    )
+  }
+  const onKey = useEffectEvent((e: KeyboardEvent) => {
+    const target = e.target instanceof HTMLElement ? e.target : null
+    if (e.key !== 'Enter' || e.isComposing || dialog) return
+    // ボタンやリンクの Enter は、そのボタンの動作にする
+    if (target?.closest('button, a, select, dialog, textarea')) return
+    e.preventDefault()
+    save()
+  })
+  useEffect(() => {
+    const listener = (e: KeyboardEvent) => onKey(e)
+    document.addEventListener('keydown', listener)
+    return () => document.removeEventListener('keydown', listener)
+  }, [])
+
+  const ownerAccount = accounts.find(
+    (a) => a.system_role === (transaction.direction === 'IN' ? 'OWNER_CONTRIBUTION' : 'OWNER_DRAW'),
+  )
+  const hasName = [
+    ...transaction.ledger_lines.flatMap((l) => [l.counterparty, l.description]),
+    ...transaction.detail_lines.flatMap((l) => [l.counterparty, l.description]),
+  ].some(Boolean)
+
+  return (
+    <div>
+      <TransactionTitle transaction={transaction} />
+      <h2>候補</h2>
+      <ErrorNote error={loadError} />
+      {!data && !loadError && <Loading />}
+      {data && existing.length === 0 && suggestions.length === 0 && (
+        <p className="sub sm">候補はありません。科目を選んでください。</p>
+      )}
+      {existing.length > 0 && (
+        <div className="note wa">
+          同じ動きを表す仕訳が、すでに登録されている可能性があります。別の取引として登録すると、2
+          回計上されます。
+        </div>
+      )}
+      {existing.map((e) => (
+        <label key={e.id} className="pick">
+          <input
+            type="radio"
+            name="choice"
+            checked={choice === e.id}
+            onChange={() => setChoice(e.id)}
+          />
+          <b>登録済みの仕訳 {e.entry_no}</b>
+          <span className="tag wa">{e.transactions.length > 0 ? 'まとめる' : '対応させる'}</span>
+          <span className="sub sm">
+            {e.entry_date}　{e.description || e.lines[0]?.account_name}　{yen(e.amount)} 円
+          </span>
+        </label>
+      ))}
+      {existing.length > 0 && (
+        <label className="pick">
+          <input
+            type="radio"
+            name="choice"
+            checked={choice === 'separate'}
+            onChange={() => setChoice('separate')}
+          />
+          <b>別の取引として登録する</b>
+        </label>
+      )}
+      {suggestions.map((s, i) => {
+        const value = s.other_transaction_id ?? `suggestion-${i}`
+        return (
+          <label key={value} className="pick">
+            <input
+              type="radio"
+              name={existing.length > 0 ? 'suggestion' : 'choice'}
+              checked={existing.length > 0 ? undefined : choice === value}
+              onChange={() => {
+                if (s.other_transaction_id) {
+                  setChoice(s.other_transaction_id)
+                  return
+                }
+                if (existing.length === 0) setChoice(value)
+                setDraft(fromSuggestion(transaction, s))
+              }}
+            />
+            <b>{s.title}</b>
+            <span className="tag ac">{REASONS[s.reason]}</span>
+            <span className="sub sm">{s.reason_detail}</span>
+          </label>
+        )
+      })}
+
+      {picked && (
+        <>
+          <h2>仕訳 {picked.entry_no}</h2>
+          <EntryLines entry={picked} />
+          <ErrorNote error={post.error} />
+          <ErrorNote error={merge.error} />
+          {other && (
+            <div className="note in2">
+              {other.source_name}の取引から作った、口座間の移動の仕訳です。この取引をまとめると、2
+              つの口座の動きが 1 つの仕訳に対応します。
+            </div>
+          )}
+          <div className="row end actions">
+            {other && (
+              <button
+                type="button"
+                className="btn pri"
+                disabled={!isOpen || merge.isPending}
+                onClick={() => merge.mutate(other.id, { onSuccess: onDone })}
+              >
+                口座間の移動としてまとめる
+              </button>
+            )}
+            {!other && (
+              <button
+                type="button"
+                className="btn pri"
+                disabled={!isOpen || post.isPending}
+                onClick={() =>
+                  post.mutate(
+                    { body: { existing_entry_id: picked.id, acknowledged_entry_ids: [] } },
+                    { onSuccess: onDone },
+                  )
+                }
+              >
+                この仕訳に対応させる
+              </button>
+            )}
+          </div>
+        </>
+      )}
+      {transfer && (
+        <>
+          <div className="note in2">
+            2 つの口座の取引を 1 つにまとめます。まとめた後に、仕訳を 1 回だけ確定します。
+          </div>
+          <ErrorNote error={merge.error} />
+          <div className="row end actions">
+            <button
+              type="button"
+              className="btn pri"
+              disabled={!isOpen || merge.isPending}
+              onClick={() => merge.mutate(choice)}
+            >
+              口座間の移動としてまとめる
+            </button>
+          </div>
+        </>
+      )}
+      {!picked && !transfer && (
+        <>
+          <h2>仕訳</h2>
+          <EntryEditor draft={draft} onChange={setDraft} fixedDate prefix="/entry" error={error} />
+          <ErrorNote error={post.error} />
+          <div className="row actions">
+            {!transaction.is_merged && ownerAccount && (
+              <button
+                type="button"
+                className="btn s"
+                onClick={() => {
+                  const base = blank(transaction)
+                  setDraft({
+                    ...base,
+                    lines: base.lines.map((l) =>
+                      l.fixed ? l : { ...l, account: ownerAccount.code },
+                    ),
+                  })
+                }}
+              >
+                {transaction.direction === 'IN' ? '私的な入金' : '私的な支出'}
+              </button>
+            )}
+            {transaction.is_merged && (
+              <button
+                type="button"
+                className="btn s"
+                disabled={unmerge.isPending}
+                onClick={() => unmerge.mutate(null)}
+              >
+                まとめを取り消す
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn s"
+              disabled={!hasName}
+              onClick={() => setDialog('rule')}
+            >
+              ルールにする
+            </button>
+            <span className="grow" />
+            <button
+              type="button"
+              className="btn pri"
+              disabled={!ready || mustConfirm || !isOpen || post.isPending}
+              onClick={save}
+            >
+              確定する<kbd>Enter</kbd>
+            </button>
+          </div>
+          <ErrorNote error={unmerge.error} />
+          {!hasName && <p className="sub sm">相手の名前も摘要も無い取引は、ルールにできません。</p>}
+        </>
+      )}
+      {dialog === 'rule' && (
+        <Dialog title="仕訳ルールを作る" onClose={() => setDialog(null)}>
+          <RuleForm
+            initial={{
+              name: readable(transaction.counterparty ?? transaction.description) ?? '',
+              counterparty_pattern:
+                readable(transaction.counterparty ?? transaction.description) ?? '',
+              direction: transaction.direction,
+              source_id: transaction.ledger_lines[0]?.source_id ?? null,
+              account_code: draft.lines.find((l) => !l.fixed)?.account ?? '',
+              partner_id: draft.lines.find((l) => !l.fixed)?.partner ?? null,
+              tax_category_code: draft.lines.find((l) => !l.fixed)?.tax ?? null,
+              description: draft.description,
+            }}
+            onDone={() => setDialog(null)}
+            onCancel={() => setDialog(null)}
+          />
+        </Dialog>
+      )}
+    </div>
+  )
+}
+
+/** 仕訳済みの取引。 */
+export function PostedPanel({ transaction }: { transaction: Transaction }) {
+  const { isOpen } = useYear()
+  const { data: entry, error } = useEntry(transaction.entry?.id)
+  const release = useCommand((_: null, key) =>
+    unwrap(
+      api.POST('/api/books/v1/transactions/{transaction_id}/posting/release', {
+        params: { path: { transaction_id: transaction.id }, header: key },
+      }),
+    ),
+  )
+  const created =
+    release.error && toApiError(release.error).body.code === 'entry_created_from_transaction'
+  return (
+    <div>
+      <TransactionTitle transaction={transaction} />
+      <h2>仕訳 {transaction.entry?.entry_no}</h2>
+      <ErrorNote error={error} />
+      {!entry && !error && <Loading />}
+      {entry && (
+        <>
+          <EntryLines entry={entry} />
+          <p className="sub">{entry.description}</p>
+        </>
+      )}
+      <ErrorNote error={release.error} />
+      <div className="row end actions">
+        {!created && (
+          <button
+            type="button"
+            className="btn"
+            disabled={!isOpen || release.isPending}
+            onClick={() => release.mutate(null)}
+          >
+            対応を外す
+          </button>
+        )}
+        {transaction.entry && (
+          <Link className="btn pri" to={`/books/journal-entries?id=${transaction.entry.id}`}>
+            仕訳帳で開く
+          </Link>
+        )}
+      </div>
+      <p className="sub sm">科目を直すときは、仕訳帳で訂正します。</p>
+    </div>
+  )
+}

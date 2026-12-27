@@ -16,6 +16,7 @@ from sqlalchemy import ColumnElement, Row, and_, exists, func, or_, select
 from books.store import schema, tax
 from books.usecase import paging
 from books.usecase.context import Context
+from books.usecase.values import MAX_AMOUNT
 from books.usecase.years import year_closed
 
 Side = Literal["DEBIT", "CREDIT"]
@@ -34,7 +35,7 @@ RETURNED = {
 class LineInput(Input):
     side: Side
     account_code: str
-    amount: int = Field(gt=0, le=10**13)
+    amount: int = Field(gt=0, le=MAX_AMOUNT)
     partner_id: str | None = None
     # 省くと、科目の既定の税区分を使う
     tax_category_code: str | None = None
@@ -214,11 +215,14 @@ def _complete(ctx: Context, data: EntryContent, *, with_tax: bool) -> list[dict[
     check_balance(data.lines)
 
     completed = []
+    undecided: list[tuple[str, str]] = []
     for i, line in enumerate(data.lines):
         account = accounts[line.account_code]
         code = line.tax_category_code
         if with_tax and code is None:
             code = _default_tax_category(account, line.side)
+            if code is None and account.category in ("REVENUE", "EXPENSE"):
+                undecided.append((f"/lines/{i}/tax_category_code", "税区分を選んでください"))
         completed.append(
             {
                 "side": line.side,
@@ -228,6 +232,12 @@ def _complete(ctx: Context, data: EntryContent, *, with_tax: bool) -> list[dict[
                 "memo": line.memo,
                 **_tax(ctx, i, line, categories[code] if code else None, data.entry_date),
             }
+        )
+    if undecided:
+        raise unprocessable(
+            "tax_category_required",
+            "この科目は、内容によって税区分が変わります。税区分を選んでください",
+            undecided,
         )
     return completed
 
@@ -246,6 +256,9 @@ def check_balance(lines: Sequence[LineInput]) -> None:
 def _default_tax_category(account: Row[Any], side: Side) -> str | None:
     """科目の既定の税区分。費用の貸方と収益の借方は、返品や値引きとみなす。"""
     code: str | None = account.default_tax_category
+    if account.category == "ASSET" and side == "CREDIT":
+        # 償却、除却、売却で資産を減らす行は、仕入ではない
+        return None
     if code and (account.category, side) in (("EXPENSE", "CREDIT"), ("REVENUE", "DEBIT")):
         for taxable, returned in RETURNED.items():
             if code.startswith(taxable):

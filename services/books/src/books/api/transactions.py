@@ -5,6 +5,7 @@ from fastapi import APIRouter, Query
 
 from books.api.deps import (
     PAGE_LIMIT,
+    Amount,
     CommandsDep,
     Cursor,
     DryRun,
@@ -24,8 +25,8 @@ def search(
     source_id: str | None = None,
     date_from: Annotated[date | None, Query(alias="from")] = None,
     date_to: Annotated[date | None, Query(alias="to")] = None,
-    min_amount: int | None = None,
-    max_amount: int | None = None,
+    min_amount: Amount = None,
+    max_amount: Amount = None,
     q: str | None = None,
     cursor: Cursor = None,
     limit: Limit = PAGE_LIMIT,

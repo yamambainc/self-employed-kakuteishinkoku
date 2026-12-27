@@ -8,8 +8,9 @@ from service_platform.api import Input, Output
 from service_platform.problems import Problem, conflict, not_found, unprocessable
 from sqlalchemy import Row, func, select
 
-from books.store import schema
+from books.store import schema, tax
 from books.usecase.context import Context
+from books.usecase.values import MAX_AMOUNT
 
 ReturnType = Literal["BLUE", "WHITE"]
 ConsumptionTaxMethod = Literal["EXEMPT", "SIMPLIFIED", "STANDARD"]
@@ -20,10 +21,10 @@ class Settings(Input):
     consumption_tax_method: ConsumptionTaxMethod
     consumption_tax_special_code: str | None = None
     taxable_from: date | None = Field(default=None, strict=False)
-    base_period_sales_amount: int | None = Field(default=None, ge=0)
-    specified_period_sales_amount: int | None = Field(default=None, ge=0)
-    interim_national_amount: int | None = Field(default=None, ge=0)
-    interim_local_amount: int | None = Field(default=None, ge=0)
+    base_period_sales_amount: int | None = Field(default=None, ge=0, le=MAX_AMOUNT)
+    specified_period_sales_amount: int | None = Field(default=None, ge=0, le=MAX_AMOUNT)
+    interim_national_amount: int | None = Field(default=None, ge=0, le=MAX_AMOUNT)
+    interim_local_amount: int | None = Field(default=None, ge=0, le=MAX_AMOUNT)
     simplified_category: str | None = None
     tax_accounting: Literal["INCLUDED", "EXCLUDED"] = "INCLUDED"
     invoice_registration_no: str | None = Field(default=None, pattern=r"^T[0-9]{13}$")
@@ -42,6 +43,9 @@ class YearInput(Input):
     def _starts_in_year(self) -> Self:
         if self.book_start_date and self.book_start_date.year != self.year:
             raise ValueError("帳簿の開始日は、その年の日にしてください")
+        is_first_day = self.book_start_date in (None, date(self.year, 1, 1))
+        if not is_first_day and not self.is_opening_year:
+            raise ValueError("開業した年のほかは、帳簿の開始日を 1 月 1 日にしてください")
         return self
 
 
@@ -106,8 +110,8 @@ def create_year(ctx: Context, data: YearInput) -> FiscalYear:
         copied = get_year(ctx, last).settings.model_copy(
             update={"interim_national_amount": None, "interim_local_amount": None}
         )
-        settings, start = data.settings or _next_year(copied, data.year), date(data.year, 1, 1)
-    _check_settings(settings, data.year)
+        settings, start = data.settings or _next_year(ctx, copied, data.year), date(data.year, 1, 1)
+    _check_settings(ctx, settings, data.year)
     c.execute(
         t.insert().values(
             year=data.year,
@@ -124,17 +128,21 @@ def create_year(ctx: Context, data: YearInput) -> FiscalYear:
     return get_year(ctx, data.year)
 
 
-def _next_year(settings: Settings, year: int) -> Settings:
-    if settings.taxable_from is None:
-        return settings
-    return settings.model_copy(update={"taxable_from": date(year, 1, 1)})
+def _next_year(ctx: Context, settings: Settings, year: int) -> Settings:
+    """年分で変わる値を、次の年分に合わせる。"""
+    values: dict[str, object] = {}
+    if settings.taxable_from is not None:
+        values["taxable_from"] = date(year, 1, 1)
+    if settings.consumption_tax_special_code not in tax.special_codes(ctx.connection, year):
+        values["consumption_tax_special_code"] = None
+    return settings.model_copy(update=values)
 
 
 def update_settings(ctx: Context, year: int, settings: Settings) -> FiscalYear:
     before = get_year(ctx, year)
     if before.state == "CLOSED":
         raise year_closed(year)
-    _check_settings(settings, year)
+    _check_settings(ctx, settings, year)
     values = settings.model_dump(mode="json")
     t = schema.fiscal_year_setting
     ctx.connection.execute(t.update().where(t.c.year == year).values(**values))
@@ -144,15 +152,21 @@ def update_settings(ctx: Context, year: int, settings: Settings) -> FiscalYear:
     return get_year(ctx, year)
 
 
-def _check_settings(settings: Settings, year: int) -> None:
+def _check_settings(ctx: Context, settings: Settings, year: int) -> None:
     errors = []
     exempt = settings.consumption_tax_method == "EXEMPT"
     if not exempt and settings.taxable_from is None:
         errors.append(("/taxable_from", "課税事業者の年は、課税期間の開始日が要ります"))
     if settings.taxable_from and settings.taxable_from.year != year:
         errors.append(("/taxable_from", "その年の日にしてください"))
-    if exempt and settings.consumption_tax_special_code:
+    special = settings.consumption_tax_special_code
+    if special and exempt:
         errors.append(("/consumption_tax_special_code", "免税の年は選べません"))
+    elif special and special not in tax.special_codes(ctx.connection, year):
+        errors.append(("/consumption_tax_special_code", "この年分に使える特例ではありません"))
+    category = settings.simplified_category
+    if category and category not in tax.simplified_categories(ctx.connection, year):
+        errors.append(("/simplified_category", "事業区分を選んでください"))
     if settings.tax_accounting == "EXCLUDED":
         errors.append(("/tax_accounting", "税抜経理の仕訳には対応していません"))
     if errors:

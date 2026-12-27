@@ -13,7 +13,7 @@ def test_entry_gets_defaults_from_the_account(api: Api) -> None:
     assert debit["tax_amount"] == 500
     assert debit["invoice_status"] == "TRANSITIONAL"
     assert credit["tax_category_code"] is None
-    assert api.entry("rent", "cash", 1, "2026-01-01")["entry_no"] == 2
+    assert api.entry("utilities", "cash", 1, "2026-01-01")["entry_no"] == 2
 
 
 def test_refund_of_an_expense_is_a_purchase_return(api: Api) -> None:
@@ -168,7 +168,7 @@ def test_search_combines_conditions_and_pages(api: Api) -> None:
     partner = api.post("/partners", {"name": "架空文具"})
     for day in range(1, 8):
         api.post("/journal-entries", _body(f"2026-04-0{day}", partner_id=partner["id"]))
-    api.entry("rent", "ordinary_deposit", 60000, "2026-04-05", description="4 月分 家賃")
+    api.entry("utilities", "ordinary_deposit", 60000, "2026-04-05", description="4 月分 家賃")
 
     def total(**params: Any) -> int:
         return int(api.get("/journal-entries", **params)["total"])
@@ -177,7 +177,7 @@ def test_search_combines_conditions_and_pages(api: Api) -> None:
     assert total(**{"from": "2026-04-03", "to": "2026-04-05"}) == 4
     assert total(min_amount=1000) == 1
     assert total(partner_id=partner["id"], **{"to": "2026-04-02"}) == 2
-    assert total(account_code="rent") == 1
+    assert total(account_code="utilities") == 1
     assert total(account_category="EXPENSE", has_document=False) == 8
     assert total(q="家賃") == 1
     assert total(q="%") == 0
@@ -195,6 +195,7 @@ def test_search_combines_conditions_and_pages(api: Api) -> None:
     assert len(seen) == 8
     assert seen == sorted(seen)
     assert api.get("/journal-entries", 400, cursor="broken")["code"] == "invalid_request"
+    assert api.get("/journal-entries", 400, min_amount=2**63)["code"] == "invalid_request"
 
 
 def test_opening_balances_set_the_capital(api: Api) -> None:
@@ -219,3 +220,20 @@ def test_opening_balances_set_the_capital(api: Api) -> None:
     wrong = {"lines": [{"account_code": "sales", "amount": 1}]}
     problem = api.put("/fiscal-years/2026/opening-balances", wrong, 422)
     assert problem["code"] == "invalid_opening_balance"
+
+
+def test_reducing_an_asset_is_not_a_purchase(api: Api) -> None:
+    entry = api.entry("depreciation", "tools", 5000, "2026-12-31")
+    assert [x["tax_category_code"] for x in entry["lines"]] == ["purchase_out_of_scope", None]
+    entry = api.entry("tools", "cash", 110000, "2026-04-10")
+    assert entry["lines"][0]["tax_amount"] == 10000
+
+
+def test_rent_requires_a_tax_category(api: Api) -> None:
+    problem = api.post("/journal-entries", _body(account_code="rent"), 422)
+    assert problem["code"] == "tax_category_required"
+    assert problem["errors"][0]["pointer"] == "/lines/0/tax_category_code"
+    home = _body(account_code="rent", tax_category_code="purchase_exempt")
+    assert api.post("/journal-entries", home)["lines"][0]["tax_amount"] is None
+    rule = {"name": "家賃", "account_code": "rent"}
+    assert api.post("/posting-rules", rule, 422)["code"] == "tax_category_required"

@@ -11,13 +11,13 @@ from service_platform.problems import MEDIA_TYPE, ProblemBody, install_handlers
 class Input(BaseModel):
     """入力の型。知らない項目と、型の違う値を誤りとする。"""
 
-    model_config = ConfigDict(extra="forbid", strict=True)
+    model_config = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True)
 
 
 class Output(BaseModel):
     """応答の型。"""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
 
 PROBLEM_RESPONSE: dict[int | str, dict[str, Any]] = {

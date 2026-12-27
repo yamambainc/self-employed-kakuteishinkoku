@@ -16,6 +16,7 @@ from sqlalchemy import ColumnElement, Row, exists, func, select
 from books.store import schema
 from books.usecase import journal, paging
 from books.usecase.context import Context
+from books.usecase.values import MAX_AMOUNT
 
 UserKind = Literal["RECEIPT", "INVOICE_ISSUED", "INVOICE_RECEIVED", "OTHER"]
 Kind = Literal[
@@ -34,13 +35,13 @@ class DocumentFields(Input):
     kind: UserKind
     received_as: ReceivedAs
     transaction_date: date | None = Field(default=None, strict=False)
-    amount: int | None = Field(default=None, ge=0, le=10**13)
+    amount: int | None = Field(default=None, ge=0, le=MAX_AMOUNT)
     partner_id: str | None = None
 
 
 class DocumentPatch(Input):
     transaction_date: date | None = Field(default=None, strict=False)
-    amount: int | None = Field(default=None, ge=0, le=10**13)
+    amount: int | None = Field(default=None, ge=0, le=MAX_AMOUNT)
     partner_id: str | None = None
 
 
@@ -66,6 +67,7 @@ class Document(Output):
     voided_at: str | None
     void_reason: str | None
     can_preview: bool
+    # 打ち消されていない仕訳との結び付け
     links: list[DocumentLink]
 
 
@@ -142,6 +144,19 @@ def _check(ctx: Context, kind: str, values: dict[str, Any]) -> None:
         )
 
 
+def has_link() -> ColumnElement[bool]:
+    """打ち消されていない仕訳に結び付いているか。
+
+    訂正や取り消しで打ち消した仕訳にも、結び付けは履歴として残る。
+    """
+    d, k, e = schema.document, schema.document_link, schema.journal_entry
+    return exists().where(
+        k.c.document_id == d.c.id,
+        k.c.unlinked_at.is_(None),
+        ~exists().where(e.c.reverses_entry_id == k.c.journal_entry_id),
+    )
+
+
 def row(ctx: Context, document_id: str) -> Row[Any]:
     d = schema.document
     found = ctx.connection.execute(select(d).where(d.c.id == document_id)).one_or_none()
@@ -158,11 +173,16 @@ def get(ctx: Context, document_id: str) -> Document:
 def load(ctx: Context, ids: list[str]) -> list[Document]:
     c = ctx.connection
     d, k, e, p = schema.document, schema.document_link, schema.journal_entry, schema.partner
+    reversal = e.alias()
     links: dict[str, list[DocumentLink]] = defaultdict(list)
     for r in c.execute(
         select(k.c.id.label("link_id"), k.c.document_id, e)
         .join(e, e.c.id == k.c.journal_entry_id)
-        .where(k.c.document_id.in_(ids), k.c.unlinked_at.is_(None))
+        .where(
+            k.c.document_id.in_(ids),
+            k.c.unlinked_at.is_(None),
+            ~exists().where(reversal.c.reverses_entry_id == e.c.id),
+        )
         .order_by(e.c.entry_date, e.c.entry_no)
     ):
         links[r.document_id].append(
@@ -205,7 +225,7 @@ def load(ctx: Context, ids: list[str]) -> list[Document]:
 
 def search(ctx: Context, query: DocumentQuery, cursor: str | None, limit: int) -> DocumentPage:
     """取込元のファイルを除く証憑を、取引日の順に返す。"""
-    c, d, k = ctx.connection, schema.document, schema.document_link
+    c, d = ctx.connection, schema.document
     where: list[ColumnElement[bool]] = [
         d.c.kind != "IMPORT_FILE",
         d.c.voided_at.is_not(None) if query.voided else d.c.voided_at.is_(None),
@@ -221,8 +241,7 @@ def search(ctx: Context, query: DocumentQuery, cursor: str | None, limit: int) -
     if query.partner_id:
         where.append(d.c.counterparty == query.partner_id)
     if query.linked is not None:
-        linked = exists().where(k.c.document_id == d.c.id, k.c.unlinked_at.is_(None))
-        where.append(linked if query.linked else ~linked)
+        where.append(has_link() if query.linked else ~has_link())
     total = c.execute(select(func.count()).select_from(d).where(*where)).scalar_one()
     order = (func.coalesce(d.c.transaction_date, ""), d.c.id)
     if (following := paging.after(cursor, order)) is not None:

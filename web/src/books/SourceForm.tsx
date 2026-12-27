@@ -1,0 +1,151 @@
+import { useState } from 'react'
+
+import { api, unwrap, type Schemas } from '../api/client'
+import { useCommand, useSources } from '../api/hooks'
+import { AccountSelect } from '../components/selects'
+import { ErrorNote } from '../components/ui'
+import { useYear } from '../year'
+
+export interface Detected {
+  format_name: string
+  external_account_hash: string | null
+  account_label: string | null
+  period: { from: string; to: string }
+}
+
+/** 初めて取り込む口座を登録する。 */
+export function SourceForm({
+  detected,
+  onDone,
+}: {
+  detected: Detected
+  onDone: (source: Schemas['ImportSource']) => void
+}) {
+  const { year } = useYear()
+  const { data: sources = [] } = useSources()
+  const [name, setName] = useState('')
+  const [nature, setNature] = useState<'LEDGER' | 'DETAIL'>('LEDGER')
+  const [account, setAccount] = useState('ordinary_deposit')
+  const [parent, setParent] = useState('')
+  const [start, setStart] = useState(
+    detected.period.from > year.book_start_date ? detected.period.from : year.book_start_date,
+  )
+  const ledgers = sources.filter((s) => s.nature === 'LEDGER')
+  const create = useCommand((input: Schemas['ImportSourceInput'], key) =>
+    unwrap(api.POST('/api/books/v1/import-sources', { params: { header: key }, body: input })),
+  )
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        const base = {
+          name,
+          nature,
+          external_account_hash: detected.external_account_hash,
+          account_label: detected.account_label,
+        }
+        create.mutate(
+          nature === 'LEDGER'
+            ? { ...base, ledger_account_code: account, booking_started_on: start }
+            : { ...base, parent_source_id: parent },
+          { onSuccess: onDone },
+        )
+      }}
+    >
+      <p>
+        <b>この口座は、まだ登録されていません。</b>
+        {detected.format_name}
+        {detected.account_label && `　口座番号の下 3 桁 ${detected.account_label}`}
+      </p>
+      <div className="form">
+        <label htmlFor="source-name">名前</label>
+        <span>
+          <input
+            id="source-name"
+            className="in"
+            required
+            maxLength={60}
+            placeholder="事業用口座"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </span>
+        <span className="lb">明細の性質</span>
+        <span className="row">
+          <label className="plain">
+            <input
+              type="radio"
+              name="nature"
+              checked={nature === 'LEDGER'}
+              onChange={() => setNature('LEDGER')}
+            />
+            口座やカードの残高が動く
+          </label>
+          <label className="plain">
+            <input
+              type="radio"
+              name="nature"
+              checked={nature === 'DETAIL'}
+              disabled={ledgers.length === 0}
+              onChange={() => setNature('DETAIL')}
+            />
+            ほかの口座の支払いの内訳（デビットカードの利用明細など）
+          </label>
+        </span>
+        {nature === 'LEDGER' ? (
+          <>
+            <span className="lb">残高を持つ科目</span>
+            <span>
+              <AccountSelect
+                label="残高を持つ科目"
+                value={account}
+                categories={['ASSET', 'LIABILITY']}
+                onChange={setAccount}
+              />
+            </span>
+            <label htmlFor="source-start">取引を作り始める日</label>
+            <span className="row">
+              <input
+                id="source-start"
+                type="date"
+                className="in"
+                required
+                value={start}
+                onChange={(e) => setStart(e.target.value)}
+              />
+              <span className="sub sm">
+                この日より前の明細からは、仕訳を作りません。最初の取込の後は変えられません。
+              </span>
+            </span>
+          </>
+        ) : (
+          <>
+            <label htmlFor="source-parent">実際にお金が動く口座</label>
+            <span>
+              <select
+                id="source-parent"
+                className="in"
+                required
+                value={parent}
+                onChange={(e) => setParent(e.target.value)}
+              >
+                <option value="">選んでください</option>
+                {ledgers.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </span>
+          </>
+        )}
+      </div>
+      <ErrorNote error={create.error} />
+      <div className="row end" style={{ marginTop: 14 }}>
+        <button type="submit" className="btn pri" disabled={create.isPending}>
+          取込元を登録する
+        </button>
+      </div>
+    </form>
+  )
+}

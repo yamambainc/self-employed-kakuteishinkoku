@@ -4,9 +4,20 @@
 """
 
 import taxrules
-from service_platform.columns import date_check, id_column, one_of, period_columns, reject
+from service_platform.columns import (
+    append_only,
+    closable,
+    date_check,
+    fixed_columns,
+    id_column,
+    one_of,
+    period_columns,
+    reject,
+    reject_replace,
+)
 from service_platform.columns import reject_overlap as _overlap
-from service_platform.tables import NAMING, PLATFORM_TRIGGERS, define_tables
+from service_platform.tables import NAMING, define_tables
+from service_platform.tables import triggers as platform_triggers
 from sqlalchemy import (
     CheckConstraint,
     Column,
@@ -445,7 +456,7 @@ _BALANCE = _LINES.format("coalesce(sum(CASE side WHEN 'DEBIT' THEN amount ELSE -
 _YEAR = "SELECT 1 FROM fiscal_year y WHERE y.year = NEW.year"
 
 TRIGGERS = [
-    *PLATFORM_TRIGGERS,
+    *platform_triggers(platform),
     *taxrules.TRIGGERS,
     *_overlap("partner_invoice_registration", "partner_id"),
     reject(
@@ -519,17 +530,75 @@ TRIGGERS = [
         "year_is_closed",
         "(SELECT state FROM fiscal_year WHERE year = OLD.year) = 'CLOSED'",
     ),
-    reject(
-        "source_line_money_fixed",
+    fixed_columns(
         "source_line",
-        "UPDATE",
-        "source_line_is_fixed",
-        " OR ".join(
-            f"NEW.{c} IS NOT OLD.{c}"
-            for c in ("source_id", "line_date", "direction", "amount", "balance_amount")
+        (
+            "id",
+            "source_id",
+            "line_date",
+            "direction",
+            "amount",
+            "balance_amount",
+            "identity_key",
+            "occurrence_no",
+            "kind_code",
         ),
     ),
     reject("source_line_no_delete", "source_line", "DELETE", "source_line_is_not_deletable"),
+    # 過去の帳簿の意味が、周りの表の変更で変わらないようにする
+    fixed_columns("account", ("code", "category", "system_role")),
+    reject("account_no_delete", "account", "DELETE", "account_is_not_deletable"),
+    fixed_columns("tax_category", ("code", "side", "treatment", "rate_kind")),
+    reject("tax_category_no_delete", "tax_category", "DELETE", "tax_category_is_not_deletable"),
+    fixed_columns(
+        "import_source",
+        ("id", "nature", "ledger_account_code", "parent_source_id", "external_account_hash"),
+    ),
+    reject(
+        "import_source_start_in_use",
+        "import_source",
+        "UPDATE",
+        "import_source_is_in_use",
+        "NEW.booking_started_on IS NOT OLD.booking_started_on "
+        "AND EXISTS (SELECT 1 FROM import_file f WHERE f.source_id = OLD.id)",
+    ),
+    reject("import_source_no_delete", "import_source", "DELETE", "import_source_is_not_deletable"),
+    *append_only("import_file"),
+    *append_only("source_line_origin"),
+    *append_only("fiscal_year_event"),
+    fixed_columns("fiscal_year", ("year",)),
+    reject("fiscal_year_no_delete", "fiscal_year", "DELETE", "fiscal_year_is_not_deletable"),
+    reject(
+        "fiscal_year_start_covers_entries",
+        "fiscal_year",
+        "UPDATE",
+        "entry_is_before_book_start",
+        "EXISTS (SELECT 1 FROM journal_entry e WHERE e.year = OLD.year "
+        "AND e.entry_date < NEW.book_start_date)",
+    ),
+    fixed_columns("fiscal_year_setting", ("year",)),
+    reject(
+        "fiscal_year_setting_no_delete",
+        "fiscal_year_setting",
+        "DELETE",
+        "fiscal_year_setting_is_not_deletable",
+    ),
+    *closable(
+        "transaction_posting",
+        ("released_at",),
+        ("id", "transaction_id", "journal_entry_id", "is_entry_created"),
+    ),
+    *closable(
+        "transaction_link",
+        ("unlinked_at",),
+        ("id", "transaction_id", "source_line_id", "linked_at", "linked_by"),
+    ),
+    *closable(
+        "document_link",
+        ("unlinked_at",),
+        ("id", "document_id", "journal_entry_id", "linked_at", "linked_by"),
+    ),
+    reject("transaction_no_delete", '"transaction"', "DELETE", "transaction_is_not_deletable"),
     # 同じ口座の 2 件は、必ず別のお金の動きである
     reject(
         "transaction_link_one_line_per_ledger",
@@ -541,6 +610,27 @@ TRIGGERS = [
         "JOIN import_source s ON s.id = a.source_id "
         "WHERE l.transaction_id = NEW.transaction_id AND l.unlinked_at IS NULL "
         "AND s.nature = 'LEDGER' AND a.source_id = b.source_id)",
+    ),
+    *(
+        sql
+        for table in (
+            account,
+            tax_category,
+            fiscal_year,
+            fiscal_year_event,
+            fiscal_year_setting,
+            import_source,
+            import_file,
+            source_line,
+            source_line_origin,
+            transaction,
+            transaction_link,
+            transaction_posting,
+            journal_entry,
+            journal_line,
+            document_link,
+        )
+        for sql in reject_replace(table)
     ),
 ]
 

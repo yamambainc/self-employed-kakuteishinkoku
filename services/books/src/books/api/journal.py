@@ -5,6 +5,7 @@ from fastapi import APIRouter, Query
 
 from books.api.deps import (
     PAGE_LIMIT,
+    Amount,
     CommandsDep,
     Cursor,
     DryRun,
@@ -22,8 +23,8 @@ def search(
     ctx: ReadContext,
     date_from: Annotated[date | None, Query(alias="from")] = None,
     date_to: Annotated[date | None, Query(alias="to")] = None,
-    min_amount: int | None = None,
-    max_amount: int | None = None,
+    min_amount: Amount = None,
+    max_amount: Amount = None,
     partner_id: str | None = None,
     account_code: str | None = None,
     account_category: Literal["ASSET", "LIABILITY", "EQUITY", "REVENUE", "EXPENSE"] | None = None,

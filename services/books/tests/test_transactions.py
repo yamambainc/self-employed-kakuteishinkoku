@@ -129,6 +129,7 @@ def _rule(**extra: Any) -> dict[str, Any]:
         "direction": "OUT",
         "counterparty_pattern": "カクウフドウサン",
         "account_code": "rent",
+        "tax_category_code": "purchase_exempt",
         "auto_post": True,
         **extra,
     }
@@ -151,7 +152,7 @@ def test_auto_posting_uses_exactly_one_rule(
 
 def test_auto_posting_skips_possible_duplicates(api: Api, source: Any, april: bytes) -> None:
     api.post("/posting-rules", _rule())
-    api.entry("rent", "ordinary_deposit", 60000, "2026-04-24")
+    api.entry("owner_draw", "ordinary_deposit", 60000, "2026-04-24")
     assert api.upload(april)["auto_posted_count"] == 0
 
 
@@ -278,3 +279,49 @@ def test_merge_needs_opposite_directions_of_two_accounts(
         f"/transactions/{income}/merge", {"other_transaction_id": savings["id"]}, 422
     )
     assert problem["code"] == "same_direction"
+
+
+def test_transfer_posted_on_one_side_is_reported_on_the_other(
+    api: Api, imported: list[Any], savings: dict[str, Any]
+) -> None:
+    out = next(t for t in imported if t["amount"] == 12000)
+    entry = {"entry": _entry("time_deposit", 12000, "2026-04-15")}
+    posted = api.post(f"/transactions/{out['id']}/posting", entry)["entry"]
+    path = f"/transactions/{savings['id']}"
+    candidates = api.get(f"{path}/suggestions")["existing_entry_candidates"]
+    assert [c["id"] for c in candidates] == [posted["id"]]
+    problem = api.post(f"{path}/posting", entry, 409)
+    assert (problem["code"], problem["entry_ids"]) == ("possible_duplicate", [posted["id"]])
+    merged = api.post(f"{path}/merge", {"other_transaction_id": out["id"]})
+    assert (merged["id"], merged["status"]) == (out["id"], "posted")
+
+
+def test_two_equal_payments_are_not_duplicates(api: Api, imported: list[Any]) -> None:
+    for t in imported[1:3]:
+        body = {"entry": _entry("supplies", 3300, "2026-04-10")}
+        assert t["amount"] == 3300
+        api.post(f"/transactions/{t['id']}/posting", body)
+
+
+def test_entry_must_be_in_the_year_of_the_statement(api: Api, imported: list[Any]) -> None:
+    api.post("/fiscal-years", {"year": 2027})
+    path = f"/transactions/{imported[0]['id']}/posting"
+    body = {"entry": _entry("communication", 5500, "2027-01-04")}
+    assert api.post(path, body, 422)["code"] == "entry_date_year_mismatch"
+    entry = api.post(path, {"entry": _entry("communication", 5500, "2026-04-10")})["entry"]
+    correction = {"reason": "日付", **body}
+    problem = api.post(f"/journal-entries/{entry['id']}/correct", correction, 422)
+    assert problem["code"] == "entry_date_year_mismatch"
+
+
+def test_failing_rule_leaves_the_transaction_unposted(api: Api, source: Any, april: bytes) -> None:
+    api.post(
+        "/posting-rules",
+        _rule(account_code="family_employee_salaries", tax_category_code=None),
+    )
+    white = {"return_type": "WHITE", "consumption_tax_method": "EXEMPT"}
+    api.put("/fiscal-years/2026/settings", white)
+    result = api.upload(april)
+    assert (result["new_count"], result["auto_posted_count"]) == (7, 0)
+    assert api.get("/journal-entries")["total"] == 0
+    assert api.services.inspect() == {}

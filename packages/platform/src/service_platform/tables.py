@@ -4,7 +4,15 @@ from dataclasses import dataclass
 
 from sqlalchemy import CheckConstraint, Column, ForeignKey, Index, Integer, MetaData, Table, Text
 
-from service_platform.columns import date_check, id_column, one_of, reject
+from service_platform.columns import (
+    append_only,
+    date_check,
+    fixed_columns,
+    id_column,
+    one_of,
+    reject,
+    reject_replace,
+)
 
 DOCUMENT_KINDS = (
     "RECEIPT",
@@ -106,24 +114,32 @@ def define_tables(metadata: MetaData, *, counterparty: str) -> PlatformTables:
     return PlatformTables(audit_log, idempotency_key, document)
 
 
-FILE_COLUMNS = ("object_key", "sha256", "file_name", "media_type", "byte_size", "kind")
+FILE_COLUMNS = (
+    "id",
+    "object_key",
+    "sha256",
+    "file_name",
+    "media_type",
+    "byte_size",
+    "kind",
+    "received_as",
+    "created_at",
+    "actor",
+)
 
-PLATFORM_TRIGGERS = [
-    reject("audit_log_no_update", "audit_log", "UPDATE", "audit_log_is_append_only"),
-    reject("audit_log_no_delete", "audit_log", "DELETE", "audit_log_is_append_only"),
-    reject("document_no_delete", "document", "DELETE", "document_is_not_deletable"),
-    reject(
-        "document_file_no_update",
-        "document",
-        "UPDATE",
-        "document_file_is_fixed",
-        " OR ".join(f"NEW.{c} IS NOT OLD.{c}" for c in FILE_COLUMNS),
-    ),
-    reject(
-        "document_void_is_final",
-        "document",
-        "UPDATE",
-        "document_is_voided",
-        "OLD.voided_at IS NOT NULL",
-    ),
-]
+
+def triggers(tables: PlatformTables) -> list[str]:
+    return [
+        *append_only("audit_log"),
+        *reject_replace(tables.audit_log),
+        *reject_replace(tables.document),
+        reject("document_no_delete", "document", "DELETE", "document_is_not_deletable"),
+        fixed_columns("document", FILE_COLUMNS),
+        reject(
+            "document_void_is_final",
+            "document",
+            "UPDATE",
+            "document_is_voided",
+            "OLD.voided_at IS NOT NULL",
+        ),
+    ]

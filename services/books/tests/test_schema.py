@@ -61,19 +61,84 @@ POSTED = [
     "DELETE FROM document",
     "UPDATE audit_log SET actor = 'x'",
     "DELETE FROM audit_log",
+    # REPLACE による削除では、DELETE のトリガーが動かない
+    "INSERT OR REPLACE INTO journal_entry (id, year, entry_date, kind, description, state, actor) "
+    "SELECT id, year, entry_date, kind, 'x', 'BUILDING', actor FROM journal_entry",
+    "UPDATE OR REPLACE journal_line SET id = (SELECT max(id) FROM journal_line)",
+    "INSERT OR REPLACE INTO journal_line (id, entry_id, line_no, side, account_code, amount) "
+    "SELECT 'x', entry_id, line_no, side, 'rent', 1 FROM journal_line",
+    "INSERT OR REPLACE INTO audit_log SELECT id, table_name, row_id, action, NULL, NULL, 'x', "
+    "occurred_at FROM audit_log",
+    "INSERT OR REPLACE INTO document SELECT * FROM document",
+    "INSERT OR REPLACE INTO source_line SELECT * FROM source_line",
+    "INSERT OR REPLACE INTO transaction_posting SELECT * FROM transaction_posting",
+    "INSERT OR REPLACE INTO account SELECT * FROM account",
+    # 確定した帳簿の意味を変える変更
+    "UPDATE account SET category = 'EXPENSE' WHERE code = 'cash'",
+    "UPDATE tax_category SET treatment = 'EXEMPT', rate_kind = NULL",
+    "UPDATE source_line SET identity_key = 'x'",
+    "UPDATE source_line SET occurrence_no = 9",
+    "UPDATE import_source SET ledger_account_code = 'cash'",
+    "UPDATE import_source SET booking_started_on = '2026-06-01'",
+    "DELETE FROM source_line_origin",
+    "DELETE FROM import_file",
+    "UPDATE import_file SET period_to = '2026-05-31'",
+    "UPDATE fiscal_year SET book_start_date = '2026-06-01'",
+    "DELETE FROM fiscal_year_setting",
+    "UPDATE fiscal_year_event SET actor = 'x'",
+    "DELETE FROM fiscal_year_event",
+    "DELETE FROM transaction_posting",
+    "UPDATE transaction_posting SET transaction_id = 'x'",
+    "DELETE FROM transaction_link",
+    "DELETE FROM document_link",
 ]
 
 
+@pytest.mark.parametrize("foreign_keys", ["ON", "OFF"])
 @pytest.mark.parametrize("sql", POSTED)
-def test_fixed_rows_reject_direct_changes(api: Api, sql: str) -> None:
+def test_fixed_rows_reject_direct_changes(
+    api: Api, source: Any, april: bytes, sql: str, foreign_keys: str
+) -> None:
+    api.upload(april)
     partner = api.post("/partners", {"name": "架空商店"})
     document = api.document(
         b"%PDF-1.7 x", transaction_date="2026-04-10", amount=1, partner_id=partner["id"]
     )
-    api.entry("supplies", "cash", 1000, "2026-04-10", document_ids=[document["id"]])
+    target = api.get("/transactions")["items"][0]
+    lines = [
+        {"side": "DEBIT", "account_code": "supplies", "amount": target["amount"]},
+        {"side": "CREDIT", "account_code": "ordinary_deposit", "amount": target["amount"]},
+    ]
+    entry = {"entry_date": "2026-04-10", "lines": lines, "document_ids": [document["id"]]}
+    api.post(f"/transactions/{target['id']}/posting", {"entry": entry})
     connection = sqlite3.connect(api.settings.database_path)
-    with pytest.raises(sqlite3.IntegrityError):
+    connection.execute(f"PRAGMA foreign_keys = {foreign_keys}")
+    connection.execute(
+        "INSERT INTO fiscal_year_event (id, year, kind, actor, occurred_at) "
+        "VALUES ('e', 2026, 'CLOSE', 'ui', 'x')"
+    )
+    with pytest.raises(sqlite3.IntegrityError, match="_"):
         connection.execute(sql)
+    connection.close()
+
+
+def test_entry_number_cannot_be_taken_from_another_entry(api: Api) -> None:
+    api.entry("supplies", "cash", 1, "2026-04-10")
+    connection = sqlite3.connect(api.settings.database_path)
+    connection.execute(
+        "INSERT INTO journal_entry (id, year, entry_date, kind, description, state, actor) "
+        "VALUES ('x', 2026, '2026-04-10', 'NORMAL', '', 'BUILDING', 'ui')"
+    )
+    connection.executemany(
+        "INSERT INTO journal_line (id, entry_id, line_no, side, account_code, amount) "
+        "VALUES (?, 'x', ?, ?, 'cash', 1)",
+        [("a", 1, "DEBIT"), ("b", 2, "CREDIT")],
+    )
+    with pytest.raises(sqlite3.IntegrityError, match="journal_entry_already_exists"):
+        connection.execute(
+            "UPDATE OR REPLACE journal_entry SET state = 'POSTED', entry_no = 1, posted_at = 'x' "
+            "WHERE id = 'x'"
+        )
     connection.close()
 
 

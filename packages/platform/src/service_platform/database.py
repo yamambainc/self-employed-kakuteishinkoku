@@ -53,6 +53,8 @@ def _engine(path: Path, *, begin: str, query_only: bool) -> Engine:
     engine = create_engine(
         URL.create("sqlite+pysqlite", database=str(path)),
         connect_args={"isolation_level": None},
+        # 例外の文に、取引先や金額などの値を入れない
+        hide_parameters=True,
     )
 
     @event.listens_for(engine, "connect")

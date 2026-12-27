@@ -106,6 +106,9 @@ def test_years_are_created_in_order_with_copied_settings(empty: Api) -> None:
     assert empty.post("/journal-entries", early, 422)["code"] == "before_book_start"
 
 
+TAXABLE = {"consumption_tax_method": "SIMPLIFIED", "taxable_from": "2026-01-01"}
+
+
 @pytest.mark.parametrize(
     "change",
     [
@@ -113,6 +116,8 @@ def test_years_are_created_in_order_with_copied_settings(empty: Api) -> None:
         {"consumption_tax_method": "STANDARD", "taxable_from": "2025-01-01"},
         {"tax_accounting": "EXCLUDED"},
         {"consumption_tax_special_code": "TWENTY_PERCENT"},
+        {**TAXABLE, "consumption_tax_special_code": "NOPE"},
+        {**TAXABLE, "simplified_category": "TYPE_9"},
     ],
 )
 def test_invalid_settings(api: Api, change: Any) -> None:
@@ -146,3 +151,17 @@ def test_booking_start_is_fixed_after_the_first_import(api: Api, source: Any, ap
 def test_actor_header(api: Api) -> None:
     response = api.client.get("/api/books/v1/accounts", headers={"X-Actor": "system"})
     assert response.status_code == 400
+
+
+def test_special_rules_are_checked_for_each_year(api: Api) -> None:
+    special = {"consumption_tax_special_code": "TWENTY_PERCENT", "simplified_category": "TYPE_5"}
+    api.put("/fiscal-years/2026/settings", {**SETTINGS, **TAXABLE, **special})
+    copied = api.post("/fiscal-years", {"year": 2027})["settings"]
+    assert copied["taxable_from"] == "2027-01-01"
+    assert copied["simplified_category"] == "TYPE_5"
+    assert copied["consumption_tax_special_code"] is None
+
+
+def test_only_an_opening_year_can_start_midway(empty: Api) -> None:
+    body = {"year": 2026, "settings": SETTINGS, "book_start_date": "2026-05-01"}
+    assert empty.post("/fiscal-years", body, 400)["code"] == "invalid_request"

@@ -100,7 +100,8 @@ ACCOUNTS: Final = (
     Account("wages", "給料賃金", "WAGES", PURCHASE_OUT),
     Account("outsourcing", "外注工賃", "OUTSOURCING", STANDARD),
     Account("interest", "利子割引料", "INTEREST", PURCHASE_EXEMPT),
-    Account("rent", "地代家賃", "RENT", STANDARD),
+    # 住宅は非課税、事務所は課税なので、既定を決めずに選ばせる
+    Account("rent", "地代家賃", "RENT"),
     Account("bad_debts", "貸倒金", "BAD_DEBTS", PURCHASE_OUT),
     Account("books", "新聞図書費", "EXPENSE_EXTRA", STANDARD),
     Account("fees", "支払手数料", "EXPENSE_EXTRA", STANDARD),

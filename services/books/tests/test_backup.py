@@ -33,7 +33,7 @@ def test_backup_and_restore_return_the_same_books(api: Api, settings: Settings) 
     backup = api.post("/backups", {})
     assert backup["has_objects"]
     assert backup["problems"] == []
-    api.entry("rent", "cash", 5000, "2026-04-11")
+    api.entry("utilities", "cash", 5000, "2026-04-11")
     api.client.__exit__()
 
     empty_store = MemoryStore()

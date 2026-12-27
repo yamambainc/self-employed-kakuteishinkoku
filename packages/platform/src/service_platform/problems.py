@@ -10,6 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 from starlette.exceptions import HTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 logger = logging.getLogger(__name__)
 
@@ -113,10 +114,36 @@ def install_handlers(app: FastAPI) -> None:
             response.headers.update(error.headers)
         return response
 
-    @app.exception_handler(Exception)
-    def handle_unexpected(_request: Request, error: Exception) -> JSONResponse:
-        # 例外の文には入力の値が入りうるので、型の名前だけを記録する
-        logger.error("unexpected error: %s", type(error).__name__)
-        return _response(
-            Problem(HTTPStatus.INTERNAL_SERVER_ERROR, "internal_error", "処理に失敗しました")
-        )
+    app.add_middleware(UnexpectedErrors)
+
+
+class UnexpectedErrors:
+    """想定外の例外を、ここで止める。
+
+    Starlette は、Exception のハンドラを通した後にも例外を投げ直し、uvicorn が traceback を
+    ログに出す。例外の文には帳簿の値が入りうるので、型の名前だけを記録する。
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self._app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self._app(scope, receive, send)
+            return
+        started = False
+
+        async def track(message: Message) -> None:
+            nonlocal started
+            started = started or message["type"] == "http.response.start"
+            await send(message)
+
+        try:
+            await self._app(scope, receive, track)
+        except Exception as error:
+            logger.error("unexpected error: %s", type(error).__name__)
+            if not started:
+                problem = Problem(
+                    HTTPStatus.INTERNAL_SERVER_ERROR, "internal_error", "処理に失敗しました"
+                )
+                await _response(problem)(scope, receive, send)

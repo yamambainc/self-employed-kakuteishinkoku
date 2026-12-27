@@ -1,7 +1,47 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
+
+import { ApiError } from './api/client'
+import { DocumentsPage } from './books/Documents'
+import { HomePage } from './books/Home'
+import { ImportsPage } from './books/Imports'
+import { JournalPage } from './books/Journal'
+import { MastersPage } from './books/Masters'
+import { TransactionsPage } from './books/Transactions'
+import { YearPage } from './books/Year'
+import { Shell } from './Shell'
+
+const router = createBrowserRouter([
+  { path: '/', element: <Navigate to="/books" replace /> },
+  {
+    path: '/books',
+    element: <Shell />,
+    children: [
+      { index: true, element: <HomePage /> },
+      { path: 'imports', element: <ImportsPage /> },
+      { path: 'transactions', element: <TransactionsPage /> },
+      { path: 'journal-entries', element: <JournalPage /> },
+      { path: 'documents', element: <DocumentsPage /> },
+      { path: 'years/:year', element: <YearPage /> },
+      { path: 'masters', element: <MastersPage /> },
+    ],
+  },
+  { path: '*', element: <Navigate to="/books" replace /> },
+])
+
+const client = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 10_000,
+      retry: (count, error) => count < 1 && !(error instanceof ApiError && error.body.status < 500),
+    },
+  },
+})
+
 export function App() {
   return (
-    <header className="top">
-      <b>確定申告ツール</b>
-    </header>
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
   )
 }

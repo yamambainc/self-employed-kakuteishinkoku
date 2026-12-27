@@ -9,6 +9,7 @@ from service_platform.problems import Problem
 
 from books.api.deps import (
     PAGE_LIMIT,
+    Amount,
     CommandsDep,
     Cursor,
     IdempotencyKey,
@@ -17,6 +18,7 @@ from books.api.deps import (
     ServicesDep,
 )
 from books.usecase import documents
+from books.usecase.values import MAX_AMOUNT
 
 router = APIRouter(prefix="/documents", tags=["証憑"])
 
@@ -35,7 +37,7 @@ def create(
     kind: Annotated[documents.UserKind, Form()],
     received_as: Annotated[documents.ReceivedAs, Form()],
     transaction_date: Annotated[date | None, Form()] = None,
-    amount: Annotated[int | None, Form(ge=0, le=10**13)] = None,
+    amount: Annotated[int | None, Form(ge=0, le=MAX_AMOUNT)] = None,
     partner_id: Annotated[str | None, Form()] = None,
 ) -> Any:
     fields = documents.DocumentFields(
@@ -62,8 +64,8 @@ def search(
     ctx: ReadContext,
     date_from: Annotated[date | None, Query(alias="from")] = None,
     date_to: Annotated[date | None, Query(alias="to")] = None,
-    min_amount: int | None = None,
-    max_amount: int | None = None,
+    min_amount: Amount = None,
+    max_amount: Amount = None,
     partner_id: str | None = None,
     linked: bool | None = None,
     voided: bool = False,

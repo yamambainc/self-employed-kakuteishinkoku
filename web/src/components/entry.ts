@@ -1,0 +1,119 @@
+import type { Schemas } from '../api/client'
+import { parseYen } from '../format'
+
+type Side = 'DEBIT' | 'CREDIT'
+type InvoiceStatus = 'QUALIFIED' | 'LEDGER_ONLY' | 'TRANSITIONAL' | 'NONE'
+
+/** 入力の途中の仕訳行。 */
+export interface DraftLine {
+  key: string
+  side: Side
+  account: string
+  amount: string
+  partner: string
+  tax: string
+  invoice: InvoiceStatus | ''
+  taxDate: string
+  taxAmount: string
+  memo: string
+  /** 明細の金額で固定した、口座の行。 */
+  fixed: boolean
+}
+
+export interface Draft {
+  date: string
+  description: string
+  lines: DraftLine[]
+  documents: { id: string; file_name: string }[]
+}
+
+export function newLine(side: Side, values: Partial<DraftLine> = {}): DraftLine {
+  return {
+    key: crypto.randomUUID(),
+    side,
+    account: '',
+    amount: '',
+    partner: '',
+    tax: '',
+    invoice: '',
+    taxDate: '',
+    taxAmount: '',
+    memo: '',
+    fixed: false,
+    ...values,
+  }
+}
+
+export const debitFirst = (lines: DraftLine[]): DraftLine[] =>
+  lines.toSorted((a, b) => Number(a.side === 'CREDIT') - Number(b.side === 'CREDIT'))
+
+export function totals(lines: DraftLine[]): { debit: number; credit: number; difference: number } {
+  const sum = (side: Side) =>
+    lines.filter((l) => l.side === side).reduce((n, l) => n + (parseYen(l.amount) ?? 0), 0)
+  const debit = sum('DEBIT')
+  const credit = sum('CREDIT')
+  return { debit, credit, difference: debit - credit }
+}
+
+export function isComplete(draft: Draft): boolean {
+  return (
+    draft.date !== '' &&
+    draft.lines.length >= 2 &&
+    draft.lines.every((l) => l.account !== '' && (parseYen(l.amount) ?? 0) > 0) &&
+    totals(draft.lines).difference === 0
+  )
+}
+
+/** 行を足し、残りの額を入れる。残りが無ければ空にする。 */
+export function splitLine(draft: Draft, side: Side): Draft {
+  const { difference } = totals(draft.lines)
+  const rest = side === 'DEBIT' ? -difference : difference
+  const line = newLine(side, { amount: rest > 0 ? String(rest) : '' })
+  const last = draft.lines.findLastIndex((l) => l.side === side)
+  const lines = [...draft.lines]
+  lines.splice(last < 0 ? lines.length : last + 1, 0, line)
+  return { ...draft, lines }
+}
+
+export function toContent(draft: Draft): Schemas['EntryContent'] {
+  return {
+    entry_date: draft.date,
+    description: draft.description,
+    document_ids: draft.documents.map((d) => d.id),
+    lines: draft.lines.map((l) => ({
+      side: l.side,
+      account_code: l.account,
+      amount: parseYen(l.amount) ?? 0,
+      partner_id: l.partner || null,
+      tax_category_code: l.tax || null,
+      invoice_status: l.invoice || null,
+      tax_date: l.taxDate || null,
+      tax_amount: parseYen(l.taxAmount),
+      memo: l.memo || null,
+    })),
+  }
+}
+
+/** 登録済みの仕訳を、訂正のための入力にする。 */
+export function fromEntry(entry: Schemas['JournalEntry'], fixedAccounts: string[]): Draft {
+  return {
+    date: entry.entry_date,
+    description: entry.description,
+    documents: entry.documents,
+    lines: debitFirst(
+      entry.lines.map((l) =>
+        newLine(l.side, {
+          account: l.account_code,
+          amount: String(l.amount),
+          partner: l.partner_id ?? '',
+          tax: l.tax_category_code ?? '',
+          invoice: l.invoice_status ?? '',
+          taxDate: l.tax_date && l.tax_date !== entry.entry_date ? l.tax_date : '',
+          taxAmount: l.tax_amount === null ? '' : String(l.tax_amount),
+          memo: l.memo ?? '',
+          fixed: fixedAccounts.includes(l.account_code),
+        }),
+      ),
+    ),
+  }
+}

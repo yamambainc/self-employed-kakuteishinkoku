@@ -16,6 +16,19 @@ CHECKS = {
         "SELECT count(*) FROM transaction_posting p JOIN journal_entry r "
         "ON r.reverses_entry_id = p.journal_entry_id WHERE p.released_at IS NULL"
     ),
+    # 反対仕訳が、元の仕訳と同じ日の、貸借だけを逆にした内容であること
+    "reversal_mismatch": (
+        "SELECT count(*) FROM journal_entry r JOIN journal_entry o ON o.id = r.reverses_entry_id "
+        "WHERE r.state = 'POSTED' AND (r.entry_date <> o.entry_date OR EXISTS ("
+        "SELECT 1 FROM (SELECT line_no, side, account_code, amount, partner_id, "
+        "tax_category_code, tax_date, tax_amount FROM journal_line WHERE entry_id = o.id) x "
+        "FULL JOIN (SELECT line_no, side, account_code, amount, partner_id, "
+        "tax_category_code, tax_date, tax_amount FROM journal_line WHERE entry_id = r.id) y "
+        "ON y.line_no = x.line_no WHERE x.side IS y.side OR x.account_code IS NOT y.account_code "
+        "OR x.amount IS NOT y.amount OR x.partner_id IS NOT y.partner_id "
+        "OR x.tax_category_code IS NOT y.tax_category_code OR x.tax_date IS NOT y.tax_date "
+        "OR x.tax_amount IS NOT y.tax_amount))"
+    ),
     "posting_amount_mismatch": (
         "SELECT count(*) FROM transaction_posting p "
         'JOIN "transaction" t ON t.id = p.transaction_id OR t.merged_into_id = p.transaction_id '

@@ -18,6 +18,7 @@ from books.domain.report_lines import REPORT_LINES, Category
 from books.domain.statement import Direction, KindCode
 from books.store import schema
 from books.usecase.context import Context
+from books.usecase.values import MAX_AMOUNT
 
 
 def load_initial_chart(ctx: Context) -> None:
@@ -419,8 +420,8 @@ class PostingRuleInput(Input):
     direction: Direction | None = None
     kind_code: KindCode | None = None
     counterparty_pattern: str | None = Field(default=None, max_length=100)
-    min_amount: int | None = Field(default=None, gt=0)
-    max_amount: int | None = Field(default=None, gt=0)
+    min_amount: int | None = Field(default=None, gt=0, le=MAX_AMOUNT)
+    max_amount: int | None = Field(default=None, gt=0, le=MAX_AMOUNT)
     account_code: str
     partner_id: str | None = None
     tax_category_code: str | None = None
@@ -442,8 +443,8 @@ class PostingRulePatch(Input):
     direction: Direction | None = None
     kind_code: KindCode | None = None
     counterparty_pattern: str | None = Field(default=None, max_length=100)
-    min_amount: int | None = Field(default=None, gt=0)
-    max_amount: int | None = Field(default=None, gt=0)
+    min_amount: int | None = Field(default=None, gt=0, le=MAX_AMOUNT)
+    max_amount: int | None = Field(default=None, gt=0, le=MAX_AMOUNT)
     account_code: str | None = None
     partner_id: str | None = None
     tax_category_code: str | None = None
@@ -513,7 +514,17 @@ def update_rule(ctx: Context, rule_id: str, patch: PostingRulePatch) -> PostingR
 
 
 def _rule_values(ctx: Context, rule: PostingRuleInput) -> dict[str, Any]:
-    check_account_code(ctx, rule.account_code, "/account_code")
+    account = check_account_code(ctx, rule.account_code, "/account_code")
+    if (
+        account.category in ("REVENUE", "EXPENSE")
+        and not account.default_tax_category
+        and not rule.tax_category_code
+    ):
+        raise unprocessable(
+            "tax_category_required",
+            "この科目は、内容によって税区分が変わります。税区分を選んでください",
+            [("/tax_category_code", "必須です")],
+        )
     if rule.tax_category_code:
         check_tax_category(ctx, rule.tax_category_code, "/tax_category_code")
     for table, value, pointer in (

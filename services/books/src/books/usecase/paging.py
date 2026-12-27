@@ -30,7 +30,7 @@ def decode(cursor: str, length: int) -> list[str | int]:
         raise _invalid() from error
     if not isinstance(values, list) or len(values) != length:
         raise _invalid()
-    if not all(isinstance(v, (str, int)) for v in values):
+    if not all(isinstance(v, str) or (type(v) is int and abs(v) < 2**63) for v in values):
         raise _invalid()
     return values
 

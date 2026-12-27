@@ -3,17 +3,17 @@
 from typing import Literal
 
 from service_platform.api import Output
+from service_platform.problems import Problem
 from sqlalchemy import exists, func, select
 
 from books.domain.names import normalize_or_none
 from books.store import schema
-from books.usecase import journal, masters, transactions
+from books.usecase import documents, journal, masters, transactions
 from books.usecase.context import Context
 
 Reason = Literal["TRANSFER", "RULE", "DOCUMENT", "HISTORY"]
 OUT_DOCUMENTS = ("RECEIPT", "INVOICE_RECEIVED")
 IN_DOCUMENTS = ("INVOICE_ISSUED",)
-NEAR_DAYS = 7
 TRANSFER_DAYS = 3
 
 
@@ -163,8 +163,7 @@ def _rules(ctx: Context, transaction: transactions.Transaction) -> list[Suggesti
 def _documents(ctx: Context, transaction: transactions.Transaction) -> list[Suggestion]:
     """金額が一致し、日付が近く、まだ仕訳に結び付いていない証憑。"""
     base = transaction.ledger_lines[0]
-    d, k = schema.document, schema.document_link
-    p, a = schema.partner, schema.account
+    d, p, a = schema.document, schema.partner, schema.account
     rows = ctx.connection.execute(
         select(d, p.c.name.label("partner_name"), a.c.code, a.c.name.label("account_name"))
         .outerjoin(p, p.c.id == d.c.counterparty)
@@ -176,8 +175,8 @@ def _documents(ctx: Context, transaction: transactions.Transaction) -> list[Sugg
             func.abs(
                 func.julianday(d.c.transaction_date) - func.julianday(base.line_date.isoformat())
             )
-            <= NEAR_DAYS,
-            ~exists().where(k.c.document_id == d.c.id, k.c.unlinked_at.is_(None)),
+            <= transactions.NEAR_DAYS,
+            ~documents.has_link(),
         )
         .order_by(d.c.transaction_date, d.c.id)
     )
@@ -257,15 +256,28 @@ def auto_post(ctx: Context, transaction_id: str) -> bool:
     accounts = {a.code for a in masters.list_accounts(ctx).items if a.is_active}
     if rule.account_code not in accounts:
         return False
+    # 年分の設定などで仕訳を作れない取引は、未仕訳のまま残す
+    savepoint = ctx.connection.begin_nested()
+    try:
+        entry_id = _post_by_rule(ctx, transaction, rule)
+    except Problem:
+        savepoint.rollback()
+        return False
+    savepoint.commit()
+    transactions.attach(ctx, transaction_id, entry_id, created=True)
+    return True
+
+
+def _post_by_rule(
+    ctx: Context, transaction: transactions.Transaction, rule: masters.PostingRule
+) -> str:
     lines = _lines(transaction, rule.account_code, rule.partner_id, rule.tax_category_code)
-    entry_id = journal.post(
+    return journal.post(
         Context(ctx.connection, f"rule:{rule.id}"),
         journal.EntryContent(
-            entry_date=base.line_date,
+            entry_date=transaction.line_date,
             description=rule.description or transaction.counterparty or rule.name,
             lines=[journal.LineInput(**x.model_dump()) for x in lines],
         ),
         kind="NORMAL",
     )
-    transactions.attach(ctx, transaction_id, entry_id, created=True)
-    return True
