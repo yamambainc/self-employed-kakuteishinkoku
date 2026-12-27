@@ -95,6 +95,7 @@ def _person(c: Calculated) -> dict[str, Any]:
         "period": {
             "start": period.start,
             "end": period.end,
+            "next_january": date(c.year + 1, 1, 1),
             "closed": _flag(period.is_closed),
             "closed_on": period.end if period.is_closed else None,
         },

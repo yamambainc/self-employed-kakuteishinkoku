@@ -36,6 +36,7 @@ dev = [
   "pypdf",
   "types-pyyaml",
   "types-reportlab",
+  "lxml-stubs>=0.5.1",
 ]
 
 [tool.ruff]

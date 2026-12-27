@@ -12,6 +12,7 @@ pages:
       - {label: 税務署名, tag: ABA00030, format: TEXT, value: person.tax_office, required: true}
       - {label: 郵便番号, tag: ABA00080, format: TEXT, value: person.postal_code, required: true}
       - {label: 納税地, tag: ABA00090, format: TEXT, value: person.address, required: true}
+      - {label: 1 月 1 日の住所の年, tag: ABA00110, format: YEAR, value: period.next_january}
       - {label: 1 月 1 日の住所, tag: ABA00120, format: TEXT, value: person.january_address, required: true}
       - {label: フリガナ, tag: ABA00130, format: TEXT, value: person.name_kana, required: true}
       - {label: 氏名, tag: ABA00140, format: TEXT, value: person.name, required: true}

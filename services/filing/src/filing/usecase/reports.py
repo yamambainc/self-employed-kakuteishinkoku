@@ -2,17 +2,19 @@
 
 import io
 from dataclasses import dataclass
-from typing import Final, Literal
+from typing import Any, Final, Literal
 
 from service_platform import documents as stored
 from service_platform.api import Output
-from service_platform.clock import now_utc
+from service_platform.clock import now_utc, today_jst
 from service_platform.files import receive
 from service_platform.ids import new_id
 from service_platform.problems import Problem, conflict, unprocessable
 from service_platform.sheets import Column, Section, Sheet, to_pdf
 from sqlalchemy import Connection, Row, select
 
+from filing.etax import procedures
+from filing.etax.procedures import Kind
 from filing.forms.definition import Form, Report, find
 from filing.forms.render import Rendered, RenderedPage, render
 from filing.services import Services
@@ -40,10 +42,21 @@ class SavedReport(Output):
     document_id: str | None
 
 
+class EtaxStatus(Output):
+    """確定した年分の、保存したデータ。"""
+
+    document_id: str | None
+    procedure_version: str | None
+    # 今日受け付けている版で作ったものか
+    is_current: bool
+
+
 class ReportList(Output):
     state: State
     finalized_at: str | None
     reports: list[SavedReport]
+    # 所得税の e-Tax のデータ。確定の前は空
+    etax: EtaxStatus | None
     # 書類を出力できない理由
     blocked: list[calculation.FilingNotice]
     # 消費税の申告書について示すこと
@@ -102,6 +115,7 @@ def list_reports(ctx: Context, year: int) -> ReportList:
             SavedReport(report=name, name=NAMES[name], document_id=saved.get(name))
             for name in names(settings.return_type)
         ],
+        etax=etax_status(ctx, year, "income-tax") if is_final else None,
         blocked=blocked,
         consumption_tax_note="消費税は免税なので、書類はありません。"
         if settings.consumption_tax_method == "EXEMPT"
@@ -127,11 +141,40 @@ def _saved(connection: Connection, run_id: str) -> dict[str, str]:
     }
 
 
+def saved_etax(connection: Connection, year: int, kind: Kind) -> Row[Any] | None:
+    """最後の確定で保存した e-Tax のデータ。版を変えて作り直したときは、新しい方。"""
+    event = latest_event(connection, year)
+    if event is None or event.kind != "FINALIZE":
+        return None
+    g, d = schema.generated_report, schema.document
+    return connection.execute(
+        select(d, g.c.procedure_version)
+        .join(g, g.c.document_id == d.c.id)
+        .where(
+            g.c.calculation_run_id == event.calculation_run_id,
+            g.c.report == kind,
+            g.c.format == "XTX",
+        )
+        .order_by(g.c.created_at.desc(), g.c.id.desc())
+        .limit(1)
+    ).one_or_none()
+
+
+def etax_status(ctx: Context, year: int, kind: Kind) -> EtaxStatus:
+    saved = saved_etax(ctx.connection, year, kind)
+    procedure = procedures.find(kind, year, today_jst())
+    return EtaxStatus(
+        document_id=saved.id if saved else None,
+        procedure_version=saved.procedure_version if saved else None,
+        is_current=bool(saved and procedure and saved.procedure_version == procedure.version),
+    )
+
+
 # 欄の値
 
 
-def prepare(ctx: Context, year: int, report: Report) -> Prepared:
-    """書類の欄の値を求める。出力できない状態なら、理由をエラーにする。"""
+def checked(ctx: Context, year: int) -> tuple[calculation.Calculated, State]:
+    """書類のもとにする計算。出力できない状態なら、理由をエラーにする。"""
     calculated = calculation.run(ctx, year)
     state: State = "FINAL" if is_finalized(ctx, year) else "PREVIEW"
     if state == "FINAL":
@@ -140,6 +183,12 @@ def prepare(ctx: Context, year: int, report: Report) -> Prepared:
         if notice.code.startswith("unsupported"):
             raise conflict(notice.code, notice.message)
         raise unprocessable("verification_failed", notice.message)
+    return calculated, state
+
+
+def prepare(ctx: Context, year: int, report: Report) -> Prepared:
+    """書類の欄の値を求める。"""
+    calculated, state = checked(ctx, year)
     return build(calculated, report, state)
 
 
