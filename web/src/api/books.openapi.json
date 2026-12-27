@@ -9586,6 +9586,32 @@
           "is_active": {
             "type": "boolean",
             "title": "Is Active"
+          },
+          "example": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Example"
+          },
+          "is_common": {
+            "type": "boolean",
+            "title": "Is Common"
+          },
+          "tax_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Note"
           }
         },
         "additionalProperties": false,
@@ -9598,7 +9624,10 @@
           "report_line_name",
           "default_tax_category",
           "system_role",
-          "is_active"
+          "is_active",
+          "example",
+          "is_common",
+          "tax_note"
         ],
         "title": "Account"
       },

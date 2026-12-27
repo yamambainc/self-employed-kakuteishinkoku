@@ -65,7 +65,7 @@ test('年分、期首残高、取引先、ルールを用意する', async () =>
   await page.getByRole('tab', { name: '期首残高' }).click()
   await page.getByLabel('1 行目の科目').selectOption({ label: '普通預金' })
   await page.getByLabel('1 行目の残高').fill('1,000,000')
-  await page.getByLabel('2 行目の科目').selectOption({ label: '未払金' })
+  await page.getByLabel('2 行目の科目').selectOption('accrued_liabilities')
   await page.getByLabel('2 行目の残高').fill('200,000')
   await page.getByRole('button', { name: '期首残高を保存する' }).click()
   await expect(row(page, '元入金')).toContainText('800,000')
@@ -176,7 +176,7 @@ test('1 年分の明細を取り込み、残りを仕訳する', async () => {
   await menu(page, '取引の仕訳')
   for (const amount of ['280,000', '150,000']) {
     await row(page, `△ ${amount}`).click()
-    await page.getByLabel('借方の科目').selectOption({ label: '工具器具備品' })
+    await page.getByLabel('借方の科目').selectOption('tools')
     await page.getByLabel('摘要').fill(amount === '280,000' ? '作業用 PC' : '作業机')
     await page.getByRole('button', { name: '確定する' }).click()
     await expect(row(page, `△ ${amount}`)).toHaveCount(0)

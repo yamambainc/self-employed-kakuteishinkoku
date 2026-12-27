@@ -535,7 +535,7 @@ dialog h2 {
 /* 仕訳の行 */
 .entry-line {
   display: grid;
-  grid-template-columns: 40px minmax(110px, 200px) minmax(80px, 120px) minmax(max-content, 1fr);
+  grid-template-columns: 40px minmax(110px, 200px) minmax(80px, 120px) minmax(0, 1fr);
   gap: 8px 12px;
   align-items: start;
   margin-bottom: 10px;
@@ -551,6 +551,9 @@ dialog h2 {
   display: flex;
   gap: 8px 12px;
   flex-wrap: wrap;
+}
+.entry-extra .wide {
+  flex-basis: 100%;
 }
 .entry-extra .in {
   width: auto;
