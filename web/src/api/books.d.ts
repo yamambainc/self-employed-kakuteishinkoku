@@ -4413,6 +4413,10 @@ export interface components {
             taxable_from: string | null;
             /** Special Code */
             special_code: string | null;
+            /** Is Special Available */
+            is_special_available: boolean | null;
+            /** Missing */
+            missing: ("BASE_PERIOD_SALES" | "SPECIFIED_PERIOD_SALES")[];
             /** Sales Limit Amount */
             sales_limit_amount: number;
         };

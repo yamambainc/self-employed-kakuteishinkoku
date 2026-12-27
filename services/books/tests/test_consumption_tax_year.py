@@ -358,7 +358,7 @@ _LOW = {"base_period_sales_amount": 0, "specified_period_sales_amount": 0}
         # 売上が分からなければ、免税とは言えない
         ({}, None, None, None),
         (
-            {"base_period_sales_amount": 10000000, "specified_period_sales_amount": 0},
+            {"base_period_sales_amount": 10_000_000, "specified_period_sales_amount": 0},
             "EXEMPT",
             None,
             None,
@@ -382,7 +382,8 @@ _LOW = {"base_period_sales_amount": 0, "specified_period_sales_amount": 0}
             "2026-01-01",
             None,
         ),
-        ({"is_registered": True}, "STANDARD", "2026-01-01", None),
+        # 売上が分からなければ、特例は判定できないまま返す
+        ({"is_registered": True}, "STANDARD", "2026-01-01", "TWENTY_PERCENT"),
         (
             _LOW | {"is_registered": True, "has_simplified_notice": True},
             "SIMPLIFIED",
@@ -391,7 +392,7 @@ _LOW = {"base_period_sales_amount": 0, "specified_period_sales_amount": 0}
         ),
         # 5,000 万円を超える年は、届出があっても本則課税になる
         (
-            {"base_period_sales_amount": 50000001, "has_simplified_notice": True},
+            {"base_period_sales_amount": 50_000_001, "has_simplified_notice": True},
             "STANDARD",
             "2026-01-01",
             None,
@@ -417,3 +418,13 @@ def test_settings_from_the_answers(
     assert found["consumption_tax_method"] == method
     assert (found["taxable_from"], found["special_code"]) == (taxable_from, special)
     assert found["sales_limit_amount"] == 10_000_000
+
+
+def test_special_is_undecided_without_the_past_sales(api: Api) -> None:
+    """登録だけで課税事業者になっても、過去の売上が無ければ、特例を使えるか分からない。"""
+    answers = {"year": 2026, "is_registered": True, "registered_on": "2026-04-01"}
+    found = api.get("/tax-status", **answers, specified_period_sales_amount=0)
+    assert (found["special_code"], found["is_special_available"]) == ("TWENTY_PERCENT", None)
+    assert (found["taxable_from"], found["missing"]) == ("2026-04-01", ["BASE_PERIOD_SALES"])
+    decided = api.get("/tax-status", **answers, **_LOW)
+    assert (decided["is_special_available"], decided["missing"]) == (True, [])

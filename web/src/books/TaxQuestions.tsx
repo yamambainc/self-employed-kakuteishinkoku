@@ -30,7 +30,8 @@ export function answeredSettings(
     ...value,
     consumption_tax_method: method,
     taxable_from: status?.taxable_from ?? null,
-    consumption_tax_special_code: (answers.usesSpecial && status?.special_code) || null,
+    consumption_tax_special_code:
+      answers.usesSpecial && status?.is_special_available ? status.special_code : null,
     simplified_category: method === 'SIMPLIFIED' ? (value.simplified_category ?? null) : null,
     has_taxable_election: isTaxable && value.has_taxable_election,
     is_exemption_restricted: isTaxable && value.is_exemption_restricted,
@@ -167,6 +168,7 @@ export function TaxQuestions({
       <ErrorNote error={error} />
       {status && (
         <Result
+          year={year}
           status={status}
           usesSpecial={answers.usesSpecial}
           onSpecial={(usesSpecial) => onAnswer({ ...answers, usesSpecial })}
@@ -179,10 +181,12 @@ export function TaxQuestions({
 const NAMES = { EXEMPT: '免税', SIMPLIFIED: '簡易課税', STANDARD: '本則課税' }
 
 function Result({
+  year,
   status,
   usesSpecial,
   onSpecial,
 }: {
+  year: number
   status: Schemas['TaxStatus']
   usesSpecial: boolean
   onSpecial: (value: boolean) => void
@@ -195,6 +199,13 @@ function Result({
       </div>
     )
   const special = status.special_code
+  const missing = status.missing
+    .map((x) =>
+      x === 'BASE_PERIOD_SALES' ? `${year - 2} 年の売上` : `${year - 1} 年の 1〜6 月の売上`,
+    )
+    .join('と、')
+  // 登録日からになるのは、登録のほかに理由が無いとき
+  const isAssumed = missing !== '' && status.taxable_from !== `${year}-01-01`
   return (
     <div className="note in2" role="status">
       {method === 'EXEMPT' ? (
@@ -205,7 +216,16 @@ function Result({
         <>
           <b>課税事業者です（{NAMES[method]}）。</b>理由：{status.reasons.join('、')}。
           {status.taxable_from} からの取引が対象です。
-          {special && (
+          {isAssumed && '過去の売上が多ければ、1 月 1 日からになります。'}
+          {special && status.is_special_available === null && (
+            <div>
+              <b>
+                {missing}を入れると、{SPECIALS[special] ?? special}を使えるかが分かります。
+              </b>
+              入れずに作ると、特例を使わない設定で始めます。
+            </div>
+          )}
+          {special && status.is_special_available && (
             <div>
               <label className="plain">
                 <input
