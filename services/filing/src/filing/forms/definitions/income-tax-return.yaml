@@ -231,12 +231,12 @@ pages:
       - {label: 通算前 一時, tag: ABN00900, value: loss_form.occasional}
       - {label: 損失額又は所得金額 経常所得, tag: ABN01390, value: netting.ordinary, total: true}
       - {label: 損失額又は所得金額 総合譲渡（短期）, tag: ABN01440, value: netting.transfer_short}
-      - {label: 損失額又は所得金額 総合譲渡・一時, tag: ABN01470, value: netting.transfer_and_occasional}
+      - {label: 損失額又は所得金額 総合譲渡・一時, tag: ABN01470, value: loss_form.long_and_occasional}
       - {label: 81 損失額又は所得金額の合計額, tag: ABN01520, value: loss_form.total, total: true}
   - title: 第四表（二）（損失申告用）
     when: flags.loss
     items:
-      - {code: G01, label: 82 青色申告者の損失の金額, tag: ABP00020, value: new.NET_LOSS}
+      - {code: G01, label: 82 青色申告者の損失の金額, tag: ABP00020, value: loss_form.blue_loss}
       - {label: 3 年前 青色 前年分までに引ききれなかった損失額, tag: ABP00500, value: past.y3.blue.before}
       - {label: 3 年前 青色 本年分で差し引く損失額, tag: ABP00870, value: past.y3.blue.used}
       - {label: 3 年前 白色（変動所得）前年分までに引ききれなかった損失額, tag: ABP00530, value: past.y3.variable.before}

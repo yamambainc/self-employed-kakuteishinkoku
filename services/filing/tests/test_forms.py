@@ -196,6 +196,32 @@ def test_loss_form_leaves_the_first_page_blank(filled: Any) -> None:
     assert fourth["前年 青色 翌年分以後に繰り越す損失額"] == "6,750,000"
 
 
+def test_business_loss_is_written_as_negative(filled: Any, books: Any) -> None:
+    books.post("/fiscal-years/2026/reopen", {"reason": "x"})
+    books.entry("supplies", "ordinary_deposit", 3_750_000, "2026-06-01")
+    filled.import_closing("TRIAL")
+    answer = {"code": "UNSUPPORTED_LOSS", "answer": "NONE"}
+    filled.post("/filing-years/2026/confirmations", answer)
+    *_, third, fourth = _transcribed(filled)
+    assert third["81 損失額又は所得金額の合計額"] == "△ 850,000"
+    assert fourth["82 青色申告者の損失の金額"] == "△ 850,000"
+
+
+def test_short_term_gain_is_not_counted_twice(filled: Any) -> None:
+    _carry(filled, 9_000_000)
+    kinds = {"income_kinds": ["TRANSFER", "OCCASIONAL"]}
+    filled.put("/filing-years/2026/settings", kinds)
+    income = {"type": "OTHER_INCOME", "payer_name": "架空"}
+    short = {"kind": "TRANSFER", "term": "SHORT", "revenue_amount": 800_000}
+    filled.post(INPUTS, {**income, **short})
+    filled.post(INPUTS, {**income, "kind": "OCCASIONAL", "revenue_amount": 700_000})
+    third = _transcribed(filled)[2]
+    # 特別控除の 50 万円ずつを引いた後の額
+    assert third["損失額又は所得金額 総合譲渡（短期）"] == "300,000"
+    assert third["損失額又は所得金額 総合譲渡・一時"] == "100,000"
+    assert third["81 損失額又は所得金額の合計額"] == "2,650,000"
+
+
 def test_only_relevant_family_is_listed(filled: Any) -> None:
     far = {"lives_together": False, "address": "別の市"}
     child = {"type": "FAMILY", "relation": "OTHER", "relation_name": "子"}
