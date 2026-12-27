@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 from arithmetic import Step
-from taxrules import AcquisitionDate, codes
+from taxrules import AcquisitionDate, RuleRowMissingError, codes
 
 from books.domain.depreciation.model import AssetClass, DepreciationInputError, Rules
 from books.domain.depreciation.periods import full_months
@@ -31,7 +31,13 @@ def private_use_reduction(
     years += rest >= 6
     longer_life = useful_life * life.num // life.den
     rates = rules.find(codes.OLD_STRAIGHT_LINE_RATE, on)
-    rate_row = rates.row(str(longer_life))
+    try:
+        rate_row = rates.row(str(longer_life))
+    except RuleRowMissingError as error:
+        raise DepreciationInputError(
+            "useful_life_years",
+            f"耐用年数の 1.5 倍（{longer_life} 年）の、旧定額法の償却率が無い",
+        ) from error
     rate, base = rate_row.require_ratio(), rule.ratio("COST")
     limit = rule.ratio("LIMIT")
     amount = min(
@@ -43,4 +49,5 @@ def private_use_reduction(
         {"取得価額": cost, "耐用年数の 1.5 倍": longer_life, "家事に使った年数": years},
         amount,
         (rule.reference(rule.row("COST")), rates.reference(rate_row)),
+        "private_use_reduction",
     )

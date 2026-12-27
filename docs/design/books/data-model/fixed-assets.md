@@ -73,6 +73,7 @@
 | `opening_book_amount` | 期首の未償却残高 |
 | `base_amount` | 償却の基礎になる金額 |
 | `rate_num`、`rate_den`、`tax_rule_set_id` | 償却率と、その出所 |
+| `revised_cost_amount` | 改定償却率を使った年分の、改定取得価額。使っていなければ空 |
 | `months` | 償却期間の月数 |
 | `depreciation_amount` | 償却費の全額 |
 | `business_num`、`business_den` | 事業で使う割合 |

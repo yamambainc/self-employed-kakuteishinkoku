@@ -14,6 +14,7 @@ from books.domain.depreciation.model import (
     Asset,
     AssetClass,
     DepreciationInputError,
+    PreviousYear,
     Rules,
     Treatment,
     YearResult,
@@ -31,6 +32,7 @@ class _Amounts:
     amount: int
     base: int
     rate: Ratio | None = None
+    rate_rule_set_id: str | None = None
     revised_cost: int | None = None
     guarantee: int | None = None
     steps: list[Step] = field(default_factory=list)
@@ -50,11 +52,13 @@ def schedule(asset: Asset, through: int, rules: Rules) -> list[YearResult]:
 
 
 def calculate_year(
-    asset: Asset, year: int, previous: YearResult | None, rules: Rules
+    asset: Asset, year: int, previous: PreviousYear | None, rules: Rules
 ) -> YearResult | None:
     """1 つの年分を計算する。対象でなければ None。
 
     previous は、直前の年分の結果。償却を終えて残高が 0 の資産では、最後の年分の結果を渡す。
+    取得価額が処理の境界額や限度額に合うかは見ない。資産の登録のときと締めの前に、呼ぶ側が
+    available_treatments と special_limit で確かめる。
     """
     _check(asset, rules)
     if year < asset.first_year:
@@ -83,12 +87,14 @@ def calculate_year(
         "必要経費 = 償却費 × 事業で使う割合",
         {"償却費": depreciation, "割合": f"{ratio.num}/{ratio.den}"},
         multiply(depreciation, ratio, Rounding.FLOOR),
+        target="expense",
     )
     return YearResult(
         year=year,
         opening_book=opening,
         base=found.base,
         rate=found.rate,
+        rate_rule_set_id=found.rate_rule_set_id,
         months=months,
         depreciation=depreciation,
         business_ratio=ratio,
@@ -118,6 +124,16 @@ def _check(asset: Asset, rules: Rules) -> None:
         raise fail("opening_year", "期首の年分は、使い始めた年より後にする")
     if asset.opening_book is not None and not 0 <= asset.opening_book <= asset.cost:
         raise fail("opening_book_amount", "期首の未償却残高が、取得価額の範囲にない")
+    if asset.opening_revised_cost is not None:
+        if asset.opening_book is None or asset.treatment is not Treatment.DECLINING_BALANCE:
+            raise fail(
+                "opening_revised_cost_amount", "改定取得価額は、引き継いだ定率法の資産だけに入れる"
+            )
+        if not asset.opening_book <= asset.opening_revised_cost <= asset.cost:
+            raise fail(
+                "opening_revised_cost_amount",
+                "改定取得価額が、期首の未償却残高から取得価額までの範囲にない",
+            )
     if not 0 <= asset.private_use_reduction < asset.cost:
         raise fail("private_use_reduction_amount", "転用までの減価の額が、取得価額の範囲にない")
     if asset.treatment in IMMEDIATE_TREATMENTS and asset.opening_year is not None:
@@ -137,7 +153,7 @@ def _check(asset: Asset, rules: Rules) -> None:
             raise fail("treatment", "この資産では選べない償却方法である") from error
 
 
-def _opening(asset: Asset, year: int, previous: YearResult | None) -> int:
+def _opening(asset: Asset, year: int, previous: PreviousYear | None) -> int:
     if year == asset.first_year:
         if asset.opening_book is not None:
             return asset.opening_book
@@ -170,8 +186,9 @@ def _step(
     inputs: dict[str, int | str],
     result: int,
     *references: RuleReference,
+    target: str = "depreciation",
 ) -> int:
-    found.steps.append(Step(formula, inputs, result, references))
+    found.steps.append(Step(formula, inputs, result, references, target))
     return result
 
 
@@ -180,7 +197,7 @@ def _depreciate(
     year: int,
     opening: int,
     months: int,
-    previous: YearResult | None,
+    previous: PreviousYear | None,
     rules: Rules,
 ) -> _Amounts:
     if asset.treatment in IMMEDIATE_TREATMENTS:
@@ -203,7 +220,7 @@ def _lump_sum(asset: Asset, year: int, opening: int, rules: Rules) -> _Amounts:
     rule = rules.find(codes.LUMP_SUM_ASSET_RATIO, AcquisitionDate(asset.acquired_on))
     row = rule.row()
     ratio = row.require_ratio()
-    found = _Amounts(amount=0, base=asset.cost, rate=ratio)
+    found = _Amounts(amount=0, base=asset.cost, rate=ratio, rate_rule_set_id=rule.id)
     passed = year - asset.service_started_on.year
     # 最後の年は、切り捨てた端数を含む残りの全額とする
     is_last = (passed + 1) * ratio.num >= ratio.den
@@ -235,7 +252,7 @@ def _rate(rule: RuleSet, asset: Asset, *keys: str) -> Ratio:
 def _straight_line(asset: Asset, months: int, rules: Rules) -> _Amounts:
     rule = rules.find(codes.STRAIGHT_LINE_RATE, AcquisitionDate(asset.acquired_on))
     rate = _rate(rule, asset, _life_key(asset))
-    found = _Amounts(amount=0, base=asset.cost, rate=rate)
+    found = _Amounts(amount=0, base=asset.cost, rate=rate, rate_rule_set_id=rule.id)
     found.amount = _step(
         found,
         "定額法 = 取得価額 × 償却率 × 月数 ÷ 12",
@@ -247,12 +264,12 @@ def _straight_line(asset: Asset, months: int, rules: Rules) -> _Amounts:
 
 
 def _declining_balance(
-    asset: Asset, opening: int, months: int, previous: YearResult | None, rules: Rules
+    asset: Asset, opening: int, months: int, previous: PreviousYear | None, rules: Rules
 ) -> _Amounts:
     rule = rules.find(codes.DECLINING_BALANCE_RATE, AcquisitionDate(asset.acquired_on))
     life = _life_key(asset)
     rate = _rate(rule, asset, "RATE", life)
-    found = _Amounts(amount=0, base=opening, rate=rate)
+    found = _Amounts(amount=0, base=opening, rate=rate, rate_rule_set_id=rule.id)
     revised_cost = previous.revised_cost if previous else asset.opening_revised_cost
     if revised_cost is None and asset.useful_life != 2:
         guarantee_rate = _rate(rule, asset, "GUARANTEE_RATE", life)
@@ -263,6 +280,7 @@ def _declining_balance(
             # 記録する額だけを丸める。比べるときは、丸めない額を使う
             rule.round(asset.cost * guarantee_rate.num, guarantee_rate.den),
             rule.reference(rule.row("GUARANTEE_RATE", life)),
+            target="guarantee",
         )
         before = opening * rate.num * guarantee_rate.den
         if before < asset.cost * guarantee_rate.num * rate.den:
@@ -282,12 +300,14 @@ def _declining_balance(
     return found
 
 
-def _starts_revised(asset: Asset, opening: int, previous: YearResult | None) -> int:
+def _starts_revised(asset: Asset, opening: int, previous: PreviousYear | None) -> int:
     """償却保証額を初めて下回った年の、期首の未償却残高。"""
     if previous is None and asset.opening_year is not None:
         # 前の年から下回っていたかどうかは、未償却残高だけでは分からない
         raise DepreciationInputError(
-            "opening_revised_cost_amount", "引き継いだ資産の、改定取得価額が要る"
+            "opening_revised_cost_amount",
+            "引き継いだ資産の、改定取得価額が要る。"
+            "この年分から改定償却率を使うなら、期首の未償却残高を入れる",
         )
     return opening
 
@@ -301,6 +321,8 @@ def _deferred_equal(asset: Asset, year: int, opening: int, months: int, rules: R
         if year > asset.service_started_on.year
         else 0
     )
+    if asset.disposal and asset.disposal.on.year == year and passed + months < total:
+        return _deferred_closing_year(asset, year, opening)
     is_last = passed + months >= total
     found = _Amounts(amount=0, base=asset.cost)
     found.amount = _step(
@@ -309,6 +331,21 @@ def _deferred_equal(asset: Asset, year: int, opening: int, months: int, rules: R
         {"開業費": asset.cost, "月数": months, "前の年までの月数": passed},
         opening if is_last else rule.round(asset.cost * months, total),
         rule.reference(row),
+    )
+    return found
+
+
+def _deferred_closing_year(asset: Asset, year: int, opening: int) -> _Amounts:
+    """廃業した年。後の年には償却できないので、額の入力が無ければ、残りの全額とする。"""
+    chosen = asset.optional_amounts.get(year)
+    if chosen is not None:
+        return _deferred_optional(asset, year, opening)
+    found = _Amounts(amount=opening, base=asset.cost)
+    _step(
+        found,
+        "廃業した年の開業費 = 残りの全額（確定申告書に記載して償却する額）",
+        {"未償却残高": opening},
+        opening,
     )
     return found
 

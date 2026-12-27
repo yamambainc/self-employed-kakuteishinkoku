@@ -88,11 +88,31 @@ class Asset:
     opening_revised_cost: int | None = None
     """opening_year より前から改定償却率を使っているときの、改定取得価額。"""
     optional_amounts: Mapping[int, int] = field(default_factory=dict)
-    """開業費の任意償却の、年分ごとの額。"""
+    """開業費の、利用者が決めた年分ごとの償却の額。均等償却では、廃業した年の額だけを使う。"""
 
     @property
     def first_year(self) -> int:
         return self.opening_year or self.service_started_on.year
+
+
+class PreviousYear(Protocol):
+    """直前の年分の結果のうち、次の年分の計算に使う値。YearResult と PreviousResult が当てはまる。"""
+
+    @property
+    def year(self) -> int: ...
+    @property
+    def closing_book(self) -> int: ...
+    @property
+    def revised_cost(self) -> int | None: ...
+
+
+@dataclass(frozen=True)
+class PreviousResult:
+    """保存した行から作る、直前の年分の結果。"""
+
+    year: int
+    closing_book: int
+    revised_cost: int | None = None
 
 
 @dataclass(frozen=True)
@@ -104,6 +124,8 @@ class YearResult:
     base: int
     """償却の基礎になる金額。"""
     rate: Ratio | None
+    rate_rule_set_id: str | None
+    """償却率を引いた税マスタの適用期間の id。データベースを使わずに引いたときは None。"""
     months: int
     depreciation: int
     """償却費の全額。家事の分を含む。"""

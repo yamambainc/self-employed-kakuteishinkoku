@@ -12,6 +12,7 @@ from books.domain.depreciation import (
     AssetClass,
     DepreciationInputError,
     Disposal,
+    PreviousResult,
     Treatment,
     Usage,
     YearResult,
@@ -185,6 +186,22 @@ def test_startup_costs_in_equal_amounts() -> None:
     odd = amounts(replace(startup(T.DEFERRED_EQUAL), cost=100_003))
     assert odd[:2] == [15_000, 20_000]
     assert sum(odd) == 100_003
+
+
+def test_startup_costs_when_the_business_closes() -> None:
+    """廃業した年に残りの全額を償却する。所得税法施行令 第 137 条第 3 項。"""
+    item = asset(
+        600_000,
+        T.DEFERRED_EQUAL,
+        date(2024, 4, 1),
+        None,
+        asset_class=A.DEFERRED,
+        disposal=Disposal(date(2025, 6, 30)),
+    )
+    assert amounts(item) == [90_000, 510_000]
+    assert amounts(replace(item, optional_amounts={2025: 60_000})) == [90_000, 60_000]
+    with pytest.raises(DepreciationInputError, match="未償却残高"):
+        amounts(replace(item, optional_amounts={2025: 510_001}))
 
 
 def test_startup_costs_with_chosen_amounts() -> None:
@@ -401,6 +418,72 @@ def test_invalid_input(changes: dict[str, Any], code: str) -> None:
     with pytest.raises(DepreciationInputError) as caught:
         calculate_year(item, item.first_year, None, BOOK)
     assert caught.value.code == code
+
+
+@pytest.mark.parametrize("life", [1, 70])
+def test_private_use_reduction_without_a_rate(life: int) -> None:
+    with pytest.raises(DepreciationInputError) as caught:
+        private_use_reduction(A.TOOLS, 200_000, life, date(2024, 2, 1), date(2026, 8, 1), BOOK)
+    assert caught.value.code == "useful_life_years"
+
+
+@pytest.mark.parametrize(
+    ("treatment", "revised"),
+    [
+        (T.STRAIGHT_LINE, 500_000),
+        (T.DECLINING_BALANCE, 499_999),
+        (T.DECLINING_BALANCE, 1_000_001),
+    ],
+)
+def test_opening_revised_cost_is_checked(treatment: Treatment, revised: int) -> None:
+    item = asset(
+        treatment=treatment,
+        started=date(2020, 1, 1),
+        opening_year=2026,
+        opening_book=500_000,
+        opening_revised_cost=revised,
+    )
+    with pytest.raises(DepreciationInputError) as caught:
+        calculate_year(item, 2026, None, BOOK)
+    assert caught.value.code == "opening_revised_cost_amount"
+
+
+def test_saved_values_are_enough_for_the_next_year() -> None:
+    item = asset(treatment=T.DECLINING_BALANCE)
+    results = schedule(item, 2036, BOOK)
+    for before, after in pairwise(results):
+        saved = PreviousResult(before.year, before.closing_book, before.revised_cost)
+        assert calculate_year(item, after.year, saved, BOOK) == after
+
+
+def test_result_keeps_the_rule_set_of_the_rate() -> None:
+    class Saved:
+        """データベースから引いたときと同じく、id を持つ。"""
+
+        def find(self, code: Any, on: Any) -> Any:
+            return replace(BOOK.find(code, on), id=code.code)
+
+        find_optional = find
+
+    for treatment, code in (
+        (T.STRAIGHT_LINE, "straight_line_rate"),
+        (T.DECLINING_BALANCE, "declining_balance_rate"),
+        (T.LUMP_SUM_3Y, "lump_sum_asset_ratio"),
+        (T.EXPENSE, None),
+    ):
+        result = calculate_year(asset(100_000, treatment), 2026, None, Saved())
+        assert result is not None
+        assert result.rate_rule_set_id == code
+
+
+def test_steps_name_the_result_they_explain() -> None:
+    result = schedule(asset(treatment=T.DECLINING_BALANCE), 2026, BOOK)[0]
+    last = {step.target: step.result for step in result.steps}
+    assert last == {
+        "guarantee": result.guarantee,
+        "depreciation": result.depreciation,
+        "expense": result.expense,
+    }
 
 
 def test_years_must_be_calculated_in_order() -> None:
