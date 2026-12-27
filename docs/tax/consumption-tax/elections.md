@@ -15,7 +15,6 @@
 | 簡易課税制度選択不適用届出書 | やめる年の前年の12月31日 |
 
 - 開業した年は、その年の12月31日までに届け出れば、その年から選べる。
-- 2割特例と3割特例は届出が要らない。
 
 出典：[国税庁 No.6501](https://www.nta.go.jp/taxes/shiraberu/taxanswer/shohi/6501.htm)、[国税庁 No.6505](https://www.nta.go.jp/taxes/shiraberu/taxanswer/shohi/6505.htm)、[国税庁 No.2090](https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2090.htm)
 
@@ -41,7 +40,6 @@
 | 免税事業者からの登録 | 登録日から2年を経過する日の属する課税期間まで、免税事業者に戻れない |
 
 - 課税事業者を選んだ人が、2年以内に調整対象固定資産（税抜100万円以上の固定資産）を買い、本則課税で申告すると、買った年から原則3年間は免税事業者になれない。簡易課税も選べない。
-- 簡易課税の届出をした人でも、2割特例・3割特例は選べる。
 - 簡易課税の届出の効力は、取りやめの届出をするまで続く。免税事業者だった年や、基準期間の課税売上高が5,000万円を超えた年があっても続く。
 
 出典：[国税庁 No.6501](https://www.nta.go.jp/taxes/shiraberu/taxanswer/shohi/6501.htm)、[消費税法基本通達 13-1-3](https://www.nta.go.jp/law/tsutatsu/kihon/shohi/13/01.htm)

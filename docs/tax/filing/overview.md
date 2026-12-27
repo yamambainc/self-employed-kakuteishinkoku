@@ -37,7 +37,6 @@
 | 消費税の申告と納付 | 翌年3月31日 | 2027-03-31 |
 | 所得税の延納分の納付 | 5月31日 | 2027-05-31 |
 
-- 55万円以上の[青色申告特別控除](../blue-return/special-deduction.md)を受けるには、還付申告でも3月15日までに提出する。
 - 納める税額の2分の1以上を期限までに納めれば、残りを延納できる。延納する額は千円単位とする。
 
 出典：[国税庁 令和8年分 確定申告の手引き](https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2026/pdf/060.pdf)、[国税庁 No.2030](https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2030.htm)、[国税庁 令和8年分 消費税の手引き（一般用）](https://www.nta.go.jp/publication/pamph/pdf/0026010-079_01.pdf)
