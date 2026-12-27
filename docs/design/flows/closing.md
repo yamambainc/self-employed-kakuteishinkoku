@@ -24,7 +24,7 @@ sequenceDiagram
 
 1. 売上と経費の発生日の修正（未払金、前払費用など）と、貸倒引当金
 2. 減価償却。[計算](../calculation/depreciation.md)の結果から作る
-3. 家事按分。`YEAR_END` の割合を、科目ごとの年間の合計に掛ける
+3. 家事按分。[按分の計算](../calculation/README.md#年末の家事按分)の結果から作る
 4. 消費税。[計算](../calculation/consumption-tax.md)の結果から作る
 
 - 1 は利用者が決算仕訳として登録する。貸倒引当金は、前年に繰り入れた額の戻し入れが済んでいるかを検査する。
@@ -37,6 +37,7 @@ sequenceDiagram
 
 - 仕訳していない取引、または明細の期間の欠け
 - `LEDGER` の取込元で、年末の明細の残高と帳簿の残高の違い
+  - 残高を持たない形式では、年末の日付の[残高の確認](../data-model/source-lines.md#source_balance_confirmation)と比べる。確認が無ければ締められない。
 - 登録していない減価償却、按分、消費税の仕訳
 - 貸借対照表の貸借の不一致
 - [設定](../data-model/tax-year.md#設定の検査)と合わない仕訳、または確認していない設定

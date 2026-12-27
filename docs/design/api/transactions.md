@@ -51,6 +51,13 @@
 
 - `possible_duplicate` は、利用者が確認したうえで `acknowledged_entry_ids` に候補の ID を入れて送れば登録できる。
 
+## POST /transactions/{id}/posting/release
+
+仕訳を取り消さずに、取引と仕訳の対応だけを外す。
+
+- `existing_entry_id` で対応させた仕訳だけに使える。取引から作った仕訳では `entry_created_from_transaction`（409）とし、取り消しを案内する。
+- 年分が締められていれば `year_closed`（409）とする。
+
 ## POST /source-lines/{id}/link
 
 `transaction_id` を送り、`DETAIL` の明細を取引に結び付ける。

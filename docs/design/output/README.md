@@ -14,7 +14,7 @@
 | 所得税青色申告決算書（一般用） | `return_type` が `BLUE` |
 | 収支内訳書（一般用） | `return_type` が `WHITE` |
 | 確定申告書 第一表、第二表 | すべての年分 |
-| 確定申告書 第三表 | 分離課税の所得の種類がある |
+| 確定申告書 第三表 | 分離課税の所得の種類があり、第四表を使わない |
 | 確定申告書 第四表 | [第四表を使う年](../../tax/income-tax/losses.md#申告書への記入)に当たる |
 | 消費税申告書（一般用）と付表 | `consumption_tax_method` が `STANDARD` |
 | 消費税申告書（簡易課税用）と付表 | `consumption_tax_method` が `SIMPLIFIED` |

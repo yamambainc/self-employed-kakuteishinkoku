@@ -27,17 +27,22 @@
 | `amount` | 円の金額。正の整数 |
 | `partner_id` | 取引先 |
 | `tax_category_code` | 税区分 |
-| `tax_rule_set_id` | 取引日で引いた消費税率 |
+| `tax_date` | 税率を決める日。既定は `entry_date` |
+| `tax_rule_set_id` | `tax_date` で引いた消費税率 |
 | `tax_amount` | 消費税額。税込の行では内訳の額 |
 | `tax_parent_line_no` | 仮受消費税と仮払消費税の行のとき、本体の行 |
 | `invoice_status` | 仕入の行の控除の根拠。`QUALIFIED`（適格請求書）、`LEDGER_ONLY`（帳簿だけでよい取引）、`TRANSITIONAL`（経過措置）、`NONE`（控除なし） |
 | `simplified_category` | 売上の行の、簡易課税の事業区分 |
 | `apportionment_rule_id` | 按分して作った行のとき、使った割合 |
+| `settles_line_id` | 負債の支払いの行のとき、計上した行 |
 | `memo` | 行の補足 |
 
 - 税区分、消費税率、`invoice_status`、`simplified_category` は、免税の年も記録する。
   - 課税事業者に変わるときの判定と、翌年の計算に使えるようにするため。
-- `invoice_status` は、取引先の登録番号の期間と取引日から初期値を入れ、利用者が直せる。選び方は[仕入税額控除](../../tax/consumption-tax/purchase-credit.md)に従う。
+- `invoice_status` は、取引先の登録番号の期間と `tax_date` から初期値を入れ、利用者が直せる。選び方は[仕入税額控除](../../tax/consumption-tax/purchase-credit.md)に従う。
+- `tax_date` には、引き渡しを受けた日や引き渡した日を入れる。銀行の明細の日付が、税率や経過措置の割合が変わる日をまたいで遅れることがあるため。
+  - 結び付いた利用明細があれば、その日付を初期値の候補にする。
+  - 返品、値引き、貸倒れの行には、元の取引の日を入れる。
 
 ## 貸借一致の担保
 

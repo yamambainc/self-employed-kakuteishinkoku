@@ -13,6 +13,7 @@
 | `nature` | 明細の性質。下の表のどちらか |
 | `ledger_account_code` | `LEDGER` のとき、残高を持つ科目 |
 | `parent_source_id` | `DETAIL` のとき、実際にお金が動く取込元 |
+| `booking_started_on` | `LEDGER` のとき、取引を作り始める日。最初の取込の前に決める |
 | `opened_on`、`closed_on` | 利用を始めた日と終えた日。明細の期間の欠けを判定する |
 | `external_account_hash` | 口座番号の照合用のハッシュ |
 | `account_label` | 口座番号の下 3 桁 |
@@ -25,6 +26,14 @@
 - `ledger_account_code` は `LEDGER` の取込元の間で重複を許さない。
   - 同じ口座を 2 つの取込元に登録して、二重に計上することを防ぐため。
 - クレジットカードを `LEDGER` とするのは、利用した時点で未払金が増えるため。
+
+## source_balance_confirmation
+
+残高を持たない形式の `LEDGER` の取込元について、利用者が確認した残高を持つ。
+
+- 列は `source_id`、`as_of`、`amount`、`covered_from`、`actor` とする。
+- カードでは、`as_of` の日までに利用して、まだ引き落とされていない額を `amount` に入れる。
+- `covered_from` から `as_of` までの明細を、すべて取り込んだことの確認も兼ねる。
 
 ## import_file
 
@@ -55,6 +64,7 @@
 | `original_amount`、`original_currency` | 外貨の利用の金額と通貨 |
 | `state` | `CONFIRMED`、`PENDING`、`SUPERSEDED` |
 | `superseded_by_id` | 確定後の明細 |
+| `excluded_at`、`excluded_reason` | `DETAIL` を対象外にした日時と理由 |
 
 - (`source_id`、`identity_key`、`occurrence_no`) を一意にする。
 - 金額と日付は変更しない。
