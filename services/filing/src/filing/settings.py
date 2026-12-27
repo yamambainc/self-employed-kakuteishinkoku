@@ -14,6 +14,8 @@ class Settings:
     s3_bucket: str
     s3_access_key: str = field(repr=False)
     s3_secret_key: str = field(repr=False)
+    # 取り込んだ e-Tax のスキーマの置き場
+    schema_dir: Path = Path("/etax-schema")
 
     @staticmethod
     def from_env() -> Settings:
@@ -26,4 +28,5 @@ class Settings:
             s3_bucket=env.get("FILING_BUCKET", "filing"),
             s3_access_key=env.get("S3_ACCESS_KEY", ""),
             s3_secret_key=env.get("S3_SECRET_KEY", ""),
+            schema_dir=Path(env.get("ETAX_SCHEMA_DIR", "/etax-schema")),
         )

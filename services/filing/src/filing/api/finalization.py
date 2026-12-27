@@ -6,10 +6,11 @@ from fastapi import APIRouter, Query, Response
 from service_platform import documents as stored
 from service_platform.problems import Problem
 
-from filing.api.deps import Commands, CommandsDep, IdempotencyKey, ReadContext, Year
+from filing.api.deps import Commands, CommandsDep, DryRun, IdempotencyKey, ReadContext, Year
 from filing.books_client import BooksUnavailable
+from filing.etax.procedures import Kind
 from filing.forms.definition import Report
-from filing.usecase import closings, finalization, reports
+from filing.usecase import closings, etax, finalization, reports
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["確定と書類"])
@@ -77,6 +78,8 @@ def _save(commands: Commands, year: int) -> None:
     services = commands.services
     for name, save in (
         ("reports", lambda: reports.save(services, commands.actor, year)),
+        # スキーマを取り込んでいなければ、ここで止まる。画面が案内する
+        ("etax data", lambda: etax.save(services, commands.actor, year, "income-tax")),
         (
             "backup",
             lambda: services.backups.create(
@@ -198,3 +201,60 @@ def transcription(
     response.headers[STATUS_HEADER] = status
     with commands.services.database.read() as connection:
         return reports.transcription(commands.context(connection), year, report)
+
+
+# e-Tax のデータ
+
+
+@router.get(
+    "/filing-years/{year}/etax-data/{kind}",
+    operation_id="getEtaxData",
+    summary="e-Tax のデータ（.xtx）",
+    description="dry_run では、ファイルの代わりに、出力の前の検査の結果を返す。",
+    response_class=Response,
+    responses={
+        200: {
+            "model": etax.EtaxCheck,
+            "content": {etax.MEDIA_TYPE: {"schema": {"type": "string", "format": "binary"}}},
+            "headers": {
+                STATUS_HEADER: {
+                    "description": "決算サービスとの照合の結果",
+                    "schema": {"type": "string"},
+                }
+            },
+        }
+    },
+)
+def etax_data(
+    year: Year,
+    kind: Kind,
+    commands: CommandsDep,
+    dry_run: DryRun = False,
+    acknowledged_closing_status: Acknowledged = None,
+) -> Response:
+    if dry_run:
+        with commands.services.database.read() as connection:
+            ctx = commands.context(connection)
+            checked = etax.check(ctx, commands.services.schema_dir, year, kind)
+        return Response(checked.model_dump_json(), media_type="application/json")
+    status = _passable_status(commands, year, acknowledged_closing_status)
+    with commands.services.database.read() as connection:
+        etax.require_finalized(commands.context(connection), year)
+        saved = reports.saved_etax(connection, year, kind)
+        if saved is None:
+            raise Problem(409, "report_not_saved", "e-Tax のデータを、まだ保存していません")
+        response = stored.stream(commands.services.store, saved)
+    response.headers[STATUS_HEADER] = status
+    return response
+
+
+@router.post(
+    "/filing-years/{year}/etax-data/{kind}",
+    operation_id="saveEtaxData",
+    summary="確定した年分の、e-Tax のデータの保存",
+    status_code=201,
+)
+def save_etax_data(year: Year, kind: Kind, commands: CommandsDep) -> reports.EtaxStatus:
+    etax.save(commands.services, commands.actor, year, kind)
+    with commands.services.database.read() as connection:
+        return reports.etax_status(commands.context(connection), year, kind)

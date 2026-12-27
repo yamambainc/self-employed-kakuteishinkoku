@@ -52,7 +52,9 @@
 
 `GET /filing-years/{year}/transcription/{書類}` は、同じ書類の[転記の一覧](../output/README.md#転記の一覧)を返す。
 
-`GET /filing-years/{year}/etax-data/{手続}` は、[e-Tax データ](../output/etax-data.md)のファイルを返す。手続は、`income-tax`、`consumption-tax` とする。
+`GET /filing-years/{year}/etax-data/{手続}` は、保存した [e-Tax データ](../output/etax-data.md)のファイルを返す。手続は、`income-tax`、`consumption-tax` とする。
+
+`POST` は、確定した年分のデータを作って保存する。今の版で保存済みなら、作り直さない。スキーマを後から取り込んだときと、版が変わったときに使う。
 
 - `?dry_run=true` では、ファイルの代わりに、検査の結果と、[書類に入れない項目](../output/etax-data.md#書類に入れない項目)を返す。
 
@@ -61,17 +63,17 @@
 | `closing_not_imported` | 409 | 決算を取り込んでいない |
 | `form_not_available` | 409 | その年分の[様式の定義](../output/forms.md)が無い |
 | `calculation_changed` | 409 | 確定した年分で、[固定した計算](../data-model/calculation-run.md)と結果が違う |
-| `report_not_saved` | 409 | 確定した年分で、控えを保存できていない |
+| `report_not_saved` | 409 | 確定した年分で、控えか `.xtx` を保存できていない |
 | `unsupported_items_unconfirmed` | 409 | 対応していないものの有無に答えていない |
 | `unsupported_items_exist` | 409 | 対応していないものがあると答えた |
 | `report_not_applicable` | 409 | 年分の設定では使わない書類 |
 | `consumption_tax_not_calculated` | 409 | 決算で消費税の計算を止めている。消費税の申告書だけに使う |
 | `filing_not_finalized` | 409 | 申告が確定していない。所得税の `.xtx` だけに使う。`dry_run` では返さない |
 | `closing_not_final` | 409 | 申告の確定の前で、決算が `TRIAL` か、照合の結果が「最新」でない。消費税の `.xtx` だけに使う。`dry_run` では返さない |
-| `schema_not_installed` | 409 | スキーマを取り込んでいない。`.xtx` だけに使う |
+| `schema_not_installed` | 409 | スキーマを取り込んでいない。取り込むコマンドを `command` で返す。`.xtx` だけに使う |
 | `etax_not_supported` | 409 | 年分と時期に合う[版の組](../output/etax-schema.md#版の組)が無い。`.xtx` だけに使う |
 | `required_field_missing` | 422 | 必須の欄に値が無い。欄の一覧を返す。確定版だけに使う |
-| `schema_validation_failed` | 422 | スキーマの検証に通らない。`.xtx` だけに使う |
+| `schema_validation_failed` | 422 | 使えない文字や長さなどで、スキーマに合わない。欄ごとの理由を `errors` で返す。`.xtx` だけに使う |
 | `verification_failed` | 422 | 所得税の検算、または `.xtx` の帳票の間の一致に合わない |
 
 - 申告を確定した年分の出力と、保存した確定版の取得では、照合の結果が「最新」でも「確認できない」でもないときは、`acknowledged_closing_status` に結果の値を入れなければ `closing_outdated`（409）とする。

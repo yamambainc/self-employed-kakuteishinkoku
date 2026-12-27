@@ -124,10 +124,12 @@ export function InputsTab({ go }: { go: (tab: Tab) => void }) {
     }
     let body: Record<string, unknown> = { type: editing.type, ...values }
     if (editing.type === 'TAXPAYER') {
-      const { bank_name, branch_name, account_type, account_number, ...rest } = body
+      const { bank_name, branch_name, account_type, account_number, postal_symbol, ...rest } = body
       body = {
         ...rest,
-        refund_account: bank_name ? { bank_name, branch_name, account_type, account_number } : null,
+        refund_account: bank_name
+          ? { bank_name, branch_name, account_type, account_number, postal_symbol }
+          : null,
       }
     }
     // 画面に無い、元にした売却の情報を残す

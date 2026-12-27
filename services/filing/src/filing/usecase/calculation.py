@@ -79,7 +79,8 @@ class Calculated:
     result: tax.IncomeTaxResult
     # 第二表に書く家族の、data.family の中の番号
     dependents: frozenset[int]
-    specific_relatives: frozenset[int]
+    # 控除の額も持つ
+    specific_relatives: dict[int, int]
 
     @property
     def input_json(self) -> str:

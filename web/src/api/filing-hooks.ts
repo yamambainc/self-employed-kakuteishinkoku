@@ -91,3 +91,19 @@ export const useTranscription = (year: number, report: Report, acknowledged: Clo
         }),
       ),
   })
+
+/** e-Tax のデータの、出力の前の検査。 */
+export const useEtaxCheck = (year: number, enabled: boolean) =>
+  useQuery({
+    queryKey: ['filing', 'etax-check', year],
+    enabled,
+    queryFn: async () => {
+      const found = await unwrap(
+        filingApi.GET(`${PATH}/etax-data/{kind}`, {
+          params: { path: { year, kind: 'income-tax' }, query: { dry_run: true } },
+        }),
+      )
+      if (typeof found === 'string') throw new Error('検査の結果を読めません')
+      return found
+    },
+  })

@@ -251,6 +251,7 @@ pages:
       - {label: 期首 工具器具備品, tag: AMG00200, opening: TOOLS}
       - {label: 期首 土地, tag: AMG00210, opening: LAND}
       - {label: 期首 資産の合計, tag: AMG00230, value: balance.opening_assets, total: true}
+      - {label: 期末の月日（資産）, tag: AMG00250, format: DAY, value: period.end}
       - {label: 期末 現金, tag: AMG00260, closing: CASH}
       - {label: 期末 当座預金, tag: AMG00270, closing: CHECKING_DEPOSIT}
       - {label: 期末 定期預金, tag: AMG00280, closing: TIME_DEPOSIT}
@@ -277,6 +278,7 @@ pages:
           - {label: 期末, tag: AMG00420, value: closing}
       - {label: 期末 事業主貸, tag: AMG00430, closing: OWNER_DRAW}
       - {label: 期末 資産の合計, tag: AMG00440, value: balance.closing_assets, total: true}
+      - {label: 期首の月日（負債・資本）, tag: AMG00500, format: DAY, value: period.start}
       - {label: 期首 支払手形, tag: AMG00510, opening: NOTES_PAYABLE}
       - {label: 期首 買掛金, tag: AMG00520, opening: ACCOUNTS_PAYABLE}
       - {label: 期首 借入金, tag: AMG00530, opening: BORROWINGS}
@@ -286,6 +288,7 @@ pages:
       - {label: 期首 貸倒引当金, tag: AMG00580, opening: BAD_DEBT_ALLOWANCE}
       - {label: 期首 元入金, tag: AMG00600, opening: CAPITAL}
       - {label: 期首 負債・資本の合計, tag: AMG00610, value: balance.opening_claims, total: true}
+      - {label: 期末の月日（負債・資本）, tag: AMG00630, format: DAY, value: period.end}
       - {label: 期末 支払手形, tag: AMG00640, closing: NOTES_PAYABLE}
       - {label: 期末 買掛金, tag: AMG00650, closing: ACCOUNTS_PAYABLE}
       - {label: 期末 借入金, tag: AMG00660, closing: BORROWINGS}
