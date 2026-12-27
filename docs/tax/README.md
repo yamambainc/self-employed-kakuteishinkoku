@@ -34,7 +34,7 @@
 ### 申告の流れ
 
 - [申告の全体像](filing/overview.md)：流れ、提出書類、期限、届出
-- [申告書の提出方法](filing/submission.md)：書面、e-Tax、様式とデータの利用条件
+- [申告書の提出方法](filing/submission.md)：提出方法の違い、e-Tax のデータの仕様と送信
 
 ### 青色申告と白色申告
 

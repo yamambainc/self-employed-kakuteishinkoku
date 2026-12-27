@@ -1,7 +1,7 @@
 # 収支内訳書（一般用）
 
 白色申告者が、申告書に添える収支内訳書の構成と主な欄を定める。
-対象は「令和八年分以降用」の2ページの様式とする。用紙はA4の横向き。
+対象は「令和八年分以降用」の2ページの様式とする。
 白色申告の決まりは[白色申告](../white-return/rules.md)に従う。
 
 出典：[国税庁 様式](https://www.nta.go.jp/taxes/shiraberu/shinkoku/yoshiki/01/shinkokusho/pdf/r08/05.pdf)、[国税庁 令和8年分 収支内訳書の書き方](https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2026/pdf/034.pdf)

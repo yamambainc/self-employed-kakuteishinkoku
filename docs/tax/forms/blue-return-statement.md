@@ -1,7 +1,7 @@
 # 所得税青色申告決算書（一般用）
 
 事業所得のある青色申告者が、申告書に添える決算書の構成と主な欄を定める。
-対象は「令和八年分以降用」の4ページの様式とする。用紙はA4の横向き。
+対象は「令和八年分以降用」の4ページの様式とする。
 白色申告者は[収支内訳書](income-statement.md)を使う。
 
 出典：[国税庁 様式](https://www.nta.go.jp/taxes/shiraberu/shinkoku/yoshiki/01/shinkokusho/pdf/r08/10.pdf)、[国税庁 令和8年分 青色申告決算書の書き方](https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2026/pdf/037.pdf)
