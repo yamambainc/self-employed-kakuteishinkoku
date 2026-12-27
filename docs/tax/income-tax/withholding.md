@@ -30,7 +30,7 @@
 - 支払金額には、原則として消費税等を含める。請求書で報酬と消費税等が明確に分かれているときは、報酬だけを対象にしてよい。
 - 弁護士などのほかの報酬には、異なる計算をするものがある。
 
-出典：[国税庁 No.2795](https://www.nta.go.jp/taxes/shiraberu/taxanswer/gensen/2795.htm)
+出典：[国税庁 No.2795](https://www.nta.go.jp/taxes/shiraberu/taxanswer/gensen/2795.htm)、[復興財源確保法 第28条](https://laws.e-gov.go.jp/law/423AC0000000117)
 
 ## 帳簿での扱い
 
