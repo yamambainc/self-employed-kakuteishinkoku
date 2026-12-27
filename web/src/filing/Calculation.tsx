@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 
 import type { FilingSchemas } from '../api/client'
 import { useCalculation } from '../api/filing-hooks'
+import { UsedRule } from '../components/TaxRules'
 import { ErrorNote, Loading } from '../components/ui'
 import { yen } from '../format'
 import { LOSS_KINDS, useFiling } from './context'
@@ -146,10 +147,10 @@ function Basis({ row, conditions }: { row: Row; conditions: FilingSchemas['Premi
               />
             ))}
             <Item name="結果" value={<b>{yen(s.result)}</b>} />
-            {s.rules.map((r) => (
-              <Rule key={r.code + JSON.stringify(r.values)} rule={r} />
-            ))}
           </dl>
+          {s.rules.map((r) => (
+            <UsedRule key={r.code + r.text} rule={r} service="filing" />
+          ))}
         </div>
       ))}
       {row.code === FROM_CLOSING && (
@@ -172,25 +173,6 @@ function Basis({ row, conditions }: { row: Row; conditions: FilingSchemas['Premi
         </>
       )}
     </aside>
-  )
-}
-
-function Rule({ rule }: { rule: FilingSchemas['RuleSource'] }) {
-  return (
-    <>
-      <Item
-        name="適用期間"
-        value={`${rule.valid_from} 〜 ${rule.valid_to.startsWith('9999') ? '' : rule.valid_to}`}
-      />
-      <Item
-        name="出典"
-        value={
-          <a href={rule.source_url} target="_blank" rel="noreferrer">
-            {rule.source_title}
-          </a>
-        }
-      />
-    </>
   )
 }
 

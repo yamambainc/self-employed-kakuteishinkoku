@@ -24,7 +24,7 @@
 | `GET /documents/{id}/content` | ファイルの取得 |
 | `POST /documents/{id}/links`、`DELETE /documents/{id}/links/{linkId}` | 結び付け |
 | `POST /documents/{id}/void` | 無効にする |
-| `GET /tax-rules`、`GET /tax-rules/{code}?date=` | 申告に使う税マスタの参照 |
+| `GET /tax-rules`、`GET /tax-rules/{code}?date=` | 申告に使う[税マスタの参照](../../shared/tax-master.md#参照) |
 | `POST /backups`、`GET /backups` | バックアップ |
 | `GET /health` | 起動の確認 |
 

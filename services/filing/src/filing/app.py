@@ -7,14 +7,14 @@ from fastapi import FastAPI
 from service_platform.api import create_api
 from service_platform.objectstore import ObjectStore
 
-from filing.api import closings, documents, finalization, inputs, system, years
+from filing.api import closings, documents, finalization, inputs, system, tax_rules, years
 from filing.books_client import BooksClient
 from filing.forms import definition
 from filing.services import Services
 from filing.settings import Settings
 
 PREFIX = "/api/filing/v1"
-ROUTERS = (years, closings, inputs, documents, finalization, system)
+ROUTERS = (years, closings, inputs, documents, finalization, tax_rules, system)
 
 
 def create_app(

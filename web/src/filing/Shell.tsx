@@ -8,11 +8,14 @@ import { ErrorNote, Loading } from '../components/ui'
 import { TopBar } from '../TopBar'
 import { storedYear, storeYear } from '../year'
 import { FilingContext, STATUS_NAMES } from './context'
+import { FilingTaxRulesPage } from './TaxRules'
 
 export function FilingShell() {
   const navigate = useNavigate()
+  // 年分を作る前でも見られる
+  const isRules = useMatch('/filing/tax-rules') !== null
   const opened = Number(useMatch('/filing/years/:year')?.params.year) || null
-  const [fallback] = useState(() => storedYear() ?? new Date().getFullYear())
+  const [fallback, setFallback] = useState(() => storedYear() ?? new Date().getFullYear())
   const filing = useFilingYears()
   // 決算サービスが止まっていても、申告の画面は使える
   const books = useYears()
@@ -27,7 +30,8 @@ export function FilingShell() {
 
   const setYear = (value: number) => {
     storeYear(value)
-    void navigate(`/filing/years/${value}`)
+    if (isRules) setFallback(value)
+    else void navigate(`/filing/years/${value}`)
   }
 
   return (
@@ -63,6 +67,7 @@ export function FilingShell() {
       <div className="wrap">
         <nav className="side" aria-label="申告の画面">
           <NavLink to={`/filing/years/${selected}`}>年分の申告</NavLink>
+          <NavLink to="/filing/tax-rules">税マスタ</NavLink>
         </nav>
         <main key={selected}>
           {filing.isPending && <Loading />}
@@ -74,8 +79,9 @@ export function FilingShell() {
               </button>
             </>
           )}
-          {filing.data && !year && <Start year={selected} />}
-          {year && (
+          {isRules && <FilingTaxRulesPage year={selected} />}
+          {!isRules && filing.data && !year && <Start year={selected} />}
+          {!isRules && year && (
             <FilingContext value={{ year, isOpen: year.state === 'OPEN', status }}>
               {opened ? <Outlet /> : <Open year={selected} />}
             </FilingContext>

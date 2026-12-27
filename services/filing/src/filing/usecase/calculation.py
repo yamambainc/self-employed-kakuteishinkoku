@@ -10,6 +10,7 @@ import closing_contract as contract
 from arithmetic import Step
 from service_platform.api import Output
 from service_platform.problems import Problem, conflict, unprocessable
+from service_platform.tax_rules import RuleUse
 from sqlalchemy import func, select
 from taxrules import RuleMissingError
 
@@ -309,20 +310,11 @@ def _merge(first: list[losses.Loss], second: list[losses.Loss]) -> list[losses.L
 # 画面に示す形
 
 
-class RuleSource(Output):
-    code: str
-    values: dict[str, int | str]
-    valid_from: str
-    valid_to: str
-    source_title: str
-    source_url: str
-
-
 class CalculationStep(Output):
     formula: str
     inputs: dict[str, int | str]
     result: int
-    rules: list[RuleSource]
+    rules: list[RuleUse]
 
 
 class CalculationRow(Output):
@@ -571,17 +563,7 @@ def _step(step: Step) -> CalculationStep:
         formula=step.formula,
         inputs=dict(step.inputs),
         result=step.result,
-        rules=[
-            RuleSource(
-                code=x.code,
-                values=dict(x.values),
-                valid_from=x.valid_from.isoformat(),
-                valid_to=x.valid_to.isoformat(),
-                source_title=x.source_title,
-                source_url=x.source_url,
-            )
-            for x in step.rules
-        ],
+        rules=[RuleUse.of(x) for x in step.rules],
     )
 
 

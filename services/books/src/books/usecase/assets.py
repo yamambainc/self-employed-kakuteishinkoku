@@ -13,6 +13,7 @@ from service_platform.clock import now_utc
 from service_platform.columns import OPEN_END
 from service_platform.ids import new_id
 from service_platform.problems import Problem, conflict, not_found, unprocessable
+from service_platform.tax_rules import RuleUse
 from sqlalchemy import ColumnElement, Row, func, select
 from taxrules import RuleMissingError
 
@@ -150,11 +151,6 @@ class DisposalInput(Input):
         return self
 
 
-class RuleSource(Output):
-    title: str
-    url: str
-
-
 class CalculationStep(Output):
     """計算の 1 つの段階の、式、入力、結果、根拠の税マスタ。"""
 
@@ -162,7 +158,7 @@ class CalculationStep(Output):
     inputs: dict[str, int | str]
     result: int
     target: str
-    sources: list[RuleSource]
+    rules: list[RuleUse]
 
 
 class YearDepreciation(Output):
@@ -477,7 +473,7 @@ def _steps(steps: Sequence[Step]) -> list[CalculationStep]:
             inputs=dict(s.inputs),
             result=s.result,
             target=s.target,
-            sources=[RuleSource(title=r.source_title, url=r.source_url) for r in s.rules],
+            rules=[RuleUse.of(r) for r in s.rules],
         )
         for s in steps
     ]

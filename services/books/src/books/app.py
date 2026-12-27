@@ -18,6 +18,7 @@ from books.api import (
     receivables,
     reports,
     system,
+    tax_rules,
     transactions,
     years,
 )
@@ -37,6 +38,7 @@ ROUTERS = (
     adjustments,
     closing,
     reports,
+    tax_rules,
     system,
 )
 

@@ -11,6 +11,7 @@ import {
   useUnregisteredAssets,
 } from '../api/hooks'
 import { ReasonDialog } from '../components/Reason'
+import { UsedRule } from '../components/TaxRules'
 import { AccountSelect } from '../components/selects'
 import { Dialog, ErrorNote, Field, Loading } from '../components/ui'
 import { parseRatio, parseYen, percent, yen } from '../format'
@@ -367,12 +368,8 @@ export function Steps({ steps }: { steps: Schemas['CalculationStep'][] }) {
               {Object.entries(s.inputs)
                 .map(([k, v]) => `${k} ${typeof v === 'number' ? yen(v) : v}`)
                 .join('、')}
-              {s.sources.map((x) => (
-                <div key={x.url}>
-                  <a href={x.url} target="_blank" rel="noreferrer">
-                    {x.title}
-                  </a>
-                </div>
+              {s.rules.map((x) => (
+                <UsedRule key={x.code + x.text} rule={x} service="books" />
               ))}
             </td>
             <td className="n b">{yen(s.result)}</td>

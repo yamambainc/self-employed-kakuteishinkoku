@@ -171,6 +171,13 @@ test('税額と根拠を確かめる', async () => {
   const basis = page.getByRole('complementary', { name: '根拠' })
   await expect(basis).toContainText('期限内に e-Tax で申告する')
   await expect(basis.getByRole('link', { name: /国税庁/ })).toBeVisible()
+  // 使った税マスタの値から、税マスタの画面に移る
+  await button('所得税の根拠').click()
+  await expect(basis).toContainText('5%')
+  await basis.getByRole('link', { name: '所得税率' }).click()
+  await expect(page.getByRole('heading', { name: '税マスタ' })).toBeVisible()
+  await expect(page.getByRole('row', { name: '1,950,000 円未満 5%' })).toBeVisible()
+  await page.goBack()
   await button('課税される所得の根拠').click()
   await expect(basis).toContainText('所得 − 所得控除')
 })

@@ -1,0 +1,166 @@
+# 画面に出す、税マスタの説明と区分の名前。計算には使わない
+notes:
+  basic_deduction: 本人の合計所得金額で決まる
+  blue_special_deduction: 記帳と提出の方法と、電子帳簿の種類で決まる
+  consumption_tax_liability_limit: 基準期間は、この額を超えると課税事業者になる。特定期間は、売上高と給与の両方がこの額を超えるとき
+  consumption_tax_special_ratio: 売上税額にこの割合を掛けた額を差し引く
+  deemed_purchase_ratio: 売上税額に、事業区分ごとの率を掛けた額を差し引く
+  dependent_income_limit: この額以下なら、要件に合う
+  depreciation_method: 名前のある組み合わせだけを選べる
+  dividend_credit_ratio: 課税総所得金額等のうち、範囲に入る部分の配当に、その率を掛ける
+  donation_deduction: 寄附金の合計は、総所得金額等にこの割合を掛けた額まで
+  earthquake_insurance_deduction: 支払った保険料で決まる
+  full_input_credit_condition: 課税売上高がこの額以下で、課税売上割合がこの率以上なら、全額を控除できる
+  high_income_tax_limit: 基準所得金額（総所得金額等と、申告しない配当などの合計）がこの額を超えると、追加の課税がある
+  income_tax_payment_rounding: 還付される額は丸めない
+  income_tax_rate: 1,000 円未満を切り捨てた、課税所得で決まる
+  ledger_only_purchase_limit: この額未満の仕入れは、帳簿だけで控除できる
+  life_insurance_deduction: 支払った保険料と、契約の新旧で決まる
+  local_consumption_tax_ratio: 消費税の差引税額に掛ける
+  loss_carryover_years: 損失が生じた年分で決まる
+  medical_expense_deduction: 支払った額から引く額は、2 つのうち少ない方を使う
+  old_straight_line_rate: 家事用から転用した資産の、減価の計算だけに使う
+  personal_deduction_income_limit: この額以下なら、控除を受けられる
+  public_pension_income: 公的年金等の収入で決まる。ほかの所得が 1,000 万円以下の人の金額で、負になったら 0 円とする
+  public_pension_income_addition: 公的年金等以外の合計所得金額で決まる
+  reduced_food_deemed_purchase_ratio: 簡易課税と、2 割特例、3 割特例で、税率 1% の期間の飲食料品の売上げに使う
+  salary_income: 給与の収入金額から、給与所得控除を引いた後の金額を求める
+  salary_income_adjustment: 特別障害者か 23 歳未満の扶養親族などがいる人と、給与と年金の両方がある人の計算に使う
+  simple_bookkeeping_revenue_limit: この額を超えると、受けられない
+  simplified_tax_sales_limit: この額以下なら使える
+  small_asset_limit: 取得価額がこの額未満なら使える
+  small_asset_special_limit: 1 つの取得価額はこの額未満、1 年の合計と従業員の人数はこの数以下とする
+  small_purchase_limit: この額未満の仕入れが対象。売上高は、どちらかがこの額以下の人が使える
+  specific_relative_deduction: 特定親族の合計所得金額で決まる。最初の範囲は、扶養控除の対象になる
+  spouse_deduction: 配偶者と本人の、合計所得金額で決まる。最初の範囲が配偶者控除、それより上が配偶者特別控除
+  spouse_deduction_taxpayer_limit: 本人の合計所得金額がこの額以下のときの区分
+  transitional_credit_partner_limit: この額を超える部分は、経過措置の対象にならない
+  used_asset_life: 法定耐用年数の全部を過ぎた資産と、一部を過ぎた資産で、計算が違う
+  withholding_tax: 1 回の支払金額で決まる
+
+# 金額の値の単位。書かない種類は円。区分ごとに違うときは「種類.区分」と書く
+units:
+  deferred_asset_months: か月
+  loss_carryover_years: 年
+  small_asset_special_limit.EMPLOYEES: 人
+  used_asset_life.MINIMUM_YEARS: 年
+
+# 端数処理の単位。書かない種類は円
+rounding_units:
+  used_asset_life: 年
+
+# 耐用年数を区分にする種類。数字の後に付ける
+number_keys: [straight_line_rate, declining_balance_rate, old_straight_line_rate]
+
+# 区分の名前。種類によって違うときは「種類.区分」と書く
+keys:
+  AGE_65_OR_OVER: 65 歳以上
+  ANNUAL: 1 年の合計
+  BASE_PERIOD_SALES: 基準期間の課税売上高
+  BUILDING: 建物
+  BUILDING_FIXTURES: 建物附属設備
+  CAPITAL_EXPENDITURE_LIMIT: 事業に使うために支出した額の、取得価額に対する上限
+  CASH_BASIS: 現金主義の特例
+  CASUALTY_LOSS: 雑損失
+  COST: 取得価額に掛ける率
+  DECLINING_BALANCE: 定率法
+  DEPENDENT: 同一生計配偶者と扶養親族
+  DISABLED: 障害者
+  DISASTER_FLOOR_AMOUNT: 災害関連支出から引く額
+  EARTHQUAKE: 地震保険料
+  ELAPSED: 経過年数に掛ける率（一部を過ぎた資産）
+  ELDERLY: 老人（70 歳以上）
+  ELDERLY_LIVING_TOGETHER: 同居の老親など
+  EMPLOYEES: 従業員の人数
+  EXPENSE: 購入した年に全額
+  EXPIRED: 法定耐用年数に掛ける率（全部を過ぎた資産）
+  E_FILED: 複式簿記、期限内に e-Tax で提出
+  FINANCE: 金融業と保険業
+  FLOOR_AMOUNT: 支払った額から引く額
+  FLOOR_INCOME_RATIO: 支払った額から引く、総所得金額等の割合
+  FUTURES: 先物取引
+  GENERAL: 一般
+  GENERAL_STOCK: 一般株式等の譲渡
+  GUARANTEE_RATE: 保証率
+  INCOME_RATIO: 総所得金額等の割合
+  INTANGIBLE: 無形固定資産
+  INVESTMENT_TRUST: 証券投資信託
+  LATE: 複式簿記、期限後に提出
+  LIFE: 法定耐用年数に掛ける率
+  LIMIT: 上限額
+  LISTED_DIVIDEND: 上場株式等の配当
+  LISTED_STOCK: 上場株式等の譲渡
+  LOCAL: 地方消費税
+  LUMP_SUM_3Y: 一括償却（3 年）
+  MACHINERY: 機械装置
+  MAJOR_TYPE_CONDITION: 1 つか 2 つの事業の率を全体に使える、売上高の割合
+  MINIMUM_YEARS: 最短の年数
+  NATIONAL: 消費税（国税）
+  NET_LOSS: 純損失
+  NEW: 新契約
+  NEW_AND_OLD: 新旧の両方の契約があるとき
+  NEW_AND_OLD_LIFE_WITH_CHILD: 新旧の両方の生命保険と、23 歳未満の扶養親族があるとき
+  NEW_LIFE_WITH_CHILD: 新契約の生命保険で、23 歳未満の扶養親族があるとき
+  NONE: 電子帳簿なし
+  OCCASIONAL: 一時所得
+  OLD: 旧契約
+  OLD_LONG_TERM: 旧長期損害保険料
+  OTHER: 配偶者以外の親族
+  OVER_10M: 本人の所得が 1,000 万円を超える
+  PAPER: 複式簿記、期限内に書面で提出
+  PENSION_COMBINED_CAP: 給与と年金がある人：それぞれの所得の上限
+  PENSION_COMBINED_FLOOR: 給与と年金がある人：合計から引く額
+  PUBLIC_TRANSPORT: 公共交通機関
+  PURCHASE: 1 回の仕入れ
+  RATE: 償却率
+  REDUCED_FOOD: 軽減税率（飲食料品）
+  REDUCED_NEWSPAPER: 軽減税率（新聞）
+  REVISED_RATE: 改定償却率
+  SALARY_CAP: 特別障害者などがいる人：給与の収入の上限
+  SALARY_FLOOR: 特別障害者などがいる人：給与の収入から引く額
+  SALARY_RATIO: 特別障害者などがいる人：率
+  SEAMLESS: デジタルシームレス保存
+  SIMPLE: 簡易な記帳
+  SIMPLE_OVER_LIMIT: 簡易な記帳（前々年の収入が境界額を超える）
+  SINGLE_PARENT: ひとり親
+  SINGLE_PARENT_CHILD: ひとり親の子
+  SPECIAL_DISABLED: 特別障害者
+  SPECIAL_DISABLED_LIVING_TOGETHER: 同居の特別障害者
+  SPECIFIC: 特定扶養親族
+  SPECIFIED_PERIOD_SALARY: 特定期間の給与等の支払額
+  SPECIFIED_PERIOD_SALES: 特定期間の課税売上高
+  SPOUSE: 配偶者
+  STANDARD: 標準税率
+  STOCK: 株式など
+  STRAIGHT_LINE: 定額法
+  STRUCTURE: 構築物
+  SUPERIOR: 優良な電子帳簿
+  TANGIBLE: 有形固定資産
+  TAXABLE_SALES: 課税売上高
+  TAXABLE_SALES_RATIO: 課税売上割合
+  THIRTY_PERCENT: 3 割特例
+  TOOLS: 工具器具備品
+  TOTAL: 合計
+  TRANSFER: 総合課税の譲渡所得
+  TWENTY_PERCENT: 2 割特例
+  TYPE_1: 第 1 種（卸売業）
+  TYPE_2: 第 2 種（小売業など）
+  TYPE_3: 第 3 種（製造業、建設業など）
+  TYPE_4: 第 4 種（飲食店業など）
+  TYPE_5: 第 5 種（サービス業など）
+  TYPE_6: 第 6 種（不動産業）
+  UNDER_65: 65 歳未満
+  UNIT: 1 つの取得価額
+  UP_TO_10M: 本人の所得が 950 万円超 1,000 万円以下
+  UP_TO_9M: 本人の所得が 900 万円以下
+  UP_TO_9_5M: 本人の所得が 900 万円超 950 万円以下
+  VEHICLE: 車両運搬具
+  VENDING_MACHINE: 自動販売機
+  WIDOW: 寡婦
+  WORKING_STUDENT: 勤労学生
+  bad_debt_allowance_ratio.GENERAL: 金融業と保険業のほか
+  dependent_deduction.GENERAL: 一般の扶養親族
+  loss_carryover_years.LISTED_STOCK: 上場株式等の譲渡損失
+  private_use_reduction.LIMIT: 取得価額に対する、減価の上限の率
+  spouse_deduction.GENERAL: 配偶者が 70 歳未満
+  spouse_deduction.ELDERLY: 配偶者が 70 歳以上

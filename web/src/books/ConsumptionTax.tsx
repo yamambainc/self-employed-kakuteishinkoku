@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 
 import { api, unwrap, type Schemas } from '../api/client'
 import { useCommand, useConsumptionTax, useInventoryAdjustments } from '../api/hooks'
+import { UsedRule } from '../components/TaxRules'
 import { ErrorNote, Loading } from '../components/ui'
 import { parseYen, yen } from '../format'
 import { useYear } from '../year'
@@ -93,10 +94,8 @@ function Totals({
                 </td>
                 <td className="n">{yen(x.result)}</td>
                 <td className="sm">
-                  {[...new Map(x.rules.map((r) => [r.source_url, r])).values()].map((r) => (
-                    <a key={r.source_url} href={r.source_url} target="_blank" rel="noreferrer">
-                      {r.source_title}
-                    </a>
+                  {x.rules.map((r) => (
+                    <UsedRule key={r.code + r.text} rule={r} service="books" />
                   ))}
                 </td>
               </tr>
