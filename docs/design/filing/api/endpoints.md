@@ -18,7 +18,7 @@
 | `POST /filing-years/{year}/finalize`、`POST /filing-years/{year}/unfinalize` | 申告の確定、確定の解除 |
 | `GET /filing-years/{year}/reports`、`POST` 同じ | 書類の一覧と状態、確定した控えの保存のやり直し |
 | `GET /filing-years/{year}/reports/{書類}.pdf` | [申告の控え](../output/README.md#申告の控え)の PDF |
-| `GET /filing-years/{year}/etax-data/{手続}` | [`.xtx`](filing-years.md#書類の出力) の出力 |
+| `GET /filing-years/{year}/etax-data/{手続}`、`POST` 同じ | [`.xtx`](filing-years.md#書類の出力) の取得、作成と保存 |
 | `GET /filing-years/{year}/transcription/{書類}` | 書類ごとの[転記の一覧](filing-years.md#書類の出力) |
 | `POST /documents`、`GET /documents` | 証憑の登録、一覧 |
 | `GET /documents/{id}/content` | ファイルの取得 |
@@ -29,5 +29,5 @@
 | `GET /health` | 起動の確認 |
 
 - 申告情報は、[`type`](../data-model/filing-inputs.md) で種類を分ける。
-- 決算の取込と `.xtx` の出力は `?dry_run=true` を受け付ける。
+- 決算の取込と `.xtx` の取得は `?dry_run=true` を受け付ける。
 - 主な入出力は[申告の年分の API](filing-years.md)に書く。

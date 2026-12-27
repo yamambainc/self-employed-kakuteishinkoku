@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, model_validator
 
 DIRECTORY = Path(__file__).parent / "definitions"
 Report = Literal["blue-return", "income-expense-statement", "income-tax-return"]
-Format = Literal["AMOUNT", "TEXT", "CODE", "NUMBER", "RATE", "DATE", "MONTH", "DAY"]
+Format = Literal["AMOUNT", "TEXT", "CODE", "NUMBER", "RATE", "DATE", "YEAR", "MONTH", "DAY"]
 
 
 class Part(BaseModel):

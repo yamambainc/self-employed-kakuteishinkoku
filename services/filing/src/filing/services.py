@@ -26,6 +26,8 @@ class Services:
     store: ObjectStore
     backups: BackupDirectory
     books: BooksClient
+    # 取り込んだ e-Tax のスキーマの置き場
+    schema_dir: Path
     # 起動時の検査で見つかった誤りと件数
     problems: dict[str, int] = field(default_factory=dict)
 
@@ -44,6 +46,7 @@ class Services:
             ),
             backups=BackupDirectory(settings.backup_dir, SERVICE),
             books=books or BooksClient(HttpTransport(settings.books_url)),
+            schema_dir=settings.schema_dir,
         )
 
     def start(self) -> None:

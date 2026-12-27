@@ -20,7 +20,9 @@ from filing.usecase.input_types import (
     DeductionInput,
     FilingInput,
     OtherIncomeInput,
+    RefundAccount,
     SourceAsset,
+    TaxpayerInput,
     UnpaidWithholdingInput,
 )
 from filing.usecase.years import get_year, open_year
@@ -231,6 +233,11 @@ def _check(ctx: Context, year: int, data: FilingInput, input_id: str | None) -> 
     if data.type in schema.SINGLE_TYPES and others[data.type]:
         raise conflict("input_exists", "登録済みです。登録した内容を直してください")
     match data:
+        case TaxpayerInput(refund_account=RefundAccount(is_postal=True, postal_symbol=None)):
+            # 書類には、振込用の店名と口座番号ではなく、通帳の記号と番号を書く
+            raise _invalid(
+                "refund_account/postal_symbol", "ゆうちょ銀行は、通帳の記号と番号を入力してください"
+            )
         case OtherIncomeInput():
             if data.kind not in get_year(ctx, year).settings.income_kinds:
                 raise unprocessable(

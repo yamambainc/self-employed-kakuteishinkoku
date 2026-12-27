@@ -239,6 +239,8 @@ def test_only_relevant_family_is_listed(filled: Any) -> None:
     second = _transcribed(filled)[1]
     assert second["配偶者 氏名"] == ""
     assert (second["親族 1 氏名"], second["親族 2 氏名"]) == ("次郎", "三郎")
+    # 特定親族特別控除の額を、万円の単位で書く
+    assert (second["親族 1 特親"], second["親族 2 特親"]) == ("61", "")
     assert "親族 3 氏名" not in second
     assert second["別居の者の氏名"] == "次郎"
 
@@ -275,3 +277,45 @@ def test_white_return(api: Any, books: Any) -> None:
     second = api.get("/filing-years/2026/transcription/income-tax-return")["pages"][1]["lines"]
     amounts = {x["label"]: x["text"] for x in second}
     assert amounts["事業専従者 1 専従者給与（控除）額"] == "860,000"
+
+
+def test_offsetting_steps_of_the_loss_form(filled: Any, books: Any) -> None:
+    """国税庁の手引き（損失申告用）の記載例のうち、山林のほかの部分。"""
+    books.post("/fiscal-years/2026/reopen", {"reason": "x"})
+    books.entry("supplies", "ordinary_deposit", 4_340_000, "2026-06-01")
+    filled.import_closing("TRIAL")
+    answer = {"code": "UNSUPPORTED_LOSS", "answer": "NONE"}
+    filled.put("/filing-years/2026/settings", {"income_kinds": ["TRANSFER"]})
+    transfer = {"type": "OTHER_INCOME", "kind": "TRANSFER"}
+    filled.post(
+        INPUTS, {**transfer, "term": "SHORT", "revenue_amount": 0, "expense_amount": 60_000}
+    )
+    filled.post(INPUTS, {**transfer, "term": "LONG", "revenue_amount": 1_000_000})
+    filled.post("/filing-years/2026/confirmations", answer)
+    third = _transcribed(filled)[2]
+    expected = {
+        "67 経常所得": "△ 1,440,000",
+        "差引金額 総合譲渡（短期）": "",
+        "差引金額 総合譲渡（短期） 通算前": "（△60,000）",
+        "差引金額 総合譲渡（長期）": "940,000",
+        "差引金額 総合譲渡（長期） 通算前": "（1,000,000）",
+        "特別控除額 総合譲渡（長期）": "500,000",
+        "71 総合譲渡（長期）": "440,000",
+        "71 総合譲渡（長期） 通算前": "",
+        "通算前 総合譲渡（長期）": "440,000",
+        "第 1 次通算後 経常所得": "△ 1,000,000",
+        "第 1 次通算後 総合譲渡（長期）": "",
+        "81 損失額又は所得金額の合計額": "△ 1,000,000",
+    }
+    assert {name: third[name] for name in expected} == expected
+
+
+def test_casualty_details_are_written(filled: Any) -> None:
+    loss = {"type": "DEDUCTION", "kind": "CASUALTY", "amount": 900_000}
+    detail = {"casualty_cause": "台風", "casualty_on": "2026-09-01", "casualty_asset": "家財"}
+    filled.post(INPUTS, {**loss, **detail})
+    second = _transcribed(filled)[1]
+    assert second["雑損控除 損害の原因"] == "台風"
+    assert second["雑損控除 損害年月日"] == "2026年9月1日"
+    other = {"type": "DEDUCTION", "kind": "LIFE_NEW", "payee_name": "架空生命", "amount": 1}
+    assert filled.post(INPUTS, {**other, **detail}, 400)["code"] == "invalid_request"

@@ -95,6 +95,7 @@ def _person(c: Calculated) -> dict[str, Any]:
         "period": {
             "start": period.start,
             "end": period.end,
+            "next_january": date(c.year + 1, 1, 1),
             "closed": _flag(period.is_closed),
             "closed_on": period.end if period.is_closed else None,
         },
@@ -102,7 +103,10 @@ def _person(c: Calculated) -> dict[str, Any]:
 
 
 def _account(a: RefundAccount) -> str:
-    parts = (a.bank_name, a.branch_name, ACCOUNT_TYPES[a.account_type], a.account_number)
+    if a.is_postal and a.postal_symbol:
+        return f"{a.bank_name} 記号 {a.postal_symbol} 番号 {a.account_number}"
+    kind = ACCOUNT_TYPES[a.account_type] if a.account_type else ""
+    parts = (a.bank_name, a.branch_name, kind, a.account_number)
     return " ".join(p for p in parts if p)
 
 
@@ -424,7 +428,7 @@ _PAST = {
 
 def _return(c: Calculated) -> dict[str, Any]:
     r, data = c.result, c.data
-    i, n, t = r.incomes, r.netting, r.tax
+    i, n, o, t = r.incomes, r.netting, r.offsets, r.tax
     is_loss, is_separate = r.uses_loss_form, r.uses_separate_form
     revenues: dict[str, int] = defaultdict(int)
     for x in data.other_incomes:
@@ -441,6 +445,9 @@ def _return(c: Calculated) -> dict[str, Any]:
     medical = kinds.get("MEDICAL")
     deducted = r.after_carryover.deducted_from_comprehensive
     ordinary = i.business + i.real_estate + i.interest + i.dividend + i.salary + i.misc
+    dividend_expense = sum(
+        x.expense for x in data.other_incomes if x.kind is tax.IncomeKind.LISTED_DIVIDEND
+    )
     return {
         "flags": {
             "blue": _flag(data.closing.return_type is tax.ReturnType.BLUE),
@@ -462,6 +469,7 @@ def _return(c: Calculated) -> dict[str, Any]:
         },
         "incomes": asdict(i),
         "netting": asdict(n),
+        "offsets": asdict(o),
         "deductions": {f.name: getattr(has, f.name) for f in fields(has)},
         "tax": asdict(t),
         "settlement": asdict(r.settlement),
@@ -497,14 +505,22 @@ def _return(c: Calculated) -> dict[str, Any]:
         },
         "loss_form": {
             "ordinary": ordinary,
-            "transfer_short": i.transfer_short,
-            "transfer_long": i.transfer_long,
-            "occasional": i.occasional,
-            "dividend_expense": sum(
-                x.expense for x in data.other_incomes if x.kind is tax.IncomeKind.LISTED_DIVIDEND
+            "difference": asdict(o.difference_after),
+            "difference_note": _changed(o.difference, o.difference_after),
+            "special": asdict(o.special_deduction),
+            "before": asdict(o.before),
+            "before_note": _changed(o.deducted, o.before),
+            "dividend_expense": dividend_expense,
+            "dividend_difference": revenues["LISTED_DIVIDEND"] - dividend_expense,
+            "stock_withheld": sum(
+                x.withheld
+                for x in data.other_incomes
+                if x.kind in (tax.IncomeKind.GENERAL_STOCK, tax.IncomeKind.LISTED_STOCK)
             ),
-            # 短期の額は別の行に書くので、長期と一時の 1/2 だけにする
-            "long_and_occasional": n.transfer_and_occasional - n.transfer_short,
+            # 短期の額は別の行に書くので、長期と一時の 1/2 だけにする。赤字は 1/2 にしない
+            "long_and_occasional": n.transfer_and_occasional
+            - n.transfer_short
+            + min(0, o.after.long),
             "total": n.total - n.net_loss,
             # 81 欄の赤字を、△ を付けたまま写す
             "blue_loss": -sum(x.amount for x in r.new_losses if x.kind is tax.LossKind.NET_LOSS),
@@ -512,6 +528,15 @@ def _return(c: Calculated) -> dict[str, Any]:
         },
         **_losses(c),
         **_second(c, employees, white_amounts),
+    }
+
+
+def _changed(before: tax.Gains, after: tax.Gains) -> dict[str, str | None]:
+    """通算で変わった欄の下段に書く、通算の前の額。"""
+    new = asdict(after)
+    return {
+        name: f"（{'△' if amount < 0 else ''}{abs(amount):,}）" if amount != new[name] else None
+        for name, amount in asdict(before).items()
     }
 
 
@@ -528,11 +553,14 @@ def _losses(c: Calculated) -> dict[str, Any]:
         }
         for years in (1, 2, 3)
     }
-    used: dict[str, int] = defaultdict(int)
+    # 純損失のほかは、分離課税の所得からも差し引く
+    used = {"stock": 0, "dividend": 0, "futures": 0}
     for use in r.after_carryover.uses:
         loss = use.source
         left[loss.kind.value] += use.remaining
-        used[loss.kind.value] += use.used
+        used["stock"] += use.from_separate.general_stock + use.from_separate.listed_stock
+        used["dividend"] += use.from_separate.listed_dividend
+        used["futures"] += use.from_separate.futures
         row = _PAST.get((loss.kind.value, loss.origin_return_type.value))
         if use.expired or row is None:
             continue
@@ -540,18 +568,7 @@ def _losses(c: Calculated) -> dict[str, Any]:
         place["before"] += loss.amount
         place["used"] += use.used
         place["after"] += use.remaining
-    # 上場株式等の損失は、譲渡所得、配当所得の順に差し引く
-    from_stock = min(used["LISTED_STOCK"], r.incomes.listed_stock)
-    return {
-        "new": new,
-        "left": left,
-        "past": past,
-        "used": {
-            "stock": from_stock,
-            "dividend": used["LISTED_STOCK"] - from_stock,
-            "futures": used["FUTURES"],
-        },
-    }
+    return {"new": new, "left": left, "past": past, "used": used}
 
 
 def _second(
@@ -572,11 +589,12 @@ def _second(
         ),
         None,
     )
-    relatives = [
-        x
+    listed = [
+        (i, x)
         for i, x in enumerate(given.family)
-        if x.relation != "SPOUSE" and i in c.dependents | c.specific_relatives
+        if x.relation != "SPOUSE" and (i in c.dependents or i in c.specific_relatives)
     ]
+    relatives = [x for _, x in listed]
     workers = [x for x in given.family if x.is_family_employee]
     apart = [
         x for x in (*([spouse] if spouse else []), *relatives, *workers) if not x.lives_together
@@ -604,8 +622,13 @@ def _second(
                 if x.kind in ("SOCIAL_INSURANCE", "MUTUAL_AID")
             ],
             "relatives": [
-                {**_member(x), "under_16": _flag(age_at_year_end(x.birth_date, c.year) < 16)}
-                for x in relatives
+                {
+                    **_member(x),
+                    # 特定親族特別控除の額を、万円の単位で書く
+                    "specific": c.specific_relatives.get(i, 0) // 10_000,
+                    "under_16": _flag(age_at_year_end(x.birth_date, c.year) < 16),
+                }
+                for i, x in listed
             ],
             "employees": [
                 {
@@ -626,6 +649,9 @@ def _second(
         "premiums": _by_kind(deductions),
         "unadjusted": _by_kind(deductions, unadjusted=True),
         "casualty": {
+            "cause": casualty.casualty_cause if casualty else None,
+            "happened_on": casualty.casualty_on if casualty else None,
+            "asset": casualty.casualty_asset if casualty else None,
             "amount": casualty.amount if casualty else None,
             "reimbursed": casualty.reimbursed_amount if casualty else None,
             "disaster_related": casualty.disaster_related_amount if casualty else None,

@@ -24,7 +24,7 @@ from filing.domain.income_tax.inputs import (
     ReturnType,
     Taxpayer,
 )
-from filing.domain.income_tax.result import IncomeTaxResult
+from filing.domain.income_tax.result import Gains, IncomeTaxResult
 from filing.domain.income_tax.serialize import canonical_json
 
 __all__ = [
@@ -38,6 +38,7 @@ __all__ = [
     "ElectronicBooks",
     "FamilyMember",
     "Finding",
+    "Gains",
     "IncomeKind",
     "IncomeTaxResult",
     "InputError",

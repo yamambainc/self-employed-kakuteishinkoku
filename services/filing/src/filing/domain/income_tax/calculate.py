@@ -41,6 +41,7 @@ def calculate(data: ReturnInput, rules: Rules) -> IncomeTaxResult:
         year=data.year,
         incomes=stage.incomes,
         netting=stage.netting,
+        offsets=stage.offsets,
         after_carryover=after,
         deductions=deductions,
         tax=tax,

@@ -52,6 +52,7 @@ services:
       FILING_BUCKET: filing
     volumes:
       - filing-db:/data
+      - etax-schema:/etax-schema
       - ./backup:/backup
     depends_on:
       - objectstore
@@ -76,4 +77,5 @@ services:
 volumes:
   books-db:
   filing-db:
+  etax-schema:
   objects:
