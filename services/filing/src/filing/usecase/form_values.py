@@ -503,7 +503,11 @@ def _return(c: Calculated) -> dict[str, Any]:
             "dividend_expense": sum(
                 x.expense for x in data.other_incomes if x.kind is tax.IncomeKind.LISTED_DIVIDEND
             ),
+            # 短期の額は別の行に書くので、長期と一時の 1/2 だけにする
+            "long_and_occasional": n.transfer_and_occasional - n.transfer_short,
             "total": n.total - n.net_loss,
+            # 81 欄の赤字を、△ を付けたまま写す
+            "blue_loss": -sum(x.amount for x in r.new_losses if x.kind is tax.LossKind.NET_LOSS),
             "income_for_deductions": r.after_carryover.total,
         },
         **_losses(c),
