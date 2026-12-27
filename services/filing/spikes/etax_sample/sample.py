@@ -82,7 +82,8 @@ def _statement() -> v.Values:
             }
         ],
         "AMF01520": PROFIT,
-        "AMF01540": SPECIAL_DEDUCTION,
+        # ⑥（不動産所得）と比べた少ない方なので、不動産所得が無ければ 0
+        "AMF01540": 0,
         "AMF01550": SPECIAL_DEDUCTION,
         # 3 ページ
         "AMF02230": [{"AMF02240": CLIENT, "AMF02250": CLIENT_ADDRESS, "AMF02290": CLIENT_SALES}],
