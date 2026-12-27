@@ -52,7 +52,8 @@ sequenceDiagram
 - [決算書の内訳](../data-model/statement-details.md#科目の残高との検査)と、科目の残高の食い違い
 - [`report_line` の一覧](../snapshot/statement-items.md#report_line)で、使えず行き先も無い行の残高、または追加用の行に入る数を超えた科目
 - [設定](../data-model/fiscal-year.md#設定で変わるもの)と合わない仕訳
-- [確認](../data-model/fiscal-year.md#fiscal_year_confirmation)のうち、`COPIED_SETTINGS` または `PRIOR_TAXABLE_PERIOD` の未回答
+- [確認](../data-model/fiscal-year.md#fiscal_year_confirmation)の未回答。`OTHER_TAXABLE_SALES` を除く
+  - 青色申告の承認や消費税の届出が無いまま申告すると、控除や納税の誤りになるため。
 - `BLUE_RETURN_APPROVAL` または `CONSUMPTION_TAX_NOTICE` への `NO` の答え。設定を直すよう示す
 - 締めていない前の年分
 - 計算に要る税マスタの欠け
@@ -65,7 +66,6 @@ sequenceDiagram
 - 残高が 0 でない資金移動中の科目
 - 設定の中間納付の額と、帳簿の[中間納付](../calculation/consumption-tax.md#中間納付)の額の差
 - `OTHER_TAXABLE_SALES` の未回答と、「あり」の答え。消費税の計算だけを止めるため
-- `BLUE_RETURN_APPROVAL` と `CONSUMPTION_TAX_NOTICE` の未回答。承認、届出、登録の有無は、帳簿からは確かめられないため
 - [設定の検査](../data-model/fiscal-year.md#設定の検査)で見つかった、税制の条件に合わない設定
 - 証憑のファイルの欠け、または `objectstore` の停止で有無を確かめられないこと
 
