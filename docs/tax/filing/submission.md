@@ -97,6 +97,7 @@ e-Taxソフト
 共通の決まり
 - 送信の後に届く受信通知で、受付の結果とエラーを確認する。エラーがあれば直して送り直す。
 - 電子署名には、マイナンバーカードなどの電子証明書を使う。
-- 丸付き文字やかっこ付き文字などは使えない。
+- 使える文字は、国税庁の[利用可能文字一覧](https://www.e-tax.nta.go.jp/tetsuzuki/mojiichiran.pdf)に従う。
+- 丸付き文字やかっこ付き文字が含まれると、組み込みができないことがある。
 
-出典：[e-Tax WEB版での読込と送信](https://www.e-tax.nta.go.jp/toiawase/qa/e-taxweb/49.htm)、[e-Tax WEB版で作成できる手続](https://www.e-tax.nta.go.jp/toiawase/faq/gaiyo/04.htm)、[作成コーナー `.xtx` の利用](https://www.keisan.nta.go.jp/r7yokuaru/cat1/cat15/cid179.html)
+出典：[e-Tax WEB版での読込と送信](https://www.e-tax.nta.go.jp/toiawase/qa/e-taxweb/49.htm)、[e-Tax WEB版で作成できる手続](https://www.e-tax.nta.go.jp/toiawase/faq/gaiyo/04.htm)、[作成コーナー `.xtx` の利用](https://www.keisan.nta.go.jp/r7yokuaru/cat1/cat15/cid179.html)、[e-Tax 利用可能文字一覧](https://www.e-tax.nta.go.jp/tetsuzuki/mojiichiran.pdf)
