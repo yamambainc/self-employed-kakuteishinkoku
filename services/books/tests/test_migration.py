@@ -7,9 +7,9 @@ from typing import Any
 import pytest
 from books.app import create_app
 from books.settings import Settings
-from conftest import Api, MemoryStore
+from books.store.schema import TRIGGERS, VIEWS, metadata
+from conftest import Api, MemoryStore, assert_schema_is_defined
 from fastapi.testclient import TestClient
-from test_schema import assert_schema_is_defined
 
 FIXTURES = Path(__file__).parent / "fixtures"
 # 起動のたびに、アプリが足りない行を足すテーブル
@@ -34,7 +34,7 @@ def test_books_of_an_old_version_are_kept(settings: Settings, name: str) -> None
     with TestClient(create_app(settings, store)) as client:
         api = Api(client, settings, store)
         with api.services.database.read() as connection:
-            assert_schema_is_defined(connection)
+            assert_schema_is_defined(connection, metadata, [*VIEWS, *TRIGGERS])
         assert api.services.problems == {}
         names = {a["code"]: a["name"] for a in api.get("/accounts")["items"]}
         assert names["interim_tax_asset"] == "仮払金（中間納付）"

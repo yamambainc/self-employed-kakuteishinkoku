@@ -36,6 +36,33 @@ services:
       start_interval: 1s
     restart: unless-stopped
 
+  # books の起動を待たない。決算を取り込むときだけ接続する
+  filing:
+    build:
+      context: .
+      dockerfile: services/filing/Dockerfile
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    environment:
+      FILING_DATABASE: /data/filing.sqlite
+      BACKUP_DIR: /backup
+      BOOKS_URL: http://books:8000
+      S3_ENDPOINT: http://objectstore:7070
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?.env に S3_ACCESS_KEY を設定してください}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?.env に S3_SECRET_KEY を設定してください}
+      FILING_BUCKET: filing
+    volumes:
+      - filing-db:/data
+      - ./backup:/backup
+    depends_on:
+      - objectstore
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/api/filing/v1/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 1s
+    restart: unless-stopped
+
   objectstore:
     image: versity/versitygw:v1.12.0
     command: ["--port", ":7070", "--quiet", "posix", "--fsync", "/objects"]
@@ -48,4 +75,5 @@ services:
 
 volumes:
   books-db:
+  filing-db:
   objects:

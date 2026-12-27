@@ -79,6 +79,8 @@ jobs:
           echo "APP_GID=$(id -g)" >> .env
       - run: docker compose up --build --wait --wait-timeout 120
       - run: scripts/smoke.sh
+      - name: 片方のサービスを止めても、もう片方が使えることを確かめる
+        run: scripts/check-separation.sh
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -98,7 +100,7 @@ jobs:
         run: scripts/check-persistence.sh
       - name: ログに帳簿の値が無いことを確かめる
         run: |
-          ! docker compose logs --no-color books gateway | grep -E "架空|ｶｸｳ|receipt|5500|60000|3150000"
+          ! docker compose logs --no-color books filing gateway | grep -E "架空|ｶｸｳ|receipt|5500|60000|3150000"
       - if: failure()
         run: docker compose logs --no-color
       # 記録に入るのは、testdata/synthetic の架空のデータだけ

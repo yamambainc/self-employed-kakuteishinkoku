@@ -16,6 +16,7 @@ expect() {
 
 expect 200 "$base/api/books/v1/health"
 expect 200 "$base/books"
-expect 502 "$base/api/filing/v1/health"
+expect 200 "$base/filing"
+expect 200 "$base/api/filing/v1/health"
 expect 403 -H 'Host: example.com' "$base/api/books/v1/health"
 expect 403 -X POST -H 'Origin: http://example.com' "$base/api/books/v1/health"

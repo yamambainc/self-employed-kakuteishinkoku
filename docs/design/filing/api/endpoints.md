@@ -7,7 +7,7 @@
 | `GET /filing-years`、`POST /filing-years` | 年分の一覧、作成 |
 | `GET /filing-years/{year}` | 状態と、取り込んだ決算の情報 |
 | `GET /filing-years/{year}/settings`、`PUT` 同じ | 設定の取得、変更 |
-| `POST /filing-years/{year}/confirmations` | 確認の登録 |
+| `GET /filing-years/{year}/confirmations`、`POST` 同じ | 確認の一覧、登録 |
 | `GET /filing-years/{year}/closing-status` | 決算サービスとの[照合](filing-years.md#get-filing-yearsyearclosing-status) |
 | `POST /filing-years/{year}/closing-imports` | [決算の取込](filing-years.md#post-filing-yearsyearclosing-imports) |
 | `GET /filing-years/{year}/filing-inputs` | 申告情報のまとめての取得 |
