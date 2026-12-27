@@ -77,6 +77,9 @@ class Calculated:
     losses: list[losses.Loss]
     data: tax.ReturnInput
     result: tax.IncomeTaxResult
+    # 第二表に書く家族の、data.family の中の番号
+    dependents: frozenset[int]
+    specific_relatives: frozenset[int]
 
     @property
     def input_json(self) -> str:
@@ -128,7 +131,10 @@ def run(ctx: Context, year: int) -> Calculated:
         ) from error
     except RuleMissingError as error:
         raise unprocessable("tax_rule_missing", f"税マスタに値がありません（{error}）") from error
-    return Calculated(year, settings, closing, content, given, carried, data, result)
+    dependents, specific = tax.listed_family(data, DatabaseRules(ctx.connection))
+    return Calculated(
+        year, settings, closing, content, given, carried, data, result, dependents, specific
+    )
 
 
 def _invalid(year: int, problems: list[tuple[str, str]]) -> Problem:
@@ -289,7 +295,8 @@ def _carryovers(ctx: Context, year: int) -> list[losses.Loss]:
         if use.remaining
     ]
     made = [losses.Loss(None, x) for x in before.result.new_losses]
-    return _merge([*left, *made], losses.registered(ctx, year, last))
+    # 前の年分の損失は計算で決まるので、その年分について登録した額は使わない
+    return _merge([*left, *made], losses.registered(ctx, year, last + 1))
 
 
 def _merge(first: list[losses.Loss], second: list[losses.Loss]) -> list[losses.Loss]:
@@ -414,6 +421,15 @@ def calculate(ctx: Context, year: int) -> Calculation:
         filing_blocked=blocked(ctx, found),
         confirmations=[FilingNotice(code=c.code, message=c.message) for c in r.confirmations],
     )
+
+
+def confirmations_of(ctx: Context, year: int) -> confirmations.ConfirmationList:
+    """その年分で答える確認。その年に損失が生じたかは、計算できるときだけ分かる。"""
+    try:
+        has_new_loss = bool(run(ctx, year).result.new_losses)
+    except Problem:
+        has_new_loss = False
+    return confirmations.list_confirmations(ctx, year, has_new_loss=has_new_loss)
 
 
 def blocked(ctx: Context, found: Calculated) -> list[FilingNotice]:

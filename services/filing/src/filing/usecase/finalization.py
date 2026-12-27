@@ -12,7 +12,7 @@ from service_platform.problems import Problem, conflict
 from sqlalchemy import select
 
 from filing.store import schema
-from filing.usecase import calculation, closings, confirmations, inputs, reports
+from filing.usecase import calculation, closings, inputs, reports
 from filing.usecase.context import Context
 from filing.usecase.values import ReasonInput
 from filing.usecase.years import FilingYear, finalized, get_year, list_years
@@ -131,11 +131,7 @@ def _closing(ctx: Context, year: int, statuses: Statuses, found: Checks, link: s
 
 
 def _confirmations(ctx: Context, year: int, found: Checks, link: str) -> None:
-    try:
-        has_new_loss = bool(calculation.run(ctx, year).result.new_losses)
-    except Problem:
-        has_new_loss = False
-    items = confirmations.list_confirmations(ctx, year, has_new_loss=has_new_loss).items
+    items = calculation.confirmations_of(ctx, year).items
     missing = [x.question for x in items if x.answer is None]
     found.add(
         "unanswered_confirmations",

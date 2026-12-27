@@ -79,6 +79,8 @@ class OtherIncomeInput(PersonalInput):
     type: Literal["OTHER_INCOME"] = "OTHER_INCOME"
     kind: IncomeKind
     payer_name: Text = ""
+    # 第二表の「所得の内訳」に書く
+    payer_place: Text = ""
     description: Text = ""
     revenue_amount: Yen
     # 必要経費、取得費と譲渡費用、負債の利子など、収入から引く額
@@ -141,6 +143,8 @@ class DeductionInput(PersonalInput):
     payee_address: Text = ""
     # 医療費と雑損では、支払った医療費と損失の額
     amount: Yen = 0
+    # 保険料と掛金だけ。勤務先の年末調整で控除を受けた額
+    year_end_adjusted_amount: Yen = 0
     # 保険金などで補われた額
     reimbursed_amount: Yen = 0
     # 雑損だけ。災害関連支出の額
@@ -164,7 +168,11 @@ class DeductionInput(PersonalInput):
                 "この種類には、額を入力できません" if is_personal else "額を入力してください"
             )
         if not is_personal and self.kind not in SINGLE_DEDUCTIONS and not self.payee_name:
-            raise ValueError("支払先を入力してください")
+            raise ValueError("支払先か、保険料の種類を入力してください")
+        if self.year_end_adjusted_amount and self.kind in (*SINGLE_DEDUCTIONS, "DONATION"):
+            raise ValueError("年末調整で控除を受けた額は、保険料と掛金だけに入力できます")
+        if self.year_end_adjusted_amount > self.amount:
+            raise ValueError("年末調整で控除を受けた額が、支払った額より多い額です")
         if (self.kind == "DONATION") != (self.donation_recipient is not None):
             raise ValueError("寄附金では、寄附先の区分を選んでください")
         if (self.kind == "DISABLED") != (self.disability is not None):

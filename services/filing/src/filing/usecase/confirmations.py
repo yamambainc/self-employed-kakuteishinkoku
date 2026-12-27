@@ -115,7 +115,7 @@ def _asked(ctx: Context, year: int, *, has_new_loss: bool) -> list[Code]:
     return asked
 
 
-def confirm(ctx: Context, year: int, data: ConfirmationInput) -> ConfirmationList:
+def confirm(ctx: Context, year: int, data: ConfirmationInput) -> None:
     open_year(ctx, year)
     allowed = ("NONE", "EXISTS") if is_unsupported(data.code) else ("YES", "NO")
     if data.answer not in allowed:
@@ -135,7 +135,6 @@ def confirm(ctx: Context, year: int, data: ConfirmationInput) -> ConfirmationLis
             actor=ctx.actor,
         )
     )
-    return list_confirmations(ctx, year)
 
 
 def invalidate(ctx: Context, year: int, codes: set[Code]) -> list[str]:

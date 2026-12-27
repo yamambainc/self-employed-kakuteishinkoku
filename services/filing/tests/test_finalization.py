@@ -201,6 +201,28 @@ def test_losses_are_recorded_and_restored(filled: Any, books: Any) -> None:
     assert left["remaining_amount"] == 3_000_000
 
 
+def test_first_loss_can_be_confirmed_and_finalized(filled: Any) -> None:
+    """その年に初めて損失が出ても、画面で答える確認に出て、確定できる。"""
+    filled.put(f"{YEAR}/settings", {"income_kinds": ["LISTED_STOCK"]})
+    stock = {"type": "OTHER_INCOME", "kind": "LISTED_STOCK", "payer_name": "架空証券"}
+    filled.post(INPUTS, {**stock, "revenue_amount": 500_000, "expense_amount": 1_000_000})
+    path = f"{YEAR}/confirmations"
+    assert "UNSUPPORTED_LOSS" in {x["code"] for x in filled.get(path)["items"]}
+    answered = filled.post(path, {"code": "UNSUPPORTED_LOSS", "answer": "NONE"})["items"]
+    assert {x["code"]: x["answer"] for x in answered}["UNSUPPORTED_LOSS"] == "NONE"
+    listed = filled.get(f"{YEAR}/reports")
+    assert listed["blocked"] == []
+    assert [x["name"][:5] for x in listed["not_made"]] == ["株式等に係", "確定申告書"]
+    finalize(filled)
+    assert filled.get("/loss-carryovers")["items"][0]["amount"] == 500_000
+
+
+def test_earlier_year_cannot_be_made_after_finalizing(filled: Any) -> None:
+    finalize(filled)
+    problem = filled.post("/filing-years", {"year": 2025}, 409)
+    assert (problem["code"], problem["years"]) == ("later_year_finalized", [2026])
+
+
 def test_later_year_and_old_previous_closing(
     filled: Any, books: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

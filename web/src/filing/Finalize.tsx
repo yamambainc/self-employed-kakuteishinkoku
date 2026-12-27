@@ -273,6 +273,19 @@ function Documents() {
           ))}
         </tbody>
       </table>
+      {data.not_made.length > 0 && (
+        <div className="note wa">
+          <b>このツールでは作らない書類</b>
+          があります。e-Tax ソフトなどで、別に用意してください。
+          <ul>
+            {data.not_made.map((x) => (
+              <li key={x.name}>
+                {x.name}（{x.reason}）
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <p className="sub">
         控えは手元に残すためのもので、提出には使えません。{data.consumption_tax_note}
       </p>

@@ -458,9 +458,11 @@ export function useCommand<I, O>(
         throw error
       }
     },
-    onSuccess: (result) => {
+    onSuccess: async (result) => {
       onSaved?.(result)
-      return client.invalidateQueries()
+      // 初めての読み込みの途中だと読み直さないので、保存する前の内容が残る。先に取りやめる
+      await client.cancelQueries()
+      await client.invalidateQueries()
     },
   })
 }

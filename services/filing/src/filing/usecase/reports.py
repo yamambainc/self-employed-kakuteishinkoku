@@ -1,6 +1,7 @@
 """申告の書類。欄の値、転記の一覧、控えの PDF。"""
 
 import io
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any, Final, Literal
 
@@ -51,6 +52,11 @@ class EtaxStatus(Output):
     is_current: bool
 
 
+class NotMade(Output):
+    name: str
+    reason: str
+
+
 class ReportList(Output):
     state: State
     finalized_at: str | None
@@ -59,6 +65,8 @@ class ReportList(Output):
     etax: EtaxStatus | None
     # 書類を出力できない理由
     blocked: list[calculation.FilingNotice]
+    # この年分で要るが、このツールでは作らない書類。計算できないうちは空
+    not_made: list[NotMade]
     # 消費税の申告書について示すこと
     consumption_tax_note: str
 
@@ -88,6 +96,56 @@ def names(return_type: str) -> tuple[Report, ...]:
     return (first, "income-tax-return")
 
 
+def not_made(found: calculation.Calculated) -> Iterator[NotMade]:
+    """この年分で要るが、このツールでは作らない書類。"""
+    kinds = {x.kind for x in found.inputs.other_incomes}
+    deductions = {x.kind: x for x in found.inputs.deductions}
+    carried = {x.value.kind.value for x in found.losses} | {
+        x.kind.value for x in found.result.new_losses
+    }
+    statement = NAMES[names(found.closing.return_type)[0]]
+    stocks = kinds & {"GENERAL_STOCK", "LISTED_STOCK"}
+    if "REAL_ESTATE" in kinds:
+        yield NotMade(name=f"{statement}（不動産所得用）", reason="不動産所得がある")
+    if "TRANSFER" in kinds:
+        yield NotMade(name="譲渡所得の内訳書（総合課税用）", reason="総合課税の譲渡所得がある")
+    if stocks:
+        yield NotMade(
+            name="株式等に係る譲渡所得等の金額の計算明細書", reason="株式等の譲渡所得がある"
+        )
+    if "LISTED_STOCK" in carried or {"LISTED_STOCK", "LISTED_DIVIDEND"} <= kinds:
+        yield NotMade(
+            name="確定申告書付表（上場株式等に係る譲渡損失の損益通算及び繰越控除用）",
+            reason="上場株式等の譲渡損失を、配当と通算するか、繰り越すとき",
+        )
+    if "FUTURES" in kinds:
+        yield NotMade(
+            name="先物取引に係る雑所得等の金額の計算明細書", reason="先物取引の所得がある"
+        )
+    if "FUTURES" in carried:
+        yield NotMade(
+            name="確定申告書付表（先物取引に係る繰越損失用）", reason="先物取引の損失を繰り越す"
+        )
+    if medical := deductions.get("MEDICAL"):
+        yield NotMade(
+            name="セルフメディケーション税制の明細書"
+            if medical.is_self_medication
+            else "医療費控除の明細書",
+            reason="医療費控除を受ける",
+        )
+    allowance = found.content.breakdowns.bad_debt_allowance
+    if allowance and allowance.individual_amount:
+        yield NotMade(
+            name="個別評価による貸倒引当金に関する明細書",
+            reason="個別評価の貸倒引当金を繰り入れている",
+        )
+    if found.result.uses_loss_form:
+        yield NotMade(
+            name="第四表（一）の、損益通算の途中の欄",
+            reason="転記の一覧と控えに、結果の欄だけを出している",
+        )
+
+
 def is_finalized(ctx: Context, year: int) -> bool:
     return get_year(ctx, year).state == "FINALIZED"
 
@@ -99,8 +157,10 @@ def list_reports(ctx: Context, year: int) -> ReportList:
         raise conflict("closing_not_imported", "決算を取り込んでいません")
     event = latest_event(ctx.connection, year) if is_final else None
     saved = _saved(ctx.connection, event.calculation_run_id) if event else {}
+    missing: list[NotMade] = []
     try:
         calculated = calculation.run(ctx, year)
+        missing = list(not_made(calculated))
         blocked = calculation.blocked(ctx, calculated)
     except Problem as error:
         blocked = [
@@ -117,6 +177,7 @@ def list_reports(ctx: Context, year: int) -> ReportList:
         ],
         etax=etax_status(ctx, year, "income-tax") if is_final else None,
         blocked=blocked,
+        not_made=missing,
         consumption_tax_note="消費税は免税なので、書類はありません。"
         if settings.consumption_tax_method == "EXEMPT"
         else "消費税の申告書の出力には、まだ対応していません。",

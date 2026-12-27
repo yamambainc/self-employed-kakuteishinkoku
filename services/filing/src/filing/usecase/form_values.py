@@ -468,8 +468,14 @@ def _return(c: Calculated) -> dict[str, Any]:
         "settlement": asdict(r.settlement),
         "revenues": revenues,
         "first": {
-            # 第三表を使うときは、第三表に書く。第四表を使うときは、税額の計算が無ければ 0
-            "taxable": None if is_separate else t.taxable,
+            # 第三表か第四表を使うときは、そちらに書く
+            "taxable": None if is_separate or is_loss else t.taxable,
+            # 繰越損失を引いた後の額を書く
+            "total": None if is_loss else r.after_carryover.comprehensive,
+            "transfer_and_occasional": None if is_loss else n.transfer_and_occasional,
+            "transfer_short": None if is_loss else i.transfer_short,
+            "transfer_long": None if is_loss else i.transfer_long,
+            "occasional": None if is_loss else i.occasional,
             # 公的年金等の雑所得がある人だけが書く
             "income_except_pension": n.total_income_except_pension
             if revenues.get("PUBLIC_PENSION")
@@ -495,6 +501,9 @@ def _return(c: Calculated) -> dict[str, Any]:
             "transfer_short": i.transfer_short,
             "transfer_long": i.transfer_long,
             "occasional": i.occasional,
+            "dividend_expense": sum(
+                x.expense for x in data.other_incomes if x.kind is tax.IncomeKind.LISTED_DIVIDEND
+            ),
             "total": n.total - n.net_loss,
             "income_for_deductions": r.after_carryover.total,
         },
@@ -549,11 +558,26 @@ def _second(
     given, person, period = c.inputs, c.inputs.taxpayer, c.content.period
     assert person is not None
     deductions = given.deductions
+    # 控除や住民税に関係する家族だけを書く
     spouse = next(
-        (x for x in given.family if x.relation == "SPOUSE" and not x.is_family_employee), None
+        (
+            x
+            for i, x in enumerate(given.family)
+            if x.relation == "SPOUSE"
+            and not x.is_family_employee
+            and (i in c.dependents or c.result.deductions.spouse)
+        ),
+        None,
     )
-    relatives = [x for x in given.family if x.relation != "SPOUSE" and not x.is_family_employee]
-    apart = [x for x in given.family if not x.lives_together]
+    relatives = [
+        x
+        for i, x in enumerate(given.family)
+        if x.relation != "SPOUSE" and i in c.dependents | c.specific_relatives
+    ]
+    workers = [x for x in given.family if x.is_family_employee]
+    apart = [
+        x for x in (*([spouse] if spouse else []), *relatives, *workers) if not x.lives_together
+    ]
     donations = [x for x in deductions if x.kind == "DONATION"]
     is_white = c.data.closing.return_type is tax.ReturnType.WHITE
     amounts = white_amounts if is_white else [e.salary for e in employees]
@@ -568,7 +592,11 @@ def _second(
             "gains": _gains(c),
             "special_provision": SPECIAL_PROVISION if has_special else None,
             "premiums": [
-                {"name": x.payee_name, "amount": x.amount}
+                {
+                    "name": x.payee_name,
+                    "amount": x.amount,
+                    "unadjusted": x.amount - x.year_end_adjusted_amount,
+                }
                 for x in deductions
                 if x.kind in ("SOCIAL_INSURANCE", "MUTUAL_AID")
             ],
@@ -585,7 +613,7 @@ def _second(
                     "amount": amount,
                 }
                 for x, amount in zip(
-                    [x for x in given.family if x.is_family_employee],
+                    workers,
                     # 控除前の所得が赤字なら、白色の控除は無い
                     amounts or [0] * len(employees),
                     strict=True,
@@ -593,6 +621,7 @@ def _second(
             ],
         },
         "premiums": _by_kind(deductions),
+        "unadjusted": _by_kind(deductions, unadjusted=True),
         "casualty": {
             "amount": casualty.amount if casualty else None,
             "reimbursed": casualty.reimbursed_amount if casualty else None,
@@ -608,7 +637,11 @@ def _second(
                 for place in ("HOMETOWN", "COMMUNITY_CHEST", "PREFECTURE", "CITY")
             },
         },
-        "spouse": _member(spouse) if spouse else dict.fromkeys(_MEMBER),
+        "spouse": {
+            **(_member(spouse) if spouse else dict.fromkeys(_MEMBER)),
+            # 配偶者控除を受けない、同一生計配偶者
+            "same_livelihood": _flag(spouse and not c.result.deductions.spouse),
+        },
         "local": {
             "collection": {"WITHHELD": 1, "SELF": 2, None: None}[person.resident_tax_collection],
             "apart_name": "、".join(x.name for x in apart) or None,
@@ -625,11 +658,12 @@ def _second(
     }
 
 
-def _by_kind(items: list[DeductionInput]) -> dict[str, int]:
+def _by_kind(items: list[DeductionInput], *, unadjusted: bool = False) -> dict[str, int]:
+    """種類ごとの合計。unadjusted では、年末調整で控除を受けた額を除く。"""
     found = dict.fromkeys((k.value for k in tax.PremiumKind), 0)
     for x in items:
         if x.kind in found:
-            found[x.kind] += x.amount
+            found[x.kind] += x.amount - (x.year_end_adjusted_amount if unadjusted else 0)
     return found
 
 
@@ -667,7 +701,7 @@ def _other_withheld(c: Calculated) -> list[dict[str, Value]]:
         {
             "kind": _KINDS[x.kind],
             "description": x.description or None,
-            "place": None,
+            "place": x.payer_place or None,
             "name": x.payer_name,
             "revenue": x.revenue_amount,
             "withheld": x.withheld_amount,
