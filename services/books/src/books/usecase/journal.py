@@ -403,6 +403,14 @@ def check_balance(lines: Sequence[LineInput]) -> None:
         )
 
 
+def returned_category(code: str | None) -> str | None:
+    """課税仕入や課税売上の税区分に対応する、返品と値引きの税区分。ほかはそのまま返す。"""
+    for taxable, returned in RETURNED.items():
+        if code and code.startswith(taxable):
+            return returned + code.removeprefix(taxable)
+    return code
+
+
 def _default_tax_category(account: Row[Any], side: Side) -> str | None:
     """科目の既定の税区分。費用の貸方と収益の借方は、返品や値引きとみなす。"""
     code: str | None = account.default_tax_category
@@ -410,9 +418,7 @@ def _default_tax_category(account: Row[Any], side: Side) -> str | None:
         # 償却、除却、売却で資産を減らす行は、仕入ではない
         return None
     if code and (account.category, side) in (("EXPENSE", "CREDIT"), ("REVENUE", "DEBIT")):
-        for taxable, returned in RETURNED.items():
-            if code.startswith(taxable):
-                return returned + code.removeprefix(taxable)
+        return returned_category(code)
     return code
 
 

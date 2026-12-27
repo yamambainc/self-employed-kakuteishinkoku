@@ -334,6 +334,9 @@ source_line = _table(
     _text("description", nullable=True),
     _text("original_amount", nullable=True),
     _text("original_currency", nullable=True),
+    # カードの支払いの承認番号と、端末の番号
+    _text("approval_no", nullable=True),
+    _text("terminal_id", nullable=True),
     _text("state"),
     _text("superseded_by_id", ForeignKey("source_line.id"), nullable=True),
     _text("excluded_at", nullable=True),
@@ -349,6 +352,7 @@ source_line = _table(
     UniqueConstraint("source_id", "identity_key", "occurrence_no"),
     Index(None, "source_id", "line_date"),
     Index(None, "counterparty_norm"),
+    Index(None, "approval_no"),
 )
 
 source_line_origin = _table(
@@ -957,7 +961,16 @@ TRIGGERS = [
     reject("tax_category_no_delete", "tax_category", "DELETE", "tax_category_is_not_deletable"),
     fixed_columns(
         "import_source",
-        ("id", "nature", "ledger_account_code", "parent_source_id", "external_account_hash"),
+        ("id", "nature", "ledger_account_code", "parent_source_id"),
+    ),
+    # 口座番号の無い形式で登録した取込元には、後から 1 回だけ入れられる
+    reject(
+        "import_source_account_is_fixed",
+        "import_source",
+        "UPDATE",
+        "import_source_is_fixed",
+        "OLD.external_account_hash IS NOT NULL "
+        "AND NEW.external_account_hash IS NOT OLD.external_account_hash",
     ),
     reject(
         "import_source_start_in_use",

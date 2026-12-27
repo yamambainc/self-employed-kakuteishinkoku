@@ -44,11 +44,14 @@ export function LinkPanel({ line, onDone }: { line: Schemas['SourceLine']; onDon
     onDone,
   )
   const name = readable(line.counterparty ?? line.description)
-  // 金額の差が小さいもの、日付が近いものを先に並べる
+  const hasSameApproval = (t: Schemas['Transaction']) =>
+    line.approval_no !== null && t.ledger_lines.some((l) => l.approval_no === line.approval_no)
+  // 承認番号が同じもの、金額の差が小さいもの、日付が近いものを先に並べる
   const candidates = (data?.items ?? [])
     .filter((t) => t.direction === line.direction)
     .toSorted(
       (a, b) =>
+        Number(hasSameApproval(b)) - Number(hasSameApproval(a)) ||
         Math.abs(a.amount - line.amount) - Math.abs(b.amount - line.amount) ||
         apart(a.line_date, line.line_date) - apart(b.line_date, line.line_date),
     )
@@ -58,7 +61,17 @@ export function LinkPanel({ line, onDone }: { line: Schemas['SourceLine']; onDon
       <div className="big">
         {line.line_date}　{name ?? '名前なし'}　{yen(line.amount)} 円
       </div>
-      <div className="sub sm">{line.source_name}の利用明細</div>
+      <div className="sub sm">
+        {line.source_name}の利用明細
+        {line.original_currency &&
+          `　現地の額 ${line.original_amount ?? ''} ${line.original_currency}`}
+        {line.approval_no && `　承認番号 ${line.approval_no}`}
+      </div>
+      {line.is_pending && (
+        <div className="note wa">
+          まだ確定していない利用です。確定で額や日付が変わることがあります。確定した後のファイルを取り込むと、置き換わります。
+        </div>
+      )}
       <h2>同じ支払いの、銀行の取引を選ぶ</h2>
       <div className="row" style={{ marginBottom: 10 }}>
         <DateRange
@@ -90,6 +103,7 @@ export function LinkPanel({ line, onDone }: { line: Schemas['SourceLine']; onDon
             <span className="tag">
               {t.status === 'posted' ? t.entry_accounts.join('、') : '未仕訳'}
             </span>
+            {hasSameApproval(t) && <span className="tag ac">承認番号が同じ</span>}
             <span className="grow" />
             <span className="sub sm">
               日付の差 {apart(t.line_date, line.line_date)} 日　金額の差{' '}

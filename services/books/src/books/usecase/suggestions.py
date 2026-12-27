@@ -1,5 +1,6 @@
 """仕訳の候補と、自動の確定。"""
 
+from datetime import date
 from typing import Literal
 
 from service_platform.api import Output
@@ -19,10 +20,12 @@ from books.usecase import (
 )
 from books.usecase.context import Context
 
-Reason = Literal["TRANSFER", "SETTLEMENT", "PAYMENT", "RULE", "DOCUMENT", "HISTORY"]
+Reason = Literal["REFUND", "TRANSFER", "SETTLEMENT", "PAYMENT", "RULE", "DOCUMENT", "HISTORY"]
 OUT_DOCUMENTS = ("RECEIPT", "INVOICE_RECEIVED")
 IN_DOCUMENTS = ("INVOICE_ISSUED",)
 TRANSFER_DAYS = 3
+REFUND_DAYS = 180
+REFUND_CANDIDATES = 5
 
 
 class SuggestedLine(Output):
@@ -32,6 +35,8 @@ class SuggestedLine(Output):
     partner_id: str | None = None
     tax_category_code: str | None = None
     settles_line_id: str | None = None
+    tax_date: date | None = None
+    invoice_status: journal.InvoiceStatus | None = None
 
 
 class Suggestion(Output):
@@ -47,6 +52,8 @@ class Suggestion(Output):
     other_transaction_id: str | None = None
     # 未払金などを計上した仕訳
     accrual_entry_id: str | None = None
+    # 返金の、元の支払いの取引
+    related_transaction_id: str | None = None
 
 
 class SuggestionList(Output):
@@ -69,6 +76,7 @@ def suggest(ctx: Context, transaction_id: str) -> SuggestionList:
         ],
         existing_entry_candidates=journal.load_entries(ctx, existing),
         suggestions=[
+            *_refunds(ctx, transaction),
             *_transfers(ctx, transaction),
             *_settlements(ctx, transaction),
             *(_payment(ctx, transaction, x) for x in payables),
@@ -112,6 +120,89 @@ def _lines(
         side=journal.OPPOSITE[side], account_code=base.account_code, amount=base.amount
     )
     return [*others, ledger] if side == "DEBIT" else [ledger, *others]
+
+
+def _refunds(ctx: Context, transaction: transactions.Transaction) -> list[Suggestion]:
+    """カードの取消や返金の、元の支払い。承認番号が同じものを先に、額と日付の近い順に並べる。"""
+    if not transaction.is_card_refund:
+        return []
+    base = transaction.ledger_lines[0]
+    t, k, x = schema.transaction, schema.transaction_link, schema.source_line
+    name = normalize_or_none(base.counterparty)
+    is_same_approval = x.c.approval_no == base.approval_no
+    rows = ctx.connection.execute(
+        select(func.coalesce(t.c.merged_into_id, t.c.id), is_same_approval)
+        .join(k, k.c.transaction_id == t.c.id)
+        .join(x, x.c.id == k.c.source_line_id)
+        .where(
+            k.c.unlinked_at.is_(None),
+            x.c.source_id == base.source_id,
+            x.c.direction == "OUT",
+            x.c.amount >= base.amount,
+            x.c.line_date <= base.line_date.isoformat(),
+            func.julianday(base.line_date.isoformat()) - func.julianday(x.c.line_date)
+            <= REFUND_DAYS,
+            is_same_approval | ((x.c.counterparty_norm == name) & (x.c.amount == base.amount)),
+        )
+        .order_by(is_same_approval.desc(), x.c.amount != base.amount, x.c.line_date.desc(), x.c.id)
+        .limit(REFUND_CANDIDATES)
+    ).all()
+    originals = {n.id: n for n in transactions.load(ctx, [r[0] for r in rows])}
+    found = []
+    for transaction_id, same_approval in rows:
+        original = originals[transaction_id]
+        what = "承認番号" if same_approval else "店名と金額"
+        detail = f"{original.line_date} の {original.amount:,} 円の支払いと、{what}が同じ"
+        lines = _refund_lines(ctx, transaction, original)
+        if not lines:
+            detail += "。先に、元の支払いを仕訳してください"
+        found.append(
+            Suggestion(
+                reason="REFUND",
+                title=f"{original.counterparty or '支払い'}の返金",
+                reason_detail=detail,
+                description=f"{original.counterparty or ''} 返金".strip(),
+                lines=lines,
+                related_transaction_id=original.id,
+            )
+        )
+    return found
+
+
+def _refund_lines(
+    ctx: Context, transaction: transactions.Transaction, original: transactions.Transaction
+) -> list[SuggestedLine]:
+    """元の支払いの仕訳を、返金の額だけ戻す仕訳。元の支払いが未仕訳なら空。"""
+    if original.entry is None:
+        return []
+    base = transaction.ledger_lines[0]
+    entry = journal.get_entry(ctx, original.entry.id)
+    paid = [n for n in entry.lines if n.side == "DEBIT"]
+    if any(n.account_code == base.account_code for n in paid):
+        return []
+    total = sum(n.amount for n in paid)
+    lines = [SuggestedLine(side="DEBIT", account_code=base.account_code, amount=base.amount)]
+    rest = base.amount
+    for no, n in enumerate(paid, 1):
+        # 端数は、最後の行に入れる
+        part = rest if no == len(paid) else base.amount * n.amount // total
+        rest -= part
+        code = journal.returned_category(n.tax_category_code)
+        is_taxable = code is not None and n.tax_amount is not None
+        if part:
+            lines.append(
+                SuggestedLine(
+                    side="CREDIT",
+                    account_code=n.account_code,
+                    amount=part,
+                    partner_id=n.partner_id,
+                    tax_category_code=code,
+                    # 税率と控除の割合は、元の支払いの日のものを使う
+                    tax_date=n.tax_date if is_taxable else None,
+                    invoice_status=n.invoice_status if is_taxable else None,
+                )
+            )
+    return lines
 
 
 def _transfers(ctx: Context, transaction: transactions.Transaction) -> list[Suggestion]:
@@ -325,7 +416,8 @@ def auto_post(ctx: Context, transaction_id: str) -> bool:
     """条件をすべて満たす取引だけを確定する。確定したら True。"""
     transaction = transactions.get(ctx, transaction_id)
     base = transaction.ledger_lines[0]
-    if not _names(transaction) or base.kind_code == "CORRECTION":
+    # 返金は、元の支払いを確かめて仕訳する。店名のルールで、もう一度経費や売上にしない
+    if not _names(transaction) or base.kind_code == "CORRECTION" or transaction.is_card_refund:
         return False
     rules = [r for r in matching_rules(ctx, transaction) if r.auto_post]
     if len(rules) != 1:

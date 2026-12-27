@@ -2464,8 +2464,14 @@ export interface components {
             new_count: number;
             /** Duplicate Count */
             duplicate_count: number;
+            /** Filled Count */
+            filled_count: number;
             /** Auto Posted Count */
             auto_posted_count: number;
+            /** Auto Linked Count */
+            auto_linked_count: number;
+            /** Pending Count */
+            pending_count: number;
             /** Before Booking Count */
             before_booking_count: number;
             /** Missing Periods */
@@ -2855,6 +2861,8 @@ export interface components {
             counterparty: string | null;
             /** Description */
             description: string | null;
+            /** Approval No */
+            approval_no: string | null;
         };
         /** LedgerRow */
         LedgerRow: {
@@ -3184,6 +3192,8 @@ export interface components {
              * @default []
              */
             acknowledged_entry_ids: string[];
+            /** Related Transaction Id */
+            related_transaction_id?: string | null;
         };
         /** PostingResult */
         PostingResult: {
@@ -3333,6 +3343,24 @@ export interface components {
         ReceiptList: {
             /** Items */
             items: components["schemas"]["Transaction"][];
+        };
+        /**
+         * RelatedTransaction
+         * @description 返金の、元の支払い。
+         */
+        RelatedTransaction: {
+            /** Id */
+            id: string;
+            /**
+             * Line Date
+             * Format: date
+             */
+            line_date: string;
+            /** Amount */
+            amount: number;
+            /** Counterparty */
+            counterparty: string | null;
+            entry: components["schemas"]["EntryRef"] | null;
         };
         /** RentInput */
         RentInput: {
@@ -3615,8 +3643,18 @@ export interface components {
             counterparty: string | null;
             /** Description */
             description: string | null;
+            /** Approval No */
+            approval_no: string | null;
+            /** Original Amount */
+            original_amount: string | null;
+            /** Original Currency */
+            original_currency: string | null;
+            /** Is Pending */
+            is_pending: boolean;
             /** Transaction Id */
             transaction_id: string | null;
+            /** Is Auto Linked */
+            is_auto_linked: boolean;
             /** Excluded Reason */
             excluded_reason: string | null;
             /** Origins */
@@ -3681,6 +3719,10 @@ export interface components {
             tax_category_code?: string | null;
             /** Settles Line Id */
             settles_line_id?: string | null;
+            /** Tax Date */
+            tax_date?: string | null;
+            /** Invoice Status */
+            invoice_status?: ("QUALIFIED" | "LEDGER_ONLY" | "TRANSITIONAL" | "NONE") | null;
         };
         /** Suggestion */
         Suggestion: {
@@ -3688,7 +3730,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "TRANSFER" | "SETTLEMENT" | "PAYMENT" | "RULE" | "DOCUMENT" | "HISTORY";
+            reason: "REFUND" | "TRANSFER" | "SETTLEMENT" | "PAYMENT" | "RULE" | "DOCUMENT" | "HISTORY";
             /** Title */
             title: string;
             /** Reason Detail */
@@ -3711,6 +3753,8 @@ export interface components {
             other_transaction_id?: string | null;
             /** Accrual Entry Id */
             accrual_entry_id?: string | null;
+            /** Related Transaction Id */
+            related_transaction_id?: string | null;
         };
         /** SuggestionList */
         SuggestionList: {
@@ -3773,6 +3817,9 @@ export interface components {
             detail_lines: components["schemas"]["SourceLine"][];
             /** Is Merged */
             is_merged: boolean;
+            /** Is Card Refund */
+            is_card_refund: boolean;
+            related: components["schemas"]["RelatedTransaction"] | null;
         };
         /** TransactionPage */
         TransactionPage: {

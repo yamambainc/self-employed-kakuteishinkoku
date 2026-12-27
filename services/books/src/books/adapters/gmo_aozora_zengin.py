@@ -70,6 +70,7 @@ class _Row:
 class GmoAozoraZengin:
     NAME = "gmo_aozora_zengin_csv"
     LABEL = "GMO あおぞらネット銀行 全銀協形式"
+    HAS_PERIOD = True
 
     @staticmethod
     def detect(content: bytes) -> Literal["YES", "NO"]:

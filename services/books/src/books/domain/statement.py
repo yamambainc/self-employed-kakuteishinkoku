@@ -6,6 +6,7 @@ from datetime import date
 from typing import Literal
 
 Direction = Literal["IN", "OUT"]
+LineState = Literal["CONFIRMED", "PENDING"]
 KindCode = Literal["CASH", "TRANSFER", "DIRECT_DEBIT", "OTHER", "CORRECTION"]
 
 
@@ -20,6 +21,12 @@ class StatementLine:
     balance_amount: int | None = None
     counterparty: str | None = field(default=None, repr=False)
     description: str | None = field(default=None, repr=False)
+    # カードの支払いの承認番号と、端末の番号
+    approval_no: str | None = field(default=None, repr=False)
+    terminal_id: str | None = field(default=None, repr=False)
+    original_amount: str | None = field(default=None, repr=False)
+    original_currency: str | None = None
+    state: LineState = "CONFIRMED"
 
     @property
     def signed_amount(self) -> int:
@@ -40,6 +47,8 @@ class Statement:
     lines: Sequence[StatementLine]
     # 通った検証の名前
     checks: Sequence[Literal["BALANCE", "COUNT", "TOTAL"]]
+    # 残高を動かす明細か、別の口座の支払いの内訳か
+    nature: Literal["LEDGER", "DETAIL"] = "LEDGER"
 
 
 @dataclass(frozen=True)
@@ -60,6 +69,8 @@ def line_keys(lines: Sequence[StatementLine]) -> list[LineKey]:
             parts.append(str(line.balance_amount))
         else:
             parts += [line.counterparty or "", line.description or ""]
+            if line.approval_no:
+                parts.append(line.approval_no)
         identity = "|".join(p.replace("|", "||") for p in parts)
         seen[identity] = seen.get(identity, 0) + 1
         keys.append(LineKey(line.line_date, identity, seen[identity]))

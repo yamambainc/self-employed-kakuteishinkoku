@@ -9,15 +9,44 @@
 
 ## 使い始める
 
-Docker と Docker Compose が要ります。
+Docker と Docker Compose が要ります。Linux、macOS、Windows の WSL の端末で実行します。
 
-1. `.env.example` を `.env` に写し、`S3_ACCESS_KEY` と `S3_SECRET_KEY` に、自分で決めた長い文字列を入れる
-2. `docker compose up --build -d` を実行する
-3. ブラウザで <http://localhost:8080> を開く
+```sh
+git clone https://github.com/yamambainc/self-employed-kakuteishinkoku.git
+cd self-employed-kakuteishinkoku
+./setup.sh
+docker compose up --build -d
+```
 
-- 止めるときは `docker compose down` を実行する。帳簿と証憑は Docker のボリュームに残る。
-- `docker compose down -v` は、帳簿と証憑も消す。
-- バックアップは `./backup` に置かれる。戻すときは `./restore.sh <バックアップの名前>` を実行する。名前を省くと、一覧を示す。
+起動したら、ブラウザで <http://localhost:8080> を開きます。初回は、イメージの作成に時間がかかります。
+
+`./setup.sh` は、設定ファイル `.env` を作ります。中身は次の 2 つです。
+
+- `S3_ACCESS_KEY` と `S3_SECRET_KEY`：証憑の保管場所に接続するための、乱数の鍵。手元の Docker の中だけで使い、AWS とは関係しない
+- `APP_UID` と `APP_GID`：`./backup` に書き込む利用者の番号
+
+最初に、画面で次のことをします。
+
+1. 年分を作り、「期首残高」に 1 月 1 日時点の残高を入れる。その年に開いた口座は 0 円とする
+2. 「取込」で銀行の CSV を取り込む。GMO あおぞらネット銀行の、次の 3 つの形式を読める
+   - 入出金明細の通常の CSV と、全銀協形式の CSV。両方を取り込んでも、同じ明細は増えない
+   - デビットカードの利用明細。口座の入出金明細の後に取り込むと、支払いに自動で結び付く
+3. 「取引の仕訳」で 1 件ずつ科目を決める
+
+## 日々の操作
+
+| 目的 | コマンド |
+|---|---|
+| 起動 | `docker compose up -d` |
+| 停止 | `docker compose down` |
+| 状態の確認 | `docker compose ps` |
+| ログの確認 | `docker compose logs -f` |
+| 新しい版への更新 | `git pull`、`docker compose up --build -d` |
+| バックアップの一覧 | `./restore.sh` |
+| バックアップから戻す | `./restore.sh <バックアップの名前>` |
+
+- 帳簿と証憑は Docker のボリュームにあり、停止や更新では消えない。`docker compose down -v` だけは、すべて消す。
+- バックアップは画面の「バックアップ」で取り、`./backup` に置かれる。更新の前に取っておく。
 - 決算だけを使うときは、`docker compose up -d gateway books` で起動できる。
 
 ## 開発

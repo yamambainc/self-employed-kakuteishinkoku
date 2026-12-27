@@ -15,7 +15,7 @@
 | `parent_source_id` | `DETAIL` のとき、実際にお金が動く取込元 |
 | `booking_started_on` | `LEDGER` のとき、取引を作り始める日。下の「取引を作り始める日」で決める |
 | `opened_on`、`closed_on` | 利用を始めた日と終えた日。明細の期間の欠けを判定する |
-| `external_account_hash` | 口座番号の照合用のハッシュ |
+| `external_account_hash` | 口座番号の照合用のハッシュ。口座番号の無い形式で登録したときは空で、口座番号のある形式を取り込んだときに 1 回だけ入れる |
 | `account_label` | 口座番号の下 3 桁 |
 
 | `nature` | 意味 | 例 |
@@ -77,6 +77,7 @@
 | `counterparty_raw`、`counterparty_norm` | 相手の名前。元の文字列と正規化した文字列 |
 | `description` | 摘要、店名 |
 | `original_amount`、`original_currency` | 外貨の利用の金額と通貨 |
+| `approval_no`、`terminal_id` | カードの支払いの承認番号と、端末の番号 |
 | `state` | `CONFIRMED`、`PENDING`、`SUPERSEDED` |
 | `superseded_by_id` | 確定後の明細 |
 | `excluded_at`、`excluded_reason` | `DETAIL` を対象外にした日時と理由 |
@@ -84,6 +85,7 @@
 - (`source_id`、`identity_key`、`occurrence_no`) を一意にする。
 - 金額と日付は変更しない。
 - 後から取り込んだ別の形式のファイルに摘要や店名があれば、空の列だけを補う。
+  - カードの支払いの店名は、店名の無い形式の決まり文句を置き換える。どの順で取り込んでも、同じ内容にするため。
 
 ## source_line_origin
 

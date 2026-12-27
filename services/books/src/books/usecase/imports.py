@@ -4,6 +4,7 @@ import hashlib
 import json
 from collections import defaultdict
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Literal
 
@@ -21,6 +22,7 @@ from books.domain.coverage import (
     DAY,
     Coverage,
     balance_after,
+    bridged,
     conflicting_days,
     missing_periods,
 )
@@ -29,6 +31,10 @@ from books.domain.statement import LineKey, Statement, StatementLine, line_keys
 from books.store import schema
 from books.usecase import documents, sources, suggestions, transactions
 from books.usecase.context import Context
+
+# カードの利用が、確定するまでに変わり得る日数
+SETTLEMENT_DAYS = 60
+_NAMES = ("counterparty_raw", "counterparty_norm", "description")
 
 
 class ImportResult(Output):
@@ -43,7 +49,13 @@ class ImportResult(Output):
     checks: list[Literal["BALANCE", "COUNT", "TOTAL"]]
     new_count: int
     duplicate_count: int
+    # 取り込み済みの明細のうち、空だった店名や摘要を補ったもの
+    filled_count: int
     auto_posted_count: int
+    # 承認番号で、支払いに自動で結び付けた利用明細
+    auto_linked_count: int
+    # 確定していない利用。確定した後のファイルを取り込むと、置き換わる
+    pending_count: int
     # 新しい明細のうち、取引を作り始める日より前で、取引を作らないもの
     before_booking_count: int
     missing_periods: list[sources.Period]
@@ -119,10 +131,17 @@ def run(
     known = _known_lines(ctx, source.id)
     covered = sources.coverages(ctx, source.id)
     new = Coverage(
-        statement.period_from, statement.period_to, statement.exported_on, statement.opening_amount
+        statement.period_from,
+        statement.period_to,
+        statement.exported_on,
+        statement.opening_amount,
+        statement.closing_amount,
+        adapter.HAS_PERIOD,
     )
-    _check_conflicts(covered, known, new, keys)
-    _check_continuity(covered, known, new, statement)
+    if source.nature == "LEDGER":
+        # 利用明細は、後から行が増えたり、確定で額が変わったりする。残高も動かさない
+        _check_conflicts(covered, known, new, keys)
+        _check_continuity(covered, known, new, statement)
 
     document_id = documents.insert_file(ctx, received, kind="IMPORT_FILE", received_as="ELECTRONIC")
     file_id = new_id()
@@ -144,8 +163,11 @@ def run(
             actor=ctx.actor,
         )
     )
-    created, before_booking = _store_lines(ctx, source, file_id, statement.lines, keys, known)
-    posted = sum(suggestions.auto_post(ctx, t) for t in created)
+    stored = _store_lines(ctx, source, file_id, statement.lines, keys, known)
+    linked = transactions.auto_link(ctx, source.parent_source_id or source.id)
+    # 店名が分かった取引にも、ルールを使う。仕訳済みの取引は変えない
+    renamed = transactions.unposted_of(ctx, stored.renamed)
+    posted = sum(suggestions.auto_post(ctx, t) for t in (*stored.created, *renamed))
     return ImportResult(
         import_id=None if dry_run else file_id,
         format=statement.format,
@@ -156,9 +178,14 @@ def run(
         checks=list(statement.checks),
         new_count=new_count,
         duplicate_count=len(keys) - new_count,
+        filled_count=len(stored.filled),
         auto_posted_count=posted,
-        before_booking_count=before_booking,
-        missing_periods=sources.periods(missing_periods([*covered, new])),
+        auto_linked_count=linked,
+        pending_count=sum(x.state == "PENDING" for x in statement.lines),
+        before_booking_count=stored.before_booking,
+        missing_periods=sources.periods(
+            missing_periods(bridged([*covered, new])) if source.nature == "LEDGER" else []
+        ),
     )
 
 
@@ -194,7 +221,21 @@ def _find_source(
                 "取込元を選んでください",
                 [("/source_id", "登録していない取込元です")],
             )
-        if account_hash and chosen.external_account_hash != account_hash:
+        if chosen.nature != statement.nature:
+            raise unprocessable(
+                "source_nature_mismatch",
+                "選んだ取込元の種類が、このファイルと合いません",
+                [("/source_id", _NATURES[statement.nature])],
+            )
+        if account_hash and chosen.external_account_hash is None and found is None:
+            # 口座番号の無い形式で登録した取込元。残高のつながりは、この後の検査で確かめる
+            values = {
+                "external_account_hash": account_hash,
+                "account_label": statement.account_label,
+            }
+            ctx.connection.execute(s.update().where(s.c.id == chosen.id).values(**values))
+            ctx.audit("import_source", chosen.id, "UPDATE", None, values)
+        elif account_hash and chosen.external_account_hash != account_hash:
             raise unprocessable(
                 "source_account_mismatch", "選んだ取込元と、ファイルの口座番号が違います"
             )
@@ -202,9 +243,13 @@ def _find_source(
     if found is None:
         raise unprocessable(
             "source_required",
-            "この口座の取込元が登録されていません",
+            "この口座の取込元が登録されていません"
+            if account_hash
+            else "このファイルには口座番号がありません。取込元を選んでください",
+            source_ids=_candidates(ctx, statement, has_account=account_hash is not None),
             detected={
                 "format": statement.format,
+                "nature": statement.nature,
                 "format_name": adapter.LABEL,
                 "external_account_hash": account_hash,
                 "account_label": statement.account_label,
@@ -215,6 +260,36 @@ def _find_source(
             },
         )
     return found
+
+
+_NATURES = {
+    "LEDGER": "口座の取込元を選んでください",
+    "DETAIL": "利用明細の取込元を選んでください",
+}
+
+
+def _candidates(ctx: Context, statement: Statement, *, has_account: bool) -> list[str]:
+    """このファイルの取込元になり得るもの。同じ明細を取り込んでいる取込元を先にする。"""
+    s, x = schema.import_source, schema.source_line
+    where = [s.c.nature == statement.nature]
+    if has_account:
+        where.append(s.c.external_account_hash.is_(None))
+    found = ctx.connection.execute(select(s.c.id).where(*where).order_by(s.c.name)).scalars().all()
+    keys = {k.identity_key for k in line_keys(statement.lines)}
+    same = {
+        source_id: sum(
+            key in keys
+            for key in ctx.connection.execute(
+                select(x.c.identity_key).where(
+                    x.c.source_id == source_id,
+                    x.c.line_date >= statement.period_from.isoformat(),
+                    x.c.line_date <= statement.period_to.isoformat(),
+                )
+            ).scalars()
+        )
+        for source_id in found
+    }
+    return sorted(found, key=lambda i: -same[i])
 
 
 def _known_lines(ctx: Context, source_id: str) -> dict[tuple[str, int], Row[Any]]:
@@ -281,6 +356,17 @@ def _check_continuity(
         )
 
 
+@dataclass
+class _Stored:
+    # 新しい明細から作った取引
+    created: list[str] = field(default_factory=list)
+    # 店名や摘要を補った明細
+    filled: list[str] = field(default_factory=list)
+    # そのうち、相手の名前が変わった明細
+    renamed: list[str] = field(default_factory=list)
+    before_booking: int = 0
+
+
 def _store_lines(
     ctx: Context,
     source: Row[Any],
@@ -288,20 +374,37 @@ def _store_lines(
     lines: Sequence[StatementLine],
     keys: Sequence[LineKey],
     known: dict[tuple[str, int], Row[Any]],
-) -> tuple[list[str], int]:
+) -> _Stored:
     c, x = ctx.connection, schema.source_line
-    created: list[str] = []
-    before_booking = 0
+    stored = _Stored()
+    fresh: list[tuple[str, StatementLine]] = []
     for line, key in zip(lines, keys, strict=True):
         existing = known.get((key.identity_key, key.occurrence_no))
-        names = {
+        texts = {
             "counterparty_raw": line.counterparty,
             "counterparty_norm": normalize_or_none(line.counterparty),
             "description": line.description,
+            "approval_no": line.approval_no,
+            "terminal_id": line.terminal_id,
+            "original_amount": line.original_amount,
+            "original_currency": line.original_currency,
         }
         if existing is not None:
             line_id = existing.id
-            filled = {n: v for n, v in names.items() if v and not existing._mapping[n]}
+            old = existing._mapping
+            # カードの店名は、店名の無い形式の決まり文句より優先する
+            is_named = line.approval_no is not None and old["approval_no"] is None
+            filled = {
+                n: v
+                for n, v in texts.items()
+                if v and v != old[n] and (not old[n] or (is_named and n in _NAMES))
+            }
+            if filled:
+                stored.filled.append(line_id)
+            if "counterparty_norm" in filled:
+                stored.renamed.append(line_id)
+            if existing.state == "PENDING" and line.state == "CONFIRMED":
+                filled["state"] = "CONFIRMED"
             if filled:
                 c.execute(x.update().where(x.c.id == line_id).values(**filled))
         else:
@@ -317,15 +420,16 @@ def _store_lines(
                     identity_key=key.identity_key,
                     occurrence_no=key.occurrence_no,
                     kind_code=line.kind_code,
-                    state="CONFIRMED",
-                    **names,
+                    state=line.state,
+                    **texts,
                 )
             )
+            fresh.append((line_id, line))
             if source.nature == "LEDGER":
                 if line.line_date.isoformat() >= source.booking_started_on:
-                    created.append(transactions.create_for_line(ctx, line_id))
+                    stored.created.append(transactions.create_for_line(ctx, line_id))
                 else:
-                    before_booking += 1
+                    stored.before_booking += 1
         c.execute(
             schema.source_line_origin.insert().values(
                 import_file_id=file_id,
@@ -334,7 +438,41 @@ def _store_lines(
                 raw_json=json.dumps(list(line.raw), ensure_ascii=False),
             )
         )
-    return created, before_booking
+    for line_id, line in fresh:
+        _supersede(ctx, source.id, line_id, line)
+    return stored
+
+
+def _supersede(ctx: Context, source_id: str, line_id: str, line: StatementLine) -> None:
+    """確定で日付や額が変わった利用を、確定後の明細に置き換える。どちらを先に取り込んでもよい。
+
+    承認番号は使い回されるので、日付が近く、相手が 1 つに決まるときだけ置き換える。
+    """
+    if line.approval_no is None:
+        return
+    x = schema.source_line
+    newer = x.alias()
+    is_pending = line.state == "PENDING"
+    replaced = select(newer.c.superseded_by_id).where(newer.c.superseded_by_id.is_not(None))
+    rows = ctx.connection.execute(
+        select(x).where(
+            x.c.source_id == source_id,
+            x.c.id != line_id,
+            x.c.approval_no == line.approval_no,
+            x.c.direction == line.direction,
+            x.c.state == ("CONFIRMED" if is_pending else "PENDING"),
+            x.c.id.not_in(replaced),
+            func.abs(func.julianday(x.c.line_date) - func.julianday(line.line_date.isoformat()))
+            <= SETTLEMENT_DAYS,
+        )
+    ).all()
+    if len(rows) != 1:
+        return
+    old_id, new_id_ = (line_id, rows[0].id) if is_pending else (rows[0].id, line_id)
+    ctx.connection.execute(
+        x.update().where(x.c.id == old_id).values(state="SUPERSEDED", superseded_by_id=new_id_)
+    )
+    transactions.move_link(ctx, old_id, new_id_)
 
 
 def history(ctx: Context, cursor: str | None, limit: int) -> ImportPage:

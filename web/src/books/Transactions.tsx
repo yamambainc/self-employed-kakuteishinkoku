@@ -145,6 +145,12 @@ function TransactionSplit({
                   {readable(t.counterparty ?? t.description) ?? (
                     <span className="faint">名前なし</span>
                   )}
+                  {t.is_card_refund && (
+                    <>
+                      {' '}
+                      <span className="tag wa">返金</span>
+                    </>
+                  )}
                   {t.entry_accounts.length > 0 && (
                     <>
                       {' '}
@@ -223,6 +229,12 @@ function LineSplit({
                 <td>
                   {readable(l.counterparty ?? l.description) ?? (
                     <span className="faint">名前なし</span>
+                  )}
+                  {l.is_pending && (
+                    <>
+                      {' '}
+                      <span className="tag wa">未確定</span>
+                    </>
                   )}
                 </td>
                 <td className="n">{yen(l.direction === 'OUT' ? l.amount : -l.amount)}</td>

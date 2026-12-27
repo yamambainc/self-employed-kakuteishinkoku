@@ -9,6 +9,7 @@ export interface Detected {
   format_name: string
   external_account_hash: string | null
   account_label: string | null
+  nature: 'LEDGER' | 'DETAIL'
   period: { from: string; to: string }
 }
 
@@ -25,12 +26,14 @@ export function SourceForm({
   const { data: years } = useYears()
   const firstDay = years?.items[0]?.book_start_date ?? ''
   const [name, setName] = useState('')
-  const [nature, setNature] = useState<'LEDGER' | 'DETAIL'>('LEDGER')
+  const [nature, setNature] = useState(detected.nature)
   const [account, setAccount] = useState('ordinary_deposit')
-  const [parent, setParent] = useState('')
+  const [chosenParent, setParent] = useState('')
   const [start, setStart] = useState('')
   const isCard = accounts.find((a) => a.code === account)?.category === 'LIABILITY'
   const ledgers = sources.filter((s) => s.nature === 'LEDGER')
+  // 口座が 1 つだけなら、その口座の利用明細とする
+  const parent = chosenParent || (ledgers.length === 1 ? (ledgers[0]?.id ?? '') : '')
   const create = useCommand((input: Schemas['ImportSourceInput'], key) =>
     unwrap(api.POST('/api/books/v1/import-sources', { params: { header: key }, body: input })),
   )
@@ -57,7 +60,11 @@ export function SourceForm({
       }}
     >
       <p>
-        <b>この口座は、まだ登録されていません。</b>
+        <b>
+          {detected.nature === 'DETAIL'
+            ? 'この利用明細の取込元を登録します。'
+            : 'この口座は、まだ登録されていません。'}
+        </b>
         {detected.format_name}
         {detected.account_label && `　口座番号の下 3 桁 ${detected.account_label}`}
       </p>
@@ -81,6 +88,7 @@ export function SourceForm({
               type="radio"
               name="nature"
               checked={nature === 'LEDGER'}
+              disabled={detected.nature === 'DETAIL'}
               onChange={() => setNature('LEDGER')}
             />
             口座やカードの残高が動く
@@ -90,7 +98,7 @@ export function SourceForm({
               type="radio"
               name="nature"
               checked={nature === 'DETAIL'}
-              disabled={ledgers.length === 0}
+              disabled={detected.nature === 'LEDGER'}
               onChange={() => setNature('DETAIL')}
             />
             ほかの口座の支払いの内訳（デビットカードの利用明細など）
@@ -149,6 +157,11 @@ export function SourceForm({
           </>
         )}
       </div>
+      {nature === 'DETAIL' && ledgers.length === 0 && (
+        <div className="note wa">
+          先に、支払いに使う口座の入出金明細を取り込んでください。利用明細は、その口座の支払いに結び付けます。
+        </div>
+      )}
       <ErrorNote error={create.error} />
       <div className="row end" style={{ marginTop: 14 }}>
         <button type="submit" className="btn pri" disabled={create.isPending}>
