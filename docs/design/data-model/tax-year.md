@@ -23,9 +23,10 @@
 | `return_type` | `BLUE`（青色）、`WHITE`（白色） |
 | `submission_method` | `ETAX`、`PAPER` |
 | `electronic_books` | `NONE`、`SUPERIOR`（優良な電子帳簿）、`SEAMLESS`（デジタルシームレス保存） |
-| `consumption_tax_method` | `EXEMPT`（免税）、`SPECIAL`（特例）、`SIMPLIFIED`（簡易）、`STANDARD`（本則） |
-| `consumption_tax_special_code` | 特例の種類。税マスタにある特例から選ぶ |
+| `consumption_tax_method` | `EXEMPT`（免税）、`SIMPLIFIED`（簡易）、`STANDARD`（本則） |
+| `consumption_tax_special_code` | 2 割特例などの特例。使わなければ空。税マスタにある特例から選ぶ |
 | `taxable_from` | その年の課税期間の開始日。年の途中の登録では登録日 |
+| `base_period_sales_amount`、`specified_period_sales_amount` | 納税義務の判定に使う過去の課税売上高。帳簿が無い年だけ入力する |
 | `simplified_category` | 簡易課税の既定の事業区分 |
 | `tax_accounting` | `INCLUDED`（税込）、`EXCLUDED`（税抜） |
 | `invoice_registration_no` | 適格請求書発行事業者の登録番号 |
@@ -33,6 +34,7 @@
 
 - 免税の年は `tax_accounting` を `INCLUDED` に限る。
 - 課税の年は `taxable_from` を必須とする。
+- 特例は、簡易と本則のどちらとも組み合わせられる。使う申告書の様式が、届出の状態で変わるため。
 - `CLOSED` の年分の設定の変更は、トリガーで拒否する。
 
 `tax_year_income_kind` に、その年にある事業以外の所得の種類を 1 行ずつ持つ。
@@ -49,6 +51,7 @@
 
 - 青色申告特別控除の額は設定に持たず、条件から[計算](../calculation/income-tax.md)する。
 - 特例と簡易課税は、選んだ年に適用期間があるかを税マスタで確認する。
+- 免税を選べるか、簡易と特例の条件に合うかは、過去の課税売上高から[納税義務](../../tax/consumption-tax/taxable-status.md)に従って示す。
 - `electronic_books` の既定は `NONE` とする。[優良な電子帳簿](../../tax/blue-return/electronic-books.md)の条件には、このツールの外の備付けと届出が含まれるため。
 - 税務署への届出や承認の有無は判定できない。利用者に確認を求める項目として示す。
 
@@ -58,7 +61,7 @@
 |---|---|
 | 選べる減価償却の処理 | `return_type` |
 | 仮受消費税と仮払消費税の行を作るか | `tax_accounting` |
-| 納付する消費税の計算 | `consumption_tax_method`、`taxable_from` |
+| 納付する消費税の計算 | `consumption_tax_method`、`consumption_tax_special_code`、`taxable_from` |
 | 出力する書類 | `return_type`、`consumption_tax_method`、`tax_year_income_kind` |
 
 - 設定を変えても、登録済みの仕訳は書き換えない。

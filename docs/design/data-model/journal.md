@@ -30,13 +30,14 @@
 | `tax_rule_set_id` | 取引日で引いた消費税率 |
 | `tax_amount` | 消費税額。税込の行では内訳の額 |
 | `tax_parent_line_no` | 仮受消費税と仮払消費税の行のとき、本体の行 |
-| `invoice_status` | 仕入の行で、適格請求書か、それ以外か |
+| `invoice_status` | 仕入の行の控除の根拠。`QUALIFIED`（適格請求書）、`LEDGER_ONLY`（帳簿だけでよい取引）、`TRANSITIONAL`（経過措置）、`NONE`（控除なし） |
+| `simplified_category` | 売上の行の、簡易課税の事業区分 |
 | `apportionment_rule_id` | 按分して作った行のとき、使った割合 |
 | `memo` | 行の補足 |
 
-- 税区分、消費税率、`invoice_status` は、免税の年も記録する。
+- 税区分、消費税率、`invoice_status`、`simplified_category` は、免税の年も記録する。
   - 課税事業者に変わるときの判定と、翌年の計算に使えるようにするため。
-- `invoice_status` は、取引先の登録番号の期間と取引日から初期値を入れ、利用者が直せる。
+- `invoice_status` は、取引先の登録番号の期間と取引日から初期値を入れ、利用者が直せる。選び方は[仕入税額控除](../../tax/consumption-tax/purchase-credit.md)に従う。
 
 ## 貸借一致の担保
 

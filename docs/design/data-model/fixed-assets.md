@@ -1,6 +1,6 @@
 # 固定資産
 
-減価償却の対象になる資産と、年分ごとの償却の結果を持つテーブルです。計算は[減価償却](../calculation/depreciation.md)に書きます。
+減価償却の対象になる資産と開業費、年分ごとの償却の結果を持つテーブルです。計算は[減価償却](../calculation/depreciation.md)に書きます。
 
 ## fixed_asset
 
@@ -25,10 +25,13 @@
 | `SMALL_ASSET_SPECIAL` | 少額減価償却資産の特例で、全額を経費にする |
 | `STRAIGHT_LINE` | 定額法 |
 | `DECLINING_BALANCE` | 定率法 |
+| `DEFERRED_EQUAL` | 開業費を 60 か月で均等に償却する |
+| `DEFERRED_OPTIONAL` | 開業費を、利用者が年分ごとに決めた額で償却する |
 
 - 選べる処理は、取得日と取得価額で税マスタを引き、[少額の資産](../../tax/depreciation/small-assets.md)に従って絞る。
 - `SMALL_ASSET_SPECIAL` は、取得した年分の `return_type` が青色のときだけ選べる。年間の限度額も検査する。
 - 限度額や境界額と比べる取得価額は、年分の `tax_accounting` に合わせた税込または税抜の額とする。
+- 開業費の扱いは[開業費](../../tax/business-income/expenses.md#開業費)に従う。取得日と使い始めた日には、開業日を入れる。
 - 償却方法の既定は[償却方法](../../tax/depreciation/methods.md)に従う。
 - `treatment` は、償却を計上した後は変えられない。
 
