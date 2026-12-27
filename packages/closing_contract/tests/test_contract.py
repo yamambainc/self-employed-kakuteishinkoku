@@ -1,0 +1,203 @@
+"""契約の版、行の一覧、作る側の検査。"""
+
+from typing import Any
+
+import pytest
+from closing_contract import (
+    REPORT_LINES,
+    VERSION,
+    ClosingContent,
+    UnsupportedVersionError,
+    decode,
+    destination,
+    encode,
+    find_final_problems,
+    find_problems,
+)
+from pydantic import ValidationError
+
+
+def _content(**changes: Any) -> dict[str, Any]:
+    """売上 1,000、仕入 300、通信費 200 の、最小の決算。"""
+    partner = {
+        "name": "架空商事",
+        "address": None,
+        "registration_no": None,
+        "corporate_number": None,
+    }
+    data: dict[str, Any] = {
+        "contract_version": VERSION,
+        "year": 2026,
+        "kind": "FINAL",
+        "period": {
+            "start": "2026-01-01",
+            "end": "2026-12-31",
+            "is_opened": False,
+            "is_closed": False,
+        },
+        "settings": {
+            "return_type": "BLUE",
+            "other_taxable_sales": "NONE",
+            "consumption_tax_method": "EXEMPT",
+            "consumption_tax_special_code": None,
+            "taxable_from": None,
+            "tax_accounting": "INCLUDED",
+            "invoice_registration_no": None,
+            "invoice_registered_on": None,
+        },
+        "bookkeeping": {
+            "is_double_entry": True,
+            "first_posted_at": None,
+            "last_posted_at": None,
+        },
+        "income_statement": {
+            "rows": [
+                {"report_line": "SALES", "amount": 1000, "accounts": []},
+                {"report_line": "PURCHASES", "amount": 300, "accounts": []},
+                {
+                    "report_line": "EXPENSE_EXTRA",
+                    "amount": 200,
+                    "accounts": [{"name": "新聞図書費", "amount": 200}],
+                },
+            ],
+            "income_before_deductions_amount": 500,
+            "monthly": [
+                {
+                    "month": i,
+                    "sales_amount": 1000 if i == 1 else 0,
+                    "purchases_amount": 300 if i == 2 else 0,
+                }
+                for i in range(1, 13)
+            ],
+            "reduced_rate_sales_amount": 0,
+            "reduced_rate_purchases_amount": 0,
+        },
+        "balance_sheet": {
+            "rows": [
+                {
+                    "report_line": "CASH",
+                    "opening_amount": 100,
+                    "closing_amount": 590,
+                    "accounts": [],
+                },
+                {
+                    "report_line": "OWNER_DRAW",
+                    "opening_amount": 0,
+                    "closing_amount": 10,
+                    "accounts": [],
+                },
+                {
+                    "report_line": "CAPITAL",
+                    "opening_amount": 100,
+                    "closing_amount": 100,
+                    "accounts": [],
+                },
+            ],
+            "income_amount": 500,
+        },
+        "breakdowns": {
+            "sales_by_partner": [{"partner": partner, "amount": 1000}],
+            "purchases_by_partner": [{"partner": None, "amount": 300}],
+            "depreciation": [],
+            "wages": [],
+            "rents": [],
+            "interests": [],
+            "professional_fees": [],
+            "bad_debt_allowance": None,
+        },
+        "withholdings": [],
+        "asset_disposals": [],
+        "consumption_tax": {
+            "status": "EXEMPT",
+            "reason": None,
+            "liability_checked": True,
+            "base_period_sales_amount": None,
+            "interim_national_amount": None,
+            "interim_local_amount": None,
+        },
+        "tax_rules": [],
+        "traces": [],
+    }
+    return {**data, **changes}
+
+
+def _changed(path: str, value: Any) -> ClosingContent:
+    data = _content()
+    target: Any = data
+    *parents, last = path.split(".")
+    for name in parents:
+        target = target[int(name) if name.isdigit() else name]
+    target[int(last) if last.isdigit() else last] = value
+    return ClosingContent.model_validate(data)
+
+
+def test_valid_content_has_no_problem() -> None:
+    content = ClosingContent.model_validate(_content())
+    assert find_problems(content) == []
+    assert find_final_problems(content) == []
+    assert decode(encode(content)) == content
+
+
+@pytest.mark.parametrize(
+    ("path", "value", "message"),
+    [
+        ("balance_sheet.rows.0.closing_amount", 591, "期末の貸借"),
+        ("balance_sheet.rows.0.opening_amount", 101, "期首の貸借"),
+        ("income_statement.income_before_deductions_amount", 501, "その年の損益"),
+        ("income_statement.rows.1.amount", 301, "行の合計"),
+        ("income_statement.monthly.0.sales_amount", 999, "月別の合計と、売上金額"),
+        ("income_statement.monthly.1.purchases_amount", 299, "月別の合計と、仕入金額"),
+        ("breakdowns.sales_by_partner.0.amount", 999, "取引先別の合計と、売上金額"),
+        ("breakdowns.purchases_by_partner.0.amount", 299, "取引先別の合計と、仕入金額"),
+        ("income_statement.rows.2.accounts.0.amount", 199, "追加した科目"),
+    ],
+)
+def test_mismatch_is_found(path: str, value: int, message: str) -> None:
+    assert any(message in x for x in find_problems(_changed(path, value)))
+
+
+@pytest.mark.parametrize(
+    ("line", "message"),
+    [("DEPRECIATION", "償却費"), ("WAGES", "給料賃金"), ("RENT", "地代家賃")],
+)
+def test_final_needs_the_breakdowns(line: str, message: str) -> None:
+    content = _changed("income_statement.rows.2.report_line", line)
+    assert any(message in x for x in find_final_problems(content))
+
+
+def test_interest_breakdown_is_not_more_than_the_account() -> None:
+    row = {
+        "partner": {
+            "name": "架空商事",
+            "address": None,
+            "registration_no": None,
+            "corporate_number": None,
+        },
+        "closing_debt_amount": 0,
+        "interest_amount": 1,
+        "expense_amount": 1,
+    }
+    content = _changed("breakdowns.interests", [row])
+    assert any("利子割引料" in x for x in find_final_problems(content))
+
+
+def test_unknown_items_and_types_are_rejected() -> None:
+    for changes in ({"extra": 1}, {"year": "2026"}, {"kind": "DRAFT"}):
+        with pytest.raises(ValidationError):
+            ClosingContent.model_validate(_content(**changes))
+    with pytest.raises(ValidationError):
+        _changed("income_statement.rows.0.report_line", "UNKNOWN")
+
+
+@pytest.mark.parametrize("version", ["2.0", "0.9", "1.1", "x", ""])
+def test_unknown_version_is_rejected(version: str) -> None:
+    raw = encode(ClosingContent.model_validate(_content(contract_version=version)))
+    with pytest.raises(UnsupportedVersionError):
+        decode(raw)
+
+
+def test_destinations_exist() -> None:
+    for code in REPORT_LINES:
+        assert destination(code, "BLUE") == code
+        moved = destination(code, "WHITE")
+        assert moved is None or not REPORT_LINES[moved].is_blue_only

@@ -8,7 +8,7 @@ from fastapi import Depends, Header, Path, Query, Request, Response
 from pydantic import BaseModel
 from service_platform.idempotency import canonical, fingerprint, run_once
 from service_platform.problems import Problem
-from sqlalchemy import select
+from sqlalchemy import Connection, select
 
 from books.services import Services
 from books.store import schema
@@ -64,6 +64,9 @@ class Commands:
         self.services = found
         self.actor = who
         self._request = request
+
+    def context(self, connection: Connection) -> Context:
+        return Context(connection, self.actor)
 
     def write[T](self, operation: Callable[[Context], T]) -> T:
         """PUT、PATCH、DELETE の変更。"""

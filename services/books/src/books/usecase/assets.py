@@ -587,6 +587,16 @@ def _plan(
     return found
 
 
+def results(ctx: Context, year: int) -> list[tuple[FixedAsset, calc.YearResult]]:
+    """計算できる資産の、その年分の結果。"""
+    return [(x.asset, x.result) for x in _compute(ctx, year)[0]]
+
+
+def ratio_at_disposal(ctx: Context, asset: FixedAsset) -> Ratio:
+    assert asset.disposal is not None
+    return ratio_on(_model(ctx, asset).usages, asset.disposal.disposed_on)
+
+
 def plan(ctx: Context, year: int) -> adjustments.AdjustmentPlan:
     get_year(ctx, year)
     return _plan(ctx, year, *_compute(ctx, year))

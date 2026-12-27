@@ -6,6 +6,7 @@ requires-python = "==3.14.*"
 members = [
     "arithmetic",
     "books",
+    "closing-contract",
     "filing",
     "kakuteishinkoku",
     "service-platform",
@@ -131,6 +132,7 @@ version = "0.0.0"
 source = { editable = "services/books" }
 dependencies = [
     { name = "arithmetic" },
+    { name = "closing-contract" },
     { name = "fastapi" },
     { name = "python-multipart" },
     { name = "service-platform" },
@@ -141,6 +143,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "arithmetic", editable = "packages/arithmetic" },
+    { name = "closing-contract", editable = "packages/closing_contract" },
     { name = "fastapi", specifier = "==0.168.5" },
     { name = "python-multipart", specifier = ">=0.0.37" },
     { name = "service-platform", editable = "packages/platform" },
@@ -255,6 +258,17 @@ sdist = { url = "https://files.pythonhosted.org/packages/45/37/edbf1b0707709013c
 wheels = [
     { url = "https://files.pythonhosted.org/packages/31/7d/164b7ffc8624fe9efb4221bf9af485d5c1e41b9ae118045d2b6dc5457d8b/click-8.5.1-py3-none-any.whl", hash = "sha256:8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37", size = 126163, upload-time = "2026-11-06T17:36:59.287Z" },
 ]
+
+[[package]]
+name = "closing-contract"
+version = "0.0.0"
+source = { editable = "packages/closing_contract" }
+dependencies = [
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pydantic", specifier = ">=2.13" }]
 
 [[package]]
 name = "colorama"
@@ -577,6 +591,7 @@ source = { virtual = "." }
 dev = [
     { name = "arithmetic" },
     { name = "books" },
+    { name = "closing-contract" },
     { name = "filing" },
     { name = "httpx2" },
     { name = "hypothesis" },
@@ -597,6 +612,7 @@ dev = [
 dev = [
     { name = "arithmetic", editable = "packages/arithmetic" },
     { name = "books", editable = "services/books" },
+    { name = "closing-contract", editable = "packages/closing_contract" },
     { name = "filing", editable = "services/filing" },
     { name = "httpx2" },
     { name = "hypothesis" },

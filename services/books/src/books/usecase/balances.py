@@ -8,9 +8,9 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
 
+from closing_contract import Category
 from sqlalchemy import func, select
 
-from books.domain.report_lines import Category
 from books.store import schema
 from books.usecase.context import Context
 

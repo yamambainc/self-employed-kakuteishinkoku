@@ -24,6 +24,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     MetaData,
     Table,
     Text,
@@ -110,6 +111,38 @@ fiscal_year_setting = _table(
     ),
     CheckConstraint(
         "consumption_tax_method = 'EXEMPT' OR taxable_from IS NOT NULL", name="taxable_has_start"
+    ),
+)
+
+fiscal_year_confirmation = _table(
+    "fiscal_year_confirmation",
+    id_column(),
+    _integer("year", ForeignKey("fiscal_year.year")),
+    _text("code"),
+    _text("answer"),
+    _text("confirmed_at"),
+    _text("actor"),
+    _text("invalidated_at", nullable=True),
+    one_of(
+        "code",
+        (
+            "COPIED_SETTINGS",
+            "PRIOR_TAXABLE_PERIOD",
+            "OTHER_TAXABLE_SALES",
+            "BLUE_RETURN_APPROVAL",
+            "CONSUMPTION_TAX_NOTICE",
+        ),
+    ),
+    one_of("answer", ("YES", "NO", "NONE", "EXISTS")),
+    CheckConstraint(
+        "(code = 'OTHER_TAXABLE_SALES') = (answer IN ('NONE', 'EXISTS'))", name="answer_fits_code"
+    ),
+    Index(
+        "uq_fiscal_year_confirmation_active",
+        "year",
+        "code",
+        unique=True,
+        sqlite_where=Column("invalidated_at", Text).is_(None),
     ),
 )
 
@@ -213,6 +246,22 @@ import_source = _table(
     UniqueConstraint("name"),
     UniqueConstraint("ledger_account_code"),
     UniqueConstraint("external_account_hash"),
+)
+
+# 残高を持たない形式の取込元の、利用者が確かめた残高
+source_balance_confirmation = _table(
+    "source_balance_confirmation",
+    id_column(),
+    _text("source_id", ForeignKey("import_source.id")),
+    _text("covered_from"),
+    _text("as_of"),
+    _integer("amount"),
+    _text("confirmed_at"),
+    _text("actor"),
+    date_check("covered_from"),
+    date_check("as_of"),
+    CheckConstraint("covered_from <= as_of", name="period_is_ordered"),
+    Index(None, "source_id", "as_of"),
 )
 
 import_file = _table(
@@ -448,6 +497,66 @@ document_link = _table(
         unique=True,
         sqlite_where=Column("unlinked_at", Text).is_(None),
     ),
+)
+
+# 決算書の内訳
+
+statement_detail = _table(
+    "statement_detail",
+    id_column(),
+    _integer("year", ForeignKey("fiscal_year.year")),
+    _text("kind"),
+    _text("partner_id", ForeignKey("partner.id"), nullable=True),
+    _integer("amount"),
+    _integer("expense_amount"),
+    _text("detail_json"),
+    _text("created_at"),
+    _text("actor"),
+    one_of("kind", ("WAGE", "RENT", "INTEREST", "PROFESSIONAL_FEE", "BAD_DEBT_ALLOWANCE")),
+    CheckConstraint("amount >= 0 AND expense_amount >= 0", name="amounts_are_not_negative"),
+    Index(None, "year", "kind"),
+    # 貸倒引当金は、年分に 1 行だけ持つ
+    Index(
+        "uq_statement_detail_allowance",
+        "year",
+        unique=True,
+        sqlite_where=Column("kind", Text) == "BAD_DEBT_ALLOWANCE",
+    ),
+)
+
+# 決算スナップショット
+
+closing_snapshot = _table(
+    "closing_snapshot",
+    id_column(),
+    _integer("year", ForeignKey("fiscal_year.year")),
+    _integer("revision"),
+    _text("contract_version"),
+    Column("content", LargeBinary, nullable=False),
+    _text("content_sha256"),
+    _text("created_at"),
+    _text("actor"),
+    _text("withdrawn_at", nullable=True),
+    UniqueConstraint("year", "revision"),
+    Index(
+        "uq_closing_snapshot_current",
+        "year",
+        unique=True,
+        sqlite_where=Column("withdrawn_at", Text).is_(None),
+    ),
+)
+
+# 締めたときに保存した帳簿
+closing_ledger = _table(
+    "closing_ledger",
+    Column(
+        "snapshot_id", Text, ForeignKey("closing_snapshot.id"), primary_key=True, nullable=False
+    ),
+    Column("name", Text, primary_key=True, nullable=False),
+    Column("format", Text, primary_key=True, nullable=False),
+    _text("document_id", ForeignKey("document.id")),
+    one_of("name", ("journal", "ledger", "receivable-ledger", "fixed-asset-register")),
+    one_of("format", ("pdf", "csv")),
 )
 
 # 按分
@@ -825,6 +934,56 @@ TRIGGERS = [
     ),
     reject("import_source_no_delete", "import_source", "DELETE", "import_source_is_not_deletable"),
     *append_only("import_file"),
+    *append_only("source_balance_confirmation"),
+    *closable(
+        "fiscal_year_confirmation",
+        ("invalidated_at",),
+        ("id", "year", "code", "answer", "confirmed_at", "actor"),
+    ),
+    *(
+        reject(
+            f"{table}_{event.lower()}_closed_year",
+            table,
+            event,
+            "year_is_closed",
+            f"(SELECT state FROM fiscal_year WHERE year = {row}.year) = 'CLOSED'",
+        )
+        for table in ("fiscal_year_confirmation", "statement_detail")
+        for event, row in (("INSERT", "NEW"), ("UPDATE", "OLD"), ("DELETE", "OLD"))
+        if not (table == "fiscal_year_confirmation" and event == "DELETE")
+    ),
+    *closable(
+        "closing_snapshot",
+        ("withdrawn_at",),
+        (
+            "id",
+            "year",
+            "revision",
+            "contract_version",
+            "content",
+            "content_sha256",
+            "created_at",
+            "actor",
+        ),
+    ),
+    *append_only("closing_ledger"),
+    # 締めた年分には、必ず現在の決算スナップショットがある
+    reject(
+        "fiscal_year_close_has_snapshot",
+        "fiscal_year",
+        "UPDATE",
+        "closing_snapshot_is_missing",
+        "NEW.state = 'CLOSED' AND NOT EXISTS (SELECT 1 FROM closing_snapshot s "
+        "WHERE s.year = NEW.year AND s.withdrawn_at IS NULL)",
+    ),
+    reject(
+        "fiscal_year_reopen_withdraws_snapshot",
+        "fiscal_year",
+        "UPDATE",
+        "closing_snapshot_is_current",
+        "NEW.state = 'OPEN' AND EXISTS (SELECT 1 FROM closing_snapshot s "
+        "WHERE s.year = NEW.year AND s.withdrawn_at IS NULL)",
+    ),
     *append_only("source_line_origin"),
     *append_only("fiscal_year_event"),
     fixed_columns("fiscal_year", ("year",)),
@@ -968,6 +1127,11 @@ TRIGGERS = [
             journal_entry,
             journal_line,
             document_link,
+            fiscal_year_confirmation,
+            source_balance_confirmation,
+            statement_detail,
+            closing_snapshot,
+            closing_ledger,
             apportionment_rule,
             fixed_asset,
             fixed_asset_usage,

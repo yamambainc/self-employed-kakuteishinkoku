@@ -10,6 +10,7 @@ from service_platform.objectstore import ObjectStore
 from books.api import (
     adjustments,
     assets,
+    closing,
     documents,
     imports,
     journal,
@@ -34,6 +35,7 @@ ROUTERS = (
     documents,
     assets,
     adjustments,
+    closing,
     reports,
     system,
 )

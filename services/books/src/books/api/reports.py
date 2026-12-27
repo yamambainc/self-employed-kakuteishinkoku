@@ -3,10 +3,10 @@ from typing import Annotated, Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Query, Response
-from service_platform import sheets
+from service_platform.problems import Problem
 
-from books.api.deps import ReadContext, Year
-from books.usecase import ledgers, reports
+from books.api.deps import ReadContext, ServicesDep, Year
+from books.usecase import ledger_files, ledgers, reports
 
 router = APIRouter(tags=["集計"])
 
@@ -64,13 +64,22 @@ def download(
     year: Year,
     name: ledgers.LedgerName,
     ctx: ReadContext,
+    found: ServicesDep,
     file_format: Annotated[Literal["pdf", "csv"], Query(alias="format")] = "pdf",
 ) -> Response:
-    sheet = ledgers.sheet(ctx, year, name)
-    file_name = ledgers.file_name(ctx, year, name, file_format)
+    """締めた年分では、締めたときに保存したファイルを返す。"""
     is_pdf = file_format == "pdf"
+    saved = ledger_files.saved_document(ctx, year, name, file_format)
+    if saved is not None:
+        file_name = str(saved.file_name)
+        try:
+            raw = b"".join(found.store.read(str(saved.object_key)))
+        except FileNotFoundError as error:
+            raise Problem(404, "file_missing", "帳簿のファイルが、保管場所にありません") from error
+    else:
+        file_name, raw = ledger_files.render(ctx, year, name, file_format)
     return Response(
-        sheets.to_pdf(sheet) if is_pdf else sheets.to_csv(sheet),
+        raw,
         media_type="application/pdf" if is_pdf else "text/csv; charset=utf-8",
         headers={
             "Content-Disposition": f"attachment; filename*=UTF-8''{quote(file_name, safe='')}",

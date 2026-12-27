@@ -2,7 +2,7 @@
 
 from typing import Final, NamedTuple
 
-from books.domain.report_lines import REPORT_LINES, Category
+from closing_contract import REPORT_LINES, Category
 
 STANDARD = "purchase_taxable_standard"
 PURCHASE_EXEMPT = "purchase_exempt"
@@ -20,7 +20,7 @@ class Account(NamedTuple):
 
     @property
     def category(self) -> Category:
-        return REPORT_LINES[self.report_line][0]
+        return REPORT_LINES[self.report_line].category
 
 
 ACCOUNTS: Final = (

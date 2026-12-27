@@ -32,11 +32,6 @@ def _buy(api: Api, amount: int = 150000, day: str = "2026-06-20", account: str =
     return api.entry(account, "cash", amount, day)
 
 
-def _apply(api: Api, kind: str, year: int = 2026) -> Any:
-    path = f"/fiscal-years/{year}/adjustments/{kind}"
-    return api.post(path, {"expected_input_hash": api.get(path)["input_hash"]})
-
-
 def _lines(entry: Any) -> list[tuple[str, str, int]]:
     return [(x["side"], x["account_code"], x["amount"]) for x in entry["lines"]]
 
@@ -71,7 +66,7 @@ def test_depreciation_entry(api: Api, desk: Any) -> None:
     wrong = api.post(path, {"expected_input_hash": "0" * 64}, 409)
     assert wrong["code"] == "calculation_changed"
 
-    done = _apply(api, "depreciation")
+    done = api.adjust("depreciation")
     assert done["status"] == "CURRENT"
     entry = done["registered"][0]
     assert _lines(entry) == [
@@ -95,7 +90,7 @@ def test_depreciation_entry(api: Api, desk: Any) -> None:
 
     # 変わらなければ、仕訳を増やさない
     before = api.get("/journal-entries")["total"]
-    _apply(api, "depreciation")
+    api.adjust("depreciation")
     assert api.get("/journal-entries")["total"] == before
 
     # 割合を直すと、作り直しが要る
@@ -103,7 +98,7 @@ def test_depreciation_entry(api: Api, desk: Any) -> None:
     change["usages"][0]["business_num"] = 50
     api.put(f"/fixed-assets/{desk['id']}", change)
     assert api.get(path)["status"] == "STALE"
-    again = _apply(api, "depreciation")
+    again = api.adjust("depreciation")
     assert _lines(again["registered"][0])[0] == ("DEBIT", "depreciation", 2512)
     assert api.get("/journal-entries")["total"] == before + 2
     assert api.services.inspect() == {}
@@ -116,8 +111,8 @@ def test_next_year_continues_from_the_saved_result(api: Api, desk: Any) -> None:
     assert plan["problems"][0]["target_id"] == desk["id"]
     problem = api.post(path, {"expected_input_hash": plan["input_hash"]}, 409)
     assert problem["code"] == "calculation_not_possible"
-    _apply(api, "depreciation")
-    _apply(api, "depreciation", 2027)
+    api.adjust("depreciation")
+    api.adjust("depreciation", 2027)
     history = api.get(f"/fixed-assets/{desk['id']}")["history"]
     assert [h["closing_book_amount"] for h in history] == [144975, 134925]
     assert _balance(api, "tools", 2027) == 134925
@@ -235,7 +230,7 @@ def test_asset_brought_from_private_use(api: Api) -> None:
     entry = api.get(f"/journal-entries/{asset['acquisition_entry']['id']}")
     assert _lines(entry) == [("DEBIT", "tools", 210360), ("CREDIT", "owner_contribution", 210360)]
     assert entry["managed_by"] == {"kind": "ASSET", "id": asset["id"]}
-    _apply(api, "depreciation")
+    api.adjust("depreciation")
     item = api.get("/fiscal-years/2026/depreciation")["items"][0]["result"]
     assert (item["opening_book_amount"], item["depreciation_amount"]) == (210360, 75000)
     assert _balance(api, "tools") == 135360
@@ -265,7 +260,7 @@ def test_opening_asset(api: Api) -> None:
         ),
     )
     assert api.get("/fiscal-years/2026/depreciation")["accounts"][0]["ledger_amount"] == 500000
-    entry = _apply(api, "depreciation")["registered"][0]
+    entry = api.adjust("depreciation")["registered"][0]
     assert _lines(entry)[2] == ("CREDIT", "vehicles", 200400)
     assert _balance(api, "vehicles") == 299600
 
@@ -365,7 +360,7 @@ def test_lump_sum_continues_after_the_sale(api: Api) -> None:
     assert _balance(api, "tools") == 120000
     for year, rest in ((2027, 60000), (2028, 0)):
         api.post("/fiscal-years", {"year": year})
-        _apply(api, "depreciation", year)
+        api.adjust("depreciation", year)
         assert _balance(api, "tools", year) == rest
 
 
@@ -387,21 +382,21 @@ def test_startup_costs(api: Api) -> None:
     # 額を決めていなければ、償却しない。計算したことは残す
     plan = api.get("/fiscal-years/2026/adjustments/depreciation")
     assert (plan["entries"], plan["status"]) == ([], "MISSING")
-    assert _apply(api, "depreciation")["status"] == "CURRENT"
+    assert api.adjust("depreciation")["status"] == "CURRENT"
     path = f"/fixed-assets/{asset['id']}"
     over = {**fields, "optional_amounts": [{"year": 2026, "amount": 300001}]}
     assert api.put(path, over, 422)["code"] == "invalid_asset"
     api.put(path, {**fields, "optional_amounts": [{"year": 2026, "amount": 120000}]})
-    _apply(api, "depreciation")
+    api.adjust("depreciation")
     assert _balance(api, "startup_costs") == 180000
     problem = api.post(f"{path}/disposal", {"kind": "RETIRED", "disposed_on": "2026-12-31"}, 409)
     assert problem["code"] == "not_disposable"
     # 均等償却に変え、廃業すると、残りの全額を償却する
     api.put(path, {**fields, "treatment": "DEFERRED_EQUAL"})
-    assert _apply(api, "depreciation")["registered"][0]["amount"] == 60000
+    assert api.adjust("depreciation")["registered"][0]["amount"] == 60000
     api.patch("/fiscal-years/2026", {"closed_business_on": "2026-08-31"})
     assert api.get("/fiscal-years/2026/adjustments/depreciation")["status"] == "STALE"
-    assert _apply(api, "depreciation")["registered"][0]["amount"] == 300000
+    assert api.adjust("depreciation")["registered"][0]["amount"] == 300000
 
 
 def test_bank_receipt_can_match_the_sale(api: Api, source: Any, april: bytes) -> None:
@@ -434,7 +429,7 @@ def test_bank_receipt_can_match_the_sale(api: Api, source: Any, april: bytes) ->
 
 
 def test_register_file(api: Api, desk: Any) -> None:
-    _apply(api, "depreciation")
+    api.adjust("depreciation")
     response = api.client.get(
         "/api/books/v1/fiscal-years/2026/ledgers/fixed-asset-register?format=csv"
     )
@@ -447,9 +442,9 @@ def test_register_file(api: Api, desk: Any) -> None:
 
 
 def test_closed_year_protects_the_register(api: Api, desk: Any) -> None:
-    _apply(api, "depreciation")
-    with api.services.database.write() as c:
-        c.execute(text("UPDATE fiscal_year SET state = 'CLOSED'"))
+    api.adjust("depreciation")
+    api.answer_all()
+    api.close()
     path = f"/fixed-assets/{desk['id']}"
     keep = _asset(acquisition_entry_id=desk["acquisition_entry_id"])
     problem = api.put(path, {**keep, "acquisition_amount": 140000}, 409)
@@ -509,7 +504,7 @@ def test_year_end_apportionment(api: Api) -> None:
     mistake = api.entry("communication", "cash", 9999, "2026-05-02")
     api.post(f"/journal-entries/{mistake['id']}/reverse", {"reason": "x"})
 
-    entry = _apply(api, "apportionment")["registered"][0]
+    entry = api.adjust("apportionment")["registered"][0]
     # 11,003 × 80% = 8,802（切り捨て）、残り 2,201。1,001 × 50% = 500、残り 501
     assert sorted(_lines(entry)) == [
         ("CREDIT", "communication", 501),
@@ -579,8 +574,8 @@ def test_apportionment_rules_are_checked(api: Api) -> None:
     problem = api.patch(path, {"business_num": 200}, 422)
     assert problem["code"] == "invalid_apportionment_rule"
 
-    with api.services.database.write() as c:
-        c.execute(text("UPDATE fiscal_year SET state = 'CLOSED'"))
+    api.answer_all()
+    api.close()
     assert api.patch(path, {"business_num": 10}, 409)["code"] == "used_in_closed_year"
     late = _rule(account_code="utilities")
     assert api.post("/apportionment-rules", late, 409)["code"] == "used_in_closed_year"

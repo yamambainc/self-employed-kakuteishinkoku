@@ -6,6 +6,7 @@ from datetime import date
 from typing import Any, Literal
 
 from arithmetic import Rounding, tax_included
+from closing_contract import REPORT_LINES
 from pydantic import Field
 from service_platform.api import Input, Output
 from service_platform.clock import now_utc
@@ -28,8 +29,8 @@ ManagerKind = Literal[
 ]
 
 OPPOSITE: Mapping[str, Side] = {"DEBIT": "CREDIT", "CREDIT": "DEBIT"}
-# 白色の年に使えない行
-BLUE_ONLY = {"FAMILY_EMPLOYEE_SALARIES", "BAD_DEBT_ALLOWANCE_COLLECTIVE"}
+# 白色の年に使えず、行き先も無い行
+BLUE_ONLY = {k for k, x in REPORT_LINES.items() if x.is_blue_only and not x.white_destination}
 # 直す場所の案内と、API のパス
 _MANAGERS = {
     "OPENING": (

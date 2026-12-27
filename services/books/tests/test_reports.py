@@ -7,9 +7,9 @@ from typing import Any
 
 import pytest
 from books.domain.income_statement import LAYOUTS
-from books.domain.report_lines import REPORT_LINES
 from books.usecase import balances, journal, reports, years
 from books.usecase.context import Context
+from closing_contract import REPORT_LINES
 from conftest import SETTINGS, Api
 from hypothesis import given
 from hypothesis import strategies as st
@@ -136,7 +136,7 @@ def test_white_return_moves_lines_it_does_not_have(books: Api) -> None:
 def test_layout_has_every_revenue_and_expense_line(return_type: str) -> None:
     lines = [r.key for r in LAYOUTS[return_type] if not r.is_total]
     assert len(lines) == len(set(lines))
-    wanted = {k for k, (c, _) in REPORT_LINES.items() if c in ("REVENUE", "EXPENSE")}
+    wanted = {k for k, x in REPORT_LINES.items() if x.category in ("REVENUE", "EXPENSE")}
     if return_type == "WHITE":
         wanted -= {"BAD_DEBT_ALLOWANCE_REVERSAL", "BAD_DEBT_ALLOWANCE_INDIVIDUAL"}
     assert set(lines) == wanted

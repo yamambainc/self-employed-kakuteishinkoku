@@ -237,7 +237,8 @@ def search(ctx: Context, query: DocumentQuery, cursor: str | None, limit: int) -
     """取込元のファイルを除く証憑を、取引日の順に返す。"""
     c, d = ctx.connection, schema.document
     where: list[ColumnElement[bool]] = [
-        d.c.kind != "IMPORT_FILE",
+        # 取込元のファイルと、保存した帳簿は、それぞれの画面で示す
+        d.c.kind.not_in(("IMPORT_FILE", "GENERATED")),
         d.c.voided_at.is_not(None) if query.voided else d.c.voided_at.is_(None),
     ]
     if query.date_from:

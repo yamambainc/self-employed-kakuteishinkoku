@@ -7,15 +7,12 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
 
-from books.domain.report_lines import REPORT_LINES
+from closing_contract import REPORT_LINES
 
-# 白色の書類に無い行を、入れる行
-WHITE_DESTINATIONS: Final[Mapping[str, str]] = {
-    "BAD_DEBT_ALLOWANCE_REVERSAL": "OTHER_INCOME",
-    "BAD_DEBT_ALLOWANCE_INDIVIDUAL": "EXPENSE_EXTRA",
-}
-# 白色では使えず、行き先も無い行
-WHITE_UNUSABLE: Final = ("BAD_DEBT_ALLOWANCE_COLLECTIVE", "FAMILY_EMPLOYEE_SALARIES")
+# 白色では使えず、行き先も無い行。金額があれば、締めの前の検査で示す
+WHITE_UNUSABLE: Final = tuple(
+    code for code, line in REPORT_LINES.items() if line.is_blue_only and not line.white_destination
+)
 
 
 @dataclass(frozen=True)
@@ -32,7 +29,7 @@ class Row:
 
 
 def _lines(*codes: str) -> list[Row]:
-    return [Row(c, REPORT_LINES[c][1]) for c in codes]
+    return [Row(c, REPORT_LINES[c].name) for c in codes]
 
 
 def _plus(*codes: str) -> tuple[tuple[str, int], ...]:
@@ -114,13 +111,6 @@ LAYOUTS: Final[Mapping[str, tuple[Row, ...]]] = {
         Row("INCOME", "専従者控除前の所得金額", (("GROSS_PROFIT", 1), ("EXPENSES", -1))),
     ),
 }
-
-
-def destination(report_line: str, return_type: str) -> str:
-    """申告の種類の書類で、金額を入れる行。"""
-    if return_type == "WHITE":
-        return WHITE_DESTINATIONS.get(report_line, report_line)
-    return report_line
 
 
 def fill(

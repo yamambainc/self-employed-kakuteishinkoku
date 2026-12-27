@@ -4,12 +4,12 @@ from collections import defaultdict
 from datetime import date, timedelta
 from typing import Literal
 
+from closing_contract import Category, destination
 from service_platform.api import Output
 from service_platform.problems import not_found, unprocessable
 from sqlalchemy import select
 
 from books.domain import income_statement
-from books.domain.report_lines import Category
 from books.store import schema
 from books.usecase import balances, journal
 from books.usecase.balances import AccountInfo
@@ -198,7 +198,8 @@ def income_statement_of(
     by_line: dict[str, list[StatementAccount]] = defaultdict(list)
     for code, info in accounts.items():
         if any(amounts.get(code, ())):
-            line = income_statement.destination(info.report_line, return_type)
+            # 使えず行き先も無い行は、そのまま示す。貸借と合わせるため
+            line = destination(info.report_line, return_type) or info.report_line
             by_line[line].append(
                 StatementAccount(
                     account_code=code,
