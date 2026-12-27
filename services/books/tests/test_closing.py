@@ -487,7 +487,13 @@ def test_previous_year_and_allowance_come_first(ready: Api) -> None:
 def test_rent_suggestion_reflects_the_yearly_apportionment(ready: Api) -> None:
     path = f"{YEAR}/statement-details"
     ready.delete(f"{path}/{ready.get(path)['items'][0]['id']}")
-    ready.entry("owner_draw", "rent", 360000, "2026-12-31", kind="ADJUSTMENT")
+    credit = {"account_code": "rent", "tax_category_code": "purchase_taxable_standard"}
+    lines = [
+        {"side": "DEBIT", "account_code": "owner_draw", "amount": 360000},
+        {"side": "CREDIT", **credit, "amount": 360000},
+    ]
+    body = {"entry_date": "2026-12-31", "kind": "ADJUSTMENT", "lines": lines}
+    ready.post("/journal-entries", body)
     assert [x["amount"] for x in ready.get(path)["suggestions"]] == [240000]
 
 
