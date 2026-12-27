@@ -1,0 +1,6 @@
+dist
+src/api/books.d.ts
+src/api/books.openapi.json
+package-lock.json
+test-results
+playwright-report

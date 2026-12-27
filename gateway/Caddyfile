@@ -1,0 +1,71 @@
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+(problem) {
+	header Content-Type "application/problem+json"
+	respond `{"type":"/problems/{args[2]}","title":"{args[3]}","status":{args[0]},"code":"{args[1]}","errors":[]}` {args[0]}
+}
+
+http://:{$GATEWAY_PORT:8080} {
+	bind {$GATEWAY_BIND:0.0.0.0}
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+	}
+
+	# 書いた順に評価させる。handle だけだと、パスを持つものが接続元の検査より先になる
+	route {
+		@foreign_host {
+			not header Host localhost:{$GATEWAY_PORT:8080}
+			not header Host 127.0.0.1:{$GATEWAY_PORT:8080}
+		}
+		handle @foreign_host {
+			import problem 403 origin_not_allowed origin-not-allowed "この接続元からは使えません"
+		}
+
+		@foreign_origin {
+			not method GET HEAD OPTIONS
+			header Origin *
+			not header Origin http://localhost:{$GATEWAY_PORT:8080}
+			not header Origin http://127.0.0.1:{$GATEWAY_PORT:8080}
+		}
+		handle @foreign_origin {
+			import problem 403 origin_not_allowed origin-not-allowed "この接続元からは使えません"
+		}
+
+		handle /api/books/* {
+			reverse_proxy {$BOOKS_UPSTREAM:books:8000}
+		}
+
+		handle /api/filing/* {
+			reverse_proxy {$FILING_UPSTREAM:filing:8000}
+		}
+
+		handle /api/* {
+			import problem 404 not_found not-found "見つかりません"
+		}
+
+		handle {
+			root * {$WEB_ROOT:/srv/web}
+			header {
+				Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; frame-src 'self' blob:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+				Cache-Control "no-cache"
+			}
+			@assets path /assets/*
+			header @assets Cache-Control "public, max-age=31536000, immutable"
+			try_files {path} /index.html
+			file_server
+		}
+	}
+
+	handle_errors {
+		@upstream expression `{err.status_code} in [502, 503, 504]`
+		handle @upstream {
+			import problem 502 service_unavailable service-unavailable "サービスに接続できません"
+		}
+	}
+}
