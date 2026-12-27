@@ -4,3 +4,5 @@ src/api/books.openapi.json
 package-lock.json
 test-results
 playwright-report
+src/api/filing.d.ts
+src/api/filing.openapi.json
