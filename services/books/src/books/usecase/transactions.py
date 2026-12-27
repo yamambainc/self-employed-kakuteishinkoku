@@ -301,7 +301,8 @@ def post(ctx: Context, transaction_id: str, data: PostingInput) -> PostingResult
     else:
         entry_id = str(data.existing_entry_id)
         entry = journal.get_entry(ctx, entry_id)
-        if entry.transactions or not entry.is_changeable:
+        # 固定資産の売却など、ほかの機能が作った仕訳にも対応させられる
+        if entry.transactions or entry.reversed_by or entry.kind != "NORMAL":
             raise conflict("already_posted", "この仕訳は、取引に対応させられません")
         journal.open_year(ctx, entry.entry_date)
         check_entry_year(transaction, entry.entry_date)

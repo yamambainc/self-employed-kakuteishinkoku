@@ -26,6 +26,11 @@ def create_year(
     return commands.post(idempotency_key, body, lambda ctx: years.create_year(ctx, body))
 
 
+@router.patch("/fiscal-years/{year}", operation_id="updateFiscalYear", summary="廃業した日の変更")
+def update_year(year: Year, body: years.YearPatch, commands: CommandsDep) -> years.FiscalYear:
+    return commands.write(lambda ctx: years.update_year(ctx, year, body))
+
+
 @router.get(
     "/fiscal-years/{year}/settings", operation_id="getFiscalYearSettings", summary="設定の取得"
 )

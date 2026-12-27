@@ -10,12 +10,17 @@ from service_platform.sheets import Cell, Column, Section, Sheet
 from sqlalchemy import func, select
 
 from books.store import schema
-from books.usecase import balances, journal, masters, reports
+from books.usecase import assets, balances, journal, masters, reports
 from books.usecase.context import Context
 from books.usecase.years import get_year
 
-LedgerName = Literal["journal", "ledger", "receivable-ledger"]
+LedgerName = Literal["journal", "ledger", "receivable-ledger", "fixed-asset-register"]
 
+DISPOSALS: Final[Mapping[str, str]] = {
+    "RETIRED": "除却",
+    "SOLD": "売却",
+    "PRIVATE_USE": "家事への転用",
+}
 KINDS: Final[Mapping[str, str]] = {
     "OPENING": "期首残高",
     "NORMAL": "",
@@ -199,6 +204,71 @@ def _receivable(ctx: Context, year: int) -> list[Section]:
     ]
 
 
+def _assets(ctx: Context, year: int) -> list[Section]:
+    """資産ごとの、取得からその年分までの、計上済みの償却。"""
+    sections = []
+    for asset in assets.list_assets(ctx).items:
+        if asset.service_started_on.year > year and asset.acquired_on.year > year:
+            continue
+        cost = asset.acquisition_amount
+        disposal = asset.disposal
+        start = asset.opening_book_amount
+        if start is None:
+            start = cost - asset.private_use_reduction_amount
+        life = f"{asset.useful_life_years} 年" if asset.useful_life_years else None
+        rows: list[list[Cell]] = [
+            [
+                asset.service_started_on.isoformat(),
+                "期首から引き継ぎ" if asset.opening_year else "使用の開始",
+                assets.TREATMENT_NAMES[asset.treatment],
+                life,
+                cost,
+                None,
+                None,
+                None,
+                start,
+                asset.acquisition_entry.entry_no if asset.acquisition_entry else None,
+            ]
+        ]
+        for h in asset.history:
+            if h.year > year:
+                continue
+            rows.append(
+                [
+                    f"{h.year} 年分",
+                    f"償却 {h.months} か月",
+                    None,
+                    None,
+                    None,
+                    h.depreciation_amount,
+                    f"{h.business_num}/{h.business_den}",
+                    h.expense_amount,
+                    h.closing_book_amount,
+                    h.entry.entry_no if h.entry else None,
+                ]
+            )
+        if disposal and disposal.disposed_on.year <= year:
+            rows.append(
+                [
+                    disposal.disposed_on.isoformat(),
+                    DISPOSALS[disposal.kind],
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    # 一括償却資産は、手放した後も償却を続ける
+                    None if asset.treatment == "LUMP_SUM_3Y" else 0,
+                    disposal.entries[0].entry_no if disposal.entries else None,
+                ]
+            )
+        sections.append(
+            Section(f"{asset.name}（{asset.account_name}、数量 {asset.quantity}）", rows)
+        )
+    return sections
+
+
 def _first_day(ctx: Context, year: int) -> str:
     start: date = get_year(ctx, year).book_start_date
     return start.isoformat()
@@ -264,5 +334,22 @@ _BOOKS: Final[
         ),
         _receivable,
         "取引先",
+    ),
+    "fixed-asset-register": (
+        "固定資産台帳",
+        (
+            Column("日付、年分", 10),
+            Column("内容", 12),
+            Column("処理", 14),
+            Column("耐用年数", 7),
+            Column("取得価額", 10, is_amount=True),
+            Column("償却費", 10, is_amount=True),
+            Column("事業の割合", 8),
+            Column("必要経費", 10, is_amount=True),
+            Column("未償却残高", 10, is_amount=True),
+            _ENTRY,
+        ),
+        _assets,
+        "資産",
     ),
 }

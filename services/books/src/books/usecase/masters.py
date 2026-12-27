@@ -29,11 +29,15 @@ def load_initial_chart(ctx: Context) -> None:
         if t.code not in known:
             c.execute(schema.tax_category.insert().values(**t._asdict(), sort_order=i))
     known = set(c.execute(select(schema.account.c.code)).scalars())
+    names = set(c.execute(select(schema.account.c.name)).scalars())
     for i, a in enumerate(ACCOUNTS):
         if a.code not in known:
+            # 後の版で足した科目と同じ名前を、利用者が先に使っていることがある
+            name = f"{a.name}（初期の科目）" if a.name in names else a.name
+            values = {**a._asdict(), "name": name}
             c.execute(
                 schema.account.insert().values(
-                    **a._asdict(), category=a.category, is_active=1, sort_order=(i + 1) * 10
+                    **values, category=a.category, is_active=1, sort_order=(i + 1) * 10
                 )
             )
 
@@ -561,7 +565,12 @@ def _rule_values(ctx: Context, rule: PostingRuleInput) -> dict[str, Any]:
 
 
 ReadOnlyRole = Literal[
-    "RECEIVABLE", "OWNER_DRAW", "OWNER_DRAW_WITHHOLDING", "OWNER_CONTRIBUTION", "CAPITAL"
+    "RECEIVABLE",
+    "OWNER_DRAW",
+    "OWNER_DRAW_WITHHOLDING",
+    "OWNER_CONTRIBUTION",
+    "CAPITAL",
+    "DEPRECIATION",
 ]
 
 

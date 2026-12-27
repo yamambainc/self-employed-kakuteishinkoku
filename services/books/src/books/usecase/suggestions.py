@@ -8,7 +8,15 @@ from sqlalchemy import exists, func, select
 
 from books.domain.names import normalize_or_none
 from books.store import schema
-from books.usecase import documents, journal, liabilities, masters, settlements, transactions
+from books.usecase import (
+    apportionment,
+    documents,
+    journal,
+    liabilities,
+    masters,
+    settlements,
+    transactions,
+)
 from books.usecase.context import Context
 
 Reason = Literal["TRANSFER", "SETTLEMENT", "PAYMENT", "RULE", "DOCUMENT", "HISTORY"]
@@ -63,7 +71,7 @@ def suggest(ctx: Context, transaction_id: str) -> SuggestionList:
         suggestions=[
             *_transfers(ctx, transaction),
             *_settlements(ctx, transaction),
-            *(_payment(transaction, x) for x in payables),
+            *(_payment(ctx, transaction, x) for x in payables),
             *_rules(ctx, transaction),
             *_documents(ctx, transaction),
             *_history(ctx, transaction),
@@ -72,25 +80,38 @@ def suggest(ctx: Context, transaction_id: str) -> SuggestionList:
 
 
 def _lines(
+    ctx: Context,
     transaction: transactions.Transaction,
     account_code: str,
     partner_id: str | None = None,
     tax_category_code: str | None = None,
 ) -> list[SuggestedLine]:
-    """口座の行と、相手の科目 1 行の仕訳。借方を先に置く。"""
+    """口座の行と、相手の科目の仕訳。支払いのときに按分する科目では、家事の分を分ける。"""
     base = transaction.ledger_lines[0]
     side: journal.Side = "CREDIT" if base.direction == "IN" else "DEBIT"
-    other = SuggestedLine(
-        side=side,
-        account_code=account_code,
-        amount=base.amount,
-        partner_id=partner_id,
-        tax_category_code=tax_category_code,
+    rule = apportionment.find(
+        apportionment.list_rules(ctx).items, "ENTRY", account_code, partner_id, base.line_date
     )
+    business = apportionment.business_part(base.amount, rule) if rule else base.amount
+    others = [
+        SuggestedLine(
+            side=side,
+            account_code=account_code,
+            amount=business,
+            partner_id=partner_id,
+            tax_category_code=tax_category_code,
+        ),
+        SuggestedLine(
+            side=side,
+            account_code=masters.role_account(ctx, "OWNER_DRAW").code,
+            amount=base.amount - business,
+        ),
+    ]
+    others = [x for x in others if x.amount]
     ledger = SuggestedLine(
         side=journal.OPPOSITE[side], account_code=base.account_code, amount=base.amount
     )
-    return [other, ledger] if side == "DEBIT" else [ledger, other]
+    return [*others, ledger] if side == "DEBIT" else [ledger, *others]
 
 
 def _transfers(ctx: Context, transaction: transactions.Transaction) -> list[Suggestion]:
@@ -167,9 +188,9 @@ def _payables(
 
 
 def _payment(
-    transaction: transactions.Transaction, payable: liabilities.OpenLiability
+    ctx: Context, transaction: transactions.Transaction, payable: liabilities.OpenLiability
 ) -> Suggestion:
-    lines = _lines(transaction, payable.account_code, payable.partner_id)
+    lines = _lines(ctx, transaction, payable.account_code, payable.partner_id)
     return Suggestion(
         reason="PAYMENT",
         title=f"{payable.account_name}の支払い",
@@ -218,7 +239,7 @@ def _rules(ctx: Context, transaction: transactions.Transaction) -> list[Suggesti
             reason_detail=f"ルール「{r.name}」に一致",
             description=r.description,
             partner_id=r.partner_id,
-            lines=_lines(transaction, r.account_code, r.partner_id, r.tax_category_code),
+            lines=_lines(ctx, transaction, r.account_code, r.partner_id, r.tax_category_code),
         )
         for r in matching_rules(ctx, transaction)
         if r.account_code in accounts
@@ -251,7 +272,7 @@ def _documents(ctx: Context, transaction: transactions.Transaction) -> list[Sugg
             title=r.account_name or r.partner_name,
             reason_detail=f"{r.partner_name}の証憑「{r.file_name}」と、金額と日付が一致",
             partner_id=r.counterparty,
-            lines=_lines(transaction, r.code, r.counterparty) if r.code else [],
+            lines=_lines(ctx, transaction, r.code, r.counterparty) if r.code else [],
             document_ids=[r.id],
         )
         for r in rows
@@ -290,7 +311,9 @@ def _history(ctx: Context, transaction: transactions.Transaction) -> list[Sugges
             reason_detail=f"{entry.entry_date} の仕訳 {entry.entry_no} と同じ相手",
             description=entry.description,
             partner_id=line.partner_id,
-            lines=_lines(transaction, line.account_code, line.partner_id, line.tax_category_code),
+            lines=_lines(
+                ctx, transaction, line.account_code, line.partner_id, line.tax_category_code
+            ),
         )
     ]
 
@@ -339,7 +362,7 @@ def auto_post(ctx: Context, transaction_id: str) -> bool:
 def _post_by_rule(
     ctx: Context, transaction: transactions.Transaction, rule: masters.PostingRule
 ) -> str:
-    lines = _lines(transaction, rule.account_code, rule.partner_id, rule.tax_category_code)
+    lines = _lines(ctx, transaction, rule.account_code, rule.partner_id, rule.tax_category_code)
     return journal.post(
         Context(ctx.connection, f"rule:{rule.id}"),
         journal.EntryContent(

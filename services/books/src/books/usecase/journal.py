@@ -22,6 +22,10 @@ from books.usecase.years import year_closed
 Side = Literal["DEBIT", "CREDIT"]
 InvoiceStatus = Literal["QUALIFIED", "LEDGER_ONLY", "TRANSITIONAL", "NONE"]
 EntryKind = Literal["OPENING", "NORMAL", "ADJUSTMENT", "REVERSAL"]
+AdjustmentType = Literal["DEPRECIATION", "APPORTIONMENT", "CONSUMPTION_TAX"]
+ManagerKind = Literal[
+    "OPENING", "INVOICE", "SETTLEMENT", "ASSET", "DISPOSAL", "DEPRECIATION", "APPORTIONMENT"
+]
 
 OPPOSITE: Mapping[str, Side] = {"DEBIT": "CREDIT", "CREDIT": "DEBIT"}
 # 白色の年に使えない行
@@ -36,6 +40,22 @@ _MANAGERS = {
     "SETTLEMENT": (
         "消込から作った仕訳です。売掛金の画面で、消込を取り消してください",
         "/settlements/{}/void",
+    ),
+    "ASSET": (
+        "固定資産の登録で作った仕訳です。固定資産の画面で直してください",
+        "/fixed-assets/{}",
+    ),
+    "DISPOSAL": (
+        "除却や売却で作った仕訳です。固定資産の画面で、除却や売却を取り消してください",
+        "/fixed-assets/{}/disposal/void",
+    ),
+    "DEPRECIATION": (
+        "減価償却から作った仕訳です。固定資産を直すと、作り直せます",
+        "/fiscal-years/{}/adjustments/depreciation",
+    ),
+    "APPORTIONMENT": (
+        "家事按分から作った仕訳です。按分の割合を直すと、作り直せます",
+        "/fiscal-years/{}/adjustments/apportionment",
     ),
 }
 RETURNED = {
@@ -107,8 +127,8 @@ class EntryRef(Output):
 class EntryManager(Output):
     """仕訳を作った機能。直すときは、その機能で直す。"""
 
-    kind: Literal["OPENING", "INVOICE", "SETTLEMENT"]
-    # 請求、消込の ID。期首残高では年分
+    kind: ManagerKind
+    # 請求、消込、固定資産の ID。期首残高と決算の仕訳では年分
     id: str
 
 
@@ -172,6 +192,7 @@ def post(
     kind: Literal["OPENING", "NORMAL", "ADJUSTMENT"],
     corrects: str | None = None,
     reason: str | None = None,
+    adjustment_type: AdjustmentType | None = None,
 ) -> str:
     """検査して仕訳を確定し、ID を返す。"""
     lines = _complete(ctx, data, with_tax=kind != "OPENING")
@@ -184,6 +205,8 @@ def post(
         lines=lines,
         corrects_entry_id=corrects,
         reason=reason,
+        adjustment_type=adjustment_type,
+        target_year=data.entry_date.year if adjustment_type else None,
     )
     link_documents(ctx, entry_id, data.document_ids)
     return entry_id
@@ -589,17 +612,31 @@ def _managers(ctx: Context, entries: Mapping[str, Row[Any]]) -> dict[str, EntryM
         for r in entries.values()
         if r.kind == "OPENING"
     }
-    kinds: tuple[tuple[Literal["INVOICE", "SETTLEMENT"], Any], ...] = (
-        ("INVOICE", schema.invoice),
-        ("SETTLEMENT", schema.settlement),
+    for row in entries.values():
+        if row.adjustment_type in ("DEPRECIATION", "APPORTIONMENT"):
+            found[row.id] = EntryManager(kind=row.adjustment_type, id=str(row.target_year))
+    a, d, x = schema.fixed_asset, schema.fixed_asset_disposal, schema.fixed_asset_disposal_entry
+    v, s = schema.invoice, schema.settlement
+    ids = list(entries)
+    queries: tuple[tuple[ManagerKind, Any], ...] = (
+        ("INVOICE", select(v.c.journal_entry_id, v.c.id).where(v.c.journal_entry_id.in_(ids))),
+        ("SETTLEMENT", select(s.c.journal_entry_id, s.c.id).where(s.c.journal_entry_id.in_(ids))),
+        (
+            "ASSET",
+            select(a.c.acquisition_entry_id, a.c.id).where(
+                a.c.acquisition_entry_id.in_(ids), a.c.is_converted == 1
+            ),
+        ),
+        (
+            "DISPOSAL",
+            select(x.c.journal_entry_id, d.c.asset_id)
+            .join(d, d.c.id == x.c.disposal_id)
+            .where(x.c.journal_entry_id.in_(ids)),
+        ),
     )
-    for kind, table in kinds:
-        for r in ctx.connection.execute(
-            select(table.c.id, table.c.journal_entry_id).where(
-                table.c.journal_entry_id.in_(list(entries))
-            )
-        ):
-            found[r.journal_entry_id] = EntryManager(kind=kind, id=r.id)
+    for kind, query in queries:
+        for entry_id, owner in ctx.connection.execute(query):
+            found[entry_id] = EntryManager(kind=kind, id=owner)
     return found
 
 

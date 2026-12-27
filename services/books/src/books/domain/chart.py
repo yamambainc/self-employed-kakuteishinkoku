@@ -106,6 +106,7 @@ ACCOUNTS: Final = (
     Account("books", "新聞図書費", "EXPENSE_EXTRA", STANDARD),
     Account("fees", "支払手数料", "EXPENSE_EXTRA", STANDARD),
     Account("miscellaneous", "雑費", "MISCELLANEOUS", STANDARD),
+    Account("asset_retirement_loss", "固定資産除却損", "EXPENSE_EXTRA", PURCHASE_OUT),
     Account(
         "allowance_individual",
         "貸倒引当金繰入（個別評価）",

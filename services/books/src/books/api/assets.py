@@ -1,0 +1,133 @@
+from datetime import date
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Query
+
+from books.api.deps import CommandsDep, DryRun, IdempotencyKey, ReadContext, Year
+from books.usecase import assets
+from books.usecase.values import MAX_AMOUNT
+
+router = APIRouter(tags=["固定資産"])
+
+
+@router.get("/fixed-assets", operation_id="listFixedAssets", summary="固定資産の一覧")
+def list_assets(ctx: ReadContext) -> assets.AssetList:
+    return assets.list_assets(ctx)
+
+
+@router.get(
+    "/fixed-assets/options", operation_id="listTreatments", summary="選べる償却の処理と、その理由"
+)
+def options(
+    ctx: ReadContext,
+    asset_class: assets.AssetClassName,
+    acquired_on: date,
+    service_started_on: date,
+    acquisition_amount: Annotated[int, Query(gt=0, le=MAX_AMOUNT)],
+    is_rental: bool = False,
+    is_short_lived: bool = False,
+    asset_id: str | None = None,
+) -> assets.OptionList:
+    return assets.options(
+        ctx,
+        asset_class=asset_class,
+        acquired_on=acquired_on,
+        service_started_on=service_started_on,
+        acquisition_amount=acquisition_amount,
+        is_rental=is_rental,
+        is_short_lived=is_short_lived,
+        asset_id=asset_id,
+    )
+
+
+@router.get(
+    "/fixed-assets/unregistered",
+    operation_id="listUnregisteredAssets",
+    summary="台帳に無い、固定資産の取得",
+)
+def unregistered(ctx: ReadContext) -> assets.UnregisteredList:
+    return assets.unregistered(ctx)
+
+
+@router.post(
+    "/fixed-assets",
+    operation_id="createFixedAsset",
+    summary="固定資産の登録",
+    status_code=201,
+    response_model=assets.FixedAsset,
+)
+def create(body: assets.AssetInput, commands: CommandsDep, idempotency_key: IdempotencyKey) -> Any:
+    return commands.post(idempotency_key, body, lambda ctx: assets.create_asset(ctx, body))
+
+
+@router.post(
+    "/fixed-assets/schedule",
+    operation_id="previewFixedAsset",
+    summary="登録する前の、償却の予定",
+)
+def preview(body: assets.AssetInput, commands: CommandsDep) -> assets.Schedule:
+    return commands.rehearse(lambda ctx: assets.preview(ctx, body))
+
+
+@router.get("/fixed-assets/{asset_id}", operation_id="getFixedAsset", summary="固定資産の取得")
+def get(asset_id: str, ctx: ReadContext) -> assets.FixedAsset:
+    return assets.get_asset(ctx, asset_id)
+
+
+@router.put("/fixed-assets/{asset_id}", operation_id="updateFixedAsset", summary="固定資産の変更")
+def update(asset_id: str, body: assets.AssetInput, commands: CommandsDep) -> assets.FixedAsset:
+    return commands.write(lambda ctx: assets.update_asset(ctx, asset_id, body))
+
+
+@router.post(
+    "/fixed-assets/{asset_id}/void",
+    operation_id="voidFixedAsset",
+    summary="誤って登録した固定資産の取り消し",
+    response_model=assets.FixedAsset,
+)
+def void(
+    asset_id: str, body: assets.VoidInput, commands: CommandsDep, idempotency_key: IdempotencyKey
+) -> Any:
+    return commands.post(
+        idempotency_key, body, lambda ctx: assets.void_asset(ctx, asset_id, body), status=200
+    )
+
+
+@router.post(
+    "/fixed-assets/{asset_id}/disposal",
+    operation_id="disposeFixedAsset",
+    summary="除却、売却、家事への転用",
+    status_code=201,
+    response_model=assets.FixedAsset,
+)
+def dispose(
+    asset_id: str,
+    body: assets.DisposalInput,
+    commands: CommandsDep,
+    idempotency_key: IdempotencyKey,
+    dry_run: DryRun = False,
+) -> Any:
+    return commands.post(
+        idempotency_key, body, lambda ctx: assets.dispose(ctx, asset_id, body), dry_run=dry_run
+    )
+
+
+@router.post(
+    "/fixed-assets/{asset_id}/disposal/void",
+    operation_id="voidFixedAssetDisposal",
+    summary="除却、売却、家事への転用の取り消し",
+    response_model=assets.FixedAsset,
+)
+def void_disposal(
+    asset_id: str, body: assets.VoidInput, commands: CommandsDep, idempotency_key: IdempotencyKey
+) -> Any:
+    return commands.post(
+        idempotency_key, body, lambda ctx: assets.void_disposal(ctx, asset_id, body), status=200
+    )
+
+
+@router.get(
+    "/fiscal-years/{year}/depreciation", operation_id="getDepreciation", summary="償却の計算結果"
+)
+def depreciation(year: Year, ctx: ReadContext) -> assets.DepreciationReport:
+    return assets.report(ctx, year)
