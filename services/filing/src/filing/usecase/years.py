@@ -1,7 +1,7 @@
 """申告の年分、設定、所得の種類。"""
 
 import json
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field
 from service_platform.api import Input, Output
@@ -29,18 +29,6 @@ IncomeKind = Literal[
     "LISTED_DIVIDEND",
     "FUTURES",
 ]
-# 新しい年分に写す申告情報。金額は写さない
-_COPIED = {
-    "TAXPAYER": (),
-    "BUSINESS": ("special_circumstances",),
-    "FAMILY": (
-        "income_amount",
-        "worked_months",
-        "salary_amount",
-        "bonus_amount",
-        "withheld_amount",
-    ),
-}
 
 
 class YearSettings(Input):
@@ -125,14 +113,27 @@ def create_year(ctx: Context, data: YearInput) -> FilingYear:
     return get_year(ctx, data.year)
 
 
+def _copied(kind: str, content: dict[str, Any]) -> dict[str, Any] | None:
+    """新しい年分に写す、変わりにくい情報。金額は写さない。"""
+    match kind:
+        case "TAXPAYER":
+            return content
+        case "BUSINESS":
+            left = {"special_circumstances", "revenue_two_years_ago_amount"}
+            return {k: v for k, v in content.items() if k not in left}
+        case "FAMILY":
+            kept = {"type", "name", "name_kana", "relation", "relation_name", "birth_date"}
+            return {k: v for k, v in content.items() if k in kept}
+        case _:
+            return None
+
+
 def _copy_inputs(ctx: Context, last: int, year: int) -> None:
     i = schema.filing_input
-    for row in ctx.connection.execute(
-        select(i).where(i.c.year == last, i.c.type.in_(list(_COPIED))).order_by(i.c.id)
-    ).all():
-        content = json.loads(row.content_json)
-        for name in _COPIED[row.type]:
-            content.pop(name, None)
+    for row in ctx.connection.execute(select(i).where(i.c.year == last).order_by(i.c.id)).all():
+        content = _copied(row.type, json.loads(row.content_json))
+        if content is None:
+            continue
         ctx.connection.execute(
             i.insert().values(
                 id=new_id(),

@@ -93,3 +93,27 @@ def api(empty: Api) -> Api:
     """2026 年分を作った状態。"""
     empty.post("/filing-years", {"year": 2026})
     return empty
+
+
+TAXPAYER = {
+    "type": "TAXPAYER",
+    "name": "架空 太郎",
+    "name_kana": "カクウ タロウ",
+    "postal_code": "100-0000",
+    "address": "東京都千代田区架空町1-2-3",
+    "birth_date": "1990-01-01",
+    "tax_office": "麹町",
+}
+INPUTS = "/filing-years/2026/filing-inputs"
+
+
+@pytest.fixture
+def filled(api: Api, books: BooksApi) -> Api:
+    """締めた決算を取り込み、申告する人を登録し、確認に答えた状態。"""
+    books.answer_all()
+    books.close()
+    api.import_closing()
+    api.post(INPUTS, TAXPAYER)
+    for code in ("UNSUPPORTED_INCOME", "UNSUPPORTED_TAX_CREDIT"):
+        api.post("/filing-years/2026/confirmations", {"code": code, "answer": "NONE"})
+    return api

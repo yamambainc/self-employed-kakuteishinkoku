@@ -109,6 +109,180 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/filing/v1/filing-years/{year}/filing-inputs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 申告情報の一覧 */
+        get: operations["listFilingInputs"];
+        put?: never;
+        /** 申告情報の登録 */
+        post: operations["createFilingInput"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/filing/v1/filing-years/{year}/filing-inputs/{input_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 申告情報の変更 */
+        put: operations["replaceFilingInput"];
+        post?: never;
+        /** 申告情報の取り消し */
+        delete: operations["deleteFilingInput"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/filing/v1/loss-carryovers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 繰越損失の一覧 */
+        get: operations["listLossCarryovers"];
+        put?: never;
+        /** 前年までの損失の登録 */
+        post: operations["createLossCarryover"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/filing/v1/loss-carryovers/{loss_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 繰越損失の取り消し */
+        delete: operations["voidLossCarryover"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/filing/v1/filing-years/{year}/calculation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 税額と根拠 */
+        get: operations["getCalculation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/filing/v1/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 証憑の一覧 */
+        get: operations["listDocuments"];
+        put?: never;
+        /** 証憑の登録。申告情報か繰越損失を指定すると、結び付けも行う */
+        post: operations["createDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/filing/v1/documents/{document_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** ファイルの取得 */
+        get: operations["getDocumentContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/filing/v1/documents/{document_id}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 申告情報か繰越損失への結び付け */
+        post: operations["linkDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/filing/v1/documents/{document_id}/links/{link_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 結び付けの取り消し */
+        delete: operations["unlinkDocument"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/filing/v1/documents/{document_id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 証憑を無効にする */
+        post: operations["voidDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/filing/v1/health": {
         parameters: {
             query?: never;
@@ -196,6 +370,119 @@ export interface components {
             /** Problems */
             problems: components["schemas"]["IntegrityProblem"][];
         };
+        /** Body_createDocument */
+        Body_createDocument: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /**
+             * Received As
+             * @enum {string}
+             */
+            received_as: "ELECTRONIC" | "PAPER_COPY";
+            /**
+             * Kind
+             * @default CERTIFICATE
+             * @enum {string}
+             */
+            kind: "CERTIFICATE" | "OTHER";
+            /** Filing Input Id */
+            filing_input_id?: string | null;
+            /** Loss Carryover Id */
+            loss_carryover_id?: string | null;
+        };
+        /** BusinessInput */
+        BusinessInput: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "BUSINESS";
+            /**
+             * Trade Name
+             * @default
+             */
+            trade_name: string;
+            /**
+             * Trade Name Kana
+             * @default
+             */
+            trade_name_kana: string;
+            /**
+             * Business Type
+             * @default
+             */
+            business_type: string;
+            /** Office Address */
+            office_address?: string | null;
+            /** Office Phone */
+            office_phone?: string | null;
+            /**
+             * Association
+             * @default
+             */
+            association: string;
+            /**
+             * Accountant Name
+             * @default
+             */
+            accountant_name: string;
+            /**
+             * Special Circumstances
+             * @default
+             */
+            special_circumstances: string;
+            /** Revenue Two Years Ago Amount */
+            revenue_two_years_ago_amount?: number | null;
+        };
+        /** Calculation */
+        Calculation: {
+            closing: components["schemas"]["ImportedClosing"];
+            /** Input Hash */
+            input_hash: string;
+            /** Rows */
+            rows: components["schemas"]["CalculationRow"][];
+            /** Balance Amount */
+            balance_amount: number;
+            /** Blue Deduction Conditions */
+            blue_deduction_conditions: components["schemas"]["Premise"][];
+            /** Losses Carried Forward */
+            losses_carried_forward: components["schemas"]["LossLeft"][];
+            /** Filing Blocked */
+            filing_blocked: components["schemas"]["FilingNotice"][];
+            /** Confirmations */
+            confirmations: components["schemas"]["FilingNotice"][];
+        };
+        /** CalculationRow */
+        CalculationRow: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Amount */
+            amount: number;
+            /** Is Total */
+            is_total: boolean;
+            /** Is Detail */
+            is_detail: boolean;
+            /** Steps */
+            steps: components["schemas"]["CalculationStep"][];
+        };
+        /** CalculationStep */
+        CalculationStep: {
+            /** Formula */
+            formula: string;
+            /** Inputs */
+            inputs: {
+                [key: string]: number | string;
+            };
+            /** Result */
+            result: number;
+            /** Rules */
+            rules: components["schemas"]["RuleSource"][];
+        };
         /**
          * ClosingFigures
          * @description 取り込む前に比べる金額。
@@ -219,6 +506,22 @@ export interface components {
              */
             status: "NOT_IMPORTED" | "UP_TO_DATE" | "UP_TO_DATE_SAME_CONTENT" | "NEWER_AVAILABLE" | "WITHDRAWN" | "NOT_FOUND" | "TRIAL_CURRENT" | "TRIAL_OUTDATED" | "FINAL_AVAILABLE" | "UNKNOWN";
             available: components["schemas"]["Available"] | null;
+        };
+        /**
+         * ClosingWithholding
+         * @description 決算の、源泉徴収された支払者ごとの額。
+         */
+        ClosingWithholding: {
+            /** Partner Ref */
+            partner_ref: string;
+            /** Partner Name */
+            partner_name: string;
+            /** Revenue Amount */
+            revenue_amount: number;
+            /** Withheld Amount */
+            withheld_amount: number;
+            /** Unpaid Amount */
+            unpaid_amount: number;
         };
         /** Confirmation */
         Confirmation: {
@@ -251,6 +554,199 @@ export interface components {
         ConfirmationList: {
             /** Items */
             items: components["schemas"]["Confirmation"][];
+        };
+        /** DeductionInput */
+        DeductionInput: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "DEDUCTION";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "SOCIAL_INSURANCE" | "MUTUAL_AID" | "LIFE_NEW" | "LIFE_OLD" | "PENSION_NEW" | "PENSION_OLD" | "MEDICAL_CARE" | "EARTHQUAKE" | "OLD_LONG_TERM" | "DONATION" | "MEDICAL" | "CASUALTY" | "SINGLE_PARENT" | "WIDOW" | "WORKING_STUDENT" | "DISABLED";
+            /**
+             * Payee Name
+             * @default
+             */
+            payee_name: string;
+            /**
+             * Payee Address
+             * @default
+             */
+            payee_address: string;
+            /**
+             * Amount
+             * @default 0
+             */
+            amount: number;
+            /**
+             * Reimbursed Amount
+             * @default 0
+             */
+            reimbursed_amount: number;
+            /**
+             * Disaster Related Amount
+             * @default 0
+             */
+            disaster_related_amount: number;
+            /**
+             * Is Self Medication
+             * @default false
+             */
+            is_self_medication: boolean;
+            /** Donation Recipient */
+            donation_recipient?: ("HOMETOWN" | "COMMUNITY_CHEST" | "PREFECTURE" | "CITY" | "OTHER") | null;
+            /** Disability */
+            disability?: ("GENERAL" | "SPECIAL") | null;
+            /**
+             * Is Requirement Confirmed
+             * @default false
+             */
+            is_requirement_confirmed: boolean;
+        };
+        /**
+         * DisposalSuggestion
+         * @description 決算の固定資産の売却から作る、譲渡所得の案。
+         */
+        DisposalSuggestion: {
+            input: components["schemas"]["OtherIncomeInput"];
+            /** Changed Input Id */
+            changed_input_id: string | null;
+        };
+        /** Document */
+        Document: {
+            /** Id */
+            id: string;
+            /** File Name */
+            file_name: string;
+            /** Can Preview */
+            can_preview: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "CERTIFICATE" | "OTHER" | "GENERATED";
+            /**
+             * Received As
+             * @enum {string}
+             */
+            received_as: "ELECTRONIC" | "PAPER_COPY";
+            /** Media Type */
+            media_type: string;
+            /** Byte Size */
+            byte_size: number;
+            /** Created At */
+            created_at: string;
+            /** Voided At */
+            voided_at: string | null;
+            /** Links */
+            links: components["schemas"]["DocumentLink"][];
+        };
+        /** DocumentLink */
+        DocumentLink: {
+            /** Id */
+            id: string;
+            /** Filing Input Id */
+            filing_input_id: string | null;
+            /** Loss Carryover Id */
+            loss_carryover_id: string | null;
+        };
+        /** DocumentList */
+        DocumentList: {
+            /** Items */
+            items: components["schemas"]["Document"][];
+        };
+        /** DocumentRef */
+        DocumentRef: {
+            /** Id */
+            id: string;
+            /** File Name */
+            file_name: string;
+            /** Can Preview */
+            can_preview: boolean;
+        };
+        /**
+         * FamilyInput
+         * @description 生計を一にする配偶者と親族、事業専従者。
+         */
+        FamilyInput: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "FAMILY";
+            /** Name */
+            name: string;
+            /**
+             * Name Kana
+             * @default
+             */
+            name_kana: string;
+            /**
+             * Relation
+             * @enum {string}
+             */
+            relation: "SPOUSE" | "PARENT" | "OTHER";
+            /**
+             * Relation Name
+             * @default
+             */
+            relation_name: string;
+            /**
+             * Birth Date
+             * Format: date
+             */
+            birth_date: string;
+            /** Income Amount */
+            income_amount?: number | null;
+            /**
+             * Disability
+             * @default NONE
+             * @enum {string}
+             */
+            disability: "NONE" | "GENERAL" | "SPECIAL";
+            /**
+             * Lives Together
+             * @default true
+             */
+            lives_together: boolean;
+            /** Address */
+            address?: string | null;
+            /**
+             * Is Family Employee
+             * @default false
+             */
+            is_family_employee: boolean;
+            /**
+             * Worked Months
+             * @default 0
+             */
+            worked_months: number;
+            /**
+             * Salary Amount
+             * @default 0
+             */
+            salary_amount: number;
+            /**
+             * Bonus Amount
+             * @default 0
+             */
+            bonus_amount: number;
+            /**
+             * Withheld Amount
+             * @default 0
+             */
+            withheld_amount: number;
+        };
+        /** FilingNotice */
+        FilingNotice: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
         };
         /** FilingYear */
         FilingYear: {
@@ -340,12 +836,306 @@ export interface components {
             /** Trial Notes */
             trial_notes: string[];
         };
+        /** InputList */
+        InputList: {
+            /** Items */
+            items: components["schemas"]["RegisteredInput"][];
+            /** Suggestions */
+            suggestions: components["schemas"]["DisposalSuggestion"][];
+            /** Outdated Input Ids */
+            outdated_input_ids: string[];
+            /** Withholdings */
+            withholdings: components["schemas"]["ClosingWithholding"][];
+        };
         /** IntegrityProblem */
         IntegrityProblem: {
             /** Code */
             code: string;
             /** Count */
             count: number;
+        };
+        /**
+         * LinkInput
+         * @description 申告情報か繰越損失の、どちらか 1 つを指す。
+         */
+        LinkInput: {
+            /** Filing Input Id */
+            filing_input_id?: string | null;
+            /** Loss Carryover Id */
+            loss_carryover_id?: string | null;
+        };
+        /** LossInput */
+        LossInput: {
+            /** Origin Year */
+            origin_year: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "NET_LOSS" | "VARIABLE_INCOME" | "DISASTER_ASSET" | "CASUALTY_LOSS" | "LISTED_STOCK" | "FUTURES";
+            /**
+             * Origin Return Type
+             * @enum {string}
+             */
+            origin_return_type: "BLUE" | "WHITE";
+            /** Amount */
+            amount: number;
+        };
+        /** LossLeft */
+        LossLeft: {
+            /** Origin Year */
+            origin_year: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "NET_LOSS" | "VARIABLE_INCOME" | "DISASTER_ASSET" | "CASUALTY_LOSS" | "LISTED_STOCK" | "FUTURES";
+            /** Amount */
+            amount: number;
+        };
+        /** LossList */
+        LossList: {
+            /** Items */
+            items: components["schemas"]["RegisteredLoss"][];
+        };
+        /** OtherIncomeInput */
+        OtherIncomeInput: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "OTHER_INCOME";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "REAL_ESTATE" | "INTEREST" | "DIVIDEND" | "SALARY" | "PUBLIC_PENSION" | "MISC_BUSINESS" | "MISC_OTHER" | "TRANSFER" | "OCCASIONAL" | "GENERAL_STOCK" | "LISTED_STOCK" | "LISTED_DIVIDEND" | "FUTURES";
+            /**
+             * Payer Name
+             * @default
+             */
+            payer_name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Revenue Amount */
+            revenue_amount: number;
+            /**
+             * Expense Amount
+             * @default 0
+             */
+            expense_amount: number;
+            /**
+             * Withheld Amount
+             * @default 0
+             */
+            withheld_amount: number;
+            /**
+             * Unpaid Withheld Amount
+             * @default 0
+             */
+            unpaid_withheld_amount: number;
+            /** Term */
+            term?: ("SHORT" | "LONG") | null;
+            /** Dividend Credit */
+            dividend_credit?: ("STOCK" | "INVESTMENT_TRUST" | "NONE") | null;
+            /**
+             * Land Loan Interest Amount
+             * @default 0
+             */
+            land_loan_interest_amount: number;
+            /**
+             * Is Through Broker
+             * @default true
+             */
+            is_through_broker: boolean;
+            source_asset?: components["schemas"]["SourceAsset"] | null;
+        };
+        /**
+         * Premise
+         * @description 青色申告特別控除の上限額の条件。
+         */
+        Premise: {
+            /** Name */
+            name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "MET" | "MISSING" | "PREMISE";
+            /** Limit Amount */
+            limit_amount: number | null;
+        };
+        /** PrepaymentInput */
+        PrepaymentInput: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "PREPAYMENT";
+            /** Amount */
+            amount: number;
+        };
+        /** ReasonInput */
+        ReasonInput: {
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * RefundAccount
+         * @description 還付金の受取口座。
+         */
+        RefundAccount: {
+            /** Bank Name */
+            bank_name: string;
+            /**
+             * Branch Name
+             * @default
+             */
+            branch_name: string;
+            /**
+             * Account Type
+             * @enum {string}
+             */
+            account_type: "ORDINARY" | "CURRENT" | "TAX_RESERVE" | "SAVINGS";
+            /** Account Number */
+            account_number: string;
+        };
+        /** RegisteredInput */
+        RegisteredInput: {
+            /** Id */
+            id: string;
+            /** Input */
+            input: components["schemas"]["TaxpayerInput"] | components["schemas"]["BusinessInput"] | components["schemas"]["OtherIncomeInput"] | components["schemas"]["DeductionInput"] | components["schemas"]["FamilyInput"] | components["schemas"]["PrepaymentInput"] | components["schemas"]["UnpaidWithholdingInput"];
+            /** Documents */
+            documents: components["schemas"]["DocumentRef"][];
+        };
+        /** RegisteredLoss */
+        RegisteredLoss: {
+            /** Id */
+            id: string;
+            /** Origin Year */
+            origin_year: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "NET_LOSS" | "VARIABLE_INCOME" | "DISASTER_ASSET" | "CASUALTY_LOSS" | "LISTED_STOCK" | "FUTURES";
+            /**
+             * Origin Return Type
+             * @enum {string}
+             */
+            origin_return_type: "BLUE" | "WHITE";
+            /** Amount */
+            amount: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "CALCULATED" | "ENTERED";
+            /** Remaining Amount */
+            remaining_amount: number;
+            /** Last Year */
+            last_year: number;
+            /** Documents */
+            documents: components["schemas"]["DocumentRef"][];
+        };
+        /** RuleSource */
+        RuleSource: {
+            /** Code */
+            code: string;
+            /** Values */
+            values: {
+                [key: string]: number | string;
+            };
+            /** Valid From */
+            valid_from: string;
+            /** Valid To */
+            valid_to: string;
+            /** Source Title */
+            source_title: string;
+            /** Source Url */
+            source_url: string;
+        };
+        /**
+         * SourceAsset
+         * @description 譲渡所得のもとにした、決算の固定資産の売却。
+         */
+        SourceAsset: {
+            /** Name */
+            name: string;
+            /**
+             * Disposed On
+             * Format: date
+             */
+            disposed_on: string;
+            /** Proceeds Amount */
+            proceeds_amount: number;
+            /** Book Amount */
+            book_amount: number;
+            /** Expense Amount */
+            expense_amount: number;
+        };
+        /** TaxpayerInput */
+        TaxpayerInput: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "TAXPAYER";
+            /** Name */
+            name: string;
+            /** Name Kana */
+            name_kana: string;
+            /** Postal Code */
+            postal_code: string;
+            /** Address */
+            address: string;
+            /** January Address */
+            january_address?: string | null;
+            /**
+             * Birth Date
+             * Format: date
+             */
+            birth_date: string;
+            /**
+             * Occupation
+             * @default
+             */
+            occupation: string;
+            /** Phone */
+            phone?: string | null;
+            /** Tax Office */
+            tax_office: string;
+            refund_account?: components["schemas"]["RefundAccount"] | null;
+            /** Etax User Id */
+            etax_user_id?: string | null;
+            /** Resident Tax Collection */
+            resident_tax_collection?: ("WITHHELD" | "SELF") | null;
+            /**
+             * Has Other Prefecture Office
+             * @default false
+             */
+            has_other_prefecture_office: boolean;
+            /** Business Tax Exempt Amount */
+            business_tax_exempt_amount?: number | null;
+        };
+        /**
+         * UnpaidWithholdingInput
+         * @description 決算の後に入金があったときの、未納付の源泉徴収税額の修正。
+         */
+        UnpaidWithholdingInput: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "UNPAID_WITHHOLDING";
+            /** Partner Ref */
+            partner_ref: string;
+            /** Remaining Amount */
+            remaining_amount: number;
         };
         /** YearInput */
         YearInput: {
@@ -777,6 +1567,618 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImportResult"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    listFilingInputs: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InputList"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    createFilingInput: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-actor"?: string | null;
+            };
+            path: {
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxpayerInput"] | components["schemas"]["BusinessInput"] | components["schemas"]["OtherIncomeInput"] | components["schemas"]["DeductionInput"] | components["schemas"]["FamilyInput"] | components["schemas"]["PrepaymentInput"] | components["schemas"]["UnpaidWithholdingInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InputList"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    replaceFilingInput: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                year: number;
+                input_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxpayerInput"] | components["schemas"]["BusinessInput"] | components["schemas"]["OtherIncomeInput"] | components["schemas"]["DeductionInput"] | components["schemas"]["FamilyInput"] | components["schemas"]["PrepaymentInput"] | components["schemas"]["UnpaidWithholdingInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InputList"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    deleteFilingInput: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                year: number;
+                input_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InputList"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    listLossCarryovers: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LossList"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    createLossCarryover: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LossInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LossList"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    voidLossCarryover: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                loss_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LossList"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    getCalculation: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calculation"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    listDocuments: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentList"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    createDocument: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_createDocument"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    getDocumentContent: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    linkDocument: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-actor"?: string | null;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    unlinkDocument: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                document_id: string;
+                link_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    voidDocument: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-actor"?: string | null;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
                 };
             };
             /** @description 要る接続先が止まっている */
