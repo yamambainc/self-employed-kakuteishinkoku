@@ -21,6 +21,8 @@ export interface FieldSpec {
   placeholder?: string
   full?: boolean
   hint?: string
+  /** 番号や記号。全角で入力しても、半角にして送る。 */
+  isCode?: boolean
 }
 
 const toText = (value: Raw, type: FieldSpec['type']): string => {
@@ -30,7 +32,7 @@ const toText = (value: Raw, type: FieldSpec['type']): string => {
 }
 
 function toRaw(text: string, f: FieldSpec): Raw {
-  const plain = text.trim()
+  const plain = f.isCode ? text.normalize('NFKC').trim() : text.trim()
   if (f.type === 'check') return text === '1'
   if (plain === '') return f.nullable ? null : f.type === 'yen' || f.type === 'number' ? 0 : ''
   if (f.type === 'yen') return parseYen(plain)

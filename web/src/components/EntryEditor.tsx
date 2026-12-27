@@ -128,6 +128,10 @@ export function EntryEditor({ draft, onChange, error, fixedDate = false, prefix 
           </button>
         </div>
       </div>
+      <details className="sub sm">
+        <summary>借方と貸方の選び方</summary>
+        借方は、増えた資産と経費。貸方は、減った資産（お金の出どころ）と売上。経費を払ったときは、借方に経費、貸方に払った口座。売上が入ったときは、借方に入った口座、貸方に売上高。
+      </details>
       <p className={difference === 0 ? 'sub sm' : 'err'} aria-live="polite">
         借方 {yen(totals(draft.lines).debit)}　貸方 {yen(totals(draft.lines).credit)}　差額{' '}
         {yen(Math.abs(difference))}

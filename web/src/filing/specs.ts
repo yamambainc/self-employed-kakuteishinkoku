@@ -27,6 +27,7 @@ export const TAXPAYER: FieldSpec[] = [
   { name: 'name_kana', label: '氏名（カナ）', type: 'text', required: true },
   {
     name: 'postal_code',
+    isCode: true,
     label: '郵便番号',
     type: 'text',
     required: true,
@@ -51,6 +52,7 @@ export const TAXPAYER: FieldSpec[] = [
   { name: 'occupation', label: '職業', type: 'text' },
   {
     name: 'phone',
+    isCode: true,
     label: '電話番号',
     type: 'text',
     nullable: true,
@@ -58,6 +60,7 @@ export const TAXPAYER: FieldSpec[] = [
   },
   {
     name: 'etax_user_id',
+    isCode: true,
     label: '利用者識別番号（16 桁）',
     type: 'text',
     nullable: true,
@@ -73,16 +76,31 @@ export const TAXPAYER: FieldSpec[] = [
     nullable: true,
     when: isBank,
   },
-  { name: 'account_number', label: '口座番号', type: 'text', required: true, when: isBank },
+  {
+    name: 'account_number',
+    isCode: true,
+    label: '口座番号',
+    type: 'text',
+    required: true,
+    when: isBank,
+  },
   {
     name: 'postal_symbol',
+    isCode: true,
     label: '通帳の記号（5 桁）',
     type: 'text',
     required: true,
     nullable: true,
     when: isPostal,
   },
-  { name: 'account_number', label: '通帳の番号', type: 'text', required: true, when: isPostal },
+  {
+    name: 'account_number',
+    isCode: true,
+    label: '通帳の番号',
+    type: 'text',
+    required: true,
+    when: isPostal,
+  },
   {
     name: 'resident_tax_collection',
     label: '給与以外の所得の住民税の納め方（給与もある人だけ）',
@@ -118,7 +136,7 @@ export const BUSINESS: FieldSpec[] = [
     nullable: true,
     full: true,
   },
-  { name: 'office_phone', label: '事業所の電話番号', type: 'text', nullable: true },
+  { name: 'office_phone', isCode: true, label: '事業所の電話番号', type: 'text', nullable: true },
   { name: 'accountant_name', label: '依頼している税理士', type: 'text' },
   {
     name: 'revenue_two_years_ago_amount',

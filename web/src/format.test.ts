@@ -5,6 +5,7 @@ import {
   dateTime,
   dayInYear,
   monthEnd,
+  nextMonth,
   parseRatio,
   parseYen,
   percent,
@@ -42,6 +43,16 @@ test('帳票の日付は、その年の中にする', () => {
   const now = new Date('2026-12-31T15:30:00Z')
   expect(dayInYear(2026, now)).toBe('2026-12-31')
   expect(dayInYear(2027, now)).toBe('2027-01-01')
+})
+
+test.each([
+  ['2026-04-10', '2026-05-10'],
+  ['2026-12-25', '2027-01-25'],
+  ['2026-01-30', '2026-02-28'],
+  // 月の終わりは、次の月の終わりにする
+  ['2026-04-30', '2026-05-31'],
+])('次の月の同じ日 %s', (day, expected) => {
+  expect(nextMonth(day)).toBe(expected)
 })
 
 test('月の終わりの日', () => {

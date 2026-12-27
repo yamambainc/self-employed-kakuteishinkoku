@@ -10,7 +10,7 @@ from service_platform.api import Input, Output
 from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import conflict, not_found, unprocessable
-from sqlalchemy import Row, func, select
+from sqlalchemy import Row, case, func, select
 from taxrules import TaxYear, codes
 
 from books.store import schema
@@ -88,10 +88,13 @@ class DetailSuggestion(Output):
     """科目と取引先ごとの仕訳の合計から作った案。"""
 
     kind: Kind
-    partner_id: str
-    partner_name: str
+    # 取引先の無い仕訳では空
+    partner_id: str | None
+    partner_name: str | None
     account_code: str
     account_name: str
+    # 支払いの合計と、家事按分などを除いた額
+    gross_amount: int
     amount: int
 
 
@@ -362,17 +365,27 @@ def _by_partner(ctx: Context, year: int) -> dict[tuple[str, str], int]:
     }
 
 
-def _reductions(ctx: Context, year: int) -> dict[str, int]:
-    """科目ごとの、取引先の無い減額。年末の家事按分など。"""
-    x = schema.posted_line
-    amount = func.sum(x.c.signed_amount)
+def _payments(ctx: Context, year: int) -> dict[tuple[str, str | None], tuple[int, int]]:
+    """科目と取引先ごとの、支払った額と、年末の家事按分（負の額）。"""
+    x, a, e = schema.posted_line, schema.account, schema.journal_entry
+    # 按分を登録し直したときの反対仕訳は、もとの仕訳の種類で見分ける
+    original = e.alias()
+    kind = func.coalesce(e.c.adjustment_type, original.c.adjustment_type, "")
+    is_share = kind == "APPORTIONMENT"
     return {
-        r.account_code: r.amount
+        (r.account_code, r.partner_id): (r.paid, r.share)
         for r in ctx.connection.execute(
-            select(x.c.account_code, amount.label("amount"))
-            .where(x.c.year == year, x.c.partner_id.is_(None))
-            .group_by(x.c.account_code)
-            .having(amount < 0)
+            select(
+                x.c.account_code,
+                x.c.partner_id,
+                func.sum(case((is_share, 0), else_=x.c.signed_amount)).label("paid"),
+                func.sum(case((is_share, x.c.signed_amount), else_=0)).label("share"),
+            )
+            .join(a, a.c.code == x.c.account_code)
+            .join(e, e.c.id == x.c.entry_id)
+            .outerjoin(original, original.c.id == e.c.reverses_entry_id)
+            .where(x.c.year == year, a.c.category == "EXPENSE")
+            .group_by(x.c.account_code, x.c.partner_id)
         )
     }
 
@@ -386,24 +399,38 @@ def _suggestions(ctx: Context, year: int, items: list[Detail]) -> list[DetailSug
     accounts = balances.load_accounts(ctx)
     names = _partner_names(ctx)
     known = {(x.detail.kind, getattr(x.detail, "partner_id", None)) for x in items}
-    spent = _by_partner(ctx, year)
-    partners = Counter(code for code, _ in spent)
-    reductions = _reductions(ctx, year)
+    payments = _payments(ctx, year)
+    payees = Counter(code for (code, _), (paid, _) in payments.items() if paid > 0)
+    kinds: dict[str, Kind] = {"RENT": "RENT", "INTEREST": "INTEREST"}
     found = []
-    for (code, partner_id), total in sorted(spent.items(), key=lambda pair: (pair[0][0], -pair[1])):
-        # 取引先が 2 つ以上あると、どの分の減額か決められない
-        amount = total + (reductions.get(code, 0) if partners[code] == 1 else 0)
-        kinds: dict[str, Kind] = {"RENT": "RENT", "INTEREST": "INTEREST"}
+    for (code, partner_id), (paid, share) in sorted(
+        payments.items(), key=lambda x: (x[0][0], x[0][1] is None, -x[1][0])
+    ):
         kind = kinds.get(accounts[code].report_line)
-        if kind is None or amount <= 0 or (kind, partner_id) in known:
+        if kind is None or paid <= 0:
+            continue
+        amount = paid
+        if partner_id is not None:
+            amount += share
+        # 取引先の無い減額は、支払先が 2 つ以上あると、どの分か決められない
+        if payees[code] == 1:
+            other_paid, other_share = payments.get((code, None), (0, 0))
+            amount += other_share + min(other_paid, 0)
+        if partner_id is None:
+            # 仕訳に取引先の無い支払先の内訳を入れたら、案を出さない
+            is_done = any(k == kind and p and (code, p) not in payments for k, p in known)
+        else:
+            is_done = (kind, partner_id) in known
+        if is_done or amount <= 0:
             continue
         found.append(
             DetailSuggestion(
                 kind=kind,
                 partner_id=partner_id,
-                partner_name=names[partner_id],
+                partner_name=names[partner_id] if partner_id else None,
                 account_code=code,
                 account_name=accounts[code].name,
+                gross_amount=paid,
                 amount=amount,
             )
         )
