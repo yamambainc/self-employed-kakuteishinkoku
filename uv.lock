@@ -6,6 +6,7 @@ requires-python = "==3.14.*"
 members = [
     "arithmetic",
     "books",
+    "filing",
     "kakuteishinkoku",
     "service-platform",
     "taxrules",
@@ -280,6 +281,21 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/af/d7/01905eb5767d515e69ba920cb0d498ec5d7d496840b16a6a9619caa042a2/fastapi-0.168.5.tar.gz", hash = "sha256:7d3b4f4377ac398b9e5ccb4bce7aa51f59151b871c6589cb09d5f6ec13e49706", size = 574327, upload-time = "2026-12-25T15:27:15.002Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/53/a8/a3e5c64bf73a47ed5dcaebffa8f870e141cb764cc77315a99f88cf3e2962/fastapi-0.168.5-py3-none-any.whl", hash = "sha256:2abdef5085a70245d5e87ba742ef791abf14417879a9cd4471192712b967df64", size = 167103, upload-time = "2026-12-25T15:27:13.228Z" },
+]
+
+[[package]]
+name = "filing"
+version = "0.0.0"
+source = { editable = "services/filing" }
+dependencies = [
+    { name = "arithmetic" },
+    { name = "taxrules" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "arithmetic", editable = "packages/arithmetic" },
+    { name = "taxrules", editable = "packages/taxrules" },
 ]
 
 [[package]]
@@ -561,6 +577,7 @@ source = { virtual = "." }
 dev = [
     { name = "arithmetic" },
     { name = "books" },
+    { name = "filing" },
     { name = "httpx2" },
     { name = "hypothesis" },
     { name = "mypy" },
@@ -578,6 +595,7 @@ dev = [
 dev = [
     { name = "arithmetic", editable = "packages/arithmetic" },
     { name = "books", editable = "services/books" },
+    { name = "filing", editable = "services/filing" },
     { name = "httpx2" },
     { name = "hypothesis" },
     { name = "mypy" },

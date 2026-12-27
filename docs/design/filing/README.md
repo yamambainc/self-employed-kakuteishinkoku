@@ -38,6 +38,9 @@
 
 - [対応しない所得](../../requirements/README.md#対応しないこと)
 - 配当控除を除く税額控除
+- 外貨建ての証券投資信託の[配当控除](../../tax/other-income/aggregate.md#配当控除)
+- [国外に住む親族](../../tax/income-tax/personal-deductions.md#扶養控除)についての控除
+- [所得が高い人への追加の課税](../../tax/income-tax/calculation.md#税率)
 - 特定非常災害による繰越期間の延長
 - 純損失の繰戻しによる還付の請求
 

@@ -9,18 +9,20 @@ dependencies = []
 package = false
 
 [tool.uv.workspace]
-members = ["packages/arithmetic", "packages/taxrules", "packages/platform", "services/books"]
+members = ["packages/arithmetic", "packages/taxrules", "packages/platform", "services/books", "services/filing"]
 
 [tool.uv.sources]
 arithmetic = { workspace = true }
 taxrules = { workspace = true }
 service-platform = { workspace = true }
 books = { workspace = true }
+filing = { workspace = true }
 
 [dependency-groups]
 dev = [
   "arithmetic",
   "books",
+  "filing",
   "httpx2",
   "hypothesis",
   "mypy",
@@ -51,7 +53,7 @@ ban-relative-imports = "all"
 [tool.mypy]
 strict = true
 python_version = "3.14"
-packages = ["arithmetic", "taxrules", "service_platform", "books"]
+packages = ["arithmetic", "taxrules", "service_platform", "books", "filing"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]

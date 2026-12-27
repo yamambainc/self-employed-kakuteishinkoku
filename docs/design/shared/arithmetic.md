@@ -33,11 +33,16 @@
 | 一括償却資産の 1 年分 | `lump_sum_asset_ratio` | `FLOOR` |
 | 開業費の均等償却の 1 年分 | `deferred_asset_months` | `FLOOR` |
 | 家事用から転用した資産の減価の額 | `private_use_reduction` | `CEIL` |
+| 事業専従者控除の、所得を人数で割った額 | `family_employee_deduction` | `FLOOR` |
+| 寄附金控除の、所得の 40% | `donation_deduction` | `FLOOR` |
+| 医療費控除の、所得の 5% | `medical_expense_deduction` | `CEIL` |
+| 雑損控除の、所得の 10% | `casualty_loss_deduction` | `CEIL` |
 | 防衛特別所得税 | `defense_income_tax_rate` | `FLOOR` |
 
 - 配当控除は、率ごとの額を合計してから 1 回だけ丸める。
 - 一括償却資産は 3 年目に、開業費は 60 か月目を含む年に、残りの全額を必要経費にする。切り捨てた額が、どの年の必要経費にもならずに残ることを防ぐため。
 - 家事用から転用した資産の減価の額を切り上げるのは、減価の額が大きいほど、事業で償却できる額が小さくなるため。
+- 医療費控除と雑損控除で切り上げるのは、支払額や損失額から引く額であるため。
 - 防衛特別所得税は、同じ税額に掛ける[復興特別所得税](../../tax/income-tax/calculation.md#税額の計算)の処理に合わせる。
 
 ## 計算の根拠
