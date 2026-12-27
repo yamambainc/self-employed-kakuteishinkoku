@@ -19,7 +19,6 @@
 
 - 年分は `entry_date` から決める。
 - `kind` は `NORMAL` か `ADJUSTMENT` だけを受け付ける。
-- `tax_date` を省くと `entry_date` を使う。
 - `tax_amount` を省くと、税込の額から計算した値を入れる。
 - 税抜経理の年分では、`expand_tax: true` を付けると、税込の額から本体と消費税の行を作る。
 - 応答（201）は、`entry_no` と作られた行を含む仕訳とする。

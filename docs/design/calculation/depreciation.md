@@ -3,10 +3,7 @@
 固定資産ごとに、年分の償却費と必要経費を求める計算です。
 式と月数の決まりは[減価償却の計算方法](../../tax/depreciation/methods.md)、償却率は[償却率表](../../tax/depreciation/rates.md)に従います。
 
-## 入力と結果
-
-- 入力は、資産、事業で使う割合、除却または売却、前の年分の結果、税マスタとする。
-- 結果は、[`depreciation`](../data-model/fixed-assets.md#depreciation) の 1 行と、償却保証額などの途中の値とする。
+結果は、[`depreciation`](../data-model/fixed-assets.md#depreciation) の 1 行と、償却保証額などの途中の値とする。
 
 ## 手順
 
@@ -26,7 +23,6 @@
 
 ## 少額の資産の判定
 
-- 選べる処理の決まりは[固定資産](../data-model/fixed-assets.md#fixed_asset)に書く。
 - 特例の年間の限度額は、使い始めた年分の合計で判定する。
 - 限度額を超えたときは、登録順に外さず、どの資産を通常の償却にするかを利用者が選ぶ。
 

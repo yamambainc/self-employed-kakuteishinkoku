@@ -14,7 +14,7 @@
 
 種類は `depreciation`、`apportionment`、`consumption-tax` とする。
 
-- 計算の結果から決算の仕訳を作る。すでにあれば、反対仕訳で打ち消して作り直す。
+- 計算の結果から決算の仕訳を作る。すでにあれば作り直す。
 - 入力は `expected_input_hash` とし、`dry_run` の応答の値を入れる。
   - 確認した内容と違う仕訳が登録されることを防ぐため。
 - 計算の入力が変わっていれば `calculation_changed`（409）とする。

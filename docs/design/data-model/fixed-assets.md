@@ -30,7 +30,7 @@
 | `DEFERRED_OPTIONAL` | 開業費を、利用者が年分ごとに決めた額で償却する |
 
 - 選べる処理は、取得日と取得価額で税マスタを引き、[少額の資産](../../tax/depreciation/small-assets.md)に従って絞る。
-- `SMALL_ASSET_SPECIAL` は、使い始めた年分の `return_type` が青色のときだけ選べる。年間の限度額も検査する。
+- `SMALL_ASSET_SPECIAL` は、使い始めた年分の `return_type` が青色のときだけ選べる。[年間の限度額](../calculation/depreciation.md#少額の資産の判定)も検査する。
 - 限度額や境界額と比べる取得価額は、年分の `tax_accounting` に合わせた税込または税抜の額とする。
 - 開業費の扱いは[開業費](../../tax/business-income/expenses.md#開業費)に従う。取得日と使い始めた日には、開業日を入れる。
 - 選べる償却方法と既定は、`asset_class` と取得日から[償却方法](../../tax/depreciation/methods.md)に従って決める。償却の終わりの残高も `asset_class` で決める。
