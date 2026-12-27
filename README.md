@@ -18,6 +18,7 @@ Docker と Docker Compose が要ります。
 - 止めるときは `docker compose down` を実行する。帳簿と証憑は Docker のボリュームに残る。
 - `docker compose down -v` は、帳簿と証憑も消す。
 - バックアップは `./backup` に置かれる。戻すときは `./restore.sh <バックアップの名前>` を実行する。名前を省くと、一覧を示す。
+- e-Tax ソフトに組み込むファイル（`.xtx`）を作るときは、国税庁の公開しているスキーマを取り込む。`docker compose run --rm filing python -m filing.schemas install` を 1 回実行する。
 - 決算だけを使うときは、`docker compose up -d gateway books` で起動できる。
 
 ## 開発
@@ -33,6 +34,7 @@ Docker と Docker Compose が要ります。
 | API の型の作り直し | `scripts/generate-api.sh` |
 
 - API の入出力を変えたら、型を作り直して一緒に commit する。CI が差を検査する。
+- 国税庁のスキーマを使うテストは、環境変数 `ETAX_SCHEMA_DIR` に、[取り込んだ場所](docs/design/filing/output/etax-schema.md#取得)のパスを入れると動く。CI では動かさない。
 - オブジェクトストレージを使うテストは、環境変数 `VERSITYGW` に [versitygw](https://github.com/versity/versitygw/releases) の実行ファイルのパスを入れると動く。
 
 置き場所の分け方は[リポジトリの構成](docs/design/system/README.md#リポジトリの構成)に書かれています。

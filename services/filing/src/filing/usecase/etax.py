@@ -428,7 +428,7 @@ def save(services: Services, actor: str, year: int, kind: Kind) -> None:
         raise unprocessable(
             first.code,
             "e-Tax のデータを作れません",
-            [(f"/{p.field or ''}", p.message) for p in made.problems],
+            [(f"/{p.field or ''}", f"{p.field or ''}：{p.message}") for p in made.problems],
         )
     with receive(io.BytesIO(made.document), made.file_name) as plain:
         received = replace(plain, media_type=MEDIA_TYPE)

@@ -386,6 +386,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/filing/v1/filing-years/{year}/etax-data/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * e-Tax のデータ（.xtx）
+         * @description dry_run では、ファイルの代わりに、出力の前の検査の結果を返す。
+         */
+        get: operations["getEtaxData"];
+        put?: never;
+        /** 確定した年分の、e-Tax のデータの保存 */
+        post: operations["saveEtaxData"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/filing/v1/health": {
         parameters: {
             query?: never;
@@ -722,6 +743,18 @@ export interface components {
              */
             disaster_related_amount: number;
             /**
+             * Casualty Cause
+             * @default
+             */
+            casualty_cause: string;
+            /** Casualty On */
+            casualty_on?: string | null;
+            /**
+             * Casualty Asset
+             * @default
+             */
+            casualty_asset: string;
+            /**
              * Is Self Medication
              * @default false
              */
@@ -796,6 +829,45 @@ export interface components {
             file_name: string;
             /** Can Preview */
             can_preview: boolean;
+        };
+        /** EtaxCheck */
+        EtaxCheck: {
+            /** File Name */
+            file_name: string;
+            /** Procedure Version */
+            procedure_version: string;
+            /** Can Export */
+            can_export: boolean;
+            /** Problems */
+            problems: components["schemas"]["EtaxProblem"][];
+            /** Empty Fields */
+            empty_fields: string[];
+            /** Notes */
+            notes: string[];
+        };
+        /**
+         * EtaxProblem
+         * @description データを作れない理由。field は、直す欄の名前。
+         */
+        EtaxProblem: {
+            /** Code */
+            code: string;
+            /** Field */
+            field: string | null;
+            /** Message */
+            message: string;
+        };
+        /**
+         * EtaxStatus
+         * @description 確定した年分の、保存したデータ。
+         */
+        EtaxStatus: {
+            /** Document Id */
+            document_id: string | null;
+            /** Procedure Version */
+            procedure_version: string | null;
+            /** Is Current */
+            is_current: boolean;
         };
         /**
          * FamilyInput
@@ -1242,6 +1314,7 @@ export interface components {
             finalized_at: string | null;
             /** Reports */
             reports: components["schemas"]["SavedReport"][];
+            etax: components["schemas"]["EtaxStatus"] | null;
             /** Blocked */
             blocked: components["schemas"]["FilingNotice"][];
             /** Not Made */
@@ -2736,6 +2809,100 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Transcription"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    getEtaxData: {
+        parameters: {
+            query?: {
+                /** @description 検査と結果だけを返し、何も保存しない */
+                dry_run?: boolean;
+                /** @description 確認した、決算サービスとの照合の結果 */
+                acknowledged_closing_status?: ("NOT_IMPORTED" | "UP_TO_DATE" | "UP_TO_DATE_SAME_CONTENT" | "NEWER_AVAILABLE" | "WITHDRAWN" | "NOT_FOUND" | "TRIAL_CURRENT" | "TRIAL_OUTDATED" | "FINAL_AVAILABLE" | "UNKNOWN") | null;
+            };
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                year: number;
+                kind: "income-tax";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description 決算サービスとの照合の結果 */
+                    "X-Closing-Status"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/xml": string;
+                    "application/json": components["schemas"]["EtaxCheck"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    saveEtaxData: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                year: number;
+                kind: "income-tax";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EtaxStatus"];
                 };
             };
             /** @description 要る接続先が止まっている */

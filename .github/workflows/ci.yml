@@ -81,6 +81,12 @@ jobs:
       - run: scripts/smoke.sh
       - name: 片方のサービスを止めても、もう片方が使えることを確かめる
         run: scripts/check-separation.sh
+      - name: e-Tax のスキーマの取込が、壊れたファイルを断ることを確かめる
+        run: |
+          # 国税庁のファイルは、CI では取得しない
+          if echo broken | docker compose run --rm --no-deps -T filing \
+              python -m filing.schemas install --stdin 2> /tmp/install.txt; then exit 1; fi
+          grep "CAB ファイルを開けませんでした" /tmp/install.txt
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24

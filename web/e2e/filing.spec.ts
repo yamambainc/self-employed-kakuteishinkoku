@@ -195,6 +195,11 @@ test('申告を確定し、控えと転記の一覧を開く', async () => {
     expect(response.headers()['x-closing-status']).toBe('UP_TO_DATE')
   }
 
+  // 国税庁のスキーマは配布物に無いので、取り込むコマンドを示す
+  const etax = page.getByRole('region', { name: 'e-Tax のデータ' })
+  await expect(etax).toContainText('python -m filing.schemas install')
+  await expect(etax.getByRole('button', { name: '.xtx を作る' })).toBeDisabled()
+
   // 申告と決算のバックアップが、同じ名前で取れている
   await button('バックアップ').click()
   await expect(dialog().getByRole('row', { name: /決算と申告/ })).toHaveCount(1)

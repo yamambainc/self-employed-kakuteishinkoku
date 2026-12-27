@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 
-import { api, filingApi, unwrap, type FilingSchemas } from '../api/client'
+import { api, filingApi, toApiError, unwrap, type FilingSchemas } from '../api/client'
 import {
+  useEtaxCheck,
   useFinalizationCheck,
   useReports,
   useTranscription,
@@ -289,6 +290,9 @@ function Documents() {
       <p className="sub">
         控えは手元に残すためのもので、提出には使えません。{data.consumption_tax_note}
       </p>
+      {data.blocked.length === 0 && (
+        <EtaxData saved={data.etax} isUsable={isUsable} acknowledged={acknowledged} />
+      )}
       {viewing && (
         <TranscriptionDialog
           report={viewing}
@@ -296,6 +300,107 @@ function Documents() {
           onClose={() => setViewing(null)}
         />
       )}
+    </section>
+  )
+}
+
+/** e-Tax のデータ（.xtx）。確定の前は、作れるかだけを確かめる。 */
+function EtaxData({
+  saved,
+  isUsable,
+  acknowledged,
+}: {
+  saved: FilingSchemas['EtaxStatus'] | null
+  isUsable: boolean
+  acknowledged: ClosingState | null
+}) {
+  const { year, isOpen } = useFiling()
+  const { data, error } = useEtaxCheck(year.year, true)
+  const path = { year: year.year, kind: 'income-tax' } as const
+  const save = useCommand((_: null) =>
+    unwrap(filingApi.POST(`${YEAR}/etax-data/{kind}`, { params: { path } })),
+  )
+  const problem = error && toApiError(error).body
+  const command =
+    problem?.code === 'schema_not_installed' && typeof problem.command === 'string'
+      ? problem.command
+      : null
+  const isOld = !!saved?.document_id && !saved.is_current
+  const url =
+    `/api/filing/v1/filing-years/${year.year}/etax-data/income-tax` +
+    (acknowledged ? `?acknowledged_closing_status=${acknowledged}` : '')
+  return (
+    <section aria-label="e-Tax のデータ">
+      <h2>e-Tax のデータ</h2>
+      <p className="sub">
+        確定申告書と決算書を 1 つにまとめた .xtx のファイルです。e-Tax
+        ソフトに組み込んで使います。このツールは、税務署に送信しません。
+      </p>
+      {command ? (
+        <div className="note wa">
+          <b>国税庁の公開しているスキーマが要ります。</b>
+          次のコマンドで取り込んでから、この画面を開き直してください。約 126 MB
+          をダウンロードします。
+          <pre>{command}</pre>
+          取り込まなくても、転記の一覧と控えは使えます。
+        </div>
+      ) : (
+        <ErrorNote error={error} />
+      )}
+      {!data && !error && <Loading />}
+      {data && data.problems.length > 0 && (
+        <div className="note bad" role="alert">
+          <b>このままでは、データを作れません。</b>
+          <ul>
+            {data.problems.map((x) => (
+              <li key={(x.field ?? '') + x.message}>
+                {x.field && `${x.field}：`}
+                {x.message}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {data?.can_export && (
+        <div className="note in2">
+          <b>次の項目は、データに入れていません。</b>e-Tax ソフトなどで入力してください。
+          <ul>
+            {data.empty_fields.map((x) => (
+              <li key={x}>{x}</li>
+            ))}
+          </ul>
+          {data.notes.map((x) => (
+            <div key={x}>{x}。</div>
+          ))}
+        </div>
+      )}
+      {isOld && (
+        <div className="note wa">
+          保存したデータは、今受け付けている版（{data?.procedure_version}
+          ）と違います。作り直してください。
+        </div>
+      )}
+      <div className="row">
+        {saved?.document_id && isUsable && (
+          <a className="btn pri" href={url} download>
+            .xtx を出力
+          </a>
+        )}
+        {!isOpen && !saved?.is_current && (
+          <button
+            type="button"
+            className="btn"
+            disabled={!data?.can_export || save.isPending}
+            onClick={() => save.mutate(null)}
+          >
+            {isOld ? '.xtx を作り直す' : '.xtx を作る'}
+          </button>
+        )}
+        {isOpen && data?.can_export && (
+          <span className="sub">申告を確定すると、データを作って保存します。</span>
+        )}
+      </div>
+      <ErrorNote error={save.error} />
     </section>
   )
 }
