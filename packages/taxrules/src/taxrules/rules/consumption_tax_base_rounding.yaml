@@ -1,0 +1,12 @@
+code: consumption_tax_base_rounding
+name: 課税標準額の端数処理
+date_basis: TAX_YEAR
+rounding: FLOOR
+rounding_unit: 1000
+sets:
+  - valid_from: 2025-01-01
+    valid_to: OPEN
+    source:
+      title: 国税庁 令和8年分 消費税の手引き（一般用）
+      url: https://www.nta.go.jp/publication/pamph/pdf/0026010-079_01.pdf
+    rows: []

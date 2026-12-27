@@ -1,0 +1,12 @@
+code: bad_debt_allowance_ratio
+name: 貸倒引当金の一括評価の率
+date_basis: TAX_YEAR
+sets:
+  - valid_from: 2025-01-01
+    valid_to: OPEN
+    source:
+      title: 所得税法施行令
+      url: https://laws.e-gov.go.jp/law/340CO0000000096
+    rows:
+      - {key1: GENERAL, rate: 55/1000}
+      - {key1: FINANCE, rate: 33/1000}

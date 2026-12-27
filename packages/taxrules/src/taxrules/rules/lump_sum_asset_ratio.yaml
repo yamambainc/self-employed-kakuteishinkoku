@@ -1,0 +1,13 @@
+code: lump_sum_asset_ratio
+name: 一括償却資産の1年分の割合
+date_basis: ACQUISITION_DATE
+rounding: CEIL
+rounding_unit: 1
+sets:
+  - valid_from: 2007-04-01
+    valid_to: OPEN
+    source:
+      title: 所得税法施行令
+      url: https://laws.e-gov.go.jp/law/340CO0000000096
+    rows:
+      - {rate: 1/3}

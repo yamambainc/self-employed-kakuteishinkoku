@@ -1,0 +1,54 @@
+# 支払保険料で引く。key1 は契約日で決まる新旧の区分
+# NEW_LIFE_WITH_CHILD は、23歳未満の扶養親族がいる人の新生命保険
+code: life_insurance_deduction
+name: 生命保険料控除の区分ごとの額
+date_basis: TAX_YEAR
+rounding: CEIL
+rounding_unit: 1
+sets:
+  - valid_from: 2025-01-01
+    valid_to: 2025-12-31
+    source:
+      title: 国税庁 No.1140
+      url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1140.htm
+    rows:
+      - {key1: NEW, below: 20001, rate: 1/1}
+      - {key1: NEW, from: 20001, below: 40001, rate: 1/2, offset: 10000}
+      - {key1: NEW, from: 40001, below: 80001, rate: 1/4, offset: 20000}
+      - {key1: NEW, from: 80001, amount: 40000}
+      - {key1: OLD, below: 25001, rate: 1/1}
+      - {key1: OLD, from: 25001, below: 50001, rate: 1/2, offset: 12500}
+      - {key1: OLD, from: 50001, below: 100001, rate: 1/4, offset: 25000}
+      - {key1: OLD, from: 100001, amount: 50000}
+  - valid_from: 2026-01-01
+    valid_to: 2027-12-31
+    source:
+      title: 国税庁 No.1140
+      url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1140.htm
+    rows:
+      - {key1: NEW, below: 20001, rate: 1/1}
+      - {key1: NEW, from: 20001, below: 40001, rate: 1/2, offset: 10000}
+      - {key1: NEW, from: 40001, below: 80001, rate: 1/4, offset: 20000}
+      - {key1: NEW, from: 80001, amount: 40000}
+      - {key1: OLD, below: 25001, rate: 1/1}
+      - {key1: OLD, from: 25001, below: 50001, rate: 1/2, offset: 12500}
+      - {key1: OLD, from: 50001, below: 100001, rate: 1/4, offset: 25000}
+      - {key1: OLD, from: 100001, amount: 50000}
+      - {key1: NEW_LIFE_WITH_CHILD, below: 30001, rate: 1/1}
+      - {key1: NEW_LIFE_WITH_CHILD, from: 30001, below: 60001, rate: 1/2, offset: 15000}
+      - {key1: NEW_LIFE_WITH_CHILD, from: 60001, below: 120001, rate: 1/4, offset: 30000}
+      - {key1: NEW_LIFE_WITH_CHILD, from: 120001, amount: 60000}
+  - valid_from: 2028-01-01
+    valid_to: OPEN
+    source:
+      title: 国税庁 No.1140
+      url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1140.htm
+    rows:
+      - {key1: NEW, below: 20001, rate: 1/1}
+      - {key1: NEW, from: 20001, below: 40001, rate: 1/2, offset: 10000}
+      - {key1: NEW, from: 40001, below: 80001, rate: 1/4, offset: 20000}
+      - {key1: NEW, from: 80001, amount: 40000}
+      - {key1: OLD, below: 25001, rate: 1/1}
+      - {key1: OLD, from: 25001, below: 50001, rate: 1/2, offset: 12500}
+      - {key1: OLD, from: 50001, below: 100001, rate: 1/4, offset: 25000}
+      - {key1: OLD, from: 100001, amount: 50000}

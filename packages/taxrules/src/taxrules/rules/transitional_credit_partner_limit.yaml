@@ -1,0 +1,19 @@
+# この額を超える部分は、経過措置の対象外
+code: transitional_credit_partner_limit
+name: 経過措置を使える、1人の相手からの年間の仕入れの額
+date_basis: TAX_YEAR
+sets:
+  - valid_from: 2025-01-01
+    valid_to: 2026-12-31
+    source:
+      title: 財務省 令和8年度税制改正の解説（消費税法等の改正）
+      url: https://www.mof.go.jp/tax_policy/tax_reform/outline/fy2026/explanation/PDF/p0823-0860.pdf
+    rows:
+      - {amount: 1000000000}
+  - valid_from: 2027-01-01
+    valid_to: OPEN
+    source:
+      title: 財務省 令和8年度税制改正の解説（消費税法等の改正）
+      url: https://www.mof.go.jp/tax_policy/tax_reform/outline/fy2026/explanation/PDF/p0823-0860.pdf
+    rows:
+      - {amount: 100000000}

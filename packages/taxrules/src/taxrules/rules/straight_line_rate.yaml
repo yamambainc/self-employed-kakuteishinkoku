@@ -1,0 +1,62 @@
+# key1 は耐用年数
+code: straight_line_rate
+name: 定額法の償却率
+date_basis: ACQUISITION_DATE
+rounding: CEIL
+rounding_unit: 1
+sets:
+  - valid_from: 2007-04-01
+    valid_to: OPEN
+    source:
+      title: 減価償却資産の耐用年数等に関する省令
+      url: https://laws.e-gov.go.jp/law/340M50000040015
+    rows:
+      - {key1: "2", rate: 500/1000}
+      - {key1: "3", rate: 334/1000}
+      - {key1: "4", rate: 250/1000}
+      - {key1: "5", rate: 200/1000}
+      - {key1: "6", rate: 167/1000}
+      - {key1: "7", rate: 143/1000}
+      - {key1: "8", rate: 125/1000}
+      - {key1: "9", rate: 112/1000}
+      - {key1: "10", rate: 100/1000}
+      - {key1: "11", rate: 91/1000}
+      - {key1: "12", rate: 84/1000}
+      - {key1: "13", rate: 77/1000}
+      - {key1: "14", rate: 72/1000}
+      - {key1: "15", rate: 67/1000}
+      - {key1: "16", rate: 63/1000}
+      - {key1: "17", rate: 59/1000}
+      - {key1: "18", rate: 56/1000}
+      - {key1: "19", rate: 53/1000}
+      - {key1: "20", rate: 50/1000}
+      - {key1: "21", rate: 48/1000}
+      - {key1: "22", rate: 46/1000}
+      - {key1: "23", rate: 44/1000}
+      - {key1: "24", rate: 42/1000}
+      - {key1: "25", rate: 40/1000}
+      - {key1: "26", rate: 39/1000}
+      - {key1: "27", rate: 38/1000}
+      - {key1: "28", rate: 36/1000}
+      - {key1: "29", rate: 35/1000}
+      - {key1: "30", rate: 34/1000}
+      - {key1: "31", rate: 33/1000}
+      - {key1: "32", rate: 32/1000}
+      - {key1: "33", rate: 31/1000}
+      - {key1: "34", rate: 30/1000}
+      - {key1: "35", rate: 29/1000}
+      - {key1: "36", rate: 28/1000}
+      - {key1: "37", rate: 28/1000}
+      - {key1: "38", rate: 27/1000}
+      - {key1: "39", rate: 26/1000}
+      - {key1: "40", rate: 25/1000}
+      - {key1: "41", rate: 25/1000}
+      - {key1: "42", rate: 24/1000}
+      - {key1: "43", rate: 24/1000}
+      - {key1: "44", rate: 23/1000}
+      - {key1: "45", rate: 23/1000}
+      - {key1: "46", rate: 22/1000}
+      - {key1: "47", rate: 22/1000}
+      - {key1: "48", rate: 21/1000}
+      - {key1: "49", rate: 21/1000}
+      - {key1: "50", rate: 20/1000}

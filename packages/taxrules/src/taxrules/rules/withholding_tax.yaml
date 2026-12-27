@@ -1,0 +1,15 @@
+# 1回の支払金額で引く
+code: withholding_tax
+name: 原稿料・講演料などの源泉徴収税額
+date_basis: PAYMENT_DATE
+rounding: FLOOR
+rounding_unit: 1
+sets:
+  - valid_from: 2013-01-01
+    valid_to: 2047-12-31
+    source:
+      title: 国税庁 No.2795
+      url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/gensen/2795.htm
+    rows:
+      - {below: 1000001, rate: 1021/10000}
+      - {from: 1000001, rate: 2042/10000, offset: -102100}

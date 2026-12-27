@@ -1,0 +1,11 @@
+code: defense_income_tax_rate
+name: 防衛特別所得税の税率
+date_basis: TAX_YEAR
+sets:
+  - valid_from: 2027-01-01
+    valid_to: OPEN
+    source:
+      title: 財務省 令和8年度税制改正の解説（防衛特別所得税の創設等）
+      url: https://www.mof.go.jp/tax_policy/tax_reform/outline/fy2026/explanation/PDF/p0141-0209.pdf
+    rows:
+      - {rate: 10/1000}

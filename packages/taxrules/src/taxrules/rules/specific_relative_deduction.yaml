@@ -1,0 +1,39 @@
+# 特定親族の合計所得金額で引く。最初の段階は扶養控除の対象になる
+code: specific_relative_deduction
+name: 特定親族特別控除
+date_basis: TAX_YEAR
+sets:
+  - valid_from: 2025-01-01
+    valid_to: 2025-12-31
+    source:
+      title: 国税庁 令和8年分 確定申告の手引き
+      url: https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2026/pdf/060.pdf
+    rows:
+      - {below: 580001, amount: 0}
+      - {from: 580001, below: 850001, amount: 630000}
+      - {from: 850001, below: 900001, amount: 610000}
+      - {from: 900001, below: 950001, amount: 510000}
+      - {from: 950001, below: 1000001, amount: 410000}
+      - {from: 1000001, below: 1050001, amount: 310000}
+      - {from: 1050001, below: 1100001, amount: 210000}
+      - {from: 1100001, below: 1150001, amount: 110000}
+      - {from: 1150001, below: 1200001, amount: 60000}
+      - {from: 1200001, below: 1230001, amount: 30000}
+      - {from: 1230001, amount: 0}
+  - valid_from: 2026-01-01
+    valid_to: OPEN
+    source:
+      title: 国税庁 令和8年分 確定申告の手引き
+      url: https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2026/pdf/060.pdf
+    rows:
+      - {below: 620001, amount: 0}
+      - {from: 620001, below: 850001, amount: 630000}
+      - {from: 850001, below: 900001, amount: 610000}
+      - {from: 900001, below: 950001, amount: 510000}
+      - {from: 950001, below: 1000001, amount: 410000}
+      - {from: 1000001, below: 1050001, amount: 310000}
+      - {from: 1050001, below: 1100001, amount: 210000}
+      - {from: 1100001, below: 1150001, amount: 110000}
+      - {from: 1150001, below: 1200001, amount: 60000}
+      - {from: 1200001, below: 1230001, amount: 30000}
+      - {from: 1230001, amount: 0}

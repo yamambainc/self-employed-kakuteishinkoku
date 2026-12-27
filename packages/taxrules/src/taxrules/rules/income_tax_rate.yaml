@@ -1,0 +1,20 @@
+# 千円未満を切り捨てた課税所得で引く
+code: income_tax_rate
+name: 所得税率
+date_basis: TAX_YEAR
+rounding: FLOOR
+rounding_unit: 1
+sets:
+  - valid_from: 2025-01-01
+    valid_to: OPEN
+    source:
+      title: 国税庁 No.2260
+      url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2260.htm
+    rows:
+      - {below: 1950000, rate: 5/100}
+      - {from: 1950000, below: 3300000, rate: 10/100, offset: -97500}
+      - {from: 3300000, below: 6950000, rate: 20/100, offset: -427500}
+      - {from: 6950000, below: 9000000, rate: 23/100, offset: -636000}
+      - {from: 9000000, below: 18000000, rate: 33/100, offset: -1536000}
+      - {from: 18000000, below: 40000000, rate: 40/100, offset: -2796000}
+      - {from: 40000000, rate: 45/100, offset: -4796000}

@@ -1,0 +1,12 @@
+# この額以下なら使える
+code: simplified_tax_sales_limit
+name: 簡易課税を使える課税売上高
+date_basis: TAX_YEAR
+sets:
+  - valid_from: 2025-01-01
+    valid_to: OPEN
+    source:
+      title: 国税庁 No.6505
+      url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shohi/6505.htm
+    rows:
+      - {key1: BASE_PERIOD_SALES, amount: 50000000}

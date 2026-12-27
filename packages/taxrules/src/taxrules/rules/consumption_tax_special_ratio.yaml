@@ -1,0 +1,21 @@
+# key1 は特例の種類。売上税額にこの割合を掛けた額を差し引く
+code: consumption_tax_special_ratio
+name: 2割特例と3割特例の控除割合
+date_basis: TAX_YEAR
+rounding: FLOOR
+rounding_unit: 1
+sets:
+  - valid_from: 2023-01-01
+    valid_to: 2026-12-31
+    source:
+      title: 国税庁 No.6101
+      url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shohi/6101.htm
+    rows:
+      - {key1: TWENTY_PERCENT, rate: 80/100}
+  - valid_from: 2027-01-01
+    valid_to: 2028-12-31
+    source:
+      title: 財務省 令和8年度税制改正の解説（消費税法等の改正）
+      url: https://www.mof.go.jp/tax_policy/tax_reform/outline/fy2026/explanation/PDF/p0823-0860.pdf
+    rows:
+      - {key1: THIRTY_PERCENT, rate: 70/100}

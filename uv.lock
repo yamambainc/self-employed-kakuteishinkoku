@@ -1078,6 +1078,18 @@ wheels = [
 name = "taxrules"
 version = "0.0.0"
 source = { editable = "packages/taxrules" }
+dependencies = [
+    { name = "arithmetic" },
+    { name = "pyyaml" },
+    { name = "sqlalchemy" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "arithmetic", editable = "packages/arithmetic" },
+    { name = "pyyaml", specifier = ">=6.0.3,<7" },
+    { name = "sqlalchemy", specifier = ">=2.1.10,<2.2" },
+]
 
 [[package]]
 name = "tomli"

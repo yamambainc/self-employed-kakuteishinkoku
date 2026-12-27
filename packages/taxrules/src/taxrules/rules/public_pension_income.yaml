@@ -1,0 +1,23 @@
+# ほかの合計所得金額が1,000万円以下の人の金額。負になったら 0 円とする
+code: public_pension_income
+name: 公的年金等の雑所得
+date_basis: TAX_YEAR
+rounding: FLOOR
+rounding_unit: 1
+sets:
+  - valid_from: 2020-01-01
+    valid_to: OPEN
+    source:
+      title: 国税庁 令和8年分 確定申告の手引き
+      url: https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2026/pdf/060.pdf
+    rows:
+      - {key1: UNDER_65, below: 1300000, rate: 1/1, offset: -600000}
+      - {key1: UNDER_65, from: 1300000, below: 4100000, rate: 75/100, offset: -275000}
+      - {key1: UNDER_65, from: 4100000, below: 7700000, rate: 85/100, offset: -685000}
+      - {key1: UNDER_65, from: 7700000, below: 10000000, rate: 95/100, offset: -1455000}
+      - {key1: UNDER_65, from: 10000000, rate: 1/1, offset: -1955000}
+      - {key1: AGE_65_OR_OVER, below: 3300000, rate: 1/1, offset: -1100000}
+      - {key1: AGE_65_OR_OVER, from: 3300000, below: 4100000, rate: 75/100, offset: -275000}
+      - {key1: AGE_65_OR_OVER, from: 4100000, below: 7700000, rate: 85/100, offset: -685000}
+      - {key1: AGE_65_OR_OVER, from: 7700000, below: 10000000, rate: 95/100, offset: -1455000}
+      - {key1: AGE_65_OR_OVER, from: 10000000, rate: 1/1, offset: -1955000}

@@ -1,0 +1,45 @@
+# 本人の合計所得金額で引く
+code: basic_deduction
+name: 基礎控除
+date_basis: TAX_YEAR
+sets:
+  - valid_from: 2025-01-01
+    valid_to: 2025-12-31
+    source:
+      title: 国税庁 No.1199
+      url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1199.htm
+    rows:
+      - {below: 1320001, amount: 950000}
+      - {from: 1320001, below: 3360001, amount: 880000}
+      - {from: 3360001, below: 4890001, amount: 680000}
+      - {from: 4890001, below: 6550001, amount: 630000}
+      - {from: 6550001, below: 23500001, amount: 580000}
+      - {from: 23500001, below: 24000001, amount: 480000}
+      - {from: 24000001, below: 24500001, amount: 320000}
+      - {from: 24500001, below: 25000001, amount: 160000}
+      - {from: 25000001, amount: 0}
+  - valid_from: 2026-01-01
+    valid_to: 2027-12-31
+    source:
+      title: 国税庁 No.1199
+      url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1199.htm
+    rows:
+      - {below: 4890001, amount: 1040000}
+      - {from: 4890001, below: 6550001, amount: 670000}
+      - {from: 6550001, below: 23500001, amount: 620000}
+      - {from: 23500001, below: 24000001, amount: 480000}
+      - {from: 24000001, below: 24500001, amount: 320000}
+      - {from: 24500001, below: 25000001, amount: 160000}
+      - {from: 25000001, amount: 0}
+  - valid_from: 2028-01-01
+    valid_to: OPEN
+    source:
+      title: 国税庁 No.1199
+      url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1199.htm
+    rows:
+      - {below: 1320001, amount: 990000}
+      - {from: 1320001, below: 23500001, amount: 620000}
+      - {from: 23500001, below: 24000001, amount: 480000}
+      - {from: 24000001, below: 24500001, amount: 320000}
+      - {from: 24500001, below: 25000001, amount: 160000}
+      - {from: 25000001, amount: 0}

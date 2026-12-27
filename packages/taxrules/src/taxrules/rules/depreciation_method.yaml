@@ -1,0 +1,39 @@
+# key1 は資産の種類、key2 は償却方法。行がある組み合わせだけを選べる
+code: depreciation_method
+name: 選べる償却方法
+date_basis: ACQUISITION_DATE
+sets:
+  - valid_from: 2007-04-01
+    valid_to: 2016-03-31
+    source:
+      title: 国税庁 No.2100
+      url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2100.htm
+    rows:
+      - {key1: BUILDING, key2: STRAIGHT_LINE}
+      - {key1: INTANGIBLE, key2: STRAIGHT_LINE}
+      - {key1: BUILDING_FIXTURES, key2: STRAIGHT_LINE}
+      - {key1: BUILDING_FIXTURES, key2: DECLINING_BALANCE}
+      - {key1: STRUCTURE, key2: STRAIGHT_LINE}
+      - {key1: STRUCTURE, key2: DECLINING_BALANCE}
+      - {key1: MACHINERY, key2: STRAIGHT_LINE}
+      - {key1: MACHINERY, key2: DECLINING_BALANCE}
+      - {key1: VEHICLE, key2: STRAIGHT_LINE}
+      - {key1: VEHICLE, key2: DECLINING_BALANCE}
+      - {key1: TOOLS, key2: STRAIGHT_LINE}
+      - {key1: TOOLS, key2: DECLINING_BALANCE}
+  - valid_from: 2016-04-01
+    valid_to: OPEN
+    source:
+      title: 国税庁 No.2100
+      url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2100.htm
+    rows:
+      - {key1: BUILDING, key2: STRAIGHT_LINE}
+      - {key1: INTANGIBLE, key2: STRAIGHT_LINE}
+      - {key1: BUILDING_FIXTURES, key2: STRAIGHT_LINE}
+      - {key1: STRUCTURE, key2: STRAIGHT_LINE}
+      - {key1: MACHINERY, key2: STRAIGHT_LINE}
+      - {key1: MACHINERY, key2: DECLINING_BALANCE}
+      - {key1: VEHICLE, key2: STRAIGHT_LINE}
+      - {key1: VEHICLE, key2: DECLINING_BALANCE}
+      - {key1: TOOLS, key2: STRAIGHT_LINE}
+      - {key1: TOOLS, key2: DECLINING_BALANCE}

@@ -1,0 +1,14 @@
+# この額を超えると課税事業者になる
+code: consumption_tax_liability_limit
+name: 納税義務の境界額
+date_basis: TAX_YEAR
+sets:
+  - valid_from: 2025-01-01
+    valid_to: OPEN
+    source:
+      title: 国税庁 No.6501
+      url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shohi/6501.htm
+    rows:
+      - {key1: BASE_PERIOD_SALES, amount: 10000000}
+      - {key1: SPECIFIED_PERIOD_SALES, amount: 10000000}
+      - {key1: SPECIFIED_PERIOD_SALARY, amount: 10000000}

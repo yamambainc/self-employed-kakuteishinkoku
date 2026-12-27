@@ -1,0 +1,34 @@
+# 給与の収入金額から、給与所得控除の後の金額を求める
+code: salary_income
+name: 給与所得の金額
+date_basis: TAX_YEAR
+rounding: FLOOR
+rounding_unit: 1
+sets:
+  - valid_from: 2025-01-01
+    valid_to: 2025-12-31
+    source:
+      title: 国税庁 令和7年分 給与所得
+      url: https://www.nta.go.jp/publication/pamph/gensen/nencho2025/pdf/205.pdf
+    rows:
+      - {below: 651000, amount: 0}
+      - {from: 651000, below: 1900000, rate: 1/1, offset: -650000}
+      - {from: 1900000, below: 3600000, rate: 28/10, offset: -80000, pre_divisor: 4, pre_unit: 1000}
+      - {from: 3600000, below: 6600000, rate: 32/10, offset: -440000, pre_divisor: 4, pre_unit: 1000}
+      - {from: 6600000, below: 8500000, rate: 90/100, offset: -1100000}
+      - {from: 8500000, rate: 1/1, offset: -1950000}
+  - valid_from: 2026-01-01
+    valid_to: 2027-12-31
+    source:
+      title: 国税庁 No.1410
+      url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1410.htm
+    rows:
+      - {below: 741000, amount: 0}
+      - {from: 741000, below: 2191000, rate: 1/1, offset: -740000}
+      - {from: 2191000, below: 2193000, amount: 1451000}
+      - {from: 2193000, below: 2196000, amount: 1453000}
+      - {from: 2196000, below: 2200000, amount: 1456000}
+      - {from: 2200000, below: 3600000, rate: 28/10, offset: -80000, pre_divisor: 4, pre_unit: 1000}
+      - {from: 3600000, below: 6600000, rate: 32/10, offset: -440000, pre_divisor: 4, pre_unit: 1000}
+      - {from: 6600000, below: 8500000, rate: 90/100, offset: -1100000}
+      - {from: 8500000, rate: 1/1, offset: -1950000}

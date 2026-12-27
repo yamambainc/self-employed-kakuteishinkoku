@@ -1,0 +1,23 @@
+# UNIT は1つの取得価額（未満）、ANNUAL は1年の合計（以下）、EMPLOYEES は従業員の人数（以下）
+code: small_asset_special_limit
+name: 中小事業者の少額減価償却資産の特例の条件
+date_basis: ACQUISITION_DATE
+sets:
+  - valid_from: 2006-04-01
+    valid_to: 2026-03-31
+    source:
+      title: 租税特別措置法 第28条の2
+      url: https://laws.e-gov.go.jp/law/332AC0000000026
+    rows:
+      - {key1: UNIT, amount: 300000}
+      - {key1: ANNUAL, amount: 3000000}
+      - {key1: EMPLOYEES, amount: 500}
+  - valid_from: 2026-04-01
+    valid_to: 2029-03-31
+    source:
+      title: 租税特別措置法 第28条の2
+      url: https://laws.e-gov.go.jp/law/332AC0000000026
+    rows:
+      - {key1: UNIT, amount: 400000}
+      - {key1: ANNUAL, amount: 3000000}
+      - {key1: EMPLOYEES, amount: 400}
