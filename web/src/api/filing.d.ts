@@ -1249,13 +1249,12 @@ export interface components {
              * @default
              */
             branch_name: string;
-            /**
-             * Account Type
-             * @enum {string}
-             */
-            account_type: "ORDINARY" | "CURRENT" | "TAX_RESERVE" | "SAVINGS";
+            /** Account Type */
+            account_type?: ("ORDINARY" | "CURRENT" | "TAX_RESERVE" | "SAVINGS") | null;
             /** Account Number */
             account_number: string;
+            /** Postal Symbol */
+            postal_symbol?: string | null;
         };
         /** RegisteredInput */
         RegisteredInput: {

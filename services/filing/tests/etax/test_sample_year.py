@@ -451,3 +451,45 @@ def test_loss_year_with_other_incomes(api: Any, make: Make) -> None:
     assert found["ABY00253"] == ["61"]
     assert found["ABH00020"] == ["台風"]
     assert "ABB00410" not in found
+
+
+def _account(**changes: Any) -> dict[str, Any]:
+    return {**TAXPAYER, "refund_account": {"account_number": "0000000", **changes}}
+
+
+def test_postal_account_uses_the_passbook_numbers(make: Make) -> None:
+    postal = _account(bank_name="ゆうちょ銀行", postal_symbol="10000")
+    made = make(content(), taxpayer=postal)
+    assert made.problems == []
+    assert made.document is not None
+    text = made.document.decode()
+    assert "<gen:kigobango1>10000</gen:kigobango1><gen:kigobango2>0000000</gen:kigobango2>" in text
+    assert "kinyukikan_NM" not in text
+
+
+def test_postal_account_needs_the_symbol(api: Any) -> None:
+    postal = _account(bank_name="ゆうちょ銀行", branch_name="〇一八", account_type="ORDINARY")
+    problem = api.post(INPUTS, postal, 422)
+    assert problem["errors"][0]["pointer"] == "/refund_account/postal_symbol"
+    bank = _account(bank_name="架空銀行", account_type="ORDINARY", postal_symbol="10000")
+    api.post(INPUTS, bank, 400)
+    api.post(INPUTS, _account(bank_name="架空銀行"), 400)
+
+
+@pytest.mark.parametrize(
+    ("bank", "branch", "expected"),
+    [
+        ("架空信用金庫", "本店", 'kinyukikan_KB="2">架空信用<'),
+        ("架空銀行", "本店", 'shiten_KB="1">本店<'),
+        ("架空農業協同組合", "架空支所", 'kinyukikan_KB="4">架空<'),
+        ("架空銀行", "架空店", "<gen:shiten_NM>架空店<"),
+    ],
+)
+def test_kind_of_the_bank_is_separated(make: Make, bank: str, branch: str, expected: str) -> None:
+    account = _account(bank_name=bank, branch_name=branch, account_type="ORDINARY")
+    made = make(content(), taxpayer=account)
+    assert made.document is not None
+    assert expected in made.document.decode()
+    is_unknown = branch == "架空店"
+    note = "還付金の受取口座の「架空店」の区分（銀行、支店など）"
+    assert (note in made.empty_fields) == is_unknown

@@ -103,6 +103,8 @@ def _parts(value: v.Scalar) -> list[tuple[str, str, dict[str, str]]]:
             pairs = [("zip1", value.first), ("zip2", value.last)]
         case v.Phone():
             pairs = [("tel1", value.area), ("tel2", value.local), ("tel3", value.number)]
+        case v.PostalAccount():
+            pairs = [("kigobango1", value.symbol), ("kigobango2", value.number)]
         case v.BankAccount():
             bank = {"kinyukikan_KB": value.bank_kind} if value.bank_kind else {}
             branch = {"shiten_KB": value.branch_kind} if value.branch_kind else {}

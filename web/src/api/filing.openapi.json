@@ -4878,12 +4878,19 @@
             "default": ""
           },
           "account_type": {
-            "type": "string",
-            "enum": [
-              "ORDINARY",
-              "CURRENT",
-              "TAX_RESERVE",
-              "SAVINGS"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ORDINARY",
+                  "CURRENT",
+                  "TAX_RESERVE",
+                  "SAVINGS"
+                ]
+              },
+              {
+                "type": "null"
+              }
             ],
             "title": "Account Type"
           },
@@ -4891,13 +4898,24 @@
             "type": "string",
             "pattern": "^[0-9]{1,8}$",
             "title": "Account Number"
+          },
+          "postal_symbol": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{5}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postal Symbol"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "bank_name",
-          "account_type",
           "account_number"
         ],
         "title": "RefundAccount",

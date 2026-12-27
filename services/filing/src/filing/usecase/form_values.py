@@ -103,7 +103,10 @@ def _person(c: Calculated) -> dict[str, Any]:
 
 
 def _account(a: RefundAccount) -> str:
-    parts = (a.bank_name, a.branch_name, ACCOUNT_TYPES[a.account_type], a.account_number)
+    if a.is_postal and a.postal_symbol:
+        return f"{a.bank_name} 記号 {a.postal_symbol} 番号 {a.account_number}"
+    kind = ACCOUNT_TYPES[a.account_type] if a.account_type else ""
+    parts = (a.bank_name, a.branch_name, kind, a.account_number)
     return " ".join(p for p in parts if p)
 
 

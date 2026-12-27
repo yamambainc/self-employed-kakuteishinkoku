@@ -18,6 +18,10 @@ export const ACCOUNT_TYPES: [string, string][] = [
   ['SAVINGS', '貯蓄'],
 ]
 
+/** ゆうちょ銀行は、振込用の店名と口座番号ではなく、通帳の記号と番号を書く。 */
+const isPostal = (v: Record<string, string>): boolean => (v.bank_name ?? '').includes('ゆうちょ')
+const isBank = (v: Record<string, string>): boolean => !!v.bank_name && !isPostal(v)
+
 export const TAXPAYER: FieldSpec[] = [
   { name: 'name', label: '氏名', type: 'text', required: true },
   { name: 'name_kana', label: '氏名（カナ）', type: 'text', required: true },
@@ -59,22 +63,26 @@ export const TAXPAYER: FieldSpec[] = [
     nullable: true,
   },
   { name: 'bank_name', label: '還付金の受取口座の金融機関', type: 'text' },
-  { name: 'branch_name', label: '支店', type: 'text', when: (v) => !!v.bank_name },
+  { name: 'branch_name', label: '支店', type: 'text', when: isBank },
   {
     name: 'account_type',
     label: '預金の種類',
     type: 'select',
     options: ACCOUNT_TYPES,
     required: true,
-    when: (v) => !!v.bank_name,
+    nullable: true,
+    when: isBank,
   },
+  { name: 'account_number', label: '口座番号', type: 'text', required: true, when: isBank },
   {
-    name: 'account_number',
-    label: '口座番号',
+    name: 'postal_symbol',
+    label: '通帳の記号（5 桁）',
     type: 'text',
     required: true,
-    when: (v) => !!v.bank_name,
+    nullable: true,
+    when: isPostal,
   },
+  { name: 'account_number', label: '通帳の番号', type: 'text', required: true, when: isPostal },
   {
     name: 'resident_tax_collection',
     label: '給与以外の所得の住民税の納め方（給与もある人だけ）',

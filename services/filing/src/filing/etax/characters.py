@@ -7,6 +7,8 @@ Windows の日本語の文字（CP932）から半角カナを除いたものと�
 import re
 import unicodedata
 
+# 同じ形に見えるが、使える文字ではない横線
+_DASHES = str.maketrans({"—": "―"})
 _HALF_KANA = re.compile("[｡-ﾟ]+")
 # 一覧では使えるが、組み込みに失敗することがある
 _ENCLOSED = ((0x2460, 0x24FF), (0x3200, 0x32FF))
@@ -23,7 +25,7 @@ def normalize(text: str) -> str:
     wide = _HALF_KANA.sub(lambda m: unicodedata.normalize("NFKC", m[0]), text)
     # 結合文字の濁点（macOS のファイル名など）は、1 文字にまとめる
     wide = unicodedata.normalize("NFC", wide) if _has_combining(wide) else wide
-    return "".join(_same_shape(c) for c in wide)
+    return "".join(_same_shape(c) for c in wide.translate(_DASHES))
 
 
 def _has_combining(text: str) -> bool:

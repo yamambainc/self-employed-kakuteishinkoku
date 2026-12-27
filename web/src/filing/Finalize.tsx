@@ -325,7 +325,7 @@ function EtaxData({
     problem?.code === 'schema_not_installed' && typeof problem.command === 'string'
       ? problem.command
       : null
-  const isOld = !!saved?.document_id && !saved.is_current
+  const isOld = !!data && !!saved?.document_id && !saved.is_current
   const url =
     `/api/filing/v1/filing-years/${year.year}/etax-data/income-tax` +
     (acknowledged ? `?acknowledged_closing_status=${acknowledged}` : '')
@@ -376,7 +376,7 @@ function EtaxData({
       )}
       {isOld && (
         <div className="note wa">
-          保存したデータは、今受け付けている版（{data?.procedure_version}
+          保存したデータは、今受け付けている版（{data.procedure_version}
           ）と違います。作り直してください。
         </div>
       )}

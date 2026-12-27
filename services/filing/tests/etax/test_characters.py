@@ -10,6 +10,7 @@ from filing.etax.characters import ForbiddenCharacterError, convert
         ("ｶｸｳ ﾀﾛｳ", "カクウ タロウ"),
         ("ｶﾞｷﾞ｡", "ガギ。"),
         ("東京都〜千葉県", "東京都～千葉県"),
+        ("架空—架空", "架空―架空"),
         ("髙﨑", "髙﨑"),
         ("ガ", "ガ"),
         ("1 行目\n2 行目", "1 行目\n2 行目"),

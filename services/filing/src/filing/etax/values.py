@@ -81,6 +81,14 @@ class BankAccount:
 
 
 @dataclass(frozen=True)
+class PostalAccount:
+    """ゆうちょ銀行の貯金口座の、通帳の記号と番号。"""
+
+    symbol: str
+    number: str
+
+
+@dataclass(frozen=True)
 class Ref:
     """IT 部の項目への参照。行き先を選べる欄にだけ書く。"""
 
@@ -101,6 +109,7 @@ type Scalar = (
     | ZipCode
     | Phone
     | BankAccount
+    | PostalAccount
     | Ref
 )
 type Values = dict[str, Scalar | list[Values]]

@@ -336,8 +336,12 @@ def _it(
     }
     if person.phone:
         found["NOZEISHA_TEL"] = v.Phone(*person.phone.split("-"))
-    if person.refund_account and calculated.result.settlement.refundable:
-        found["KANPU_KINYUKIKAN"] = _account(person.refund_account, findings)
+    if (
+        person.refund_account
+        and calculated.result.settlement.refundable
+        and (account := _account(person.refund_account, findings))
+    ):
+        found["KANPU_KINYUKIKAN"] = account
     return found
 
 
@@ -357,15 +361,28 @@ _ACCOUNT_KINDS = {"ORDINARY": 1, "CURRENT": 2, "TAX_RESERVE": 3, "SAVINGS": 6}
 def _split_kind(name: str, kinds: tuple[tuple[str, str], ...]) -> tuple[str, str | None]:
     """「架空銀行」を、様式の書き方の「架空」と銀行の番号に分ける。"""
     for suffix, code in kinds:
-        if name.endswith(suffix) and name != suffix:
-            return name.removesuffix(suffix), code
+        if name.endswith(suffix):
+            return name.removesuffix(suffix) or name, code
     return name, None
 
 
-def _account(account: RefundAccount, findings: _Findings) -> v.BankAccount:
+def _account(account: RefundAccount, findings: _Findings) -> v.BankAccount | v.PostalAccount | None:
     label = _IT_LABELS["KANPU_KINYUKIKAN"]
+    if account.is_postal:
+        if account.postal_symbol:
+            return v.PostalAccount(account.postal_symbol, account.account_number)
+        findings.empty.append(f"{label}（ゆうちょ銀行の記号と番号）")
+        return None
+    assert account.account_type is not None
     bank, bank_kind = _split_kind(account.bank_name.strip(), _BANK_KINDS)
     branch, branch_kind = _split_kind(account.branch_name.strip(), _BRANCH_KINDS)
+    unknown = [
+        name
+        for name, kind in ((account.bank_name, bank_kind), (account.branch_name, branch_kind))
+        if name and kind is None
+    ]
+    if unknown:
+        findings.empty.append(f"{label}の「{'」「'.join(unknown)}」の区分（銀行、支店など）")
     return v.BankAccount(
         bank=_text(bank, label, findings),
         bank_kind=bank_kind,
