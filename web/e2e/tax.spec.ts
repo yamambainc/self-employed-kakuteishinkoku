@@ -114,7 +114,7 @@ test('消費税の申告書を、申告の確定を待たずに確定版で開�
   await expect(documents).not.toContainText('確認用')
   await documents.getByRole('button', { name: '消費税の申告書と付表の転記の一覧' }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByRole('row', { name: /^G26/ })).toContainText('80,000')
+  await expect(dialog.getByRole('row', { name: /^G26 ㉖/ })).toContainText('80,000')
   await expect(dialog).toContainText('付表 2-3')
   await dialog.getByRole('button', { name: '閉じる' }).click()
   const link = documents.getByRole('link', { name: '消費税の申告書と付表の控え' })
