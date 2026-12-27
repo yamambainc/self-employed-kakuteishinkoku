@@ -87,6 +87,6 @@
 - [確定申告書](forms/final-return.md)
 - [消費税及び地方消費税の確定申告書](forms/consumption-tax-return.md)
 
-### 地方の税と保険料
+### 地方の税
 
-- [住民税・個人事業税・国民健康保険](local-taxes.md)
+- [住民税・個人事業税](local-taxes.md)
