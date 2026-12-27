@@ -237,3 +237,37 @@ def test_exempt_year_has_no_consumption_tax(api: Api) -> None:
 )
 def test_special_rules_of_a_year(api: Api, year: int, expected: list[str]) -> None:
     assert api.get("/tax-options", year=year)["special_codes"] == expected
+
+
+def test_sold_asset_is_reported_without_the_tax(api: Api) -> None:
+    """税抜経理では、譲渡所得の収入に消費税を入れない。"""
+    _books(api, tax_accounting="EXCLUDED")
+    _enter(api, "tools", "cash", 220_000, invoice_status="QUALIFIED")
+    asset = api.post(
+        "/fixed-assets",
+        {
+            "name": "架空の機械",
+            "account_code": "tools",
+            "asset_class": "TOOLS",
+            "acquired_on": "2026-05-01",
+            "service_started_on": "2026-05-01",
+            "acquisition_amount": 200_000,
+            "treatment": "STRAIGHT_LINE",
+            "useful_life_years": 5,
+        },
+    )
+    api.post(
+        f"/fixed-assets/{asset['id']}/disposal",
+        {
+            "kind": "SOLD",
+            "disposed_on": "2026-08-01",
+            "proceeds_amount": 110_000,
+            "expense_amount": 0,
+            "cash_account_code": "cash",
+            "tax_category_code": "sale_taxable_standard",
+        },
+    )
+    for kind in ("depreciation", "consumption-tax"):
+        api.adjust(kind)
+    [sold] = _content(api).asset_disposals
+    assert sold.proceeds_amount == 100_000

@@ -158,7 +158,7 @@ export function SettingsFields({
                     <input
                       type="radio"
                       name="tax_accrued_in"
-                      checked={(value.tax_accrued_in ?? 'THIS_YEAR') === x}
+                      checked={value.tax_accrued_in === x}
                       onChange={() => set({ tax_accrued_in: x })}
                     />
                     {x === 'THIS_YEAR' ? 'この年の経費にする' : '納付した年の経費にする'}
@@ -212,7 +212,7 @@ export function SettingsFields({
             <label className="plain">
               <input
                 type="checkbox"
-                checked={value.has_taxable_election ?? false}
+                checked={value.has_taxable_election}
                 onChange={(e) => set({ has_taxable_election: e.target.checked })}
               />
               課税事業者選択届出書の効力がある
@@ -221,7 +221,7 @@ export function SettingsFields({
             <label className="plain">
               <input
                 type="checkbox"
-                checked={value.is_exemption_restricted ?? false}
+                checked={value.is_exemption_restricted}
                 onChange={(e) => set({ is_exemption_restricted: e.target.checked })}
               />
               高額な資産を買ったことなどで、免税事業者になれない年
