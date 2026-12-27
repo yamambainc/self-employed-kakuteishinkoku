@@ -6,10 +6,12 @@ import { useSourceLines, useTransactions } from '../api/hooks'
 import { DateRange, ErrorNote, Loading, Tabs } from '../components/ui'
 import { readable, signed, yen } from '../format'
 import { useYear } from '../year'
+import { BulkPosting } from './BulkPosting'
 import { LinkPanel } from './LinkPanel'
 import { PostedPanel, PostingPanel } from './PostingPanel'
 
-type Tab = 'unposted' | 'posted' | 'lines'
+type Tab = 'unposted' | 'bulk' | 'posted' | 'lines'
+const TABS: Tab[] = ['bulk', 'posted', 'lines']
 
 export function TransactionsPage() {
   const { year } = useYear()
@@ -19,12 +21,12 @@ export function TransactionsPage() {
   const [text, setText] = useState('')
   const q = useDeferredValue(text.trim())
   const requested = params.get('tab')
-  const tab: Tab = requested === 'posted' || requested === 'lines' ? requested : 'unposted'
+  const tab = TABS.find((x) => x === requested) ?? 'unposted'
   const range = { ...(from && { from }), ...(to && { to }), ...(q && { q }) }
 
   const transactions = useTransactions(
     { ...range, status: tab === 'posted' ? 'posted' : 'unposted' },
-    tab !== 'lines',
+    tab === 'unposted' || tab === 'posted',
   )
   const counts = useTransactions({ ...range, status: 'unposted' })
   const lines = useSourceLines({ ...range, nature: 'DETAIL', link: 'unlinked' })
@@ -44,6 +46,7 @@ export function TransactionsPage() {
         onChange={(next) => open(next)}
         items={[
           ['unposted', `未仕訳 ${counts.data?.counts.unposted ?? ''}`],
+          ['bulk', 'まとめて仕訳'],
           ['posted', '仕訳済み'],
           ['lines', `未結付の利用明細 ${lines.data?.total ?? ''}`],
         ]}
@@ -71,23 +74,19 @@ export function TransactionsPage() {
         </label>
       </div>
       <ErrorNote error={transactions.error ?? lines.error} />
-      {tab === 'lines'
-        ? lines.data && (
-            <LineSplit
-              lines={lines.data.items}
-              selected={selected}
-              onSelect={(id) => open(tab, id)}
-            />
-          )
-        : transactions.data && (
-            <TransactionSplit
-              tab={tab}
-              items={transactions.data.items.filter((t) => t.status === tab)}
-              selected={selected}
-              onSelect={(id) => open(tab, id)}
-            />
-          )}
-      {(tab === 'lines' ? lines : transactions).isPending && <Loading />}
+      {tab === 'bulk' && <BulkPosting range={{ ...(from && { from }), ...(to && { to }) }} q={q} />}
+      {tab === 'lines' && lines.data && (
+        <LineSplit lines={lines.data.items} selected={selected} onSelect={(id) => open(tab, id)} />
+      )}
+      {(tab === 'unposted' || tab === 'posted') && transactions.data && (
+        <TransactionSplit
+          tab={tab}
+          items={transactions.data.items.filter((t) => t.status === tab)}
+          selected={selected}
+          onSelect={(id) => open(tab, id)}
+        />
+      )}
+      {tab !== 'bulk' && (tab === 'lines' ? lines : transactions).isPending && <Loading />}
     </>
   )
 }

@@ -46,6 +46,8 @@
 | `GET /transactions`、`GET /transactions/{id}` | [取引の検索](transactions.md) |
 | `GET /transactions/{id}/suggestions` | 仕訳の候補 |
 | `POST /transactions/{id}/posting` | 取引の仕訳 |
+| `GET /transaction-groups`、`GET /transaction-groups/transactions` | [相手ごとの未仕訳の取引](bulk-posting.md#get-transaction-groups) |
+| `POST /transactions/bulk-posting` | [まとめて仕訳](bulk-posting.md#post-transactionsbulk-posting) |
 | `POST /transactions/{id}/posting/release` | [登録済みの仕訳との対応](transactions.md#post-transactionsidpostingrelease)を外す |
 | `POST /source-lines/{id}/link`、`POST /source-lines/{id}/unlink` | 明細の結び付けと取り消し |
 | `POST /source-lines/{id}/exclude` | `DETAIL` の明細を対象外にする |

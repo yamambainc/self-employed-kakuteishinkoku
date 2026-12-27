@@ -470,6 +470,27 @@ test('口座番号の無い形式とカードの利用明細から、店名を�
   await expect(row(page, '3,300').first()).toContainText('KAKU')
 })
 
+test('同じ店の未仕訳を、まとめて私的な支出にする', async () => {
+  await menu(page, '取引の仕訳')
+  await page.getByRole('tab', { name: 'まとめて仕訳' }).click()
+  await row(page, 'KAKU *BOOKS').first().click()
+  const targets = page.getByRole('table', { name: 'まとめる取引' })
+  await expect(targets).toContainText('3,300')
+  await page.getByRole('button', { name: '私的な支出' }).click()
+  await page.getByRole('button', { name: '作られる仕訳を確かめる' }).click()
+  const totals = page.getByRole('table', { name: '作られる仕訳の合計' })
+  await expect(totals.getByRole('row', { name: /事業主貸/ })).toContainText('3,300')
+
+  // 入力を変えたら、確かめ直すまで確定できない
+  await page.getByLabel('摘要（空なら相手の名前）').fill('私用の本')
+  await expect(totals).toBeHidden()
+  await page.getByRole('button', { name: '作られる仕訳を確かめる' }).click()
+  await page.getByRole('button', { name: '1 件を確定する' }).click()
+  await expect(page.getByRole('status')).toContainText('1 件を仕訳しました')
+  await menu(page, '仕訳帳')
+  await expect(row(page, '私用の本')).toContainText('事業主貸')
+})
+
 test('決算に使う税マスタの値と出典を見る', async () => {
   await menu(page, 'マスタ')
   await page.getByRole('tab', { name: '税マスタ' }).click()
@@ -491,7 +512,7 @@ test('バックアップを保存する', async () => {
 
 test('ホームに残りの作業が出る', async () => {
   await menu(page, 'ホーム')
-  await expect(row(page, '未仕訳の取引')).toContainText('4 件')
+  await expect(row(page, '未仕訳の取引')).toContainText('3 件')
   await expect(row(page, '証憑の無い経費')).toBeVisible()
   await expect(page.locator('.figures')).toContainText('所得62,160')
   expect(problems).toEqual([])
