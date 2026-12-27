@@ -27,7 +27,6 @@ STATES: Final[dict[str, LineState]] = {"確定済": "CONFIRMED", "未確定": "P
 class GmoAozoraDebit:
     NAME = "gmo_aozora_debit_csv"
     LABEL = "GMO あおぞらネット銀行 デビットカードの利用明細"
-    HAS_PERIOD = False
 
     @staticmethod
     def detect(content: bytes) -> Literal["YES", "NO"]:

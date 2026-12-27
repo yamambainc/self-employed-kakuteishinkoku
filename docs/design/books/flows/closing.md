@@ -55,7 +55,7 @@ sequenceDiagram
 - [設定](../data-model/fiscal-year.md#設定で変わるもの)と合わない仕訳
 - 免税の設定なのに、登録日がその年の末日以前の登録番号がある
   - 適格請求書発行事業者の登録を受けている間は、課税売上高にかかわらず課税事業者になるため。
-- [確認](../data-model/fiscal-year.md#fiscal_year_confirmation)の未回答。`OTHER_TAXABLE_SALES` を除く
+- [確認](../data-model/fiscal-year.md#fiscal_year_confirmation)の未回答。免税の年分の `OTHER_TAXABLE_SALES` を除く
   - 青色申告の承認や消費税の届出が無いまま申告すると、控除や納税の誤りになるため。
 - `BLUE_RETURN_APPROVAL` または `CONSUMPTION_TAX_NOTICE` への `NO` の答え。設定を直すよう示す
 - 締めていない前の年分
@@ -69,7 +69,8 @@ sequenceDiagram
 - 残高が 0 でない資金移動中の科目
 - 設定の中間納付の額と、帳簿の[中間納付](../calculation/consumption-tax.md#中間納付)の額の差
 - 消費税の計算を止めていることと、その理由
-- `OTHER_TAXABLE_SALES` の未回答と、「あり」の答え。消費税の計算だけを止めるため
+- `OTHER_TAXABLE_SALES` の「あり」の答えと、免税の年分の未回答
+- [固定資産かもしれない経費](../data-model/fixed-assets.md#固定資産かもしれない経費)のうち、確かめていないもの
 - [設定の検査](../data-model/fiscal-year.md#設定の検査)で見つかった、税制の条件に合わない設定と、入力が無く判定できない条件
 - 廃業していない年分の、12 月 31 日より前の締め
 - 証憑のファイルの欠け、または `objectstore` の停止で有無を確かめられないこと

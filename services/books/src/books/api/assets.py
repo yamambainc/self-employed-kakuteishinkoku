@@ -4,7 +4,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Query
 
 from books.api.deps import CommandsDep, DryRun, IdempotencyKey, ReadContext, Year
-from books.usecase import assets
+from books.usecase import asset_candidates, assets
 from books.usecase.values import MAX_AMOUNT, VoidInput
 
 router = APIRouter(tags=["固定資産"])
@@ -47,6 +47,33 @@ def options(
 )
 def unregistered(ctx: ReadContext) -> assets.UnregisteredList:
     return assets.unregistered(ctx)
+
+
+@router.get(
+    "/fiscal-years/{year}/asset-candidates",
+    operation_id="listAssetCandidates",
+    summary="固定資産かを確かめていない、額の大きい経費",
+)
+def candidates(year: Year, ctx: ReadContext) -> asset_candidates.AssetCandidateList:
+    return asset_candidates.list_candidates(ctx, year)
+
+
+@router.post(
+    "/journal-entries/{entry_id}/asset-review",
+    operation_id="reviewAssetCandidate",
+    summary="固定資産でないことの確認",
+    status_code=201,
+    response_model=asset_candidates.AssetCandidateList,
+)
+def review(
+    entry_id: str,
+    body: asset_candidates.AssetReviewInput,
+    commands: CommandsDep,
+    idempotency_key: IdempotencyKey,
+) -> Any:
+    return commands.post(
+        idempotency_key, body, lambda ctx: asset_candidates.review(ctx, entry_id, body)
+    )
 
 
 @router.post(

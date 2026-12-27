@@ -57,6 +57,7 @@ MAY: Sequence[Row] = (
 # 4 月 15 日の出金の、移動先の口座
 SAVINGS: Sequence[Row] = (("080415", "1", "18", 12000, ""),)
 OPENING = 1_000_000
+FIRST_USE_OPENING = 600_000
 
 
 # 通常の CSV とデビットの利用明細。カードの支払いの、日付と金額ごとの店名と承認番号
@@ -107,6 +108,27 @@ def plain_csv(opening: int, rows: Sequence[Row]) -> bytes:
             text = "口座振替" if name else "普通預金"
         amounts = (str(amount), "") if direction == "1" else ("", str(amount))
         found.append((_day(day), text, *amounts, str(balance), ""))
+    return _table(CSV_HEADER, found[::-1])
+
+
+def first_use_csv() -> bytes:
+    """初めて使う人の 1 年。源泉徴収された入金、手数料と利息、額の大きい買い物がある。"""
+    paid = "Visaデビット利用 {} 承認番号：{} TID：" + "0" * 15
+    balance = FIRST_USE_OPENING
+    found = []
+    for day, text, amount in (
+        ("20260105", paid.format("KAKU *CLOUD", "300001"), -1650),
+        ("20260125", "振込 カ)カクウシヨウジ", 299370),
+        ("20260210", "振込手数料", -145),
+        ("20260215", "利息", 12),
+        ("20260310", "振込手数料", -145),
+        ("20260402", paid.format("カクウデンキ", "300002"), -198000),
+        ("20260520", "振込 カクウフドウサン(ユ", -85000),
+        ("20261220", paid.format("KAKU *CLOUD", "300003"), -1650),
+    ):
+        balance += amount
+        amounts = (str(amount), "") if amount > 0 else ("", str(-amount))
+        found.append((day, text, *amounts, str(balance), ""))
     return _table(CSV_HEADER, found[::-1])
 
 
@@ -185,6 +207,7 @@ def main() -> None:
         "gmo_aozora_2026_year.csv": zengin(("080101", "081231"), "090101", OPENING, _year()),
         "gmo_aozora_csv_2026-04_05.csv": plain_csv(OPENING, (*APRIL, *MAY)),
         "gmo_aozora_debit_2026-04_05.csv": debit_csv(),
+        "gmo_aozora_csv_first_use.csv": first_use_csv(),
         "gmo_aozora_savings_2026-04.csv": zengin(
             ("080401", "080430"), "080501", OPENING, SAVINGS, account="3333333"
         ),

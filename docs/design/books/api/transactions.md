@@ -35,6 +35,7 @@
 }
 ```
 
+- `withholding` には、源泉徴収された後の額と思われるときに、[もとの請求の額](../flows/settlement.md#入金と請求)を入れる。
 - 並び順と `reason` の種類は[候補の作り方](../flows/posting.md#候補の作り方)に従う。
 
 ## POST /transactions/{id}/posting
@@ -52,6 +53,7 @@
 | `entry_date_year_mismatch` | 422 | 仕訳の取引日が、明細と違う年である |
 
 - `possible_payment`（409）は、計上済みの未払金などと同じ額の出金を、経費にするときに返す。確認の送り方は `possible_duplicate` と同じとする。
+- `possible_fixed_asset`（409）は、[固定資産かもしれない経費](../data-model/fixed-assets.md#固定資産かもしれない経費)のときに返す。理由を `asset_review.reason` に入れて送れば登録できる。
 - `possible_duplicate` は、利用者が確認したうえで `acknowledged_entry_ids` に候補の ID を入れて送れば登録できる。
 
 ## POST /transactions/{id}/posting/release

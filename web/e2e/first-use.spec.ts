@@ -1,0 +1,123 @@
+import { join } from 'node:path'
+import { expect, test, type Page } from '@playwright/test'
+
+/** 初めて使う人が間違えやすい所。空の帳簿から始める。 */
+
+const STATEMENT = join(import.meta.dirname, '../../testdata/synthetic/gmo_aozora_csv_first_use.csv')
+const row = (page: Page, text: string | RegExp) => page.getByRole('row').filter({ hasText: text })
+
+async function menu(page: Page, name: string) {
+  await page
+    .getByRole('navigation')
+    .getByRole('link', { name: new RegExp(`^${name}`) })
+    .click()
+  await expect(page.locator('h1')).toContainText(name)
+}
+
+test.describe.configure({ mode: 'serial' })
+
+let page: Page
+test.beforeAll(async ({ browser }) => {
+  page = await browser.newPage()
+})
+test.afterAll(async () => {
+  await page.close()
+})
+
+test('期首残高を入れて、1 年分の明細を取り込む', async () => {
+  await page.goto('/')
+  await page.getByLabel('年分').selectOption('2026')
+  await page.getByLabel('2024 年の売上').fill('0')
+  await page.getByLabel('2025 年の 1〜6 月の売上').fill('0')
+  await page.getByRole('button', { name: '2026 年分を作る' }).click()
+  await expect(page.getByRole('heading', { name: 'ホーム' })).toBeVisible()
+  await menu(page, '年分の決算')
+  await page.getByRole('tab', { name: '期首残高' }).click()
+  await page.getByRole('combobox', { name: /科目/ }).first().selectOption('ordinary_deposit')
+  await page.locator('main input').first().fill('600,000')
+  await page.getByRole('button', { name: '期首残高を保存する' }).click()
+  await menu(page, '取込')
+  await page.getByTestId('import-file').setInputFiles(STATEMENT)
+  await page.getByLabel('名前').fill('事業用口座')
+  await page.getByRole('button', { name: '取込元を登録する' }).click()
+  await page.getByRole('button', { name: '取り込む', exact: true }).click()
+  await expect(page.getByText(/新しい明細 8 件/)).toBeVisible()
+})
+
+test('手数料と利息は、相手の名前が無くても、科目の候補が出る', async () => {
+  await menu(page, '取引の仕訳')
+  await page.getByRole('tab', { name: 'まとめて仕訳' }).click()
+  for (const [text, account] of [
+    ['振込手数料', '支払手数料'],
+    ['利息', '事業主借'],
+  ] as const) {
+    await row(page, text).first().click()
+    await expect(page.getByLabel('科目', { exact: true }).locator('option:checked')).toContainText(
+      account,
+    )
+    await page.getByRole('button', { name: '作られる仕訳を確かめる' }).click()
+    await page.getByRole('button', { name: /件を確定する/ }).click()
+    await expect(page.getByRole('status')).toContainText(`${text}の`)
+  }
+})
+
+test('源泉徴収された入金から、請求の登録と消込に進む', async () => {
+  await page.getByRole('tab', { name: /未仕訳/ }).click()
+  await row(page, '299,370').first().click()
+  await expect(page.getByText(/入金 299,370 円/)).toBeVisible()
+  await page.getByLabel('貸方の科目').selectOption('sales')
+  await expect(page.getByText('源泉徴収された後の額かもしれません。')).toBeVisible()
+  await page.getByRole('link', { name: '請求を登録する' }).click()
+  await expect(page.getByLabel('請求の額')).toHaveValue('330,000')
+  await expect(page.getByLabel('源泉徴収の見込み')).toHaveValue('30,630')
+  await page.getByLabel('新しい取引先の名前').fill('架空商事')
+  await page.getByRole('button', { name: 'この名前で追加' }).click()
+  await expect(page.getByLabel('取引先', { exact: true }).locator('option:checked')).toHaveText(
+    '架空商事',
+  )
+  await page.getByLabel('売上の発生日').fill('2026-01-20')
+  await page.getByRole('button', { name: '登録する', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '売掛金の消込' })).toBeVisible()
+  await expect(page.locator('main')).toContainText('事業主貸（源泉所得税）')
+  await page.getByRole('button', { name: '確定する' }).click()
+  await expect(page.getByRole('heading', { name: '売掛金', exact: true })).toBeVisible()
+})
+
+test('額の大きい買い物を、固定資産として登録する', async () => {
+  await menu(page, '取引の仕訳')
+  await page.getByRole('tab', { name: 'まとめて仕訳' }).click()
+  await row(page, 'カクウデンキ').first().click()
+  await page.getByLabel('科目', { exact: true }).selectOption('supplies')
+  await page.getByRole('button', { name: '作られる仕訳を確かめる' }).click()
+  const alert = page.getByRole('alert')
+  await expect(alert).toContainText('1 件は、固定資産かもしれない買い物です')
+  // 理由を選んでも、ほかの入力の変更とは扱わない
+  await alert.getByRole('radio', { name: /複数の品の合計/ }).check()
+  await expect(alert.getByRole('button', { name: 'この理由で経費にする' })).toBeEnabled()
+  await alert.getByRole('link', { name: '1 件ずつ仕訳する' }).click()
+
+  await expect(page.getByText(/出金 198,000 円/)).toBeVisible()
+  await page.getByLabel('借方の科目').selectOption('supplies')
+  await page.getByRole('button', { name: /^確定する/ }).click()
+  await page.getByRole('button', { name: '固定資産として登録する' }).click()
+  await expect(page.getByLabel('借方の科目').locator('option:checked')).toContainText(
+    '工具器具備品',
+  )
+  await page.getByRole('button', { name: /^確定する/ }).click()
+  await expect(page.getByRole('heading', { name: '資産を登録' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: '取得価額' })).toHaveValue('198,000')
+  await page.getByRole('radio', { name: /一括償却資産/ }).check()
+  await page.getByRole('button', { name: /登録する/ }).click()
+  await expect(row(page, '一括償却資産')).toContainText('198,000')
+})
+
+test('年末の明細の無い期間を、1 回で済ませる', async () => {
+  await menu(page, '年分の決算')
+  await page.getByRole('tab', { name: '4 締め' }).click()
+  // 年の始めの 1 月 1 日から 4 日は、期首残高とつながるので出ない
+  const gaps = row(page, '明細の無い期間')
+  await expect(gaps).toContainText('2026-12-20 〜 2026-12-31')
+  await expect(gaps).not.toContainText('2026-01-01')
+  await gaps.getByRole('button', { name: /取引は無かった（残高 612,792 円のまま）/ }).click()
+  await expect(gaps).toHaveCount(0)
+})

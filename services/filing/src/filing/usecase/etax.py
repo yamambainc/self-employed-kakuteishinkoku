@@ -160,6 +160,7 @@ def income_tax(calculated: calculation.Calculated) -> Source:
     person = given.taxpayer
     assert person is not None
     family = "、親族" if given.family else ""
+    is_refund = bool(calculated.result.settlement.refundable)
     empty = [f"マイナンバー（本人{family}）"]
     if any(x.kind == "REAL_ESTATE" for x in given.other_incomes):
         # 帳簿の付け方の番号。このツールの外の帳簿なので分からない
@@ -168,10 +169,13 @@ def income_tax(calculated: calculation.Calculated) -> Source:
         year=calculated.year,
         kind="income-tax",
         forms=tuple(f for p in prepared for f in p.forms),
-        missing=[name for p in prepared for name in p.rendered.missing],
+        missing=[
+            *(name for p in prepared for name in p.rendered.missing),
+            *form_values.missing_refund_account(given, is_refund=is_refund),
+        ],
         values=form_values.build(calculated),
         given=given,
-        is_refund=bool(calculated.result.settlement.refundable),
+        is_refund=is_refund,
         shared={
             "ICHIGATSUIPPI_ADR": person.january_address or person.address,
             # 決算書の業種名の欄も、この項目を指す

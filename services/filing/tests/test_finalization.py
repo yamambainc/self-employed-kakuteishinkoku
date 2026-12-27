@@ -274,3 +274,31 @@ def test_every_line_of_the_closing_has_a_field() -> None:
     broken = first.model_copy(update={"pages": (cut, *first.pages[1:])})
     assert find_problems((broken,)) == ["blue-return に COMMUNICATION の欄が無い"]
     assert find_problems((first, first)) == ["KOA210 の年分が重なっている"]
+
+
+def test_refund_needs_the_account_to_receive_it(books: Any, request: pytest.FixtureRequest) -> None:
+    """還付になるのに受取口座が無ければ、確定できない。"""
+    partner = books.post("/partners", {"name": "架空商事"})["id"]
+    withheld = {"account_code": "owner_draw_withholding", "partner_id": partner}
+    books.post(
+        "/journal-entries",
+        {
+            "entry_date": "2026-06-01",
+            "lines": [
+                {"side": "DEBIT", **withheld, "amount": 500_000},
+                {"side": "CREDIT", "account_code": "cash", "amount": 500_000},
+            ],
+        },
+    )
+    api = request.getfixturevalue("filled")
+    assert blockers(api) == {"required_fields_missing": "還付金の受取口座"}
+    finalize(api, expect=409)
+    account = {
+        "bank_name": "架空銀行",
+        "branch_name": "本店",
+        "account_type": "ORDINARY",
+        "account_number": "0000000",
+    }
+    [saved] = api.get(INPUTS)["items"]
+    api.put(f"{INPUTS}/{saved['id']}", {**saved["input"], "refund_account": account})
+    assert blockers(api) == {}

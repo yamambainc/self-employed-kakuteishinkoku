@@ -20,8 +20,6 @@ class Coverage:
     exported_on: date
     opening_amount: int | None
     closing_amount: int | None = None
-    # 期間がファイルに入っているか。無ければ、最初と最後の明細の日を期間としている
-    has_period: bool = True
 
     @property
     def complete_to(self) -> date:
@@ -79,38 +77,81 @@ def balance_after(
             moved = sum(t for d, t in daily_totals.items() if c.period_from <= d <= day)
             return c.opening_amount + moved
         if c.is_complete(day) and c.closing_amount is not None:
-            # bridged が補った、明細の無い間
+            # 残高のつながりで補った、明細の無い間
             return c.closing_amount
     return None
 
 
-def bridged(coverages: Sequence[Coverage]) -> list[Coverage]:
-    """期間の入っていない形式で、明細の無かった間を、残高のつながりで補う。
+class _Between(NamedTuple):
+    """続けて取り込んだ 2 つのファイルの、間の期間と、その前後の残高。"""
 
-    前のファイルの最後の残高と、次のファイルの最初の残高が同じなら、間に明細は無かったとみなす。
-    食い違いの検出には使わない。その間の明細が、本当に無いと確かめたわけではないため。
-    """
-    ordered = sorted(coverages, key=lambda c: (c.period_from, c.period_to))
-    found = list(coverages)
-    for i, before in enumerate(ordered[:-1]):
-        after = min(
-            (c for c in ordered[i + 1 :] if c.period_to > before.period_to),
-            key=lambda c: c.period_from,
+    period: Period
+    before: int
+    after: int
+
+
+def _between(coverages: Sequence[Coverage]) -> list[_Between]:
+    """前後の残高がどちらも分かる、ファイルの間。"""
+    found = []
+    for c in coverages:
+        following = min(
+            (x for x in coverages if x.period_to > c.period_to),
+            key=lambda x: x.period_from,
             default=None,
         )
-        if (
-            after is None
-            or (before.has_period and after.has_period)
-            or before.closing_amount is None
-            or before.closing_amount != after.opening_amount
-            or after.period_from <= before.complete_to + DAY
-        ):
+        if following is None or c.closing_amount is None or following.opening_amount is None:
             continue
-        start = before.complete_to + DAY
-        found.append(
-            Coverage(start, after.period_from - DAY, after.period_from, None, before.closing_amount)
-        )
+        period = Period(c.complete_to + DAY, following.period_from - DAY)
+        if period.start <= period.end:
+            found.append(_Between(period, c.closing_amount, following.opening_amount))
     return found
+
+
+def bridged(coverages: Sequence[Coverage]) -> list[Coverage]:
+    """明細の無かった間を、残高のつながりで補う。
+
+    前のファイルの最後の残高と、次のファイルの最初の残高が同じなら、間に明細は無かったとみなす。
+    同じ額の入金と出金が両方とも抜けていると、見つけられない。
+    食い違いの検出には使わない。その間の明細が、本当に無いと確かめたわけではないため。
+    """
+    return [
+        *coverages,
+        *(_unchanged(*x.period, x.before) for x in _between(coverages) if x.before == x.after),
+    ]
+
+
+def disconnected(coverages: Sequence[Coverage]) -> list[Period]:
+    """前後の残高が違い、明細が抜けていると分かる間。"""
+    return [x.period for x in _between(coverages) if x.before != x.after]
+
+
+def outside(coverage: Coverage, periods: Iterable[Period]) -> list[Coverage]:
+    """coverage のうち、periods に含まれない部分。"""
+    rest = [Period(coverage.period_from, coverage.complete_to)]
+    for p in periods:
+        rest = [
+            part
+            for r in rest
+            for part in (
+                Period(r.start, min(r.end, p.start - DAY)),
+                Period(max(r.start, p.end + DAY), r.end),
+            )
+            if part.start <= part.end
+        ]
+    return [Coverage(r.start, r.end, r.end + DAY, None) for r in rest]
+
+
+def before_first(coverages: Sequence[Coverage], start: date, opening_amount: int) -> list[Coverage]:
+    """start から最初のファイルまでの間。帳簿の残高と、最初のファイルの前の残高が同じときに補う。"""
+    first = min(coverages, key=lambda c: c.period_from, default=None)
+    if first is None or first.period_from <= start or first.opening_amount != opening_amount:
+        return []
+    return [_unchanged(start, first.period_from - DAY, opening_amount)]
+
+
+def _unchanged(start: date, end: date, amount: int) -> Coverage:
+    """明細が無く、残高の変わらなかった間。"""
+    return Coverage(start, end, end + DAY, None, amount)
 
 
 def missing_periods(

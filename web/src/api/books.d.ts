@@ -921,6 +921,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books/v1/fiscal-years/{year}/asset-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 固定資産かを確かめていない、額の大きい経費 */
+        get: operations["listAssetCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/journal-entries/{entry_id}/asset-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 固定資産でないことの確認 */
+        post: operations["reviewAssetCandidate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/books/v1/fixed-assets/schedule": {
         parameters: {
             query?: never;
@@ -1172,6 +1206,23 @@ export interface paths {
         };
         /** 年分の設定と合わないものの検査 */
         get: operations["checkFiscalYearSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/fiscal-years/{year}/statement-gaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 年分の中の、明細の無い期間 */
+        get: operations["listStatementGaps"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1817,6 +1868,30 @@ export interface components {
             /** Valid To */
             valid_to?: string | null;
         };
+        /** AssetCandidate */
+        AssetCandidate: {
+            entry: components["schemas"]["EntryRef"];
+            /**
+             * Entry Date
+             * Format: date
+             */
+            entry_date: string;
+            /** Description */
+            description: string;
+            /** Account Code */
+            account_code: string;
+            /** Account Name */
+            account_name: string;
+            /** Amount */
+            amount: number;
+            /** Limit Amount */
+            limit_amount: number;
+        };
+        /** AssetCandidateList */
+        AssetCandidateList: {
+            /** Items */
+            items: components["schemas"]["AssetCandidate"][];
+        };
         /** AssetInput */
         AssetInput: {
             /** Name */
@@ -1892,6 +1967,14 @@ export interface components {
         AssetList: {
             /** Items */
             items: components["schemas"]["FixedAsset"][];
+        };
+        /**
+         * AssetReviewInput
+         * @description 固定資産でないと確かめた記録。
+         */
+        AssetReviewInput: {
+            /** Reason */
+            reason: string;
         };
         /** AssetTrend */
         AssetTrend: {
@@ -2088,6 +2171,7 @@ export interface components {
             /** Business Den */
             business_den?: number | null;
             rule?: components["schemas"]["BulkRuleInput"] | null;
+            asset_review?: components["schemas"]["AssetReviewInput"] | null;
         };
         /** BulkPostingResult */
         BulkPostingResult: {
@@ -2700,6 +2784,8 @@ export interface components {
             /** Voided At */
             voided_at: string | null;
         };
+        /** @enum {string} */
+        GroupBy: "NAME" | "DESCRIPTION";
         /** GroupDetail */
         GroupDetail: {
             /** Items */
@@ -2737,13 +2823,12 @@ export interface components {
             line_date: string;
             /** Amount */
             amount: number;
-            /** Counterparty */
-            counterparty: string;
             /** Description */
             description: string | null;
             /** Source Name */
             source_name: string;
             obstacle: components["schemas"]["Obstacle"] | null;
+            withholding: components["schemas"]["WithholdingGuess"] | null;
         };
         /** Health */
         Health: {
@@ -3636,6 +3721,7 @@ export interface components {
             acknowledged_entry_ids: string[];
             /** Related Transaction Id */
             related_transaction_id?: string | null;
+            asset_review?: components["schemas"]["AssetReviewInput"] | null;
         };
         /** PostingResult */
         PostingResult: {
@@ -4202,6 +4288,37 @@ export interface components {
             /** Monthly */
             monthly: number[];
         };
+        /**
+         * StatementGap
+         * @description 年分の中の、明細の無い期間。前後の残高がつながる期間は含まない。
+         */
+        StatementGap: {
+            /** Source Id */
+            source_id: string;
+            /** Source Name */
+            source_name: string;
+            /**
+             * From
+             * Format: date
+             */
+            from: string;
+            /**
+             * To
+             * Format: date
+             */
+            to: string;
+            /** Message */
+            message: string;
+            /** Confirm Amount */
+            confirm_amount: number | null;
+            /** Can Confirm */
+            can_confirm: boolean;
+        };
+        /** StatementGapList */
+        StatementGapList: {
+            /** Items */
+            items: components["schemas"]["StatementGap"][];
+        };
         /** StatementRow */
         StatementRow: {
             /** Key */
@@ -4252,7 +4369,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "REFUND" | "TRANSFER" | "SETTLEMENT" | "PAYMENT" | "RULE" | "DOCUMENT" | "HISTORY";
+            reason: "REFUND" | "TRANSFER" | "SETTLEMENT" | "PAYMENT" | "RULE" | "DOCUMENT" | "HISTORY" | "WORDING";
             /** Title */
             title: string;
             /** Reason Detail */
@@ -4286,6 +4403,7 @@ export interface components {
             existing_entry_candidates: components["schemas"]["JournalEntry"][];
             /** Suggestions */
             suggestions: components["schemas"]["Suggestion"][];
+            withholding?: components["schemas"]["WithholdingGuess"] | null;
         };
         /** TaxCategory */
         TaxCategory: {
@@ -4492,13 +4610,14 @@ export interface components {
         };
         /**
          * TransactionGroup
-         * @description 相手の名前と、入金か出金かが同じ、未仕訳の取引。
+         * @description 相手の名前か摘要と、入金か出金かが同じ、未仕訳の取引。
          */
         TransactionGroup: {
+            by: components["schemas"]["GroupBy"];
             /** Name */
             name: string;
-            /** Counterparty */
-            counterparty: string;
+            /** Title */
+            title: string;
             /**
              * Direction
              * @enum {string}
@@ -4686,6 +4805,16 @@ export interface components {
             withheld_amount: number;
             /** Unreceived Amount */
             unreceived_amount: number;
+        };
+        /**
+         * WithholdingGuess
+         * @description 請求の額と、引かれたと思われる源泉徴収税額。
+         */
+        WithholdingGuess: {
+            /** Total Amount */
+            total_amount: number;
+            /** Withholding Amount */
+            withholding_amount: number;
         };
         /** WithholdingList */
         WithholdingList: {
@@ -6251,6 +6380,7 @@ export interface operations {
             query: {
                 name: string;
                 direction: "IN" | "OUT";
+                by?: "NAME" | "DESCRIPTION";
                 from?: string | null;
                 to?: string | null;
             };
@@ -7884,6 +8014,95 @@ export interface operations {
             };
         };
     };
+    listAssetCandidates: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetCandidateList"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    reviewAssetCandidate: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-actor"?: string | null;
+            };
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetReviewInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetCandidateList"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
     previewFixedAsset: {
         parameters: {
             query?: never;
@@ -8713,6 +8932,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SettingsCheck"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    listStatementGaps: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementGapList"];
                 };
             };
             /** @description 要る接続先が止まっている */

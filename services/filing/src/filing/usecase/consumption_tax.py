@@ -67,6 +67,8 @@ def load(ctx: Context, year: int) -> Return:
         rendered = render(form, values)
         pages += rendered.pages
         missing += rendered.missing
+    is_refund = _is_refund(tax)
+    missing += form_values.missing_refund_account(given, is_refund=is_refund)
     return Return(
         year=year,
         is_trial=content.kind == "TRIAL",
@@ -76,7 +78,7 @@ def load(ctx: Context, year: int) -> Return:
         closing_form=tax.form,
         values=values,
         given=given,
-        is_refund=_is_refund(tax),
+        is_refund=is_refund,
         not_made=tuple(not_made(tax)),
     )
 

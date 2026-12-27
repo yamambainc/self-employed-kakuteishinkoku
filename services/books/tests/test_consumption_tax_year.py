@@ -348,6 +348,25 @@ def test_purchase_without_an_invoice_is_also_checked(api: Api) -> None:
     assert {x["amount"] for x in found} == {11_000, 14}
 
 
+def test_unanswered_question_is_the_only_thing_to_do(api: Api) -> None:
+    """答えていないだけの年分では、ツールの外での計算を勧めない。"""
+    api.put(f"{YEAR}/settings", TAXABLE)
+    _enter(api, "cash", "sales", 1_100_000)
+    items = {x["code"]: x for x in api.get(f"{YEAR}/closing-check")["items"]}
+    assert items["unanswered_confirmations"]["status"] == "BLOCKER"
+    assert "帳簿に無い課税売上げ" in items["unanswered_confirmations"]["message"]
+    for code in (
+        "consumption_tax_not_calculable",
+        "consumption_tax_stopped",
+        "consumption_tax_not_registered",
+        "other_taxable_sales",
+    ):
+        assert items[code]["status"] == "OK", code
+    found = api.get(f"{YEAR}/consumption-tax")
+    assert (found["status"], found["is_stopped"]) == ("NOT_CALCULATED", False)
+    assert "答えてください" in found["reasons"][0]
+
+
 _LOW = {"base_period_sales_amount": 0, "specified_period_sales_amount": 0}
 
 

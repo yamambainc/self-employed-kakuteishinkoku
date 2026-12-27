@@ -21,6 +21,7 @@
 | `GET /fiscal-years/{year}/settings-check` | [設定と合わないものの検査](fiscal-years.md#get-fiscal-yearsyearsettings-check) |
 | `GET /fiscal-years/{year}/opening-balances`、`PUT` 同じ | 最初の年分の期首残高 |
 | `GET /fiscal-years/{year}/confirmations`、`POST` 同じ | 確認の一覧、登録 |
+| `GET /fiscal-years/{year}/statement-gaps` | 年分の中の、[明細の無い期間](../flows/source-import.md#残高のつながり)と、直し方 |
 | `GET /fiscal-years/{year}/statement-details`、`POST`、`PUT`、`DELETE` | [決算書の内訳](../data-model/statement-details.md) |
 | `GET /tax-rules`、`GET /tax-rules/{code}?date=` | 決算に使う[税マスタの参照](../../shared/tax-master.md#参照) |
 
@@ -81,6 +82,8 @@
 | `GET /fixed-assets/options` | 選べる処理と、選べない理由 |
 | `POST /fixed-assets/schedule` | 登録する前の、償却の予定 |
 | `GET /fixed-assets/unregistered` | 台帳に無い取得の仕訳 |
+| `GET /fiscal-years/{year}/asset-candidates` | [固定資産かもしれない経費](../data-model/fixed-assets.md#固定資産かもしれない経費)のうち、確かめていないもの |
+| `POST /journal-entries/{id}/asset-review` | 固定資産でないことの確認 |
 | `POST /fixed-assets/{id}/void` | 誤って登録した資産の取り消し |
 | `POST /fixed-assets/{id}/disposal` | 除却、売却、転用 |
 | `POST /fixed-assets/{id}/disposal/void` | 除却、売却、転用の取り消し |

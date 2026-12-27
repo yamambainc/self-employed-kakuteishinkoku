@@ -73,6 +73,15 @@ _PERSON = (
 )
 
 
+REFUND_ACCOUNT = "還付金の受取口座"
+
+
+def missing_refund_account(given: Inputs, *, is_refund: bool) -> list[str]:
+    """還付になるのに受取口座が無ければ、その欄の名前。様式では、還付のときだけ必須になる。"""
+    has_account = given.taxpayer is not None and given.taxpayer.refund_account is not None
+    return [REFUND_ACCOUNT] if is_refund and not has_account else []
+
+
 def heading(given: Inputs, *, is_refund: bool) -> dict[str, Any]:
     """申告する人と事業。申告する人が未登録なら、空の値にする。"""
     person, business = given.taxpayer, given.business

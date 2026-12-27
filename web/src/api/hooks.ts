@@ -218,6 +218,34 @@ export const useDocuments = (query: Query<'/api/books/v1/documents'>) =>
       ),
   })
 
+/** 年分の中の、明細の無い期間と、直し方。 */
+export const useStatementGaps = (year: number) =>
+  useQuery({
+    queryKey: ['statement-gaps', year],
+    queryFn: async () =>
+      (
+        await unwrap(
+          api.GET('/api/books/v1/fiscal-years/{year}/statement-gaps', {
+            params: { path: { year } },
+          }),
+        )
+      ).items,
+  })
+
+/** 固定資産かを確かめていない、額の大きい経費。 */
+export const useAssetCandidates = (year: number) =>
+  useQuery({
+    queryKey: ['asset-candidates', year],
+    queryFn: async () =>
+      (
+        await unwrap(
+          api.GET('/api/books/v1/fiscal-years/{year}/asset-candidates', {
+            params: { path: { year } },
+          }),
+        )
+      ).items,
+  })
+
 export const useTransaction = (id: string) =>
   useQuery({
     queryKey: ['transaction', id],

@@ -750,7 +750,7 @@ function BalanceDialog({
   return (
     <Dialog title={`${source.name}の残高の確認`} onClose={onClose}>
       <p className="sub sm">
-        明細に残高が載っている口座では、登録は要りません。カードでは、その日までに使って、まだ引き落とされていない額を入れます。
+        明細に残高が載っていない口座やカードの、年末の残高を登録します。残高が載っている口座では、年末までの明細があれば要りません。カードでは、その日までに使って、まだ引き落とされていない額を入れます。
       </p>
       <ErrorNote error={error} />
       {data.length > 0 && (

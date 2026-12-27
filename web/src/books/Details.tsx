@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 
 import { api, unwrap, type Schemas } from '../api/client'
 import { useCommand, useDetails } from '../api/hooks'
 import { AccountSelect, PartnerSelect } from '../components/selects'
 import { ConfirmButton } from '../components/Confirm'
+import { PartnerCreator } from '../components/PartnerCreator'
 import { Dialog, ErrorNote, Field, Loading } from '../components/ui'
 import { parseYen, yen } from '../format'
 import { useYear } from '../year'
@@ -268,6 +269,7 @@ function DetailDialog({
   const { year } = useYear()
   const spec = KINDS[kind]
   const [values, setValues] = useState(initial)
+  const [adding, setAdding] = useState(false)
   const text = (name: string) => values[name] ?? ''
   const isReady = spec.fields.every((f) => {
     if (text(f.name) === '') return f.optional === true
@@ -305,31 +307,48 @@ function DetailDialog({
         }}
       >
         {spec.fields.map((f) => (
-          <Field key={f.name} label={f.optional ? `${f.label}（無ければ空）` : f.label}>
-            {f.type === 'partner' ? (
-              <PartnerSelect
-                label={f.label}
-                empty="選んでください"
-                value={text(f.name)}
-                onChange={(value) => setValues({ ...values, [f.name]: value })}
-              />
-            ) : f.type === 'account' ? (
-              <AccountSelect
-                label={f.label}
-                categories={['EXPENSE']}
-                value={text(f.name)}
-                onChange={(value) => setValues({ ...values, [f.name]: value })}
-              />
-            ) : (
-              <input
-                className={f.type === 'text' ? 'in' : 'in num'}
-                inputMode={f.type === 'text' ? undefined : 'numeric'}
-                required={!f.optional}
-                value={text(f.name)}
-                onChange={(e) => setValues({ ...values, [f.name]: e.target.value })}
-              />
+          <Fragment key={f.name}>
+            <Field label={f.optional ? `${f.label}（無ければ空）` : f.label}>
+              {f.type === 'partner' ? (
+                <PartnerSelect
+                  label={f.label}
+                  empty="選んでください"
+                  value={text(f.name)}
+                  onChange={(value) => setValues({ ...values, [f.name]: value })}
+                />
+              ) : f.type === 'account' ? (
+                <AccountSelect
+                  label={f.label}
+                  categories={['EXPENSE']}
+                  value={text(f.name)}
+                  onChange={(value) => setValues({ ...values, [f.name]: value })}
+                />
+              ) : (
+                <input
+                  className={f.type === 'text' ? 'in' : 'in num'}
+                  inputMode={f.type === 'text' ? undefined : 'numeric'}
+                  required={!f.optional}
+                  value={text(f.name)}
+                  onChange={(e) => setValues({ ...values, [f.name]: e.target.value })}
+                />
+              )}
+            </Field>
+            {f.type === 'partner' && (
+              <>
+                <button type="button" className="link sm" onClick={() => setAdding(!adding)}>
+                  支払先を追加
+                </button>
+                {adding && (
+                  <PartnerCreator
+                    onDone={(made) => {
+                      setValues({ ...values, [f.name]: made.id })
+                      setAdding(false)
+                    }}
+                  />
+                )}
+              </>
             )}
-          </Field>
+          </Fragment>
         ))}
         <ErrorNote error={save.error} />
         <div className="row end" style={{ marginTop: 14 }}>

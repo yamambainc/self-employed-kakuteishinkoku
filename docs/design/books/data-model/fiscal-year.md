@@ -65,7 +65,8 @@
 - `OTHER_TAXABLE_SALES` の `answer` は `NONE`（なし）、`EXISTS`（あり）とする。
   - 消費税は、[その人のすべての課税売上げ](../../../tax/consumption-tax/taxable-status.md#課税売上高)を合わせて計算するため。
   - 前の年分の答えを写さない。年ごとに事情が変わるため。
-  - 「あり」と未回答の扱いは[消費税の計算を止める条件](../calculation/consumption-tax.md#計算を止める条件)に従う。
+  - 「あり」の扱いは[消費税の計算を止める条件](../calculation/consumption-tax.md#計算を止める条件)に従う。
+  - 課税事業者の年分では、答えるまで消費税を計算しない。
 - 確認の対象にした設定を変えたら、`invalidated_at` を入れて未回答に戻し、もう一度確認を求める。
 
 ## 設定の検査

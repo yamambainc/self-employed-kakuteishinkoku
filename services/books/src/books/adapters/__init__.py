@@ -12,8 +12,6 @@ Match = Literal["YES", "MAYBE", "NO"]
 class Adapter(Protocol):
     NAME: str
     LABEL: str
-    # 対象の期間がファイルに入っているか。無い形式では、最初と最後の明細の日を期間とする
-    HAS_PERIOD: bool
 
     @staticmethod
     def detect(content: bytes) -> Match: ...
@@ -27,4 +25,3 @@ ADAPTERS: Final[Sequence[Adapter]] = (
     gmo_aozora_csv.GmoAozoraCsv,
     gmo_aozora_debit.GmoAozoraDebit,
 )
-FORMATS_WITHOUT_PERIOD: Final = frozenset(a.NAME for a in ADAPTERS if not a.HAS_PERIOD)
