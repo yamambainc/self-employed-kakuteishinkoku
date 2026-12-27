@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router'
 import { api, unwrap, type Schemas } from '../api/client'
 import {
   useAccounts,
+  useBalanceConfirmations,
   useCommand,
   usePartners,
   useReportLines,
@@ -14,17 +15,22 @@ import {
 } from '../api/hooks'
 import { AccountSelect, TaxCategorySelect } from '../components/selects'
 import { Dialog, ErrorNote, Field, Loading, Tabs } from '../components/ui'
-import { yen } from '../format'
+import { parseYen, yen } from '../format'
+import { useYear } from '../year'
+import { ApportionmentRules } from './Apportionment'
 import { RuleForm } from './RuleForm'
 
-type Tab = 'accounts' | 'partners' | 'rules' | 'sources'
+type Tab = 'accounts' | 'partners' | 'rules' | 'apportionment' | 'sources'
 const OPEN_END = '9999-12-31'
 
 export function MastersPage() {
   const [params, setParams] = useSearchParams()
   const requested = params.get('tab')
   const tab: Tab =
-    requested === 'partners' || requested === 'rules' || requested === 'sources'
+    requested === 'partners' ||
+    requested === 'rules' ||
+    requested === 'apportionment' ||
+    requested === 'sources'
       ? requested
       : 'accounts'
   return (
@@ -37,12 +43,14 @@ export function MastersPage() {
           ['accounts', '勘定科目'],
           ['partners', '取引先'],
           ['rules', '仕訳ルール'],
+          ['apportionment', '按分の割合'],
           ['sources', '取込元'],
         ]}
       />
       {tab === 'accounts' && <Accounts />}
       {tab === 'partners' && <Partners />}
       {tab === 'rules' && <Rules />}
+      {tab === 'apportionment' && <ApportionmentRules />}
       {tab === 'sources' && <Sources />}
     </>
   )
@@ -560,6 +568,7 @@ function EditRule({ rule, onClose }: { rule: Schemas['PostingRule']; onClose: ()
 function Sources() {
   const { data, error } = useSources()
   const [editing, setEditing] = useState<Schemas['ImportSource'] | null>(null)
+  const [balance, setBalance] = useState<Schemas['ImportSource'] | null>(null)
   return (
     <>
       <ErrorNote error={error} />
@@ -598,6 +607,11 @@ function Sources() {
                   ))}
                 </td>
                 <td className="n">
+                  {s.nature === 'LEDGER' && (
+                    <button type="button" className="btn s" onClick={() => setBalance(s)}>
+                      残高の確認
+                    </button>
+                  )}{' '}
                   <button type="button" className="btn s" onClick={() => setEditing(s)}>
                     変更
                   </button>
@@ -608,6 +622,7 @@ function Sources() {
         </table>
       )}
       {editing && <SourceDialog source={editing} onClose={() => setEditing(null)} />}
+      {balance && <BalanceDialog source={balance} onClose={() => setBalance(null)} />}
     </>
   )
 }
@@ -700,6 +715,91 @@ function SourceDialog({
         <p className="sub sm">使い始めた日と使い終えた日は、明細の無い期間の判定に使います。</p>
         <ErrorNote error={save.error} />
         <DialogButtons pending={save.isPending} onClose={onClose} />
+      </form>
+    </Dialog>
+  )
+}
+
+/** 残高が載っていない明細の口座やカードで、利用者が確かめた残高を登録する。 */
+function BalanceDialog({
+  source,
+  onClose,
+}: {
+  source: Schemas['ImportSource']
+  onClose: () => void
+}) {
+  const { year } = useYear()
+  const { data = [], error } = useBalanceConfirmations(source.id)
+  const [from, setFrom] = useState(`${year.year}-01-01`)
+  const [day, setDay] = useState(`${year.year}-12-31`)
+  const [amount, setAmount] = useState('')
+  const parsed = parseYen(amount)
+  const save = useCommand((body: Schemas['BalanceConfirmationInput'], key) =>
+    unwrap(
+      api.POST('/api/books/v1/import-sources/{source_id}/balance-confirmations', {
+        params: { path: { source_id: source.id }, header: key },
+        body,
+      }),
+    ),
+  )
+  return (
+    <Dialog title={`${source.name}の残高の確認`} onClose={onClose}>
+      <p className="sub sm">
+        明細に残高が載っている口座では、登録は要りません。カードでは、その日までに使って、まだ引き落とされていない額を入れます。
+      </p>
+      <ErrorNote error={error} />
+      {data.length > 0 && (
+        <table>
+          <tbody>
+            {data.map((b) => (
+              <tr key={b.id}>
+                <td>
+                  {b.covered_from} から {b.as_of}
+                </td>
+                <td className="n">{yen(b.amount)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (parsed !== null)
+            save.mutate({ covered_from: from, as_of: day, amount: parsed }, { onSuccess: onClose })
+        }}
+      >
+        <div className="row">
+          <Field label="明細をすべて取り込んだ期間の始まり">
+            <input
+              type="date"
+              className="in"
+              required
+              value={from}
+              onChange={(e) => setFrom(e.target.value)}
+            />
+          </Field>
+          <Field label="残高の日">
+            <input
+              type="date"
+              className="in"
+              required
+              value={day}
+              onChange={(e) => setDay(e.target.value)}
+            />
+          </Field>
+          <Field label="残高">
+            <input
+              className="in num"
+              inputMode="numeric"
+              required
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+            />
+          </Field>
+        </div>
+        <ErrorNote error={save.error} />
+        <DialogButtons pending={save.isPending || parsed === null} onClose={onClose} />
       </form>
     </Dialog>
   )

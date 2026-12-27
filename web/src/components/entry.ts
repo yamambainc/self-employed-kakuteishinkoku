@@ -12,6 +12,7 @@ const LINE_FIELDS = [
   'tax_date',
   'tax_amount',
   'partner_id',
+  'settles_line_id',
 ]
 export const INLINE_ERRORS = new RegExp(`/lines/\\d+/(${LINE_FIELDS.join('|')})$`)
 
@@ -35,6 +36,8 @@ export interface DraftLine {
   taxDate: string
   taxAmount: string
   memo: string
+  /** 支払う負債を計上した仕訳行。 */
+  settles: string
   /** 明細の金額で固定した、口座の行。 */
   fixed: boolean
 }
@@ -58,6 +61,7 @@ export function newLine(side: Side, values: Partial<DraftLine> = {}): DraftLine 
     taxDate: '',
     taxAmount: '',
     memo: '',
+    settles: '',
     fixed: false,
     ...values,
   }
@@ -94,6 +98,19 @@ export function splitLine(draft: Draft, side: Side): Draft {
   return { ...draft, lines }
 }
 
+/** 1 つの行を、事業の分と、事業主貸にする家事の分に分ける。 */
+export function apportion(draft: Draft, key: string, business: number, ownerDraw: string): Draft {
+  const index = draft.lines.findIndex((l) => l.key === key)
+  const line = draft.lines[index]
+  const total = parseYen(line?.amount ?? '') ?? 0
+  if (!line || business >= total) return draft
+  const lines = [...draft.lines]
+  const rest = newLine(line.side, { account: ownerDraw, amount: yen(total - business) })
+  const kept = business > 0 ? [{ ...line, amount: yen(business), taxAmount: '' }] : []
+  lines.splice(index, 1, ...kept, rest)
+  return { ...draft, lines }
+}
+
 export function toContent(draft: Draft): Schemas['EntryContent'] {
   return {
     entry_date: draft.date,
@@ -109,6 +126,7 @@ export function toContent(draft: Draft): Schemas['EntryContent'] {
       tax_date: l.taxDate || null,
       tax_amount: parseYen(l.taxAmount),
       memo: l.memo || null,
+      settles_line_id: l.settles || null,
     })),
   }
 }
@@ -130,6 +148,7 @@ export function fromEntry(entry: Schemas['JournalEntry'], fixedAccounts: string[
           taxDate: l.tax_date && l.tax_date !== entry.entry_date ? l.tax_date : '',
           taxAmount: l.tax_amount === null ? '' : yen(l.tax_amount),
           memo: l.memo ?? '',
+          settles: l.settles_line_id ?? '',
           fixed: fixedAccounts.includes(l.account_code),
         }),
       ),

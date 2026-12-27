@@ -36,7 +36,8 @@
 - 欄ごとの値と、計算の段階ごとの根拠を返す。
 - 使った決算の `kind` と、`TRIAL` のときの `trial_notes` を必ず含める。
 - 書類を出力できない理由があれば、`filing_blocked` に入れる。計算は返す。
-- 計算できないときは、`closing_not_imported`（409）、`tax_rule_missing`、`unsupported_condition`（422）とし、足りないものをすべて返す。
+- [利用者に確かめてもらうこと](../calculation/income-tax.md#入力の検査)があれば、`confirmations` に入れる。
+- 計算できないときは、`closing_not_imported`（409）、`tax_rule_missing`、`unsupported_condition`、`filing_input_invalid`（422）とし、足りないものをすべて返す。
 
 ## POST /filing-years/{year}/finalize と unfinalize
 
@@ -53,7 +54,7 @@
 
 `GET /filing-years/{year}/etax-data/{手続}` は、[e-Tax データ](../output/etax-data.md)のファイルを返す。手続は、`income-tax`、`consumption-tax` とする。
 
-- `?dry_run=true` では、ファイルの代わりに、検査の結果と、利用者が補う項目を返す。
+- `?dry_run=true` では、ファイルの代わりに、検査の結果と、[書類に入れない項目](../output/etax-data.md#書類に入れない項目)を返す。
 
 | `code` | 状態コード | 条件 |
 |---|---|---|
@@ -64,9 +65,6 @@
 | `consumption_tax_not_calculated` | 409 | 決算で消費税の計算を止めている。消費税の申告書だけに使う |
 | `filing_not_finalized` | 409 | 申告が確定していない。所得税の `.xtx` だけに使う。`dry_run` では返さない |
 | `closing_not_final` | 409 | 申告の確定の前で、決算が `TRIAL` か、照合の結果が「最新」でない。消費税の `.xtx` だけに使う。`dry_run` では返さない |
-| `sent_status_unconfirmed` | 409 | [申告期限の後](../output/README.md#申告期限を過ぎたとき)で、送信の確認に答えていない。`.xtx` だけに使う |
-| `already_sent` | 409 | 申告期限の後で、送信済みである。新しく作る `.xtx` だけに使う |
-| `deadline_passed` | 409 | 期限内の控除額で作った所得税の確定版で、期限内に送信した答えが無い |
 | `schema_not_installed` | 409 | スキーマを取り込んでいない。`.xtx` だけに使う |
 | `etax_not_supported` | 409 | 年分と時期に合う[版の組](../output/etax-schema.md#版の組)が無い。`.xtx` だけに使う |
 | `required_field_missing` | 422 | 必須の欄に値が無い。欄の一覧を返す。確定版だけに使う |

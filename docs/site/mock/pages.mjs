@@ -154,8 +154,7 @@ import_closing:filing(0,`<div class="note wa" style="margin-bottom:18px"><b>新�
 <h2 style="margin-top:30px">締める前の見込み</h2><div class="row"><span class="btn">試算を取り込む</span><span class="sub sm">締める前の帳簿で、税額の見込みを計算します。申告の確定には使えません。</span></div>`,{v:1,res:'<span class="tag wa">新しい決算がある</span>',h:520}),
 
 filing_settings:filing(1,`<div class="grid" style="grid-template-columns:150px 1fr;gap:14px 14px"><span class="lb">決算の設定</span><span>青色 / 免税 / 税込　<a>決算の画面で変更</a></span>
-<span class="lb">電子帳簿</span><span>${sel('届け出ていない',220)}</span>
-<span class="lb">延長後の期限</span><span>${inp('',124)}　<span class="sub sm">災害などで申告期限が延長された人だけ</span></span></div>
+<span class="lb">電子帳簿</span><span>${sel('届け出ていない',220)}</span></div>
 <h2 style="margin-top:26px">事業以外の所得</h2><div class="sub sm" style="margin-bottom:10px">その年にあるものを選びます。選んだ種類の入力欄が、次の「申告情報」に出ます。</div>
 <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px 14px;max-width:820px">${['給与','雑（年金）','雑（業務）','雑（その他）','配当','利子','一時','不動産','総合課税の譲渡','上場株式等の譲渡','上場株式等の配当','先物取引'].map(t=>`<span><span class="ck"></span> ${t}</span>`).join('')}</div>
 <div class="note in2" style="margin-top:22px">何も選んでいません。事業所得だけで申告します。</div>
@@ -177,11 +176,10 @@ ${[['控除前の所得','3,150,000'],['青色申告特別控除','△ 650,000',
 <div style="width:390px;border:1px solid var(--line2);border-radius:8px;padding:16px 20px;align-self:flex-start"><h2>根拠: 青色申告特別控除</h2>
 <div class="sm" style="background:var(--soft);border-radius:6px;padding:9px 12px;margin-bottom:12px">上限額と、控除前の所得の少ない方</div>
 <div class="kv sm"><span>上限額</span><span class="b">650,000</span><span>控除前の所得</span><span>3,150,000</span><span>適用期間</span><span>2020-01-01 〜 2026-12-31</span><span>出典</span><span><a>国税庁 No.2072</a></span></div>
-<h2>この額の条件</h2><div class="sm">${[['済','複式簿記で記帳している'],['済','貸借対照表と損益計算書がある'],['これから','申告期限までに e-Tax で送信する']].map(([s,t])=>`<div style="margin:4px 0"><span class="tag ${s==='済'?'ok':'wa'}">${s}</span> ${t}</div>`).join('')}</div></div></div>`,{h:500}),
+<h2>この額の条件</h2><div class="sm">${[['済','複式簿記で記帳している'],['済','貸借対照表と損益計算書がある'],['前提','期限内に e-Tax で申告する']].map(([s,t])=>`<div style="margin:4px 0"><span class="tag ${s==='済'?'ok':'wa'}">${s}</span> ${t}</div>`).join('')}</div></div></div>`,{h:500}),
 
 finalize:filing(4,`<div class="row" style="gap:12px;margin-bottom:20px"><span class="tag ok">決算 最新</span><span class="tag ok">確認 すべて回答</span><span class="tag ok">検算 一致</span><span class="sub sm">2027-03-01 に確定</span><span class="grow"></span><span class="btn">確定を解除</span></div>
 <table><tr><th>所得税の書類<th></tr><tr><td><b>e-Tax データ (.xtx)</b>　<span class="sub sm">申告書と決算書</span><td class="n"><span class="btn pri">出力</span></tr><tr><td>青色申告決算書<td class="n"><span class="btn s">転記の一覧</span> <span class="btn s">控え (PDF)</span></tr><tr><td>確定申告書<td class="n"><span class="btn s">転記の一覧</span> <span class="btn s">控え (PDF)</span></tr></table>
 <p class="sub sm">控えは手元に残すためのもので、提出には使えません。消費税は免税なので、書類はありません。</p>
-<div style="display:flex;gap:40px;margin-top:22px"><div style="flex:1"><h2>e-Taxソフト（インストール版）で行うこと</h2><table>${['.xtx を組み込む','マイナンバーを入力する','電子署名を付けて送信する'].map((t,i)=>`<tr><td class="n b" style="width:36px">${i+1}<td>${t}</tr>`).join('')}</table></div>
-<div style="width:400px"><h2>提出の期限</h2><div class="fig">2027-03-15</div><div class="row" style="margin-top:14px"><span class="lb">送信の確認</span>${sel('未回答',150)}</div><div class="sub sm" style="margin-top:6px">送信した後に答えてください。</div></div></div>`,{fix:'確定済み',h:520}),
+<div class="note in2" style="margin-top:22px">e-Tax データにマイナンバーは入っていません。利用者識別番号と電子署名の欄も空です。</div>`,{fix:'確定済み',h:400}),
 }

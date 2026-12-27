@@ -5,6 +5,8 @@ WORKDIR /src
 COPY pyproject.toml uv.lock ./
 COPY packages ./packages
 COPY services/books ./services/books
+# ロックファイルとの一致の確認に、ワークスペースの全員の定義が要る
+COPY services/filing/pyproject.toml ./services/filing/
 RUN uv sync --locked --no-dev --no-editable --package books
 
 FROM python:3.14.11-slim-trixie

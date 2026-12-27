@@ -18,7 +18,7 @@ from books.api.deps import (
     ServicesDep,
 )
 from books.usecase import documents
-from books.usecase.values import MAX_AMOUNT
+from books.usecase.values import MAX_AMOUNT, VoidInput
 
 router = APIRouter(prefix="/documents", tags=["証憑"])
 
@@ -153,7 +153,7 @@ def unlink(document_id: str, link_id: str, commands: CommandsDep) -> documents.D
 )
 def void(
     document_id: str,
-    body: documents.VoidInput,
+    body: VoidInput,
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
 ) -> Any:

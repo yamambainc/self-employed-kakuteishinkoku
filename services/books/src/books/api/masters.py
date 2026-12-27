@@ -118,3 +118,30 @@ def update_source(
     source_id: str, body: sources.ImportSourcePatch, commands: CommandsDep
 ) -> sources.ImportSource:
     return commands.write(lambda ctx: imports.change_source(ctx, source_id, body))
+
+
+@router.get(
+    "/import-sources/{source_id}/balance-confirmations",
+    operation_id="listBalanceConfirmations",
+    summary="確かめた残高の一覧",
+)
+def list_balances(source_id: str, ctx: ReadContext) -> sources.BalanceConfirmationList:
+    return sources.list_balances(ctx, source_id)
+
+
+@router.post(
+    "/import-sources/{source_id}/balance-confirmations",
+    operation_id="confirmBalance",
+    summary="残高の確認",
+    status_code=201,
+    response_model=sources.BalanceConfirmationList,
+)
+def confirm_balance(
+    source_id: str,
+    body: sources.BalanceConfirmationInput,
+    commands: CommandsDep,
+    idempotency_key: IdempotencyKey,
+) -> Any:
+    return commands.post(
+        idempotency_key, body, lambda ctx: sources.confirm_balance(ctx, source_id, body)
+    )

@@ -16,7 +16,7 @@ from sqlalchemy import ColumnElement, Row, exists, func, select
 from books.store import schema
 from books.usecase import journal, paging
 from books.usecase.context import Context
-from books.usecase.values import MAX_AMOUNT
+from books.usecase.values import MAX_AMOUNT, VoidInput
 
 UserKind = Literal["RECEIPT", "INVOICE_ISSUED", "INVOICE_RECEIVED", "OTHER"]
 Kind = Literal[
@@ -237,7 +237,8 @@ def search(ctx: Context, query: DocumentQuery, cursor: str | None, limit: int) -
     """取込元のファイルを除く証憑を、取引日の順に返す。"""
     c, d = ctx.connection, schema.document
     where: list[ColumnElement[bool]] = [
-        d.c.kind != "IMPORT_FILE",
+        # 取込元のファイルと、保存した帳簿は、それぞれの画面で示す
+        d.c.kind.not_in(("IMPORT_FILE", "GENERATED")),
         d.c.voided_at.is_not(None) if query.voided else d.c.voided_at.is_(None),
     ]
     if query.date_from:
@@ -286,10 +287,6 @@ def update(ctx: Context, document_id: str, patch: DocumentPatch) -> Document:
     ctx.connection.execute(d.update().where(d.c.id == document_id).values(**values))
     ctx.audit("document", document_id, "UPDATE", current, values)
     return get(ctx, document_id)
-
-
-class VoidInput(Input):
-    reason: str = Field(min_length=1, max_length=200)
 
 
 def void(ctx: Context, document_id: str, data: VoidInput) -> Document:

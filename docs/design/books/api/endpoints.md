@@ -9,17 +9,17 @@
 - 仕訳の登録、訂正、取り消し
 - 請求の登録、取り消し
 - 消込、消込の取り消し
-- 固定資産の登録、除却、売却、転用と、その取り消し
+- 除却、売却、転用
 - 決算の仕訳
 
 ## 年分と税マスタ
 
 | メソッドとパス | 内容 |
 |---|---|
-| `GET /fiscal-years`、`POST /fiscal-years` | 年分の一覧、作成 |
+| `GET /fiscal-years`、`POST /fiscal-years`、`PATCH /fiscal-years/{year}` | 年分の一覧、作成、廃業した日の変更 |
 | `GET /fiscal-years/{year}/settings`、`PUT` 同じ | 設定の取得、[変更](fiscal-years.md) |
 | `GET /fiscal-years/{year}/opening-balances`、`PUT` 同じ | 最初の年分の期首残高 |
-| `POST /fiscal-years/{year}/confirmations` | 確認の登録 |
+| `GET /fiscal-years/{year}/confirmations`、`POST` 同じ | 確認の一覧、登録 |
 | `GET /fiscal-years/{year}/statement-details`、`POST`、`PUT`、`DELETE` | [決算書の内訳](../data-model/statement-details.md) |
 | `GET /tax-rules`、`GET /tax-rules/{code}?date=` | 決算に使う税マスタの参照 |
 
@@ -40,7 +40,7 @@
 |---|---|
 | `GET /import-sources`、`POST`、`PATCH /import-sources/{id}` | 取込元 |
 | `POST /imports` | [ファイルの取込](imports.md) |
-| `POST /import-sources/{id}/balance-confirmations` | 残高の確認 |
+| `GET /import-sources/{id}/balance-confirmations`、`POST` 同じ | 残高の確認 |
 | `GET /imports`、`GET /imports/{id}` | 取込の履歴 |
 | `GET /source-lines` | 明細の検索 |
 | `GET /transactions`、`GET /transactions/{id}` | [取引の検索](transactions.md) |
@@ -60,6 +60,9 @@
 | `GET /invoices?as_of=`、`POST`、`PATCH /invoices/{id}` | 請求の一覧、登録、[変更](../data-model/receivables.md#invoice)。`as_of` の日の残高を返す |
 | `POST /invoices/{id}/void` | 請求の取り消し |
 | `GET /transactions/{id}/settlement-suggestions` | 消込の候補 |
+| `GET /settlements/receipts` | 請求への入金と思われる、未仕訳の入金 |
+| `GET /fiscal-years/{year}/withholdings` | 支払者ごとの[源泉徴収税額](../data-model/receivables.md#源泉徴収税額の集計) |
+| `GET /open-liabilities?as_of=` | [未決済の負債](../flows/posting.md#未決済の負債) |
 | `POST /settlements`、`POST /settlements/{id}/void` | [消込](settlements.md) |
 
 ## 証憑と固定資産
@@ -70,12 +73,19 @@
 | `GET /documents/{id}/content` | ファイルの取得 |
 | `POST /documents/{id}/links`、`DELETE /documents/{id}/links/{linkId}` | 結び付け |
 | `POST /documents/{id}/void` | 無効にする |
-| `GET /fixed-assets`、`POST`、`PATCH /fixed-assets/{id}` | 固定資産 |
+| `GET /fixed-assets`、`POST`、`GET /fixed-assets/{id}`、`PUT` 同じ | 固定資産 |
+| `GET /fixed-assets/options` | 選べる処理と、選べない理由 |
+| `POST /fixed-assets/schedule` | 登録する前の、償却の予定 |
+| `GET /fixed-assets/unregistered` | 台帳に無い取得の仕訳 |
+| `POST /fixed-assets/{id}/void` | 誤って登録した資産の取り消し |
 | `POST /fixed-assets/{id}/disposal` | 除却、売却、転用 |
 | `POST /fixed-assets/{id}/disposal/void` | 除却、売却、転用の取り消し |
 | `GET /fiscal-years/{year}/depreciation` | 償却の計算結果 |
 
 ## 集計と締め
+
+- `from` と `to` は日付とする。資産推移では `2026-01` の形の月とする。
+- 損益計算書と総勘定元帳の期間は、1 つの年分の中に限る。
 
 帳簿は `journal`、`ledger`、`receivable-ledger`、`fixed-asset-register` とする。
 
@@ -85,9 +95,10 @@
 | `GET /reports/income-statement?from=&to=&include_adjustments=` | 損益計算書 |
 | `GET /reports/asset-trend?from=&to=&include_adjustments=` | 資産推移 |
 | `GET /reports/ledger?account=&from=&to=` | 総勘定元帳 |
-| `POST /fiscal-years/{year}/adjustments/{種類}` | [決算の仕訳](fiscal-years.md) |
+| `GET /fiscal-years/{year}/adjustments/{種類}`、`POST` 同じ | [決算の仕訳](fiscal-years.md) |
 | `GET /fiscal-years/{year}/closing-check` | 締めの前の検査 |
 | `POST /fiscal-years/{year}/close`、`POST /fiscal-years/{year}/reopen` | 締め、締めの解除 |
+| `POST /fiscal-years/{year}/closing-files` | 締めた帳簿の保存のやり直し |
 | `GET /fiscal-years/{year}/snapshots` ほか | [決算スナップショット](fiscal-years.md#決算スナップショット) |
 | `GET /fiscal-years/{year}/consumption-tax` | 消費税の計算結果、根拠、方法の比較 |
 | `GET /fiscal-years/{year}/ledgers/{帳簿}?format=` | [帳簿](../output/ledgers.md)。`format` は `pdf` か `csv` |

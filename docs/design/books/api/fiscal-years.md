@@ -10,46 +10,57 @@
 - 列の組み合わせの誤りは `invalid_setting`（422）とし、保存しない。
 - 利用者の確認が要る条件は、保存したうえで `findings` に返す。
 
-## POST /fiscal-years/{year}/adjustments/{種類}
+## GET、POST /fiscal-years/{year}/adjustments/{種類}
 
 種類は `depreciation`、`apportionment`、`consumption-tax` とする。
 
-- 計算の結果から決算の仕訳を作る。すでにあれば作り直す。
-- 入力は `expected_input_hash` とし、`dry_run` の応答の値を入れる。
+- `GET` は、計算から作る仕訳、登録済みの仕訳、計算できない理由、登録の状態、`input_hash` を返す。
+- `POST` は、計算の結果から決算の仕訳を作る。登録済みの仕訳のうち、計算と違うものだけを置き換える。
+- 入力は `expected_input_hash` とし、`GET` の応答の `input_hash` を入れる。
   - 確認した内容と違う仕訳が登録されることを防ぐため。
+
+| `status` | 意味 |
+|---|---|
+| `NONE` | 対象が無い |
+| `MISSING` | 登録していない |
+| `STALE` | 計算が変わり、作り直しが要る |
+| `CURRENT` | 計算と同じ内容で登録してある |
 
 | `code` | 状態コード | 条件 |
 |---|---|---|
 | `calculation_changed` | 409 | 計算の入力が変わっている |
+| `calculation_not_possible` | 409 | 前の年分の償却の結果が無いなど、計算できない資産がある |
 | `consumption_tax_not_calculable` | 409 | 消費税の計算を止めている。理由を返す |
 
 ## GET /fiscal-years/{year}/closing-check
 
 ```json
 {
+  "year": 2026,
   "can_close": false,
-  "blockers": [
-    {"code": "unposted_transactions", "count": 4, "link": "/books/transactions?status=unposted&year=2026"}
-  ],
-  "notices": [
-    {"code": "expenses_without_document", "count": 2, "link": "/books/journal-entries?has_document=false&year=2026"}
+  "items": [
+    {"code": "unposted_transactions", "name": "未仕訳の取引", "status": "BLOCKER", "count": 4, "message": "4 件", "link": "/books/transactions"},
+    {"code": "expenses_without_document", "name": "証憑の無い経費", "status": "NOTICE", "count": 2, "message": "2 件", "link": "/books/journal-entries?undocumented=1"},
+    {"code": "unbalanced", "name": "貸借", "status": "OK", "count": 0, "message": "一致", "link": null}
   ]
 }
 ```
 
-- `link` は画面のパスとする。
+- すべての条件を返す。`BLOCKER` は締めを妨げる条件、`NOTICE` は示すだけの条件とする。
+- `link` は、直す画面のパスとする。
 
 ## POST /fiscal-years/{year}/close と reopen
 
 - 締められない条件が残っていれば `closing_blocked`（409）とし、`blockers` を返す。
 - `close` の応答には、作った決算スナップショットの `id` と `revision` を含める。
+- 帳簿とバックアップを保存できなくても、`close` は成功とする。`POST /fiscal-years/{year}/closing-files` で、足りない帳簿だけを保存し直す。
 - `reopen` は `reason` を必須とする。後の年分が締められていれば `later_year_closed`（409）とする。
 
 ## 決算スナップショット
 
 | メソッドとパス | 内容 |
 |---|---|
-| `GET /fiscal-years/{year}/snapshots` | `FINAL` の版の一覧。`withdrawn_at` を含む |
+| `GET /fiscal-years/{year}/snapshots` | `FINAL` の版の一覧。`withdrawn_at`、解除の理由、保存した帳簿と、締めた後の[源泉徴収税額の差](../data-model/receivables.md#源泉徴収税額の集計)を含む |
 | `GET /fiscal-years/{year}/snapshots/current` | 現在の版の情報 |
 | `GET /snapshots/{id}` | 指定した版の情報 |
 | `GET /snapshots/{id}/content` | 内容 |
@@ -67,7 +78,8 @@
   "contract_version": "1.0",
   "content_sha256": "9f2c…",
   "created_at": "2027-02-20T01:15:00Z",
-  "withdrawn_at": null
+  "withdrawn_at": null,
+  "income_before_deductions_amount": 3150000
 }
 ```
 

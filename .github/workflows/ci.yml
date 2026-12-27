@@ -85,13 +85,20 @@ jobs:
       - run: npm --prefix web ci
       - run: npx playwright install --with-deps --only-shell chromium
         working-directory: web
+      - name: 架空の 1 年分を、取込から締めまで通す
+        run: npm --prefix web run e2e -- closing.spec.ts
+      - name: 帳簿が空の状態に戻す
+        run: |
+          docker compose down --volumes
+          rm -rf backup/2*
+          docker compose up --wait --wait-timeout 120
       - name: 画面から一連の操作を通す
-        run: npm --prefix web run e2e
+        run: npm --prefix web run e2e -- books.spec.ts
       - name: 作り直しと復元の後に、内容が同じことを確かめる
         run: scripts/check-persistence.sh
       - name: ログに帳簿の値が無いことを確かめる
         run: |
-          ! docker compose logs --no-color books gateway | grep -E "架空|ｶｸｳ|receipt|5500|60000"
+          ! docker compose logs --no-color books gateway | grep -E "架空|ｶｸｳ|receipt|5500|60000|3150000"
       - if: failure()
         run: docker compose logs --no-color
       # 記録に入るのは、testdata/synthetic の架空のデータだけ

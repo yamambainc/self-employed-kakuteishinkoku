@@ -276,6 +276,158 @@ test('口座間の移動をまとめ、1 つの仕訳にする', async () => {
   await expect(unposted(page)).toContainText('6 件')
 })
 
+test('帳票の金額から、もとの仕訳をたどる', async () => {
+  await menu(page, '帳票')
+  await page.getByLabel('日付').fill('2026-05-31')
+  await expect(page.getByText('貸借 一致')).toBeVisible()
+  // 期首 1,000,000 から、仕訳した 5,500、60,000、9,720、4,320、12,000 を引く
+  await row(page, '普通預金').getByRole('link').click()
+  await expect(page.getByRole('tab', { name: '総勘定元帳' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  await expect(row(page, '期首残高')).toContainText('1,000,000')
+  await expect(row(page, '合計')).toContainText('908,460')
+  await expect(row(page, '仕訳 2 の反対仕訳')).toBeVisible()
+  await expect(row(page, '4 月分 通信料').last()).toContainText('通信費')
+
+  await page.getByRole('tab', { name: '損益計算書' }).click()
+  await page.getByLabel('期間の終わり').fill('2026-05-31')
+  await expect(row(page, '経費の計')).toContainText('43,540')
+  await expect(row(page, '青色申告特別控除前の所得金額')).toContainText('△ 43,540')
+
+  await row(page, '通信費').getByRole('link').click()
+  await expect(row(page, '合計')).toContainText('5,500')
+
+  await page.getByRole('tab', { name: '資産推移' }).click()
+  await page.getByLabel('期間の終わり').fill('2026-05')
+  await expect(page.getByRole('img', { name: '資産、純資産、負債の推移' })).toBeVisible()
+  await expect(row(page, '2026-05')).toContainText('920,460')
+
+  await page.getByRole('tab', { name: '総勘定元帳' }).click()
+  const [pdf] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('link', { name: '総勘定元帳の PDF' }).click(),
+  ])
+  expect(pdf.suggestedFilename()).toBe('2026年分_総勘定元帳_確認用.pdf')
+  expect(
+    readFileSync(await pdf.path())
+      .subarray(0, 5)
+      .toString(),
+  ).toBe('%PDF-')
+})
+
+test('入金を、源泉徴収と手数料を含めて請求に割り当てる', async () => {
+  await menu(page, '売掛金')
+  await page.getByRole('button', { name: '請求を登録' }).click()
+  await page.getByLabel('取引先').selectOption({ label: '架空通信' })
+  await page.getByLabel('請求書の番号').fill('A-003')
+  await page.getByLabel('売上の発生日').fill('2026-03-31')
+  await page.getByLabel('請求の額').fill('110,000')
+  await page.getByLabel('源泉徴収の見込み').fill('10,210')
+  await page.getByRole('button', { name: '登録する' }).click()
+  await expect(row(page, 'A-003')).toContainText('110,000')
+
+  await row(page, '98,790').getByRole('link', { name: '消し込む' }).click()
+  await expect(page.getByLabel('A-003 の入金から')).toHaveValue('98,790')
+  await expect(page.getByLabel('A-003 の源泉徴収')).toHaveValue('10,210')
+  await expect(page.getByLabel('A-003 の手数料')).toHaveValue('1,000')
+  await expect(page.getByText('一致', { exact: true })).toBeVisible()
+  await expect(row(page, '事業主貸（源泉所得税）')).toContainText('10,210')
+  // 残高を超える割り当てと、合わない差額では、確定できない
+  await page.getByLabel('A-003 の手数料').fill('1,001')
+  await expect(page.getByRole('button', { name: '確定する' })).toBeDisabled()
+  await page.getByLabel('A-003 の手数料').fill('1,000')
+  await page.getByRole('button', { name: '確定する' }).click()
+  await expect(page.getByRole('heading', { name: '売掛金', exact: true })).toBeVisible()
+  await expect(unposted(page)).toContainText('5 件')
+  await expect(page.getByText('請求はありません。')).toBeVisible()
+
+  await page.getByRole('tab', { name: '源泉徴収' }).click()
+  await expect(row(page, '架空通信')).toContainText('10,210')
+
+  // 消込の仕訳は、売掛金の画面で直す
+  await menu(page, '仕訳帳')
+  await row(page, '架空通信 売掛金の入金').click()
+  await page.getByRole('link', { name: '売掛金の画面で、消込を取り消して直す' }).click()
+  await expect(row(page, 'A-003')).toBeVisible()
+})
+
+test('計上済みの未払金の支払いを、2 回計上しない', async () => {
+  await menu(page, '仕訳帳')
+  await page.getByRole('button', { name: '仕訳を登録' }).click()
+  await page.getByLabel('取引日').fill('2026-03-31')
+  await page.getByLabel('借方の科目').selectOption({ label: '通信費' })
+  await page.getByLabel('借方の金額').fill('3300')
+  await page.getByLabel('貸方の科目').selectOption({ label: '未払金' })
+  await page.getByLabel('貸方の金額').fill('3300')
+  await page.getByLabel('摘要').fill('3 月分 回線')
+  await page.getByRole('button', { name: '登録する' }).click()
+  await expect(page.getByRole('region', { name: /仕訳 \d+/ })).toContainText('3 月分 回線')
+
+  await menu(page, '取引の仕訳')
+  await row(page, '3,300').first().click()
+  await page.getByLabel('借方の科目').selectOption({ label: '通信費' })
+  await expect(page.getByText('経費にすると、2 回計上されます')).toBeVisible()
+  await expect(page.getByRole('button', { name: '確定する' })).toBeDisabled()
+  await page.getByRole('radio', { name: /未払金の支払い/ }).check()
+  await expect(page.getByRole('heading', { name: /計上したときの仕訳/ })).toBeVisible()
+  await page.getByRole('button', { name: '確定する' }).click()
+  await expect(unposted(page)).toContainText('4 件')
+})
+
+test('固定資産を登録し、減価償却と家事按分の仕訳を作る', async () => {
+  await menu(page, '仕訳帳')
+  await page.getByRole('button', { name: '仕訳を登録' }).click()
+  await page.getByLabel('取引日').fill('2026-06-20')
+  await page.getByLabel('借方の科目').selectOption({ label: '工具器具備品' })
+  await page.getByLabel('借方の金額').fill('150000')
+  await page.getByLabel('貸方の科目').selectOption({ label: '事業主借' })
+  await page.getByLabel('貸方の金額').fill('150000')
+  await page.getByLabel('摘要').fill('作業机')
+  await page.getByRole('button', { name: '登録する' }).click()
+  await expect(page.getByRole('region', { name: /仕訳 \d+/ })).toContainText('作業机')
+
+  await menu(page, '固定資産')
+  await row(page, '作業机').getByRole('button', { name: '登録する' }).click()
+  await page.getByLabel('使用開始日').fill('2026-07-01')
+  await page.getByLabel('事業で使う割合').fill('80%')
+  // 10 万円以上なので、使い始めた年の経費にはできない
+  await expect(page.getByRole('radio', { name: /使い始めた年の経費/ })).toBeDisabled()
+  await page.getByRole('radio', { name: /定額法/ }).check()
+  await page.getByLabel('耐用年数', { exact: true }).fill('15')
+  await page.getByLabel('耐用年数の根拠').fill('事務机（主に金属製）')
+  await expect(row(page, '2026（6 か月）')).toContainText('5,025')
+  await expect(row(page, '2026（6 か月）')).toContainText('4,020')
+  await page.getByRole('button', { name: '登録する' }).click()
+  // 「台帳に登録していない取得」の行が消えるまで待つ
+  await expect(row(page, '作業机')).toHaveCount(1)
+  await expect(row(page, '作業机')).toContainText('144,975')
+
+  await menu(page, 'マスタ')
+  await page.getByRole('tab', { name: '按分の割合' }).click()
+  await page.getByRole('button', { name: '割合を追加' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('按分する科目').selectOption({ label: '通信費' })
+  await dialog.getByLabel('事業で使う割合').fill('80%')
+  await dialog.getByLabel('割合の根拠').fill('使う時間')
+  await dialog.getByLabel('始まりの日').fill('2026-01-01')
+  await dialog.getByRole('button', { name: '保存する' }).click()
+  await expect(dialog).toBeHidden()
+
+  await menu(page, '年分の決算')
+  await page.getByRole('tab', { name: '決算の仕訳' }).click()
+  const depreciation = page.getByRole('region', { name: '2. 減価償却' })
+  await expect(depreciation).toContainText('まだ登録していません')
+  await depreciation.getByRole('button', { name: '登録する' }).click()
+  await expect(depreciation).toContainText('登録済み')
+  const apportionment = page.getByRole('region', { name: '3. 家事按分' })
+  // 通信費 8,800 円の 20%
+  await expect(row(page, '事業主貸').last()).toContainText('1,760')
+  await apportionment.getByRole('button', { name: '登録する' }).click()
+  await expect(apportionment).toContainText('登録済み')
+})
+
 test('バックアップを保存する', async () => {
   await page.getByRole('button', { name: 'バックアップ' }).click()
   const dialog = page.getByRole('dialog')
@@ -287,7 +439,8 @@ test('バックアップを保存する', async () => {
 
 test('ホームに残りの作業が出る', async () => {
   await menu(page, 'ホーム')
-  await expect(row(page, '未仕訳の取引')).toContainText('6 件')
+  await expect(row(page, '未仕訳の取引')).toContainText('4 件')
   await expect(row(page, '証憑の無い経費')).toBeVisible()
+  await expect(page.locator('.figures')).toContainText('所得62,160')
   expect(problems).toEqual([])
 })

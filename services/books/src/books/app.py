@@ -7,12 +7,38 @@ from fastapi import FastAPI
 from service_platform.api import create_api
 from service_platform.objectstore import ObjectStore
 
-from books.api import documents, imports, journal, masters, system, transactions, years
+from books.api import (
+    adjustments,
+    assets,
+    closing,
+    documents,
+    imports,
+    journal,
+    masters,
+    receivables,
+    reports,
+    system,
+    transactions,
+    years,
+)
 from books.services import Services
 from books.settings import Settings
 
 PREFIX = "/api/books/v1"
-ROUTERS = (years, masters, imports, transactions, journal, documents, system)
+ROUTERS = (
+    years,
+    masters,
+    imports,
+    transactions,
+    journal,
+    receivables,
+    documents,
+    assets,
+    adjustments,
+    closing,
+    reports,
+    system,
+)
 
 
 def create_app(settings: Settings, store: ObjectStore | None = None) -> FastAPI:

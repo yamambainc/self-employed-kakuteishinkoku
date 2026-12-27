@@ -1,0 +1,303 @@
+import { join } from 'node:path'
+import { expect, test, type Page } from '@playwright/test'
+
+/**
+ * 架空の 1 年分を、取込から締めまで通す。
+ *
+ * 金額は docs/design/screens の見本に合わせる。同じ形の繰り返しの登録だけを、API で済ませる。
+ */
+const statement = join(import.meta.dirname, '../../testdata/synthetic/gmo_aozora_2026_year.csv')
+
+async function menu(page: Page, name: string) {
+  await page
+    .getByRole('navigation')
+    .getByRole('link', { name: new RegExp(`^${name}`) })
+    .click()
+  await expect(page.locator('h1')).toContainText(name)
+}
+const row = (page: Page, text: string | RegExp) => page.getByRole('row').filter({ hasText: text })
+const unposted = (page: Page) => page.locator('.state').getByText(/未仕訳/)
+
+async function call<T>(page: Page, path: string, data: unknown): Promise<T> {
+  const response = await page.request.post(`/api/books/v1${path}`, {
+    data,
+    headers: { 'Idempotency-Key': crypto.randomUUID(), 'X-Actor': 'ui' },
+  })
+  expect(response.ok(), await response.text()).toBe(true)
+  return (await response.json()) as T
+}
+
+const entry = (
+  day: string,
+  debit: string,
+  credit: string,
+  amount: number,
+  description: string,
+) => ({
+  entry_date: day,
+  description,
+  lines: [
+    { side: 'DEBIT', account_code: debit, amount },
+    { side: 'CREDIT', account_code: credit, amount },
+  ],
+})
+
+test.describe.configure({ mode: 'serial' })
+let page: Page
+const problems: string[] = []
+
+test.beforeAll(async ({ browser }) => {
+  page = await browser.newPage()
+  page.on('pageerror', (e) => problems.push(e.message))
+  page.on('console', (m) => {
+    if (m.type() === 'error' && !/status of (404|409|422)/.test(m.text())) problems.push(m.text())
+  })
+})
+test.afterAll(async () => {
+  await page.close()
+})
+
+test('年分、期首残高、取引先、ルールを用意する', async () => {
+  await page.goto('/')
+  await page.getByLabel('年分').selectOption('2026')
+  await page.getByRole('button', { name: '2026 年分を作る' }).click()
+  await menu(page, '年分の決算')
+  await page.getByRole('tab', { name: '期首残高' }).click()
+  await page.getByLabel('1 行目の科目').selectOption({ label: '普通預金' })
+  await page.getByLabel('1 行目の残高').fill('1,000,000')
+  await page.getByLabel('2 行目の科目').selectOption({ label: '未払金' })
+  await page.getByLabel('2 行目の残高').fill('200,000')
+  await page.getByRole('button', { name: '期首残高を保存する' }).click()
+  await expect(row(page, '元入金')).toContainText('800,000')
+
+  const partners: Record<string, string> = {}
+  for (const name of ['架空商会', '架空商事', '架空不動産', '架空工房']) {
+    partners[name] = (await call<{ id: string }>(page, '/partners', { name })).id
+  }
+  const rule = (name: string, pattern: string, account: string, extra = {}) =>
+    call(page, '/posting-rules', {
+      name,
+      counterparty_pattern: pattern,
+      account_code: account,
+      auto_post: true,
+      ...extra,
+    })
+  await rule('商会の売上', 'カクウシヨウカイ', 'sales', { partner_id: partners['架空商会'] })
+  await rule('広告', 'カクウコウコク', 'advertising')
+  await rule('カードの引き落とし', 'カクウカード', 'accrued_liabilities')
+  await rule('通信費', 'カクウツウシン', 'communication')
+  await rule('生活費', 'カクウタロウ', 'owner_draw', { direction: 'OUT' })
+  await rule('元手の追加', 'カクウタロウ', 'owner_contribution', { direction: 'IN' })
+  await rule('事務所の家賃', 'カクウフドウサン', 'rent', {
+    partner_id: partners['架空不動産'],
+    tax_category_code: 'purchase_taxable_standard',
+  })
+  await call(page, '/apportionment-rules', {
+    account_code: 'communication',
+    business_num: 80,
+    business_den: 100,
+    timing: 'YEAR_END',
+    basis_note: '使う時間',
+    valid_from: '2026-01-01',
+  })
+  // 外注の代金は、後払いにしている
+  for (const [day, amount] of [
+    ['2026-02-28', 30000],
+    ['2026-04-30', 50000],
+    ['2026-06-30', 20000],
+  ] as const) {
+    await call(
+      page,
+      '/journal-entries',
+      entry(day, 'outsourcing', 'accrued_liabilities', amount, '外注の代金'),
+    )
+  }
+  for (const [no, day] of [
+    ['A-003', '2026-03-31'],
+    ['A-004', '2026-04-30'],
+  ] as const) {
+    await call(page, '/invoices', {
+      partner_id: partners['架空商事'],
+      invoice_no: no,
+      accrual_date: day,
+      total_amount: 110000,
+      withholding_amount: 10210,
+      sales_lines: [{ amount: 110000 }],
+    })
+  }
+})
+
+test('1 年分の明細を取り込み、残りを仕訳する', async () => {
+  await menu(page, '取込')
+  await page.getByTestId('import-file').setInputFiles(statement)
+  await page.getByLabel('名前').fill('事業用口座')
+  await page.getByRole('button', { name: '取込元を登録する' }).click()
+  await expect(page.getByText('新しい 58 件')).toBeVisible()
+  await page.getByRole('button', { name: '取り込む', exact: true }).click()
+  await expect(page.getByText('自動の確定 54 件')).toBeVisible()
+  // 資産の購入 2 件と、請求の入金 2 件が残る
+  await expect(unposted(page)).toContainText('4 件')
+
+  await menu(page, '取引の仕訳')
+  for (const amount of ['280,000', '150,000']) {
+    await row(page, `△ ${amount}`).click()
+    await page.getByLabel('借方の科目').selectOption({ label: '工具器具備品' })
+    await page.getByLabel('摘要').fill(amount === '280,000' ? '作業用 PC' : '作業机')
+    await page.getByRole('button', { name: '確定する' }).click()
+    await expect(row(page, `△ ${amount}`)).toHaveCount(0)
+  }
+
+  for (const [amount, no] of [
+    ['98,790', 'A-003'],
+    ['99,790', 'A-004'],
+  ] as const) {
+    await menu(page, '売掛金')
+    await row(page, amount).getByRole('link', { name: '消し込む' }).click()
+    await expect(page.getByLabel(`${no} の入金から`)).toHaveValue(amount)
+    await page.getByRole('button', { name: '確定する' }).click()
+    await expect(page.getByRole('heading', { name: '売掛金', exact: true })).toBeVisible()
+  }
+  await expect(unposted(page)).toContainText('0 件')
+})
+
+test('6 月末の貸借対照表と資産推移が、見本と同じになる', async () => {
+  await menu(page, '帳票')
+  await page.getByLabel('日付').fill('2026-06-30')
+  await expect(page.getByText('貸借 一致')).toBeVisible()
+  for (const [name, amount] of [
+    ['普通預金', '1,220,000'],
+    ['売掛金', '220,000'],
+    ['工具器具備品', '430,000'],
+    ['事業主貸', '130,000'],
+    ['未払金', '100,000'],
+    ['元入金', '800,000'],
+    ['事業主借', '100,000'],
+    ['所得（青色申告特別控除の前）', '1,000,000'],
+  ] as const) {
+    await expect(row(page, name)).toContainText(amount)
+  }
+  await expect(row(page, '合計').first()).toContainText('2,000,000')
+
+  await page.getByRole('tab', { name: '資産推移' }).click()
+  for (const [month, assets, liabilities] of [
+    ['2026-01', '980,000', '60,000'],
+    ['2026-02', '1,190,000', '90,000'],
+    ['2026-03', '1,420,000', '70,000'],
+    ['2026-04', '1,610,000', '120,000'],
+    ['2026-05', '1,800,000', '80,000'],
+    ['2026-06', '1,870,000', '100,000'],
+  ] as const) {
+    await expect(row(page, month)).toContainText(assets)
+    await expect(row(page, month)).toContainText(liabilities)
+  }
+})
+
+test('固定資産を登録する', async () => {
+  await menu(page, '固定資産')
+  await row(page, '作業用 PC').getByRole('button', { name: '登録する' }).click()
+  await page.getByRole('radio', { name: /少額減価償却資産の特例/ }).check()
+  await expect(page.getByText('今年の残りの限度額 3,000,000 円')).toBeVisible()
+  await page.getByRole('button', { name: '登録する' }).click()
+  await expect(row(page, '特例で全額')).toContainText('280,000')
+
+  await row(page, '作業机').getByRole('button', { name: '登録する' }).click()
+  await page.getByLabel('使用開始日').fill('2026-07-01')
+  await page.getByLabel('事業で使う割合').fill('80')
+  await expect(page.getByText('今年の残りの限度額 2,720,000 円')).toBeVisible()
+  await page.getByRole('radio', { name: /定額法/ }).check()
+  await page.getByLabel('耐用年数', { exact: true }).fill('15')
+  await page.getByRole('button', { name: '登録する' }).click()
+  // 「台帳に登録していない取得」の行が消えるまで待つ
+  await expect(row(page, '作業机')).toHaveCount(1)
+  await expect(row(page, '作業机')).toContainText('144,975')
+})
+
+test('決算の仕訳と、内訳と、確認を済ませる', async () => {
+  await menu(page, '年分の決算')
+  await page.getByRole('tab', { name: '4 締め' }).click()
+  await expect(page.getByRole('button', { name: '決算を締める' })).toBeDisabled()
+  await expect(row(page, '減価償却の仕訳')).toContainText('締められない')
+
+  await page.getByRole('tab', { name: '2 決算の仕訳' }).click()
+  for (const name of ['2. 減価償却', '3. 家事按分']) {
+    const card = page.getByRole('region', { name })
+    await card.getByRole('button', { name: '登録する' }).click()
+    await expect(card).toContainText('登録済み')
+  }
+
+  await page.getByRole('tab', { name: '3 内訳' }).click()
+  const rent = page.getByRole('region', { name: '地代家賃' })
+  await rent.getByRole('button', { name: 'この内容で入力する' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('借りている物件').fill('事務所')
+  await dialog.getByRole('button', { name: '保存する' }).click()
+  await expect(rent).toContainText('合っています')
+
+  await page.getByRole('tab', { name: '1 設定' }).click()
+  const questions = page.getByRole('region', { name: '確認が要ること' })
+  await expect(questions).toContainText('答えていない確認が 3 つあります')
+  const answers = [
+    [/青色申告の承認/, 'はい'],
+    [/消費税の設定/, 'はい'],
+    [/帳簿に無い課税売上げ/, 'ない'],
+    [/課税事業者だった期間/, 'いいえ'],
+  ] as const
+  for (const [question, answer] of answers) {
+    const choice = page
+      .getByRole('radiogroup', { name: question })
+      .getByRole('radio', { name: answer, exact: true })
+    // 答えは、登録が済んでから画面に出る
+    await choice.click()
+    await expect(choice).toBeChecked()
+  }
+  await expect(questions).not.toContainText('未回答')
+})
+
+test('決算を締め、解除して直し、締め直す', async () => {
+  await page.getByRole('tab', { name: '4 締め' }).click()
+  const figures = page.locator('.figures')
+  await expect(figures).toContainText('売上4,800,000')
+  await expect(figures).toContainText('経費1,650,000')
+  await expect(figures).toContainText('控除前の所得3,150,000')
+  await expect(row(page, '証憑の無い経費')).toContainText('締められる')
+  await page.getByRole('button', { name: '決算を締める' }).click()
+  await expect(page.getByText('2026 年分の決算は、締めてあります。')).toBeVisible({
+    timeout: 30_000,
+  })
+  await expect(page.locator('.state')).toContainText('締め済み')
+  const versions = page.getByRole('region', { name: '締めた決算' })
+  await expect(versions.getByRole('row', { name: /現在の版/ })).toContainText('3,150,000')
+  await expect(page.getByRole('button', { name: '帳簿を保存する' })).toBeHidden()
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('link', { name: '仕訳帳の PDF' }).click(),
+  ])
+  expect(file.suggestedFilename()).toBe('2026年分_仕訳帳.pdf')
+
+  // 締めた年分は、直せない
+  await menu(page, '仕訳帳')
+  await expect(page.getByRole('button', { name: '仕訳を登録' })).toBeDisabled()
+
+  await menu(page, '年分の決算')
+  await page.getByRole('tab', { name: '4 締め' }).click()
+  await page.getByRole('button', { name: '締めを解除' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('作り直す必要があります')
+  await dialog.getByLabel('解除の理由').fill('経費の入力漏れ')
+  await dialog.getByRole('button', { name: '解除する' }).click()
+  await expect(versions).toContainText('取り下げ')
+  await expect(versions).toContainText('経費の入力漏れ')
+  await call(
+    page,
+    '/journal-entries',
+    entry('2026-12-28', 'supplies', 'owner_contribution', 10000, '文具'),
+  )
+  await page.reload()
+  await expect(figures).toContainText('控除前の所得3,140,000')
+  await page.getByRole('button', { name: '決算を締める' }).click()
+  await expect(versions.getByRole('row', { name: /現在の版/ })).toContainText('3,140,000', {
+    timeout: 30_000,
+  })
+  await expect(versions.getByRole('row')).toHaveCount(3)
+  expect(problems).toEqual([])
+})

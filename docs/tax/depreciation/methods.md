@@ -59,9 +59,10 @@
 - 償却は、取得日ではなく、業務に使い始めた日（供用日）から始める。
 - 年の途中で使い始めたときは、供用日から12月31日までの月数とする。
 - 年の途中で除却、譲渡、業務以外への転用をしたときは、1月1日からその日までの月数とする。
-- 1月に満たない端数は1月とする。6月15日に使い始めたら、7か月になる。
+- 1月に満たない端数は1月とする。月の途中で使い始めた月と、手放した月は、どちらも1か月と数える。
+- 6月15日に使い始めたら、7か月になる。
 
-出典：[所得税法施行令 第132条](https://laws.e-gov.go.jp/law/340CO0000000096)、[作成コーナー 本年中の償却期間](https://www.keisan.nta.go.jp/r7yokuaru/aoiroshinkoku/hitsuyokeihi/genkashokyakuhi/shokyakukikan.html)
+出典：[所得税法施行令 第132条](https://laws.e-gov.go.jp/law/340CO0000000096)、[作成コーナー 本年中の償却期間](https://www.keisan.nta.go.jp/r7yokuaru/aoiroshinkoku/hitsuyokeihi/genkashokyakuhi/shokyakukikan.html)、[国税庁 令和8年分 青色申告決算書の書き方](https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2026/pdf/037.pdf)
 
 ## 償却の終わり
 

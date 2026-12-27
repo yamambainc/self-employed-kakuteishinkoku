@@ -37,7 +37,7 @@
 
 ## 新しい年分の作成
 
-- 直前の年分の設定を写して作る。中間納付の額と、次の年分に使えない特例は写さない。
+- 直前の年分の設定を写して作る。中間納付の額、過去の課税売上高、次の年分に使えない特例は写さない。
 - 写した直後は、画面で確認を求める。
 
 ## fiscal_year_confirmation
@@ -55,7 +55,7 @@
 | `CONSUMPTION_TAX_NOTICE` | 消費税の設定が、課税事業者や簡易課税の選択の[届出](../../../tax/consumption-tax/elections.md)の効力、適格請求書発行事業者の登録と合うこと | すべての年分 |
 
 - 未回答のときや、答えと設定が合わないときに締められるかは、[締めの前の検査](../flows/closing.md#締めの前の検査)に従う。
-- `BLUE_RETURN_APPROVAL` と `CONSUMPTION_TAX_NOTICE` の `answer` は `YES`（はい）、`NO`（いいえ）とする。
+- `OTHER_TAXABLE_SALES` のほかの `answer` は `YES`（はい）、`NO`（いいえ）とする。
 - `CONSUMPTION_TAX_NOTICE` を免税の年分でも確認するのは、届出や登録が有効なら、課税売上高が少なくても[課税事業者になる](../../../tax/consumption-tax/taxable-status.md)ため。
 - `OTHER_TAXABLE_SALES` の `answer` は `NONE`（なし）、`EXISTS`（あり）とする。
   - 消費税は、[その人のすべての課税売上げ](../../../tax/consumption-tax/taxable-status.md#課税売上高)を合わせて計算するため。

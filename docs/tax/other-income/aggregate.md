@@ -102,4 +102,4 @@
 ## 配当控除
 
 総合課税で申告した国内株式の配当は、配当所得の10%を税額から引く。課税総所得金額等が1,000万円を超える部分は5%とする。
-証券投資信託の分配金は、率が半分になる。計算は[国税庁 No.1250](https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1250.htm)に従う。
+証券投資信託の分配金は、率が半分になる。外貨建ての証券投資信託では、さらに低い率か、対象外になる。計算は[国税庁 No.1250](https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1250.htm)に従う。

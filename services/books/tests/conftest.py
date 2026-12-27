@@ -117,6 +117,21 @@ class Api:
             },
         )
 
+    def answer_all(self, year: int = 2026) -> None:
+        """締めるために要る確認に答える。"""
+        path = f"/fiscal-years/{year}/confirmations"
+        for item in self.get(path)["items"]:
+            answer = {"OTHER_TAXABLE_SALES": "NONE", "PRIOR_TAXABLE_PERIOD": "NO"}
+            self.post(path, {"code": item["code"], "answer": answer.get(item["code"], "YES")})
+
+    def adjust(self, kind: str, year: int = 2026) -> Any:
+        """計算した決算の仕訳を登録する。"""
+        path = f"/fiscal-years/{year}/adjustments/{kind}"
+        return self.post(path, {"expected_input_hash": self.get(path)["input_hash"]})
+
+    def close(self, year: int = 2026, expect: int | None = None) -> Any:
+        return self.post(f"/fiscal-years/{year}/close", {}, expect)
+
 
 SETTINGS = {"return_type": "BLUE", "consumption_tax_method": "EXEMPT"}
 

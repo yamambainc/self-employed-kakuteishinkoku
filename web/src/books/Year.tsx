@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 
 import { api, unwrap, type Schemas } from '../api/client'
 import { useAccounts, useCommand, useOpening, useYears } from '../api/hooks'
@@ -6,25 +7,40 @@ import { AccountSelect } from '../components/selects'
 import { ErrorNote, Loading, Tabs } from '../components/ui'
 import { parseYen, yen } from '../format'
 import { useYear } from '../year'
+import { AdjustmentsTab } from './Adjustments'
+import { CloseTab } from './Closing'
+import { ConfirmationList } from './Confirmations'
+import { DetailsTab } from './Details'
 import { SettingsFields } from './SettingsForm'
 
-type Tab = 'settings' | 'opening'
+type Tab = 'settings' | 'opening' | 'adjustments' | 'details' | 'close'
 
 export function YearPage() {
   const { year } = useYear()
-  const [tab, setTab] = useState<Tab>('settings')
+  const [params, setParams] = useSearchParams()
+  const items: [Tab, string][] = [
+    ...(year.is_first ? ([['opening', '期首残高']] as [Tab, string][]) : []),
+    ['settings', '1 設定'],
+    ['adjustments', '2 決算の仕訳'],
+    ['details', '3 内訳'],
+    ['close', '4 締め'],
+  ]
+  const tab = items.find(([key]) => key === params.get('tab'))?.[0] ?? 'settings'
+  const isClosed = year.state === 'CLOSED'
   return (
     <>
       <h1>{year.year} 年分の決算</h1>
-      <Tabs
-        value={tab}
-        onChange={setTab}
-        items={[
-          ['settings', '設定'],
-          ...(year.is_first ? ([['opening', '期首残高']] as [Tab, string][]) : []),
-        ]}
-      />
-      {tab === 'settings' ? <SettingsTab /> : <OpeningTab />}
+      <Tabs value={tab} onChange={(next) => setParams({ tab: next })} items={items} />
+      {isClosed && tab !== 'close' && (
+        <div className="note in2">
+          締めた年分です。直すときは、「4 締め」で締めを解除してください。
+        </div>
+      )}
+      {tab === 'settings' && <SettingsTab />}
+      {tab === 'opening' && <OpeningTab />}
+      {tab === 'adjustments' && <AdjustmentsTab />}
+      {tab === 'details' && <DetailsTab />}
+      {tab === 'close' && <CloseTab />}
     </>
   )
 }
@@ -72,6 +88,8 @@ function SettingsTab() {
           </div>
         </fieldset>
       </form>
+      <ConfirmationList />
+      <ClosedBusiness />
       <h2>次の年分</h2>
       <div className="row">
         <span className="sub">{last} 年分の設定を写して作ります。</span>
@@ -90,6 +108,53 @@ function SettingsTab() {
         </button>
       </div>
       <ErrorNote error={create.error} />
+    </>
+  )
+}
+
+/** 廃業した日。開業費の残りの償却と、特例の限度額に使う。 */
+function ClosedBusiness() {
+  const { year, isOpen } = useYear()
+  const [day, setDay] = useState(year.closed_business_on ?? '')
+  const save = useCommand((closed_business_on: string | null) =>
+    unwrap(
+      api.PATCH('/api/books/v1/fiscal-years/{year}', {
+        params: { path: { year: year.year } },
+        body: { closed_business_on },
+      }),
+    ),
+  )
+  return (
+    <>
+      <h2>廃業</h2>
+      <form
+        className="row"
+        onSubmit={(e) => {
+          e.preventDefault()
+          save.mutate(day || null)
+        }}
+      >
+        <label className="row">
+          この年に廃業した日（廃業していなければ空）
+          <input
+            type="date"
+            className="in"
+            min={year.book_start_date}
+            max={`${year.year}-12-31`}
+            disabled={!isOpen}
+            value={day}
+            onChange={(e) => setDay(e.target.value)}
+          />
+        </label>
+        <button
+          type="submit"
+          className="btn"
+          disabled={!isOpen || save.isPending || day === (year.closed_business_on ?? '')}
+        >
+          廃業日を保存する
+        </button>
+      </form>
+      <ErrorNote error={save.error} />
     </>
   )
 }

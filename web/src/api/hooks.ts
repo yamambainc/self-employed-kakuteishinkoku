@@ -198,6 +198,225 @@ export const useDocuments = (query: Query<'/api/books/v1/documents'>) =>
       ),
   })
 
+export const useTransaction = (id: string) =>
+  useQuery({
+    queryKey: ['transaction', id],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/books/v1/transactions/{transaction_id}', {
+          params: { path: { transaction_id: id } },
+        }),
+      ),
+  })
+
+export const useInvoices = (query: Query<'/api/books/v1/invoices'>, enabled = true) =>
+  useQuery({
+    queryKey: ['invoices', query],
+    enabled,
+    placeholderData: keepPreviousData,
+    queryFn: () => unwrap(api.GET('/api/books/v1/invoices', { params: { query } })),
+  })
+
+export const useInvoice = (id: string) =>
+  useQuery({
+    queryKey: ['invoice', id],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/books/v1/invoices/{invoice_id}', { params: { path: { invoice_id: id } } }),
+      ),
+  })
+
+export const useReceipts = () =>
+  useQuery({
+    queryKey: ['receipts'],
+    queryFn: () => unwrap(api.GET('/api/books/v1/settlements/receipts')),
+  })
+
+export const useSettlementCandidates = (id: string) =>
+  useQuery({
+    queryKey: ['settlement-candidates', id],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/books/v1/transactions/{transaction_id}/settlement-suggestions', {
+          params: { path: { transaction_id: id } },
+        }),
+      ),
+  })
+
+/** 消込で作られる仕訳を、登録せずに求める。 */
+export const useSettlementPreview = (body: Schemas['SettlementInput'], enabled: boolean) =>
+  useQuery({
+    queryKey: ['settlement-preview', body],
+    enabled,
+    queryFn: () =>
+      unwrap(
+        api.POST('/api/books/v1/settlements', {
+          params: { header: { 'idempotency-key': crypto.randomUUID() }, query: { dry_run: true } },
+          body,
+        }),
+      ),
+  })
+
+export const useWithholdings = (year: number) =>
+  useQuery({
+    queryKey: ['withholdings', year],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/books/v1/fiscal-years/{year}/withholdings', { params: { path: { year } } }),
+      ),
+  })
+
+export const useOpenLiabilities = (enabled: boolean) =>
+  useQuery({
+    queryKey: ['open-liabilities'],
+    enabled,
+    queryFn: async () => (await unwrap(api.GET('/api/books/v1/open-liabilities'))).items,
+  })
+
+export const useAssets = () =>
+  useQuery({
+    queryKey: ['assets'],
+    queryFn: async () => (await unwrap(api.GET('/api/books/v1/fixed-assets'))).items,
+  })
+
+export const useUnregisteredAssets = () =>
+  useQuery({
+    queryKey: ['unregistered-assets'],
+    queryFn: async () => (await unwrap(api.GET('/api/books/v1/fixed-assets/unregistered'))).items,
+  })
+
+export const useTreatments = (
+  query: Query<'/api/books/v1/fixed-assets/options'>,
+  enabled: boolean,
+) =>
+  useQuery({
+    queryKey: ['treatments', query],
+    enabled,
+    placeholderData: keepPreviousData,
+    queryFn: () => unwrap(api.GET('/api/books/v1/fixed-assets/options', { params: { query } })),
+  })
+
+/** 登録する前の、償却の予定。 */
+export const useAssetSchedule = (body: Schemas['AssetInput'], enabled: boolean) =>
+  useQuery({
+    queryKey: ['asset-schedule', body],
+    enabled,
+    queryFn: () => unwrap(api.POST('/api/books/v1/fixed-assets/schedule', { body })),
+  })
+
+export const useDepreciation = (year: number) =>
+  useQuery({
+    queryKey: ['depreciation', year],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/books/v1/fiscal-years/{year}/depreciation', { params: { path: { year } } }),
+      ),
+  })
+
+export type AdjustmentKind = 'depreciation' | 'apportionment'
+
+export const useAdjustment = (year: number, kind: AdjustmentKind) =>
+  useQuery({
+    queryKey: ['adjustment', year, kind],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/books/v1/fiscal-years/{year}/adjustments/{kind}', {
+          params: { path: { year, kind } },
+        }),
+      ),
+  })
+
+export const useApportionmentRules = () =>
+  useQuery({
+    queryKey: ['apportionment-rules'],
+    queryFn: async () => (await unwrap(api.GET('/api/books/v1/apportionment-rules'))).items,
+  })
+
+export const useConfirmations = (year: number) =>
+  useQuery({
+    queryKey: ['confirmations', year],
+    queryFn: async () =>
+      (
+        await unwrap(
+          api.GET('/api/books/v1/fiscal-years/{year}/confirmations', {
+            params: { path: { year } },
+          }),
+        )
+      ).items,
+  })
+
+export const useDetails = (year: number) =>
+  useQuery({
+    queryKey: ['details', year],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/books/v1/fiscal-years/{year}/statement-details', {
+          params: { path: { year } },
+        }),
+      ),
+  })
+
+export const useClosingCheck = (year: number, enabled = true) =>
+  useQuery({
+    queryKey: ['closing-check', year],
+    enabled,
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/books/v1/fiscal-years/{year}/closing-check', { params: { path: { year } } }),
+      ),
+  })
+
+export const useSnapshots = (year: number) =>
+  useQuery({
+    queryKey: ['snapshots', year],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/books/v1/fiscal-years/{year}/snapshots', { params: { path: { year } } }),
+      ),
+  })
+
+export const useBalanceConfirmations = (id: string) =>
+  useQuery({
+    queryKey: ['balance-confirmations', id],
+    queryFn: async () =>
+      (
+        await unwrap(
+          api.GET('/api/books/v1/import-sources/{source_id}/balance-confirmations', {
+            params: { path: { source_id: id } },
+          }),
+        )
+      ).items,
+  })
+
+export const useBalanceSheet = (date: string) =>
+  useQuery({
+    queryKey: ['balance-sheet', date],
+    placeholderData: keepPreviousData,
+    queryFn: () =>
+      unwrap(api.GET('/api/books/v1/reports/balance-sheet', { params: { query: { date } } })),
+  })
+
+export const useIncomeStatement = (query: Query<'/api/books/v1/reports/income-statement'>) =>
+  useQuery({
+    queryKey: ['income-statement', query],
+    placeholderData: keepPreviousData,
+    queryFn: () => unwrap(api.GET('/api/books/v1/reports/income-statement', { params: { query } })),
+  })
+
+export const useAssetTrend = (query: Query<'/api/books/v1/reports/asset-trend'>) =>
+  useQuery({
+    queryKey: ['asset-trend', query],
+    placeholderData: keepPreviousData,
+    queryFn: () => unwrap(api.GET('/api/books/v1/reports/asset-trend', { params: { query } })),
+  })
+
+export const useLedger = (query: Query<'/api/books/v1/reports/ledger'>) =>
+  useQuery({
+    queryKey: ['ledger', query],
+    placeholderData: keepPreviousData,
+    queryFn: () => unwrap(api.GET('/api/books/v1/reports/ledger', { params: { query } })),
+  })
+
 export const useBackups = (enabled: boolean) =>
   useQuery({
     queryKey: ['backups'],

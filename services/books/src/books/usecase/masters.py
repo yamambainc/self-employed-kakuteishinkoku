@@ -5,6 +5,7 @@ from datetime import date
 from itertools import pairwise
 from typing import Any, Literal, Self
 
+from closing_contract import REPORT_LINES, Category
 from pydantic import Field, model_validator
 from service_platform.api import Input, Output
 from service_platform.columns import OPEN_END
@@ -14,7 +15,6 @@ from sqlalchemy import Row, func, select
 
 from books.domain.chart import ACCOUNTS, TAX_CATEGORIES
 from books.domain.names import normalize
-from books.domain.report_lines import REPORT_LINES, Category
 from books.domain.statement import Direction, KindCode
 from books.store import schema
 from books.usecase.context import Context
@@ -29,11 +29,15 @@ def load_initial_chart(ctx: Context) -> None:
         if t.code not in known:
             c.execute(schema.tax_category.insert().values(**t._asdict(), sort_order=i))
     known = set(c.execute(select(schema.account.c.code)).scalars())
+    names = set(c.execute(select(schema.account.c.name)).scalars())
     for i, a in enumerate(ACCOUNTS):
         if a.code not in known:
+            # 後の版で足した科目と同じ名前を、利用者が先に使っていることがある
+            name = f"{a.name}（初期の科目）" if a.name in names else a.name
+            values = {**a._asdict(), "name": name}
             c.execute(
                 schema.account.insert().values(
-                    **a._asdict(), category=a.category, is_active=1, sort_order=(i + 1) * 10
+                    **values, category=a.category, is_active=1, sort_order=(i + 1) * 10
                 )
             )
 
@@ -94,7 +98,9 @@ class TaxCategoryList(Output):
 
 def list_report_lines() -> ReportLineList:
     return ReportLineList(
-        items=[ReportLine(code=k, name=n, category=c) for k, (c, n) in REPORT_LINES.items()]
+        items=[
+            ReportLine(code=k, name=x.name, category=x.category) for k, x in REPORT_LINES.items()
+        ]
     )
 
 
@@ -121,7 +127,7 @@ def _account(row: Row[Any]) -> Account:
         name=row.name,
         category=row.category,
         report_line=row.report_line,
-        report_line_name=REPORT_LINES[row.report_line][1],
+        report_line_name=REPORT_LINES[row.report_line].name,
         default_tax_category=row.default_tax_category,
         system_role=row.system_role,
         is_active=bool(row.is_active),
@@ -202,7 +208,7 @@ def _check_account(ctx: Context, report_line: str, tax_category: str | None) -> 
         )
     if tax_category is not None:
         check_tax_category(ctx, tax_category, "/default_tax_category")
-    return REPORT_LINES[report_line][0]
+    return REPORT_LINES[report_line].category
 
 
 def check_tax_category(ctx: Context, code: str, pointer: str) -> None:
@@ -560,7 +566,14 @@ def _rule_values(ctx: Context, rule: PostingRuleInput) -> dict[str, Any]:
     return values
 
 
-ReadOnlyRole = Literal["RECEIVABLE", "OWNER_DRAW", "OWNER_CONTRIBUTION", "CAPITAL"]
+ReadOnlyRole = Literal[
+    "RECEIVABLE",
+    "OWNER_DRAW",
+    "OWNER_DRAW_WITHHOLDING",
+    "OWNER_CONTRIBUTION",
+    "CAPITAL",
+    "DEPRECIATION",
+]
 
 
 def role_account(ctx: Context, role: ReadOnlyRole) -> Account:

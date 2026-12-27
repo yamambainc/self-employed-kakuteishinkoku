@@ -1,4 +1,5 @@
 import type { Schemas } from '../api/client'
+import { parseYen, yen } from '../format'
 
 export type Settings = Schemas['Settings']
 
@@ -77,6 +78,18 @@ export function SettingsFields({
           </span>
         </>
       )}
+      <label htmlFor="base-period-sales">2 年前の課税売上高</label>
+      <span className="row">
+        <input
+          id="base-period-sales"
+          className="in num"
+          style={{ width: 150 }}
+          inputMode="numeric"
+          value={value.base_period_sales_amount == null ? '' : yen(value.base_period_sales_amount)}
+          onChange={(e) => set({ base_period_sales_amount: parseYen(e.target.value) })}
+        />
+        <span className="sub sm">免税でよいかの判定に使います。分からなければ空にします</span>
+      </span>
       <span className="lb">経理方式</span>
       <span className="sub">税込</span>
       <label htmlFor="registration-no">登録番号</label>

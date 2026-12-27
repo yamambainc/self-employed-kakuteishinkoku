@@ -17,6 +17,7 @@ import { DateRange, Dialog, ErrorNote, Field, Loading } from '../components/ui'
 import { actorName, dateTime, parseYen, yen } from '../format'
 import { useYear } from '../year'
 import { EntryLines } from './EntryLines'
+import { LedgerFiles } from './Reports'
 
 type Entry = Schemas['JournalEntry']
 
@@ -31,7 +32,10 @@ export function JournalPage() {
   const [account, setAccount] = useState('')
   const [text, setText] = useState('')
   const [effective, setEffective] = useState(true)
-  const [mode, setMode] = useState<'new' | 'correct' | 'reverse' | null>(null)
+  const isAdjustment = params.get('new') === 'adjustment'
+  const [mode, setMode] = useState<'new' | 'correct' | 'reverse' | null>(
+    isAdjustment ? 'new' : null,
+  )
   const undocumented = params.get('undocumented') === '1'
   const id = params.get('id') ?? undefined
   const q = useDeferredValue(text.trim())
@@ -60,9 +64,10 @@ export function JournalPage() {
   if (mode === 'new') {
     return (
       <EntryForm
-        title="仕訳を登録"
+        title={isAdjustment ? '決算の仕訳を登録' : '仕訳を登録'}
+        adjustment={isAdjustment}
         initial={{
-          date: '',
+          date: isAdjustment ? `${year.year}-12-31` : '',
           description: '',
           documents: [],
           lines: [newLine('DEBIT'), newLine('CREDIT')],
@@ -152,6 +157,7 @@ export function JournalPage() {
           </span>
         )}
         <span className="grow" />
+        <LedgerFiles name="journal" />
         <button type="button" className="btn pri" disabled={!isOpen} onClick={() => setMode('new')}>
           仕訳を登録
         </button>
@@ -216,6 +222,25 @@ export function JournalPage() {
   )
 }
 
+/** ほかの機能が作った仕訳を、直す場所。 */
+function ManagerLink({ manager }: { manager: Schemas['EntryManager'] }) {
+  switch (manager.kind) {
+    case 'OPENING':
+      return <Link to={`/books/years/${manager.id}`}>期首残高の入力で直す</Link>
+    case 'INVOICE':
+      return <Link to={`/books/invoices?tab=all&id=${manager.id}`}>請求の画面で直す</Link>
+    case 'SETTLEMENT':
+      return <Link to="/books/invoices?tab=all">売掛金の画面で、消込を取り消して直す</Link>
+    case 'ASSET':
+      return <Link to={`/books/assets?id=${manager.id}`}>固定資産の画面で直す</Link>
+    case 'DISPOSAL':
+      return <Link to={`/books/assets?id=${manager.id}`}>固定資産の画面で、取り消して直す</Link>
+    case 'DEPRECIATION':
+    case 'APPORTIONMENT':
+      return <Link to={`/books/years/${manager.id}?tab=adjustments`}>年分の決算で作り直す</Link>
+  }
+}
+
 function StateTag({ entry }: { entry: Entry }) {
   if (entry.kind === 'REVERSAL') return <span className="tag wa">反対仕訳</span>
   if (!entry.reversed_by) return null
@@ -239,7 +264,7 @@ function EntryDetail({
   onCorrect: () => void
   onReverse: () => void
 }) {
-  const { isOpen, year } = useYear()
+  const { isOpen } = useYear()
   const history = [
     ['訂正前', entry.corrects],
     ['訂正後', entry.corrected_by],
@@ -301,9 +326,7 @@ function EntryDetail({
         )}
       </dl>
       <div className="row end">
-        {entry.kind === 'OPENING' && !entry.reversed_by && (
-          <Link to={`/books/years/${year.year}`}>期首残高の入力で直す</Link>
-        )}
+        {entry.managed_by && !entry.reversed_by && <ManagerLink manager={entry.managed_by} />}
         {entry.is_changeable && (
           <>
             <button type="button" className="btn" disabled={!isOpen} onClick={onReverse}>
@@ -321,21 +344,25 @@ function EntryDetail({
 
 function EntryForm({
   title,
+  adjustment: isAdjustment,
   initial,
   onDone,
   onCancel,
 }: {
   title: string
+  /** 決算の仕訳として登録する。月ごとの比較から除ける。 */
+  adjustment: boolean
   initial: Draft
   onDone: (entry: Entry) => void
   onCancel: () => void
 }) {
   const [draft, setDraft] = useState(initial)
+  const [adjustment, setAdjustment] = useState(isAdjustment)
   const create = useCommand((body: Schemas['EntryContent'], key) =>
     unwrap(
       api.POST('/api/books/v1/journal-entries', {
         params: { header: key },
-        body: { ...body, kind: 'NORMAL' },
+        body: { ...body, kind: adjustment ? 'ADJUSTMENT' : 'NORMAL' },
       }),
     ),
   )
@@ -353,6 +380,14 @@ function EntryForm({
         onChange={setDraft}
         error={create.error ? toApiError(create.error) : null}
       />
+      <label className="plain">
+        <input
+          type="checkbox"
+          checked={adjustment}
+          onChange={(e) => setAdjustment(e.target.checked)}
+        />
+        決算の仕訳にする（年末の修正や、貸倒引当金など）
+      </label>
       <ErrorNote error={create.error} inline={INLINE_ERRORS} />
       <div className="row end actions">
         <button type="button" className="btn" onClick={onCancel}>

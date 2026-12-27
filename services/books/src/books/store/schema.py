@@ -24,10 +24,13 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     MetaData,
     Table,
     Text,
     UniqueConstraint,
+    column,
+    table,
 )
 from sqlalchemy.schema import SchemaItem
 
@@ -108,6 +111,38 @@ fiscal_year_setting = _table(
     ),
     CheckConstraint(
         "consumption_tax_method = 'EXEMPT' OR taxable_from IS NOT NULL", name="taxable_has_start"
+    ),
+)
+
+fiscal_year_confirmation = _table(
+    "fiscal_year_confirmation",
+    id_column(),
+    _integer("year", ForeignKey("fiscal_year.year")),
+    _text("code"),
+    _text("answer"),
+    _text("confirmed_at"),
+    _text("actor"),
+    _text("invalidated_at", nullable=True),
+    one_of(
+        "code",
+        (
+            "COPIED_SETTINGS",
+            "PRIOR_TAXABLE_PERIOD",
+            "OTHER_TAXABLE_SALES",
+            "BLUE_RETURN_APPROVAL",
+            "CONSUMPTION_TAX_NOTICE",
+        ),
+    ),
+    one_of("answer", ("YES", "NO", "NONE", "EXISTS")),
+    CheckConstraint(
+        "(code = 'OTHER_TAXABLE_SALES') = (answer IN ('NONE', 'EXISTS'))", name="answer_fits_code"
+    ),
+    Index(
+        "uq_fiscal_year_confirmation_active",
+        "year",
+        "code",
+        unique=True,
+        sqlite_where=Column("invalidated_at", Text).is_(None),
     ),
 )
 
@@ -211,6 +246,22 @@ import_source = _table(
     UniqueConstraint("name"),
     UniqueConstraint("ledger_account_code"),
     UniqueConstraint("external_account_hash"),
+)
+
+# 残高を持たない形式の取込元の、利用者が確かめた残高
+source_balance_confirmation = _table(
+    "source_balance_confirmation",
+    id_column(),
+    _text("source_id", ForeignKey("import_source.id")),
+    _text("covered_from"),
+    _text("as_of"),
+    _integer("amount"),
+    _text("confirmed_at"),
+    _text("actor"),
+    date_check("covered_from"),
+    date_check("as_of"),
+    CheckConstraint("covered_from <= as_of", name="period_is_ordered"),
+    Index(None, "source_id", "as_of"),
 )
 
 import_file = _table(
@@ -448,12 +499,335 @@ document_link = _table(
     ),
 )
 
+# 決算書の内訳
+
+statement_detail = _table(
+    "statement_detail",
+    id_column(),
+    _integer("year", ForeignKey("fiscal_year.year")),
+    _text("kind"),
+    _text("partner_id", ForeignKey("partner.id"), nullable=True),
+    _integer("amount"),
+    _integer("expense_amount"),
+    _text("detail_json"),
+    _text("created_at"),
+    _text("actor"),
+    one_of("kind", ("WAGE", "RENT", "INTEREST", "PROFESSIONAL_FEE", "BAD_DEBT_ALLOWANCE")),
+    CheckConstraint("amount >= 0 AND expense_amount >= 0", name="amounts_are_not_negative"),
+    Index(None, "year", "kind"),
+    # 貸倒引当金は、年分に 1 行だけ持つ
+    Index(
+        "uq_statement_detail_allowance",
+        "year",
+        unique=True,
+        sqlite_where=Column("kind", Text) == "BAD_DEBT_ALLOWANCE",
+    ),
+)
+
+# 決算スナップショット
+
+closing_snapshot = _table(
+    "closing_snapshot",
+    id_column(),
+    _integer("year", ForeignKey("fiscal_year.year")),
+    _integer("revision"),
+    _text("contract_version"),
+    Column("content", LargeBinary, nullable=False),
+    _text("content_sha256"),
+    _text("created_at"),
+    _text("actor"),
+    _text("withdrawn_at", nullable=True),
+    UniqueConstraint("year", "revision"),
+    Index(
+        "uq_closing_snapshot_current",
+        "year",
+        unique=True,
+        sqlite_where=Column("withdrawn_at", Text).is_(None),
+    ),
+)
+
+# 締めたときに保存した帳簿
+closing_ledger = _table(
+    "closing_ledger",
+    Column(
+        "snapshot_id", Text, ForeignKey("closing_snapshot.id"), primary_key=True, nullable=False
+    ),
+    Column("name", Text, primary_key=True, nullable=False),
+    Column("format", Text, primary_key=True, nullable=False),
+    _text("document_id", ForeignKey("document.id")),
+    one_of("name", ("journal", "ledger", "receivable-ledger", "fixed-asset-register")),
+    one_of("format", ("pdf", "csv")),
+)
+
+# 按分
+
+apportionment_rule = _table(
+    "apportionment_rule",
+    id_column(),
+    _text("account_code", ForeignKey("account.code")),
+    _text("partner_id", ForeignKey("partner.id"), nullable=True),
+    _integer("business_num"),
+    _integer("business_den"),
+    _text("timing"),
+    _text("basis_note"),
+    *period_columns(),
+    one_of("timing", ("ENTRY", "YEAR_END")),
+    CheckConstraint(
+        "business_den > 0 AND business_num >= 0 AND business_num <= business_den",
+        name="ratio_is_part",
+    ),
+    Index(None, "account_code"),
+)
+
+# 固定資産
+
+fixed_asset = _table(
+    "fixed_asset",
+    id_column(),
+    _text("name"),
+    _integer("quantity"),
+    _text("account_code", ForeignKey("account.code")),
+    _text("asset_class"),
+    _text("acquired_on"),
+    _text("service_started_on"),
+    _integer("acquisition_amount"),
+    _text("treatment"),
+    _integer("useful_life_years", nullable=True),
+    _text("useful_life_note", nullable=True),
+    *_flag("is_rental"),
+    *_flag("is_short_lived"),
+    _text("acquisition_entry_id", ForeignKey("journal_entry.id"), nullable=True),
+    # 家事用から転用した資産。取得の仕訳を、登録のときに作る
+    *_flag("is_converted"),
+    _integer("private_use_reduction_amount"),
+    _integer("opening_year", nullable=True),
+    _integer("opening_book_amount", nullable=True),
+    _integer("opening_revised_cost_amount", nullable=True),
+    _text("created_at"),
+    _text("actor"),
+    _text("voided_at", nullable=True),
+    _text("void_reason", nullable=True),
+    one_of(
+        "asset_class",
+        (
+            "BUILDING",
+            "BUILDING_FIXTURES",
+            "STRUCTURE",
+            "MACHINERY",
+            "VEHICLE",
+            "TOOLS",
+            "INTANGIBLE",
+            "DEFERRED",
+        ),
+    ),
+    one_of(
+        "treatment",
+        (
+            "EXPENSE",
+            "LUMP_SUM_3Y",
+            "SMALL_ASSET_SPECIAL",
+            "STRAIGHT_LINE",
+            "DECLINING_BALANCE",
+            "DEFERRED_EQUAL",
+            "DEFERRED_OPTIONAL",
+        ),
+    ),
+    date_check("acquired_on"),
+    date_check("service_started_on"),
+    _positive("quantity"),
+    _positive("acquisition_amount"),
+    CheckConstraint("acquired_on <= service_started_on", name="service_follows_acquisition"),
+    CheckConstraint(
+        "(opening_year IS NULL) = (opening_book_amount IS NULL)", name="opening_is_complete"
+    ),
+    CheckConstraint("(voided_at IS NULL) = (void_reason IS NULL)", name="void_has_reason"),
+    Index(None, "acquisition_entry_id"),
+)
+
+fixed_asset_usage = _table(
+    "fixed_asset_usage",
+    id_column(),
+    _text("asset_id", ForeignKey("fixed_asset.id")),
+    _integer("business_num"),
+    _integer("business_den"),
+    *period_columns(),
+    CheckConstraint(
+        "business_den > 0 AND business_num >= 0 AND business_num <= business_den",
+        name="ratio_is_part",
+    ),
+    Index(None, "asset_id"),
+)
+
+# 開業費の、利用者が決めた年分ごとの償却の額
+fixed_asset_optional_amount = _table(
+    "fixed_asset_optional_amount",
+    Column("asset_id", Text, ForeignKey("fixed_asset.id"), primary_key=True, nullable=False),
+    Column("year", Integer, ForeignKey("fiscal_year.year"), primary_key=True, autoincrement=False),
+    _integer("amount"),
+    CheckConstraint("amount >= 0", name="amount_is_not_negative"),
+)
+
+fixed_asset_disposal = _table(
+    "fixed_asset_disposal",
+    id_column(),
+    _text("asset_id", ForeignKey("fixed_asset.id")),
+    _text("kind"),
+    _text("disposed_on"),
+    # 売却の額、廃材の価額、家事に転用したときの時価
+    _integer("proceeds_amount"),
+    # 除却で受け取った保険金
+    _integer("insurance_amount"),
+    _integer("expense_amount"),
+    _text("created_at"),
+    _text("actor"),
+    _text("voided_at", nullable=True),
+    _text("void_reason", nullable=True),
+    one_of("kind", ("RETIRED", "SOLD", "PRIVATE_USE")),
+    date_check("disposed_on"),
+    CheckConstraint(
+        "min(proceeds_amount, insurance_amount, expense_amount) >= 0",
+        name="amounts_are_not_negative",
+    ),
+    CheckConstraint("(voided_at IS NULL) = (void_reason IS NULL)", name="void_has_reason"),
+    Index(
+        "uq_fixed_asset_disposal_active_asset",
+        "asset_id",
+        unique=True,
+        sqlite_where=Column("voided_at", Text).is_(None),
+    ),
+)
+
+fixed_asset_disposal_entry = _table(
+    "fixed_asset_disposal_entry",
+    Column("journal_entry_id", Text, ForeignKey("journal_entry.id"), primary_key=True),
+    _text("disposal_id", ForeignKey("fixed_asset_disposal.id")),
+    Index(None, "disposal_id"),
+)
+
+depreciation = _table(
+    "depreciation",
+    Column("asset_id", Text, ForeignKey("fixed_asset.id"), primary_key=True, nullable=False),
+    Column("year", Integer, ForeignKey("fiscal_year.year"), primary_key=True, autoincrement=False),
+    _integer("opening_book_amount"),
+    _integer("base_amount"),
+    _integer("rate_num", nullable=True),
+    _integer("rate_den", nullable=True),
+    _text("tax_rule_set_id", ForeignKey("tax_rule_set.id"), nullable=True),
+    _integer("revised_cost_amount", nullable=True),
+    _integer("guarantee_amount", nullable=True),
+    _integer("months"),
+    _integer("depreciation_amount"),
+    _integer("business_num"),
+    _integer("business_den"),
+    _integer("expense_amount"),
+    _integer("closing_book_amount"),
+    # 償却の額が 0 円の年分では空
+    _text("journal_entry_id", ForeignKey("journal_entry.id"), nullable=True),
+    CheckConstraint(
+        "opening_book_amount - depreciation_amount = closing_book_amount", name="book_is_reduced"
+    ),
+    CheckConstraint(
+        "depreciation_amount >= expense_amount AND expense_amount >= 0", name="expense_is_part"
+    ),
+    CheckConstraint(
+        "journal_entry_id IS NOT NULL OR depreciation_amount = 0", name="amount_has_entry"
+    ),
+    UniqueConstraint("journal_entry_id"),
+)
+
+# 売掛金
+
+invoice = _table(
+    "invoice",
+    id_column(),
+    _text("partner_id", ForeignKey("partner.id")),
+    _text("invoice_no", nullable=True),
+    _text("accrual_date"),
+    _integer("total_amount"),
+    _integer("withholding_amount"),
+    # 帳簿の開始より前の請求では空
+    _text("journal_entry_id", ForeignKey("journal_entry.id"), nullable=True),
+    _text("created_at"),
+    _text("actor"),
+    _text("voided_at", nullable=True),
+    _text("void_reason", nullable=True),
+    date_check("accrual_date"),
+    _positive("total_amount"),
+    CheckConstraint(
+        "withholding_amount >= 0 AND withholding_amount <= total_amount",
+        name="withholding_is_part",
+    ),
+    CheckConstraint("(voided_at IS NULL) = (void_reason IS NULL)", name="void_has_reason"),
+    UniqueConstraint("journal_entry_id"),
+    Index(
+        "uq_invoice_active_number",
+        "partner_id",
+        "invoice_no",
+        unique=True,
+        sqlite_where=Column("voided_at", Text).is_(None),
+    ),
+    Index(None, "accrual_date"),
+)
+
+settlement = _table(
+    "settlement",
+    id_column(),
+    _text("transaction_id", ForeignKey("transaction.id"), nullable=True),
+    _text("settled_on"),
+    _text("journal_entry_id", ForeignKey("journal_entry.id")),
+    _text("created_at"),
+    _text("actor"),
+    _text("voided_at", nullable=True),
+    _text("void_reason", nullable=True),
+    date_check("settled_on"),
+    CheckConstraint("(voided_at IS NULL) = (void_reason IS NULL)", name="void_has_reason"),
+    UniqueConstraint("journal_entry_id"),
+    Index(None, "transaction_id"),
+)
+
+settlement_allocation = _table(
+    "settlement_allocation",
+    Column("settlement_id", Text, ForeignKey("settlement.id"), primary_key=True, nullable=False),
+    Column("invoice_id", Text, ForeignKey("invoice.id"), primary_key=True, nullable=False),
+    _integer("cash_amount"),
+    _integer("withholding_amount"),
+    _integer("fee_amount"),
+    _integer("bad_debt_amount"),
+    CheckConstraint(
+        "min(cash_amount, withholding_amount, fee_amount, bad_debt_amount) >= 0 "
+        "AND cash_amount + withholding_amount + fee_amount + bad_debt_amount > 0",
+        name="amounts_are_valid",
+    ),
+    Index(None, "invoice_id"),
+)
+
 _ENTRY_OF_NEW = "(SELECT state FROM journal_entry WHERE id = NEW.entry_id) = 'POSTED'"
 _ENTRY_OF_OLD = "(SELECT state FROM journal_entry WHERE id = OLD.entry_id) = 'POSTED'"
 _POSTING = "NEW.state = 'POSTED' AND OLD.state = 'BUILDING'"
 _LINES = "SELECT {} FROM journal_line WHERE entry_id = NEW.id"
 _BALANCE = _LINES.format("coalesce(sum(CASE side WHEN 'DEBIT' THEN amount ELSE -amount END), 0)")
 _YEAR = "SELECT 1 FROM fiscal_year y WHERE y.year = NEW.year"
+
+_ALLOCATED = (
+    "(SELECT coalesce(sum(a.cash_amount + a.withholding_amount + a.fee_amount "
+    "+ a.bad_debt_amount), 0) FROM settlement_allocation a JOIN settlement s "
+    "ON s.id = a.settlement_id WHERE a.invoice_id = {} AND s.voided_at IS NULL)"
+)
+
+_ASSET_BASIS = (
+    "account_code",
+    "asset_class",
+    "acquired_on",
+    "service_started_on",
+    "acquisition_amount",
+    "treatment",
+    "useful_life_years",
+    "private_use_reduction_amount",
+    "opening_year",
+    "opening_book_amount",
+    "opening_revised_cost_amount",
+    "voided_at",
+)
 
 TRIGGERS = [
     *platform_triggers(platform),
@@ -564,6 +938,56 @@ TRIGGERS = [
     ),
     reject("import_source_no_delete", "import_source", "DELETE", "import_source_is_not_deletable"),
     *append_only("import_file"),
+    *append_only("source_balance_confirmation"),
+    *closable(
+        "fiscal_year_confirmation",
+        ("invalidated_at",),
+        ("id", "year", "code", "answer", "confirmed_at", "actor"),
+    ),
+    *(
+        reject(
+            f"{table}_{event.lower()}_closed_year",
+            table,
+            event,
+            "year_is_closed",
+            f"(SELECT state FROM fiscal_year WHERE year = {row}.year) = 'CLOSED'",
+        )
+        for table in ("fiscal_year_confirmation", "statement_detail")
+        for event, row in (("INSERT", "NEW"), ("UPDATE", "OLD"), ("DELETE", "OLD"))
+        if not (table == "fiscal_year_confirmation" and event == "DELETE")
+    ),
+    *closable(
+        "closing_snapshot",
+        ("withdrawn_at",),
+        (
+            "id",
+            "year",
+            "revision",
+            "contract_version",
+            "content",
+            "content_sha256",
+            "created_at",
+            "actor",
+        ),
+    ),
+    *append_only("closing_ledger"),
+    # 締めた年分には、必ず現在の決算スナップショットがある
+    reject(
+        "fiscal_year_close_has_snapshot",
+        "fiscal_year",
+        "UPDATE",
+        "closing_snapshot_is_missing",
+        "NEW.state = 'CLOSED' AND NOT EXISTS (SELECT 1 FROM closing_snapshot s "
+        "WHERE s.year = NEW.year AND s.withdrawn_at IS NULL)",
+    ),
+    reject(
+        "fiscal_year_reopen_withdraws_snapshot",
+        "fiscal_year",
+        "UPDATE",
+        "closing_snapshot_is_current",
+        "NEW.state = 'OPEN' AND EXISTS (SELECT 1 FROM closing_snapshot s "
+        "WHERE s.year = NEW.year AND s.withdrawn_at IS NULL)",
+    ),
     *append_only("source_line_origin"),
     *append_only("fiscal_year_event"),
     fixed_columns("fiscal_year", ("year",)),
@@ -598,6 +1022,85 @@ TRIGGERS = [
         ("unlinked_at",),
         ("id", "document_id", "journal_entry_id", "linked_at", "linked_by"),
     ),
+    *(
+        reject(
+            f"apportionment_rule_overlap_{event.lower()}",
+            "apportionment_rule",
+            event,
+            "apportionment_rule_overlap",
+            "EXISTS (SELECT 1 FROM apportionment_rule o WHERE o.account_code = NEW.account_code "
+            "AND o.partner_id IS NEW.partner_id AND o.id <> NEW.id "
+            "AND o.valid_from <= NEW.valid_to AND NEW.valid_from <= o.valid_to)",
+        )
+        for event in ("INSERT", "UPDATE")
+    ),
+    *_overlap("fixed_asset_usage", "asset_id"),
+    # 締めた年分で償却を計上した資産の、計算に使う値は変えられない
+    reject(
+        "fixed_asset_depreciated_is_fixed",
+        "fixed_asset",
+        "UPDATE",
+        "asset_is_depreciated",
+        "("
+        + " OR ".join(f"NEW.{c} IS NOT OLD.{c}" for c in _ASSET_BASIS)
+        + ") AND EXISTS (SELECT 1 FROM depreciation d JOIN fiscal_year y ON y.year = d.year "
+        "WHERE d.asset_id = OLD.id AND y.state = 'CLOSED')",
+    ),
+    *closable("fixed_asset", ("voided_at",), ("id", "created_at", "actor")),
+    *closable(
+        "fixed_asset_disposal",
+        ("voided_at",),
+        (
+            "id",
+            "asset_id",
+            "kind",
+            "disposed_on",
+            "proceeds_amount",
+            "insurance_amount",
+            "expense_amount",
+            "created_at",
+            "actor",
+        ),
+    ),
+    *append_only("fixed_asset_disposal_entry"),
+    *(
+        reject(
+            f"{table}_{event.lower()}_closed_year",
+            table,
+            event,
+            "year_is_closed",
+            f"(SELECT state FROM fiscal_year WHERE year = {row}.year) = 'CLOSED'",
+        )
+        for table in ("depreciation", "fixed_asset_optional_amount")
+        for event, row in (("INSERT", "NEW"), ("UPDATE", "OLD"), ("DELETE", "OLD"))
+    ),
+    # 割り当てのある請求の、金額と発生日は変えられない
+    reject(
+        "invoice_allocated_is_fixed",
+        "invoice",
+        "UPDATE",
+        "invoice_has_settlements",
+        "(NEW.partner_id IS NOT OLD.partner_id OR NEW.accrual_date IS NOT OLD.accrual_date "
+        "OR NEW.total_amount IS NOT OLD.total_amount "
+        "OR (NEW.voided_at IS NOT NULL AND OLD.voided_at IS NULL)) "
+        f"AND {_ALLOCATED.format('OLD.id')} > 0",
+    ),
+    *closable("invoice", ("voided_at",), ("id", "created_at", "actor")),
+    *closable(
+        "settlement",
+        ("voided_at",),
+        ("id", "transaction_id", "settled_on", "journal_entry_id", "created_at", "actor"),
+    ),
+    reject(
+        "settlement_allocation_within_balance",
+        "settlement_allocation",
+        "INSERT",
+        "invoice_is_over_allocated",
+        "NOT EXISTS (SELECT 1 FROM invoice i WHERE i.id = NEW.invoice_id AND i.voided_at IS NULL "
+        f"AND {_ALLOCATED.format('i.id')} + NEW.cash_amount + NEW.withholding_amount "
+        "+ NEW.fee_amount + NEW.bad_debt_amount <= i.total_amount)",
+    ),
+    *append_only("settlement_allocation"),
     reject("transaction_no_delete", '"transaction"', "DELETE", "transaction_is_not_deletable"),
     # 同じ口座の 2 件は、必ず別のお金の動きである
     reject(
@@ -629,13 +1132,45 @@ TRIGGERS = [
             journal_entry,
             journal_line,
             document_link,
+            fiscal_year_confirmation,
+            source_balance_confirmation,
+            statement_detail,
+            closing_snapshot,
+            closing_ledger,
+            apportionment_rule,
+            fixed_asset,
+            fixed_asset_usage,
+            fixed_asset_disposal,
+            fixed_asset_disposal_entry,
+            depreciation,
+            invoice,
+            settlement,
+            settlement_allocation,
         )
         for sql in reject_replace(table)
     ),
 ]
 
 VIEWS = [
+    # base_kind は、反対仕訳では打ち消した仕訳の種類。期首残高と決算の仕訳を見分ける
     "CREATE VIEW posted_line AS SELECT l.*, e.year, e.entry_no, e.entry_date, e.kind, "
+    "coalesce(o.kind, e.kind) AS base_kind, e.description, e.posted_at, e.reverses_entry_id, "
     "CASE l.side WHEN 'DEBIT' THEN l.amount ELSE -l.amount END AS signed_amount "
-    "FROM journal_line l JOIN journal_entry e ON e.id = l.entry_id WHERE e.state = 'POSTED'",
+    "FROM journal_line l JOIN journal_entry e ON e.id = l.entry_id "
+    "LEFT JOIN journal_entry o ON o.id = e.reverses_entry_id WHERE e.state = 'POSTED'",
 ]
+
+# 登録した仕訳の行。上のビューを、問い合わせで使うための定義
+posted_line = table(
+    "posted_line",
+    *(column(c.name, c.type) for c in journal_line.columns),
+    column("year", Integer),
+    column("entry_no", Integer),
+    column("entry_date", Text),
+    column("kind", Text),
+    column("base_kind", Text),
+    column("description", Text),
+    column("posted_at", Text),
+    column("reverses_entry_id", Text),
+    column("signed_amount", Integer),
+)

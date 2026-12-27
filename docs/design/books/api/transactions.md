@@ -51,6 +51,7 @@
 | `source_amount_mismatch` | 422 | 明細の科目と金額が仕訳に無い |
 | `entry_date_year_mismatch` | 422 | 仕訳の取引日が、明細と違う年である |
 
+- `possible_payment`（409）は、計上済みの未払金などと同じ額の出金を、経費にするときに返す。確認の送り方は `possible_duplicate` と同じとする。
 - `possible_duplicate` は、利用者が確認したうえで `acknowledged_entry_ids` に候補の ID を入れて送れば登録できる。
 
 ## POST /transactions/{id}/posting/release

@@ -77,6 +77,14 @@ def get_year(ctx: Context, year: int) -> FiscalYear:
     raise not_found("年分")
 
 
+def first_book_day(ctx: Context) -> date:
+    y = schema.fiscal_year
+    found = ctx.connection.execute(select(func.min(y.c.book_start_date))).scalar()
+    if found is None:
+        raise unprocessable("year_not_found", "先に、最初の年分を作成してください")
+    return date.fromisoformat(found)
+
+
 def _year(row: Row[tuple[object, ...]], *, is_first: bool) -> FiscalYear:
     values = row._mapping
     settings = {name: values[name] for name in Settings.model_fields}
@@ -108,7 +116,13 @@ def create_year(ctx: Context, data: YearInput) -> FiscalYear:
         if data.year != last + 1:
             raise unprocessable("year_not_consecutive", f"先に {last + 1} 年分を作成してください")
         copied = get_year(ctx, last).settings.model_copy(
-            update={"interim_national_amount": None, "interim_local_amount": None}
+            # 年分ごとに変わる額は写さない
+            update={
+                "interim_national_amount": None,
+                "interim_local_amount": None,
+                "base_period_sales_amount": None,
+                "specified_period_sales_amount": None,
+            }
         )
         settings, start = data.settings or _next_year(ctx, copied, data.year), date(data.year, 1, 1)
     _check_settings(ctx, settings, data.year)
@@ -136,6 +150,39 @@ def _next_year(ctx: Context, settings: Settings, year: int) -> Settings:
     if settings.consumption_tax_special_code not in tax.special_codes(ctx.connection, year):
         values["consumption_tax_special_code"] = None
     return settings.model_copy(update=values)
+
+
+class YearPatch(Input):
+    """廃業した日。空にすると、廃業を取り消す。"""
+
+    closed_business_on: date | None = Field(strict=False)
+
+
+def update_year(ctx: Context, year: int, patch: YearPatch) -> FiscalYear:
+    before = get_year(ctx, year)
+    if before.state == "CLOSED":
+        raise year_closed(year)
+    day = patch.closed_business_on
+    if day and (day.year != year or day < before.book_start_date):
+        raise unprocessable(
+            "invalid_setting",
+            "廃業した日が正しくありません",
+            [("/closed_business_on", "その年分の、帳簿の開始日以後の日にしてください")],
+        )
+    if day and any(y.year > year for y in list_years(ctx).items):
+        raise conflict("later_year_exists", "後の年分を作成しています")
+    t = schema.fiscal_year
+    values = {"closed_business_on": day.isoformat() if day else None}
+    ctx.connection.execute(t.update().where(t.c.year == year).values(**values))
+    old = before.closed_business_on
+    ctx.audit(
+        "fiscal_year",
+        str(year),
+        "UPDATE",
+        {"closed_business_on": old.isoformat() if old else None},
+        values,
+    )
+    return get_year(ctx, year)
 
 
 def update_settings(ctx: Context, year: int, settings: Settings) -> FiscalYear:

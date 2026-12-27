@@ -25,3 +25,5 @@ class Step:
     inputs: Mapping[str, int | str]
     result: int
     rules: tuple[RuleReference, ...] = field(default=())
+    target: str = ""
+    """この段階が求める、結果の項目の名前。途中の段階では、その値を使う項目の名前。"""

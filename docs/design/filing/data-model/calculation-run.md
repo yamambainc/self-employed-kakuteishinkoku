@@ -8,7 +8,7 @@
 |---|---|
 | `year` | 年分 |
 | `closing_import_id` | 使った[取り込んだ決算](closing-import.md) |
-| `input_hash` | 決算の内容、設定、申告情報、繰越損失、税マスタ、申告期限を過ぎたかどうか、所得税の送信の確認の答えから作るハッシュ |
+| `input_hash` | 決算の内容、設定、申告情報、繰越損失、税マスタから作るハッシュ |
 | `result_json` | 書類の欄に対応する値 |
 | `trace_json` | [計算の根拠](../../shared/arithmetic.md#計算の根拠) |
 | `is_final` | 申告の確定で固定した結果か |

@@ -1,9 +1,20 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 
-import { useEntryCount, useSourceLines, useSources, useTransactionCounts } from '../api/hooks'
+import {
+  useAssetTrend,
+  useBalanceSheet,
+  useEntryCount,
+  useIncomeStatement,
+  useSourceLines,
+  useSources,
+  useTransactionCounts,
+} from '../api/hooks'
+import { TrendChart } from '../components/TrendChart'
 import { ErrorNote, Loading } from '../components/ui'
+import { dayInYear, yen } from '../format'
 import { useYear } from '../year'
+import { trendSeries } from './Reports'
 
 export function HomePage() {
   const { year } = useYear()
@@ -73,6 +84,62 @@ export function HomePage() {
         <table>
           <tbody>{work}</tbody>
         </table>
+      )}
+      <Status />
+    </>
+  )
+}
+
+/** その時点の仕訳から計算した金額。 */
+function Status() {
+  const { year } = useYear()
+  const day = dayInYear(year.year)
+  const start = `${year.year}-01-01`
+  const query = { from: start, to: day, include_adjustments: false }
+  const statement = useIncomeStatement(query)
+  const sheet = useBalanceSheet(day)
+  const trend = useAssetTrend({
+    from: start.slice(0, 7),
+    to: day.slice(0, 7),
+    include_adjustments: false,
+  })
+  const receivable = sheet.data?.debits
+    .filter((a) => a.report_line === 'ACCOUNTS_RECEIVABLE')
+    .reduce((n, a) => n + a.amount, 0)
+  const figures = [
+    ['売上', statement.data?.revenue_amount],
+    ['経費', statement.data?.expense_amount],
+    ['所得', statement.data?.income_amount],
+    ['売掛金の残り', receivable],
+  ] as const
+  return (
+    <>
+      <div className="row" style={{ marginTop: 26, alignItems: 'baseline' }}>
+        <h2 style={{ margin: 0 }}>{year.year} 年の状況</h2>
+        <span className="sub sm">
+          {Number(day.slice(5, 7))} 月 {Number(day.slice(8))} 日まで。決算の仕訳は含まない
+        </span>
+      </div>
+      <ErrorNote error={statement.error ?? sheet.error ?? trend.error} />
+      <dl className="figures">
+        {figures.map(([name, amount]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{amount === undefined ? '' : yen(amount)}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="row" style={{ marginTop: 26 }}>
+        <h2 style={{ margin: 0 }}>資産推移</h2>
+        <span className="grow" />
+        <Link to="/books/reports?tab=trend">帳票で見る</Link>
+      </div>
+      {trend.data && trend.data.points.length > 0 && (
+        <TrendChart
+          months={trend.data.points.map((p) => p.month)}
+          series={trendSeries(trend.data.points)}
+          height={230}
+        />
       )}
     </>
   )

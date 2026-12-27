@@ -2,6 +2,8 @@
 code: medical_expense_deduction
 name: 医療費控除
 date_basis: TAX_YEAR
+rounding: CEIL
+rounding_unit: 1
 sets:
   - valid_from: 2025-01-01
     valid_to: OPEN

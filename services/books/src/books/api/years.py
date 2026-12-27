@@ -3,7 +3,8 @@ from typing import Any
 from fastapi import APIRouter
 
 from books.api.deps import CommandsDep, IdempotencyKey, ReadContext, Year
-from books.usecase import opening, years
+from books.usecase import confirmations, opening, years
+from books.usecase.context import Context
 
 router = APIRouter(tags=["年分"])
 
@@ -26,6 +27,11 @@ def create_year(
     return commands.post(idempotency_key, body, lambda ctx: years.create_year(ctx, body))
 
 
+@router.patch("/fiscal-years/{year}", operation_id="updateFiscalYear", summary="廃業した日の変更")
+def update_year(year: Year, body: years.YearPatch, commands: CommandsDep) -> years.FiscalYear:
+    return commands.write(lambda ctx: years.update_year(ctx, year, body))
+
+
 @router.get(
     "/fiscal-years/{year}/settings", operation_id="getFiscalYearSettings", summary="設定の取得"
 )
@@ -37,7 +43,13 @@ def get_settings(year: Year, ctx: ReadContext) -> years.Settings:
     "/fiscal-years/{year}/settings", operation_id="putFiscalYearSettings", summary="設定の変更"
 )
 def put_settings(year: Year, body: years.Settings, commands: CommandsDep) -> years.FiscalYear:
-    return commands.write(lambda ctx: years.update_settings(ctx, year, body))
+    def change(ctx: Context) -> years.FiscalYear:
+        before = years.get_year(ctx, year).settings
+        after = years.update_settings(ctx, year, body)
+        confirmations.settings_changed(ctx, year, before, after.settings)
+        return after
+
+    return commands.write(change)
 
 
 @router.get(
@@ -58,3 +70,28 @@ def put_opening(
     year: Year, body: opening.OpeningInput, commands: CommandsDep
 ) -> opening.OpeningBalances:
     return commands.write(lambda ctx: opening.put_opening(ctx, year, body))
+
+
+@router.get(
+    "/fiscal-years/{year}/confirmations",
+    operation_id="listConfirmations",
+    summary="利用者が確かめることと、その答え",
+)
+def list_confirmations(year: Year, ctx: ReadContext) -> confirmations.ConfirmationList:
+    return confirmations.list_confirmations(ctx, year)
+
+
+@router.post(
+    "/fiscal-years/{year}/confirmations",
+    operation_id="confirm",
+    summary="確認の登録",
+    status_code=201,
+    response_model=confirmations.ConfirmationList,
+)
+def confirm(
+    year: Year,
+    body: confirmations.ConfirmationInput,
+    commands: CommandsDep,
+    idempotency_key: IdempotencyKey,
+) -> Any:
+    return commands.post(idempotency_key, body, lambda ctx: confirmations.confirm(ctx, year, body))

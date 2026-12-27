@@ -116,6 +116,7 @@ def test_suggestions_come_from_rules_documents_and_history(
             "amount": 8640,
             "partner_id": None,
             "tax_category_code": None,
+            "settles_line_id": None,
         },
         {
             "side": "CREDIT",
@@ -123,6 +124,7 @@ def test_suggestions_come_from_rules_documents_and_history(
             "amount": 8640,
             "partner_id": None,
             "tax_category_code": None,
+            "settles_line_id": None,
         },
     ]
     entry = {**_entry("utilities", 8640, "2026-04-18"), "document_ids": [document["id"]]}

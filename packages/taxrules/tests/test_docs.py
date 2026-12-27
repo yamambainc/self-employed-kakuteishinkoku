@@ -40,6 +40,8 @@ def table(page: str, header: str) -> list[list[str]]:
 
 def yen(text: str) -> int:
     """「48万円」「2.5万円」「427,500円」を円にする。"""
+    if both := re.search(r"(\d+)億([\d,]+)万円", text):
+        return int(both[1]) * 10_000 * MAN + int(both[2].replace(",", "")) * MAN
     match = re.search(r"([\d,.]+)(億|万)?円", text)
     assert match, text
     scale = {"億": 100_000_000, "万": MAN, None: 1}[match[2]]
@@ -313,7 +315,7 @@ def test_old_straight_line_rate() -> None:
 def test_rounding_decided_by_design() -> None:
     page = DOCS.parent / "design" / "shared" / "arithmetic.md"
     rows = re.findall(r"^\|[^|]+\| `(\w+)` \| `(\w+)` \|$", page.read_text(encoding="utf-8"), re.M)
-    assert len(rows) == 6
+    assert len(rows) == 10
     rules = {rule.code: rule for rule in read_rules()}
     for code, rounding in rows:
         assert (rules[code].rounding, rules[code].rounding_unit) == (rounding, 1)
@@ -487,6 +489,7 @@ def test_ratios_in_text(code: RuleCode[Basis], key: str, page: str, pattern: str
         (codes.USED_ASSET_LIFE, "EXPIRED", "depreciation/useful-lives.md", "法定耐用年数 × 0.2", Fraction(1, 5)),
         (codes.USED_ASSET_LIFE, "ELAPSED", "depreciation/useful-lives.md", "経過年数 × 0.8", Fraction(4, 5)),
         (codes.PRIVATE_USE_REDUCTION, "COST", "depreciation/use-and-disposal.md", "取得価額 × 0.9", Fraction(9, 10)),
+        (codes.PRIVATE_USE_REDUCTION, "LIMIT", "depreciation/use-and-disposal.md", "取得価額の95%を上限", Fraction(95, 100)),
         (codes.PRIVATE_USE_REDUCTION, "LIFE", "depreciation/use-and-disposal.md", "法定耐用年数の1.5倍", Fraction(3, 2)),
     ],
 )  # fmt: skip
@@ -623,3 +626,10 @@ def test_reduced_food_deemed_purchase_ratio() -> None:
         assert exact(BOOK.find(code, TransactionDate(day)).ratio()) == 1
     for day in (date(2027, 3, 31), date(2029, 4, 1)):
         assert BOOK.find_optional(code, TransactionDate(day)) is None
+
+
+def test_high_income_tax_limit() -> None:
+    rows = table("income-tax/calculation.md", "| 年分 | 基準所得金額")
+    for years, (_, amount) in zip(((2025, 2026), (2027, 2040)), rows, strict=True):
+        for year in years:
+            assert BOOK.find(codes.HIGH_INCOME_TAX_LIMIT, TaxYear(year)).amount() == yen(amount)

@@ -101,6 +101,7 @@ SEPARATE_INCOME_TAX_RATE = _define("separate_income_tax_rate", TaxYear)
 DIVIDEND_CREDIT_RATIO = _define("dividend_credit_ratio", TaxYear)
 RECONSTRUCTION_INCOME_TAX_RATE = _define("reconstruction_income_tax_rate", TaxYear)
 DEFENSE_INCOME_TAX_RATE = _define("defense_income_tax_rate", TaxYear)
+HIGH_INCOME_TAX_LIMIT = _define("high_income_tax_limit", TaxYear)
 INCOME_TAX_PAYMENT_ROUNDING = _define("income_tax_payment_rounding", TaxYear)
 
 # 源泉徴収：支払日で引く

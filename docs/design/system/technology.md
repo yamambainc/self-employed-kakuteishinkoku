@@ -63,7 +63,8 @@
 ## 画面
 
 - TypeScript は 5.9 系を使う。API の型を作る openapi-typescript が 5 系だけに対応するため。
-- 画面遷移は React Router、サーバの状態の取得は TanStack Query、グラフは Recharts を使う。
+- 画面遷移は React Router、サーバの状態の取得は TanStack Query を使う。
+- グラフは、資産推移の折れ線の 1 種類だけなので、ライブラリを使わずに SVG で描く。
 - 各サービスの FastAPI が出す OpenAPI の定義から、openapi-typescript で API の型を生成する。
   - サーバと画面で型を二重に書かないため。
   - 生成した型は commit し、定義との差を CI で検査する。

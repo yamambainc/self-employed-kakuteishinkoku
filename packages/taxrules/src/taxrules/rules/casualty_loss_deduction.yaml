@@ -1,6 +1,8 @@
 code: casualty_loss_deduction
 name: 雑損控除
 date_basis: TAX_YEAR
+rounding: CEIL
+rounding_unit: 1
 sets:
   - valid_from: 2025-01-01
     valid_to: OPEN

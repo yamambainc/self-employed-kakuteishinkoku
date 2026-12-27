@@ -6,6 +6,7 @@ from datetime import date
 from typing import Any, Literal
 
 from arithmetic import Rounding, tax_included
+from closing_contract import REPORT_LINES
 from pydantic import Field
 from service_platform.api import Input, Output
 from service_platform.clock import now_utc
@@ -14,7 +15,7 @@ from service_platform.problems import conflict, not_found, unprocessable
 from sqlalchemy import ColumnElement, Row, and_, exists, func, or_, select
 
 from books.store import schema, tax
-from books.usecase import paging
+from books.usecase import liabilities, paging
 from books.usecase.context import Context
 from books.usecase.values import MAX_AMOUNT
 from books.usecase.years import year_closed
@@ -22,10 +23,42 @@ from books.usecase.years import year_closed
 Side = Literal["DEBIT", "CREDIT"]
 InvoiceStatus = Literal["QUALIFIED", "LEDGER_ONLY", "TRANSITIONAL", "NONE"]
 EntryKind = Literal["OPENING", "NORMAL", "ADJUSTMENT", "REVERSAL"]
+AdjustmentType = Literal["DEPRECIATION", "APPORTIONMENT", "CONSUMPTION_TAX"]
+ManagerKind = Literal[
+    "OPENING", "INVOICE", "SETTLEMENT", "ASSET", "DISPOSAL", "DEPRECIATION", "APPORTIONMENT"
+]
 
 OPPOSITE: Mapping[str, Side] = {"DEBIT": "CREDIT", "CREDIT": "DEBIT"}
-# 白色の年に使えない行
-BLUE_ONLY = {"FAMILY_EMPLOYEE_SALARIES", "BAD_DEBT_ALLOWANCE_COLLECTIVE"}
+# 白色の年に使えず、行き先も無い行
+BLUE_ONLY = {k for k, x in REPORT_LINES.items() if x.is_blue_only and not x.white_destination}
+# 直す場所の案内と、API のパス
+_MANAGERS = {
+    "OPENING": (
+        "開始仕訳は、期首残高の入力で直してください",
+        "/fiscal-years/{}/opening-balances",
+    ),
+    "INVOICE": ("請求から作った仕訳です。売掛金の画面で直してください", "/invoices/{}"),
+    "SETTLEMENT": (
+        "消込から作った仕訳です。売掛金の画面で、消込を取り消してください",
+        "/settlements/{}/void",
+    ),
+    "ASSET": (
+        "固定資産の登録で作った仕訳です。固定資産の画面で直してください",
+        "/fixed-assets/{}",
+    ),
+    "DISPOSAL": (
+        "除却や売却で作った仕訳です。固定資産の画面で、除却や売却を取り消してください",
+        "/fixed-assets/{}/disposal/void",
+    ),
+    "DEPRECIATION": (
+        "減価償却から作った仕訳です。固定資産を直すと、作り直せます",
+        "/fiscal-years/{}/adjustments/depreciation",
+    ),
+    "APPORTIONMENT": (
+        "家事按分から作った仕訳です。按分の割合を直すと、作り直せます",
+        "/fiscal-years/{}/adjustments/apportionment",
+    ),
+}
 RETURNED = {
     "purchase_taxable_": "purchase_return_taxable_",
     "sale_taxable_": "sale_return_taxable_",
@@ -42,6 +75,8 @@ class LineInput(Input):
     tax_date: date | None = Field(default=None, strict=False)
     tax_amount: int | None = Field(default=None, ge=0)
     invoice_status: InvoiceStatus | None = None
+    # 負債の支払いの行で、計上したときの仕訳行を指す
+    settles_line_id: str | None = None
     memo: str | None = Field(default=None, max_length=200)
 
 
@@ -81,12 +116,21 @@ class JournalLine(Output):
     tax_date: date | None
     tax_amount: int | None
     invoice_status: InvoiceStatus | None
+    settles_line_id: str | None
     memo: str | None
 
 
 class EntryRef(Output):
     id: str
     entry_no: int
+
+
+class EntryManager(Output):
+    """仕訳を作った機能。直すときは、その機能で直す。"""
+
+    kind: ManagerKind
+    # 請求、消込、固定資産の ID。期首残高と決算の仕訳では年分
+    id: str
 
 
 class LinkedDocument(Output):
@@ -122,6 +166,7 @@ class JournalEntry(Output):
     corrected_by: EntryRef | None
     documents: list[LinkedDocument]
     transactions: list[LinkedTransaction]
+    managed_by: EntryManager | None
     is_changeable: bool
 
 
@@ -148,9 +193,11 @@ def post(
     kind: Literal["OPENING", "NORMAL", "ADJUSTMENT"],
     corrects: str | None = None,
     reason: str | None = None,
+    adjustment_type: AdjustmentType | None = None,
 ) -> str:
     """検査して仕訳を確定し、ID を返す。"""
     lines = _complete(ctx, data, with_tax=kind != "OPENING")
+    liabilities.check(ctx, data)
     entry_id = _write(
         ctx,
         entry_date=data.entry_date,
@@ -159,6 +206,8 @@ def post(
         lines=lines,
         corrects_entry_id=corrects,
         reason=reason,
+        adjustment_type=adjustment_type,
+        target_year=data.entry_date.year if adjustment_type else None,
     )
     link_documents(ctx, entry_id, data.document_ids)
     return entry_id
@@ -200,6 +249,9 @@ def _complete(ctx: Context, data: EntryContent, *, with_tax: bool) -> list[dict[
     by_setting: list[tuple[str, str]] = []
     for i, line in enumerate(data.lines):
         account = accounts.get(line.account_code)
+        if account and account.system_role == "OWNER_DRAW_WITHHOLDING" and not line.partner_id:
+            # 支払者ごとに、収入と税額を集計するため
+            unknown.append((f"/lines/{i}/partner_id", "源泉徴収した取引先を選んでください"))
         if account is None or not account.is_active:
             unknown.append((f"/lines/{i}/account_code", "使えない科目です"))
         elif year.return_type == "WHITE" and account.report_line in BLUE_ONLY:
@@ -229,6 +281,7 @@ def _complete(ctx: Context, data: EntryContent, *, with_tax: bool) -> list[dict[
                 "account_code": line.account_code,
                 "amount": line.amount,
                 "partner_id": line.partner_id,
+                "settles_line_id": line.settles_line_id,
                 "memo": line.memo,
                 **_tax(ctx, i, line, categories[code] if code else None, data.entry_date),
             }
@@ -439,12 +492,9 @@ def _is_reversed(ctx: Context, entry_id: str) -> bool:
 def changeable(ctx: Context, entry_id: str) -> JournalEntry:
     """この API で訂正と取り消しができる仕訳。"""
     entry = get_entry(ctx, entry_id)
-    if entry.kind == "OPENING":
-        raise conflict(
-            "managed_entry",
-            "開始仕訳は、期首残高の入力で直してください",
-            managed_by=f"/fiscal-years/{entry.year}/opening-balances",
-        )
+    if entry.managed_by and not entry.reversed_by:
+        title, path = _MANAGERS[entry.managed_by.kind]
+        raise conflict("managed_entry", title, managed_by=path.format(entry.managed_by.id))
     if entry.kind == "REVERSAL":
         raise conflict("already_reversed", "反対仕訳は取り消せません。仕訳を新しく登録してください")
     return entry
@@ -530,6 +580,7 @@ def load_entries(ctx: Context, ids: Sequence[str]) -> list[JournalEntry]:
     corrected_by = {r.corrects_entry_id: EntryRef(id=r.id, entry_no=r.entry_no) for r in pointing}
     documents = _documents(ctx, ids)
     transactions = _transactions(ctx, ids)
+    managers = _managers(ctx, entries)
     return [
         JournalEntry(
             id=r.id,
@@ -549,10 +600,45 @@ def load_entries(ctx: Context, ids: Sequence[str]) -> list[JournalEntry]:
             corrected_by=corrected_by.get(r.id),
             documents=documents[r.id],
             transactions=transactions[r.id],
-            is_changeable=r.kind in ("NORMAL", "ADJUSTMENT") and r.id not in reversed_by,
+            managed_by=managers.get(r.id),
+            is_changeable=r.kind != "REVERSAL" and r.id not in reversed_by and r.id not in managers,
         )
         for r in (entries[i] for i in ids if i in entries)
     ]
+
+
+def _managers(ctx: Context, entries: Mapping[str, Row[Any]]) -> dict[str, EntryManager]:
+    found = {
+        r.id: EntryManager(kind="OPENING", id=str(r.year))
+        for r in entries.values()
+        if r.kind == "OPENING"
+    }
+    for row in entries.values():
+        if row.adjustment_type in ("DEPRECIATION", "APPORTIONMENT"):
+            found[row.id] = EntryManager(kind=row.adjustment_type, id=str(row.target_year))
+    a, d, x = schema.fixed_asset, schema.fixed_asset_disposal, schema.fixed_asset_disposal_entry
+    v, s = schema.invoice, schema.settlement
+    ids = list(entries)
+    queries: tuple[tuple[ManagerKind, Any], ...] = (
+        ("INVOICE", select(v.c.journal_entry_id, v.c.id).where(v.c.journal_entry_id.in_(ids))),
+        ("SETTLEMENT", select(s.c.journal_entry_id, s.c.id).where(s.c.journal_entry_id.in_(ids))),
+        (
+            "ASSET",
+            select(a.c.acquisition_entry_id, a.c.id).where(
+                a.c.acquisition_entry_id.in_(ids), a.c.is_converted == 1
+            ),
+        ),
+        (
+            "DISPOSAL",
+            select(x.c.journal_entry_id, d.c.asset_id)
+            .join(d, d.c.id == x.c.disposal_id)
+            .where(x.c.journal_entry_id.in_(ids)),
+        ),
+    )
+    for kind, query in queries:
+        for entry_id, owner in ctx.connection.execute(query):
+            found[entry_id] = EntryManager(kind=kind, id=owner)
+    return found
 
 
 def _documents(ctx: Context, ids: Sequence[str]) -> Mapping[str, list[LinkedDocument]]:

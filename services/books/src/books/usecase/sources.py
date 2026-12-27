@@ -1,6 +1,8 @@
 """取込元と、取り込んだ明細。"""
 
 from collections import defaultdict
+from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any, Literal, Self
 
@@ -11,12 +13,14 @@ from service_platform.ids import new_id
 from service_platform.problems import conflict, not_found, unprocessable
 from sqlalchemy import ColumnElement, Row, and_, exists, func, or_, select
 
-from books.domain.coverage import Coverage, missing_periods
+from books.domain.coverage import Coverage, balance_after, missing_periods
 from books.domain.names import normalize
 from books.domain.statement import Direction, KindCode
 from books.store import schema
 from books.usecase import masters, paging
 from books.usecase.context import Context
+from books.usecase.values import MAX_AMOUNT
+from books.usecase.years import first_book_day
 
 Nature = Literal["LEDGER", "DETAIL"]
 
@@ -131,6 +135,140 @@ def _source(ctx: Context, row: Row[Any]) -> ImportSource:
     )
 
 
+@dataclass(frozen=True)
+class YearEnd:
+    """年分の終わりの、明細のそろい方と残高。残高は、借方を正とする。"""
+
+    source_id: str
+    name: str
+    account_code: str
+    # 残高を比べる日
+    day: date
+    missing: list[Period]
+    # 明細の残高か、利用者が確かめた残高。どちらも無ければ空
+    statement_amount: int | None
+
+
+def year_ends(ctx: Context, year: int, signs: Mapping[str, int]) -> list[YearEnd]:
+    """口座とカードごとの、年分の終わりの状態。signs は、科目の残高がふつう出る側。"""
+    s, x, k = schema.import_source, schema.source_line, schema.source_balance_confirmation
+    c = ctx.connection
+    found = []
+    for row in c.execute(select(s).where(s.c.nature == "LEDGER").order_by(s.c.name)).all():
+        start = max(
+            date(year, 1, 1),
+            date.fromisoformat(row.booking_started_on),
+            date.fromisoformat(row.opened_on or "0001-01-01"),
+        )
+        end = min(date(year, 12, 31), date.fromisoformat(row.closed_on or "9999-12-31"))
+        if start > end:
+            continue
+        covered = coverages(ctx, row.id)
+        confirmed = c.execute(
+            select(k).where(k.c.source_id == row.id).order_by(k.c.confirmed_at, k.c.id)
+        ).all()
+        # 残高の確認は、その期間の明細をすべて取り込んだことの確認も兼ねる
+        checked = [
+            Coverage(
+                date.fromisoformat(r.covered_from),
+                date.fromisoformat(r.as_of),
+                date.fromisoformat(r.as_of) + timedelta(days=1),
+                None,
+            )
+            for r in confirmed
+        ]
+        totals = {
+            date.fromisoformat(r.line_date): r.total
+            for r in c.execute(
+                select(
+                    x.c.line_date,
+                    func.sum(func.iif(x.c.direction == "IN", x.c.amount, -x.c.amount)).label(
+                        "total"
+                    ),
+                )
+                .where(x.c.source_id == row.id, x.c.state == "CONFIRMED")
+                .group_by(x.c.line_date)
+            )
+        }
+        amount = balance_after(end, covered, totals)
+        if amount is None:
+            at_end = [r.amount for r in confirmed if r.as_of == end.isoformat()]
+            if at_end:
+                amount = at_end[-1] * signs[row.ledger_account_code]
+        found.append(
+            YearEnd(
+                source_id=row.id,
+                name=row.name,
+                account_code=row.ledger_account_code,
+                day=end,
+                missing=periods(missing_periods([*covered, *checked], start, end)),
+                statement_amount=amount,
+            )
+        )
+    return found
+
+
+class BalanceConfirmationInput(Input):
+    """残高を持たない形式の取込元の、利用者が確かめた残高。"""
+
+    covered_from: date = Field(strict=False)
+    as_of: date = Field(strict=False)
+    # カードでは、まだ引き落とされていない額
+    amount: int = Field(ge=-MAX_AMOUNT, le=MAX_AMOUNT)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> Self:
+        if self.covered_from > self.as_of:
+            raise ValueError("期間の終わりが、始まりより前です")
+        return self
+
+
+class BalanceConfirmation(BalanceConfirmationInput):
+    id: str
+    confirmed_at: str
+
+
+class BalanceConfirmationList(Output):
+    items: list[BalanceConfirmation]
+
+
+def list_balances(ctx: Context, source_id: str) -> BalanceConfirmationList:
+    get_source(ctx, source_id)
+    k = schema.source_balance_confirmation
+    rows = ctx.connection.execute(
+        select(k).where(k.c.source_id == source_id).order_by(k.c.as_of.desc(), k.c.id.desc())
+    )
+    return BalanceConfirmationList(
+        items=[
+            BalanceConfirmation(
+                id=r.id,
+                covered_from=r.covered_from,
+                as_of=r.as_of,
+                amount=r.amount,
+                confirmed_at=r.confirmed_at,
+            )
+            for r in rows
+        ]
+    )
+
+
+def confirm_balance(
+    ctx: Context, source_id: str, data: BalanceConfirmationInput
+) -> BalanceConfirmationList:
+    if get_source(ctx, source_id).nature != "LEDGER":
+        raise unprocessable("invalid_import_source", "残高のある口座やカードではありません")
+    ctx.connection.execute(
+        schema.source_balance_confirmation.insert().values(
+            id=new_id(),
+            source_id=source_id,
+            confirmed_at=now_utc(),
+            actor=ctx.actor,
+            **data.model_dump(mode="json"),
+        )
+    )
+    return list_balances(ctx, source_id)
+
+
 def _before_booking(ctx: Context, row: Row[Any]) -> int:
     if row.nature != "LEDGER":
         return 0
@@ -140,21 +278,13 @@ def _before_booking(ctx: Context, row: Row[Any]) -> int:
     ).scalar_one()
 
 
-def _first_book_day(ctx: Context) -> date:
-    y = schema.fiscal_year
-    found = ctx.connection.execute(select(func.min(y.c.book_start_date))).scalar()
-    if found is None:
-        raise unprocessable("year_not_found", "先に、最初の年分を作成してください")
-    return date.fromisoformat(found)
-
-
 def _booking_start(ctx: Context, account_category: str, chosen: date | None) -> date:
     """取引を作り始める日。
 
     資産の口座の残高は期首残高から続くので、帳簿の開始日から始める。
     カードは、引き落としの仕訳で内訳を計上していた分と重ならないように、利用者が決められる。
     """
-    first = _first_book_day(ctx)
+    first = first_book_day(ctx)
     pointer = "/booking_started_on"
     if chosen is None or chosen == first:
         return first
