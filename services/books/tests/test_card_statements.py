@@ -130,7 +130,10 @@ def test_source_must_be_chosen_and_the_same_account_comes_first(api: Api, source
     )
     problem = api.upload(read(PLAIN), 422)
     assert problem["code"] == "source_required"
-    assert problem["source_ids"] == [source["id"], other["id"]]
+    assert problem["candidates"] == [
+        {"source_id": source["id"], "same_count": 11},
+        {"source_id": other["id"], "same_count": 0},
+    ]
     assert problem["detected"]["nature"] == "LEDGER"
     problem = api.upload(read(CARD), 422, source_id=source["id"])
     assert problem["code"] == "source_nature_mismatch"
@@ -235,6 +238,39 @@ def test_pending_use_is_replaced_when_settled(
     assert (linked["amount"], linked["is_pending"]) == (1050, False)
 
 
+@pytest.mark.parametrize(
+    ("day", "shop"), [("20260406", "架空商店"), ("20260412", "別の店"), ("20260610", "架空商店")]
+)
+@pytest.mark.parametrize("is_pending_first", [True, False])
+def test_unrelated_use_does_not_replace_a_pending_one(
+    api: Api, account: Any, day: str, shop: str, is_pending_first: bool
+) -> None:
+    """承認番号が同じでも、確定の前より早い日、遅すぎる日、店名の違う利用では置き換えない。"""
+    files = [
+        debit(("20260410", "架空商店", 1000, "300001", "未確定")),
+        debit((day, shop, 5000, "300001", "確定済")),
+    ]
+    for content in files if is_pending_first else files[::-1]:
+        api.upload(content, source_id=account["card"])
+    assert sorted((x["amount"], x["is_pending"]) for x in lines(api, link="unlinked")) == [
+        (1000, True),
+        (5000, False),
+    ]
+
+
+def test_wrong_replacement_is_undone_when_the_use_is_settled(api: Api, account: Any) -> None:
+    api.upload(bank(("20260410", card("架空商店", "300001"), -1000)), source_id=account["bank"])
+    use = ("20260410", "架空商店", 1000, "300001")
+    api.upload(debit((*use, "未確定")), source_id=account["card"])
+    other = ("20260412", "架空商店", 5000, "300001", "確定済")
+    api.upload(debit(other), source_id=account["card"])
+    assert [x["amount"] for x in lines(api, nature="DETAIL", link="linked")] == [5000]
+    api.upload(debit((*use, "確定済"), other), source_id=account["card"])
+    [linked] = lines(api, nature="DETAIL", link="linked")
+    assert (linked["amount"], linked["is_pending"]) == (1000, False)
+    assert [x["amount"] for x in lines(api, nature="DETAIL", link="unlinked")] == [5000]
+
+
 def test_same_use_becomes_settled(api: Api, account: Any) -> None:
     use = ("20260410", "架空商店", 1000, "300001")
     result = api.upload(debit((*use, "未確定")), source_id=account["card"])
@@ -297,6 +333,15 @@ def test_refund_returns_the_expense(api: Api, account: Any) -> None:
     }
     posted = api.post(f"{path}/posting", body)["transaction"]
     assert (posted["related"]["id"], posted["related"]["amount"]) == (paid["id"], 1000)
+    # 同じ支払いへの 2 回目の返金では、済んだ返金があることを示す
+    api.upload(
+        bank(("20260413", card("架空商店", "400001", "取消"), 1000), opening=99_400),
+        source_id=account["bank"],
+    )
+    again = api.get("/transactions")["items"][-1]
+    assert again["line_date"] == "2026-04-13"
+    first, *_ = api.get(f"/transactions/{again['id']}/suggestions")["suggestions"]
+    assert "ほかに 1 件の返金" in first["reason_detail"]
 
 
 def test_refund_must_point_to_a_payment(api: Api, account: Any) -> None:

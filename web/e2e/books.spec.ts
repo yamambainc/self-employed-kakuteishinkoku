@@ -431,6 +431,18 @@ test('固定資産を登録し、減価償却と家事按分の仕訳を作る',
 test('口座番号の無い形式とカードの利用明細から、店名を補う', async () => {
   const before = await unposted(page).textContent()
   await menu(page, '取込')
+  // 期間の違う、同じ明細の無いファイルでは、取込元を選んでおかない
+  const other = readFileSync(statement('gmo_aozora_csv_2026-04_05.csv')).toString('latin1')
+  await page.getByTestId('import-file').setInputFiles({
+    name: 'other.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(other.replaceAll('"20260', '"20250'), 'latin1'),
+  })
+  await expect(page.getByText('同じ明細を取り込んだ取込元はありません。')).toBeVisible()
+  await expect(page.getByRole('radio', { name: /事業用口座/ })).not.toBeChecked()
+  await expect(page.getByRole('button', { name: 'この取込元で確かめる' })).toBeDisabled()
+  await page.getByRole('button', { name: 'やめる' }).click()
+
   await page.getByTestId('import-file').setInputFiles(statement('gmo_aozora_csv_2026-04_05.csv'))
   await expect(page.getByText('どの口座の明細ですか。')).toBeVisible()
   // 同じ明細を取り込んでいる口座を、先に選んである

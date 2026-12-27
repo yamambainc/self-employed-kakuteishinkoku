@@ -34,6 +34,8 @@ from books.usecase.context import Context
 
 # カードの利用が、確定するまでに変わり得る日数
 SETTLEMENT_DAYS = 60
+# 確定した日が、確定の前の日より早くなり得る日数
+EARLIER_DAYS = 3
 _NAMES = ("counterparty_raw", "counterparty_norm", "description")
 
 
@@ -246,7 +248,7 @@ def _find_source(
             "この口座の取込元が登録されていません"
             if account_hash
             else "このファイルには口座番号がありません。取込元を選んでください",
-            source_ids=_candidates(ctx, statement, has_account=account_hash is not None),
+            candidates=_candidates(ctx, statement, has_account=account_hash is not None),
             detected={
                 "format": statement.format,
                 "nature": statement.nature,
@@ -268,8 +270,10 @@ _NATURES = {
 }
 
 
-def _candidates(ctx: Context, statement: Statement, *, has_account: bool) -> list[str]:
-    """このファイルの取込元になり得るもの。同じ明細を取り込んでいる取込元を先にする。"""
+def _candidates(
+    ctx: Context, statement: Statement, *, has_account: bool
+) -> list[dict[str, object]]:
+    """このファイルの取込元になり得るものと、同じ明細の件数。件数の多い順に並べる。"""
     s, x = schema.import_source, schema.source_line
     where = [s.c.nature == statement.nature]
     if has_account:
@@ -289,7 +293,7 @@ def _candidates(ctx: Context, statement: Statement, *, has_account: bool) -> lis
         )
         for source_id in found
     }
-    return sorted(found, key=lambda i: -same[i])
+    return [{"source_id": i, "same_count": same[i]} for i in sorted(found, key=lambda i: -same[i])]
 
 
 def _known_lines(ctx: Context, source_id: str) -> dict[tuple[str, int], Row[Any]]:
@@ -407,6 +411,8 @@ def _store_lines(
                 filled["state"] = "CONFIRMED"
             if filled:
                 c.execute(x.update().where(x.c.id == line_id).values(**filled))
+            if existing.state == "SUPERSEDED" and line.state == "CONFIRMED":
+                _restore(ctx, existing)
         else:
             line_id = new_id()
             c.execute(
@@ -446,7 +452,7 @@ def _store_lines(
 def _supersede(ctx: Context, source_id: str, line_id: str, line: StatementLine) -> None:
     """確定で日付や額が変わった利用を、確定後の明細に置き換える。どちらを先に取り込んでもよい。
 
-    承認番号は使い回されるので、日付が近く、相手が 1 つに決まるときだけ置き換える。
+    承認番号は使い回されるので、店名が同じで日付が近く、相手が 1 つに決まるときだけ置き換える。
     """
     if line.approval_no is None:
         return
@@ -454,16 +460,19 @@ def _supersede(ctx: Context, source_id: str, line_id: str, line: StatementLine) 
     newer = x.alias()
     is_pending = line.state == "PENDING"
     replaced = select(newer.c.superseded_by_id).where(newer.c.superseded_by_id.is_not(None))
+    # 確定した日から、確定の前の日を引いた日数
+    days = func.julianday(x.c.line_date) - func.julianday(line.line_date.isoformat())
+    passed = days if is_pending else -days
     rows = ctx.connection.execute(
         select(x).where(
             x.c.source_id == source_id,
             x.c.id != line_id,
+            x.c.counterparty_norm.is_not_distinct_from(normalize_or_none(line.counterparty)),
             x.c.approval_no == line.approval_no,
             x.c.direction == line.direction,
             x.c.state == ("CONFIRMED" if is_pending else "PENDING"),
             x.c.id.not_in(replaced),
-            func.abs(func.julianday(x.c.line_date) - func.julianday(line.line_date.isoformat()))
-            <= SETTLEMENT_DAYS,
+            passed.between(-EARLIER_DAYS, SETTLEMENT_DAYS),
         )
     ).all()
     if len(rows) != 1:
@@ -473,6 +482,18 @@ def _supersede(ctx: Context, source_id: str, line_id: str, line: StatementLine) 
         x.update().where(x.c.id == old_id).values(state="SUPERSEDED", superseded_by_id=new_id_)
     )
     transactions.move_link(ctx, old_id, new_id_)
+
+
+def _restore(ctx: Context, line: Row[Any]) -> None:
+    """置き換えた利用が、そのまま確定して届いたとき、置き換えを取り消す。"""
+    x = schema.source_line
+    other = ctx.connection.execute(select(x).where(x.c.id == line.superseded_by_id)).one()
+    ctx.connection.execute(
+        x.update().where(x.c.id == line.id).values(state="CONFIRMED", superseded_by_id=None)
+    )
+    if other.amount != line.amount:
+        # 金額の合う支払いへの結び付けも、一緒に移してあった
+        transactions.return_link(ctx, other.id, line.id)
 
 
 def history(ctx: Context, cursor: str | None, limit: int) -> ImportPage:

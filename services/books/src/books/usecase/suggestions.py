@@ -148,11 +148,25 @@ def _refunds(ctx: Context, transaction: transactions.Transaction) -> list[Sugges
         .limit(REFUND_CANDIDATES)
     ).all()
     originals = {n.id: n for n in transactions.load(ctx, [r[0] for r in rows])}
+    refunded = {
+        r[0]: r[1]
+        for r in ctx.connection.execute(
+            select(t.c.related_transaction_id, func.count())
+            .where(
+                t.c.related_transaction_id.in_(originals),
+                t.c.id != transaction.id,
+                t.c.merged_into_id.is_(None),
+            )
+            .group_by(t.c.related_transaction_id)
+        )
+    }
     found = []
     for transaction_id, same_approval in rows:
         original = originals[transaction_id]
         what = "承認番号" if same_approval else "店名と金額"
         detail = f"{original.line_date} の {original.amount:,} 円の支払いと、{what}が同じ"
+        if count := refunded.get(transaction_id):
+            detail += f"。ほかに {count} 件の返金を、この支払いに結び付けてあります"
         lines = _refund_lines(ctx, transaction, original)
         if not lines:
             detail += "。先に、元の支払いを仕訳してください"

@@ -62,8 +62,10 @@ export function ImportsPage() {
   const problem = preview.error ? toApiError(preview.error) : null
   const code = problem?.body.code
   const detected = problem?.body.detected as Detected | undefined
-  const order = (problem?.body.source_ids ?? []) as string[]
-  const candidates = order.flatMap((id) => sources.data?.filter((s) => s.id === id) ?? [])
+  const counts = (problem?.body.candidates ?? []) as { source_id: string; same_count: number }[]
+  const candidates = counts.flatMap(({ source_id, same_count }) =>
+    (sources.data ?? []).filter((s) => s.id === source_id).map((s) => ({ ...s, same_count })),
+  )
   const formats = (problem?.body.formats ?? []) as { code: string; name: string }[]
 
   return (
@@ -196,16 +198,19 @@ function SourceChoice({
   onDone,
 }: {
   detected: Detected
-  candidates: Schemas['ImportSource'][]
+  candidates: (Schemas['ImportSource'] & { same_count: number })[]
   onDone: (id: string) => void
 }) {
-  const [choice, setChoice] = useState(candidates[0]?.id ?? '')
+  // 同じ明細が無ければ、別の口座かもしれないので選んでおかない。取り込んだ明細は消せない
+  const best = candidates[0]
+  const [choice, setChoice] = useState(best?.same_count ? best.id : '')
   const [isNew, setIsNew] = useState(candidates.length === 0)
+  const isCard = detected.nature === 'DETAIL'
   if (isNew) return <SourceForm detected={detected} onDone={(s) => onDone(s.id)} />
   return (
     <>
       <p>
-        <b>どの{detected.nature === 'DETAIL' ? 'カード' : '口座'}の明細ですか。</b>
+        <b>どの{isCard ? 'カード' : '口座'}の明細ですか。</b>
         {detected.format_name}
         {detected.external_account_hash === null && '　このファイルには口座番号がありません。'}
       </p>
@@ -219,10 +224,23 @@ function SourceChoice({
           />
           <b>{s.name}</b>
           <span className="sub sm">
-            {s.account_label && `口座番号の下 3 桁 ${s.account_label}`}
+            {s.account_label && `口座番号の下 3 桁 ${s.account_label}　`}
+            {s.same_count > 0 ? `取込済みの同じ明細 ${s.same_count} 件` : '同じ明細はありません'}
           </span>
         </label>
       ))}
+      {!best?.same_count && (
+        <div className="note wa">
+          同じ明細を取り込んだ取込元はありません。別の{isCard ? 'カード' : '口座'}
+          なら、新しい取込元を登録してください。取り込んだ明細は、後から消せません。
+        </div>
+      )}
+      {detected.external_account_hash !== null && (
+        <p className="sub">
+          このファイルの口座番号（下 3 桁 {detected.account_label}
+          ）を、選んだ取込元に登録します。後から変えられません。
+        </p>
+      )}
       <div className="row end" style={{ marginTop: 14 }}>
         <button type="button" className="btn" onClick={() => setIsNew(true)}>
           新しい取込元を登録する
