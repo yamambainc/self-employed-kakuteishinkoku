@@ -94,7 +94,7 @@ def _use(ctx: Context, loss: LossCarryover, rest: _Remaining) -> CarryoverUse:
     if rule is None or passed > years:
         return CarryoverUse(loss, used=0, remaining=0, expired=True)
     used = ctx.step(
-        "繰越損失を差し引く",
+        "繰越損失を差し引く（損失が生じた年から毎年、確定申告をしている前提）",
         {"生じた年分": loss.origin_year, "種類": loss.kind.value, "残っている損失": loss.amount},
         rest.take(_TARGETS[loss.kind], loss.amount),
         rule.reference(rule.row(key.value)),
