@@ -16,7 +16,7 @@
 
 [SQLAlchemy](https://docs.sqlalchemy.org/en/21/dialects/sqlite.html) 2.1 系と標準の `sqlite3` を、同期で使う。使い方は[データベースの接続](database.md)に書く。
 
-- 同期にする理由は、SQLite の処理がローカルのファイル操作で、待ち時間を並行に使う利点が無いため。
+- 同期にするのは、SQLite の処理がローカルのファイル操作で、並行にする利点が無いため。
 - FastAPI のエンドポイントは `def` で書く。スレッドプールで動き、ほかの要求を止めない。
 - マイグレーションは [Alembic](https://alembic.sqlalchemy.org/) を使う。SQLAlchemy の定義と実際のスキーマの差を検査できるため。
 
