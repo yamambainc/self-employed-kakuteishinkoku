@@ -79,15 +79,16 @@ def balance_after(
             moved = sum(t for d, t in daily_totals.items() if c.period_from <= d <= day)
             return c.opening_amount + moved
         if c.is_complete(day) and c.closing_amount is not None:
-            # bridged が補った、明細の無い間
+            # 残高のつながりで補った、明細の無い間
             return c.closing_amount
     return None
 
 
 def bridged(coverages: Sequence[Coverage]) -> list[Coverage]:
-    """期間の入っていない形式で、明細の無かった間を、残高のつながりで補う。
+    """明細の無かった間を、残高のつながりで補う。
 
     前のファイルの最後の残高と、次のファイルの最初の残高が同じなら、間に明細は無かったとみなす。
+    同じ額の入金と出金が両方とも抜けていると、見つけられない。
     食い違いの検出には使わない。その間の明細が、本当に無いと確かめたわけではないため。
     """
     ordered = sorted(coverages, key=lambda c: (c.period_from, c.period_to))
@@ -100,17 +101,29 @@ def bridged(coverages: Sequence[Coverage]) -> list[Coverage]:
         )
         if (
             after is None
-            or (before.has_period and after.has_period)
             or before.closing_amount is None
             or before.closing_amount != after.opening_amount
             or after.period_from <= before.complete_to + DAY
         ):
             continue
         start = before.complete_to + DAY
-        found.append(
-            Coverage(start, after.period_from - DAY, after.period_from, None, before.closing_amount)
-        )
+        found.append(_unchanged(start, after.period_from - DAY, before.closing_amount))
     return found
+
+
+def before_first(
+    coverages: Sequence[Coverage], start: date, opening_amount: int
+) -> list[Coverage]:
+    """start から最初のファイルまでの間。帳簿の残高と、最初のファイルの前の残高が同じときに補う。"""
+    first = min(coverages, key=lambda c: c.period_from, default=None)
+    if first is None or first.period_from <= start or first.opening_amount != opening_amount:
+        return []
+    return [_unchanged(start, first.period_from - DAY, opening_amount)]
+
+
+def _unchanged(start: date, end: date, amount: int) -> Coverage:
+    """明細が無く、残高の変わらなかった間。"""
+    return Coverage(start, end, end + DAY, None, amount)
 
 
 def missing_periods(
