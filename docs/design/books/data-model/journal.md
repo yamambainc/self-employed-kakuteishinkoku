@@ -12,6 +12,7 @@
 | `kind` | `OPENING`（開始）、`NORMAL`（通常）、`ADJUSTMENT`（決算）、`REVERSAL`（反対） |
 | `description` | 摘要 |
 | `state` | `BUILDING`、`POSTED` |
+| `adjustment_type`、`target_year` | 決算の仕訳の種類（償却、按分、消費税）と、その計算の対象の年分 |
 | `reverses_entry_id` | 反対仕訳のとき、打ち消す仕訳 |
 | `corrects_entry_id` | 訂正後の仕訳のとき、元の仕訳 |
 | `reason` | 訂正または取り消しの理由 |

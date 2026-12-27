@@ -30,6 +30,8 @@
 | `TRANSFER_CLEARING` | 資金移動中。日付がずれる口座間の移動 |
 | `DEPRECIATION` | 減価償却費 |
 | `INPUT_TAX`、`OUTPUT_TAX`、`TAX_PAYABLE` | 仮払消費税、仮受消費税、未払消費税 |
+| `INTERIM_TAX_ASSET` | 税抜経理の中間納付。仮払金に合算する |
+| `INTERIM_TAX_EXPENSE` | 税込経理の中間納付。租税公課に合算する |
 
 ## tax_category
 

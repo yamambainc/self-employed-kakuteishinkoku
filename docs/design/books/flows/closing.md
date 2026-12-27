@@ -42,8 +42,8 @@ sequenceDiagram
 - 登録していない減価償却と按分の仕訳
 - 課税事業者の年分で、消費税の仕訳の登録も、[この年分に計上しないことの確認](../calculation/consumption-tax.md#精算の仕訳)も無い
 - 貸借対照表の貸借の不一致
-- [決算書の内訳](../data-model/statement-details.md)の合計と、科目の残高の違い
-- [`report_line` の一覧](../snapshot/statement-items.md#report_line)の行に入らない科目
+- [決算書の内訳](../data-model/statement-details.md#科目の残高との検査)と、科目の残高の食い違い
+- [`report_line` の一覧](../snapshot/statement-items.md#report_line)の、その年分で使える行に入らない科目
 - [設定](../data-model/fiscal-year.md#設定の検査)と合わない仕訳、または答えていない[確認](../data-model/fiscal-year.md#fiscal_year_confirmation)。`OTHER_TAXABLE_SALES` の未回答は除く
 - 締めていない前の年分
 - 計算に要る税マスタの欠け
@@ -53,6 +53,7 @@ sequenceDiagram
 - 未結付の `DETAIL` の明細。金額は `LEDGER` の側で計上されるため
 - 証憑が結び付いていない経費
 - 残高が 0 でない資金移動中の科目
+- 設定の中間納付の額と、帳簿の[中間納付](../calculation/consumption-tax.md#中間納付)の額の差
 - 帳簿に無い課税売上げの確認の未回答と、「あり」の答え
 - 青色申告の承認や消費税の届出など、利用者の確認が要る税制の条件
 

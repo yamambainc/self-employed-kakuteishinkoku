@@ -9,7 +9,7 @@
 | `other_income` | 事業以外の所得 | `kind`、`payer_name`、`revenue_amount`、`expense_amount`、`withheld_amount`、`detail_json` |
 | `deduction_item` | 保険料、寄附金、医療費などの控除 | `kind`、`payee_name`、`paid_amount`、`detail_json` |
 | `family_member` | 配偶者、扶養親族、事業専従者 | `relation`、`birth_date`、`income_amount`、`disability`、`lives_together`、`role`、専従者の `worked_months`、`salary_amount`、`bonus_amount`、`withheld_amount` |
-| `unpaid_withholding` | 未納付の源泉徴収税額の、決算からの修正 | `payer_name`、`amount` |
+| `unpaid_withholding` | 未納付の源泉徴収税額の、決算からの修正 | `closing_partner_ref`、`remaining_amount` |
 | `tax_prepayment` | 所得税の予定納税 | `amount` |
 
 - `business_profile` を申告の情報とするのは、書類の見出しだけに使い、決算の金額に影響しないため。
@@ -42,7 +42,9 @@
 
 事業の源泉徴収税額と収入は登録しない。計算のときに、決算の[源泉徴収](../../books/snapshot/tax-items.md#源泉徴収された所得税)を読む。
 
-- 未納付の額だけは、決算の後に入金があれば、利用者が `unpaid_withholding` で減らせる。
+- 未納付の額だけは、決算の後に入金があれば、利用者が `unpaid_withholding` で直せる。
+  - `closing_partner_ref` は、決算の支払者の行を指す。`remaining_amount` は、直した後の未納付の額とし、決算の額を超えられない。
+  - 決算を取り込み直したら、確認をやり直す。
 
 ## 前年からの写し
 

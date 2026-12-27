@@ -12,7 +12,7 @@
 }
 ```
 
-- `status` は、`NOT_IMPORTED`、`UP_TO_DATE`、`NEWER_AVAILABLE`、`WITHDRAWN`、`NOT_FOUND`、`TRIAL_CURRENT`、`TRIAL_OUTDATED`、`FINAL_AVAILABLE`、`UNKNOWN` のどれかとする。
+- `status` は、`NOT_IMPORTED`、`UP_TO_DATE`、`UP_TO_DATE_SAME_CONTENT`、`NEWER_AVAILABLE`、`WITHDRAWN`、`NOT_FOUND`、`TRIAL_CURRENT`、`TRIAL_OUTDATED`、`FINAL_AVAILABLE`、`UNKNOWN` のどれかとする。
 - 決算サービスに接続できないときも 200 とし、`status` を `UNKNOWN` にする。
 
 ## POST /filing-years/{year}/closing-imports
@@ -42,6 +42,7 @@
 
 - 確定できない条件が残っていれば `finalization_blocked`（409）とし、`blockers` を返す。形は[締めの前の検査](../../books/api/fiscal-years.md#get-fiscal-yearsyearclosing-check)と同じとする。
 - 決算サービスに接続できなければ `books_unavailable`（503）とする。
+- 前の年分の決算が古いなど、確認が要る条件は、`acknowledged` に `code` を入れて送らなければ `acknowledgement_required`（409）とする。
 - `unfinalize` は `reason` を必須とする。後の年分が確定していれば `later_year_finalized`（409）とする。
 
 ## 書類の出力
@@ -65,4 +66,6 @@
 | `schema_validation_failed` | 422 | スキーマの検証に通らない |
 | `verification_failed` | 422 | 検算、または帳票の間の一致に合わない |
 
+- 確定した年分で照合の結果が「最新」でも「確認できない」でもないときは、`acknowledged_closing_status` に結果の値を入れなければ `closing_outdated`（409）とする。保存した書類の取得も同じとする。
+- 照合の結果は、応答ヘッダ `X-Closing-Status` で返す。
 - 転記の一覧のエラーも、対応していないものの確認までは同じとする。
