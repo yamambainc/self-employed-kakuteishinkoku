@@ -36,4 +36,4 @@
 
 ## POST /settlements/{id}/void
 
-`reason` を送る。反対仕訳を作り、請求の残高と取引を戻す。
+`reason` を送る。処理は[取り消し](../flows/settlement.md#取り消し)に書く。

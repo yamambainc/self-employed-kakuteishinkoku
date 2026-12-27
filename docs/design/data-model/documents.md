@@ -16,7 +16,7 @@
 - `RECEIPT`、`INVOICE_ISSUED`、`INVOICE_RECEIVED` は、検索に使う 3 項目を必須とする。
   - [電子取引のデータの保存](../../tax/blue-return/electronic-books.md)の検索の要件に合わせるため。
 - `PAPER_COPY` は参照用の写しとする。紙の原本は利用者が保存する。
-  - スキャナ保存の要件には対応しないため。画面でもそう示す。
+  - スキャナ保存の要件には対応しないため。
 
 ## document_link
 

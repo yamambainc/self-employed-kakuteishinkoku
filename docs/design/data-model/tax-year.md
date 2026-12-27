@@ -11,7 +11,6 @@
 | `state` | `OPEN` または `CLOSED` |
 | `book_start_date` | 帳簿の開始日。通常は 1 月 1 日、開業した年は開業日 |
 
-- `CLOSED` の年分への仕訳の追加は、トリガーで拒否する。
 - 締めと締めの解除は `tax_year_event` に、種類、理由、日時、操作した主体を残す。
 
 ## tax_year_setting
