@@ -1,0 +1,212 @@
+"""同じ相手の未仕訳の取引を、まとめて仕訳する。"""
+
+from typing import Any
+
+import pytest
+from conftest import Api
+from test_card_statements import bank, card
+
+BULK = "/transactions/bulk-posting"
+SHOP, OTHER = "カクウ　ブング", "KAKU *BOOKS"
+
+
+@pytest.fixture
+def account(api: Api) -> str:
+    made = api.post(
+        "/import-sources",
+        {"name": "口座", "nature": "LEDGER", "ledger_account_code": "ordinary_deposit"},
+    )
+    return str(made["id"])
+
+
+@pytest.fixture
+def shop(api: Api, account: str) -> list[Any]:
+    """同じ店の 3 件と、別の店、名前の無い取引。"""
+    content = bank(
+        ("20260401", card(SHOP, "100001"), -1100),
+        ("20260410", card(SHOP, "100002"), -2201),
+        ("20260412", card(OTHER, "100003"), -3300),
+        ("20260415", "", -500),
+        ("20260502", card(SHOP, "100004"), -5500),
+    )
+    api.upload(content, source_id=account)
+    return members(api)
+
+
+def members(api: Api, direction: str = "OUT", index: int = 0) -> list[Any]:
+    groups = [g for g in api.get("/transaction-groups")["items"] if g["direction"] == direction]
+    return list(group(api, groups[index])["items"])
+
+
+def group(api: Api, found: Any) -> Any:
+    params = {"name": found["name"], "direction": found["direction"]}
+    return api.get("/transaction-groups/transactions", **params)
+
+
+def body(items: list[Any], account: str = "supplies", **extra: Any) -> dict[str, Any]:
+    return {"transaction_ids": [x["id"] for x in items], "account_code": account, **extra}
+
+
+def lines(item: Any) -> list[tuple[str, int]]:
+    return [(x["account_name"], x["amount"]) for x in item["lines"]]
+
+
+def test_groups_are_made_by_name(api: Api, shop: list[Any]) -> None:
+    found = api.get("/transaction-groups")
+    assert found["unnamed_count"] == 1
+    first, second = found["items"]
+    assert (first["count"], first["total_amount"]) == (3, 8801)
+    assert (first["first_date"], first["last_date"]) == ("2026-04-01", "2026-05-02")
+    assert (second["counterparty"], second["count"]) == (OTHER, 1)
+    april = api.get("/transaction-groups", **{"from": "2026-04-01", "to": "2026-04-30"})
+    assert april["items"][0]["count"] == 2
+
+
+def test_every_transaction_gets_its_own_entry(api: Api, shop: list[Any]) -> None:
+    planned = api.post(BULK, body(shop), params={"dry_run": True})
+    assert [lines(x)[0] for x in planned["items"]] == [
+        ("消耗品費", 1100),
+        ("消耗品費", 2201),
+        ("消耗品費", 5500),
+    ]
+    assert api.get("/journal-entries")["total"] == 0
+
+    result = api.post(BULK, body(shop, invoice_status="QUALIFIED"))
+    assert [x["entry_date"] for x in result["items"]] == ["2026-04-01", "2026-04-10", "2026-05-02"]
+    entries = [api.get(f"/journal-entries/{x['entry']['id']}") for x in result["items"]]
+    assert {e["description"] for e in entries} == {SHOP}
+    assert {e["lines"][0]["invoice_status"] for e in entries} == {"QUALIFIED"}
+    assert api.get("/transactions")["counts"] == {"unposted": 2, "posted": 3}
+
+    # 1 件だけを取り消すと、その取引だけが未仕訳に戻る
+    api.post(f"/journal-entries/{entries[1]['id']}/reverse", {"reason": "私用だった"})
+    detail = group(api, {"name": "カクウブング", "direction": "OUT"})
+    assert [x["id"] for x in detail["items"]] == [shop[1]["id"]]
+    assert detail["template"]["account_code"] == "supplies"
+
+
+def test_private_spending(api: Api, shop: list[Any]) -> None:
+    result = api.post(BULK, body(shop, "owner_draw"))
+    assert lines(result["items"][0]) == [("事業主貸", 1100), ("普通預金", 1100)]
+
+
+def test_ratio_is_applied_to_each_transaction(api: Api, shop: list[Any]) -> None:
+    ratio = {"business_num": 1, "business_den": 2}
+    result = api.post(BULK, body(shop, **ratio), params={"dry_run": True})
+    assert lines(result["items"][1]) == [
+        ("消耗品費", 1100),
+        ("事業主貸", 1101),
+        ("普通預金", 2201),
+    ]
+    problem = api.post(BULK, body(shop, "owner_draw", **ratio), 422)
+    assert problem["errors"][0]["pointer"] == "/business_num"
+
+    rule = {"account_code": "supplies", "business_num": 8, "business_den": 10}
+    rule |= {"basis_note": "使用の時間", "valid_from": "2026-01-01"}
+    made = api.post("/apportionment-rules", {**rule, "timing": "ENTRY"})
+    registered = api.post(BULK, body(shop), params={"dry_run": True})
+    assert lines(registered["items"][0])[:2] == [("消耗品費", 880), ("事業主貸", 220)]
+    full = body(shop, business_num=1, business_den=1)
+    assert lines(api.post(BULK, full, params={"dry_run": True})["items"][0])[0][1] == 1100
+
+    # 年末にも按分すると、家事の分を 2 回除く
+    api.patch(f"/apportionment-rules/{made['id']}", {"timing": "YEAR_END"})
+    assert api.post(BULK, body(shop, **ratio), 422)["code"] == "ratio_not_applicable"
+
+
+def test_one_obstacle_stops_everything(api: Api, shop: list[Any]) -> None:
+    api.entry("supplies", "ordinary_deposit", 2201, "2026-04-11")
+    assert [x["obstacle"] and x["obstacle"]["code"] for x in members(api)] == [
+        None,
+        "EXISTING_ENTRY",
+        None,
+    ]
+    problem = api.post(BULK, body(shop), 409)
+    assert problem["code"] == "bulk_not_possible"
+    assert [x["transaction_id"] for x in problem["transactions"]] == [shop[1]["id"]]
+    assert api.get("/transactions")["counts"]["posted"] == 0
+    api.post(BULK, body([shop[0], shop[2]]))
+
+
+def test_payables_and_receipts_are_left_out(api: Api, account: str) -> None:
+    api.entry("supplies", "accrued_liabilities", 1100, "2026-03-31")
+    partner = api.post("/partners", {"name": "架空商事", "aliases": ["カクウシヨウジ"]})
+    api.post(
+        "/invoices",
+        {
+            "partner_id": partner["id"],
+            "accrual_date": "2026-04-01",
+            "total_amount": 110000,
+            "sales_lines": [{"account_code": "sales", "amount": 110000}],
+        },
+    )
+    api.upload(
+        bank(
+            ("20260401", card(SHOP, "100001"), -1100),
+            ("20260402", card(SHOP, "100002"), -1200),
+            ("20260403", card(SHOP, "100002", "取消"), 1200),
+            ("20260410", "振込 カ)カクウシヨウジ", 5000),
+        ),
+        source_id=account,
+    )
+    codes = {
+        x["amount"]: x["obstacle"] and x["obstacle"]["code"]
+        for g in api.get("/transaction-groups")["items"]
+        for x in group(api, g)["items"]
+    }
+    refund = [x for x in members(api, "IN", 0) + members(api, "IN", 1) if x["amount"] == 1200]
+    assert codes[1100] == "PAYABLE"
+    assert codes[5000] == "RECEIVABLE"
+    assert refund[0]["obstacle"]["code"] == "REFUND"
+
+
+def test_closed_year_is_left_out(api: Api, account: str) -> None:
+    api.upload(bank(("20270105", card(SHOP, "100001"), -1100)), source_id=account)
+    [item] = members(api)
+    assert item["obstacle"]["code"] == "YEAR_NOT_OPEN"
+    assert api.post(BULK, body([item]), 409)["code"] == "bulk_not_possible"
+
+
+def test_only_one_shop_at_a_time(api: Api, shop: list[Any]) -> None:
+    mixed = shop + members(api, index=1)
+    assert api.post(BULK, body(mixed), 422)["code"] == "mixed_transactions"
+    unnamed = next(x for x in api.get("/transactions")["items"] if x["amount"] == 500)
+    assert api.post(BULK, body([unnamed]), 422)["code"] == "mixed_transactions"
+    assert api.post(BULK, body([{"id": "none"}]), 422)["code"] == "unknown_transaction"
+    assert api.post(BULK, body([shop[0], shop[0]]), 400)["code"] == "invalid_request"
+
+
+@pytest.mark.parametrize(
+    ("extra", "pointer"),
+    [
+        ({"account_code": "rent"}, "/tax_category_code"),
+        ({"account_code": "nothing"}, "/account_code"),
+        ({"account_code": "ordinary_deposit"}, "/account_code"),
+        ({"partner_id": "none"}, "/partner_id"),
+        ({"account_code": "owner_draw", "invoice_status": "QUALIFIED"}, "/invoice_status"),
+    ],
+)
+def test_errors_point_to_the_shared_fields(
+    api: Api, shop: list[Any], extra: dict[str, Any], pointer: str
+) -> None:
+    problem = api.post(BULK, {**body(shop), **extra}, 422)
+    assert [e["pointer"] for e in problem["errors"]] == [pointer]
+    assert api.get("/journal-entries")["total"] == 0
+
+
+def test_rule_for_the_shop(api: Api, account: str, shop: list[Any]) -> None:
+    problem = api.post(
+        BULK, body(shop, rule={"auto_post": True}, business_num=1, business_den=2), 422
+    )
+    assert problem["errors"][0]["pointer"] == "/rule/auto_post"
+    assert api.get("/transactions")["counts"]["posted"] == 0
+
+    result = api.post(BULK, body(shop[:1], rule={"auto_post": True}))
+    assert result["rule"]["counterparty_pattern"] == "カクウブング"
+    # すでにある未仕訳は、自動では確定しない
+    assert api.get("/transactions")["counts"]["posted"] == 1
+    again = api.post(BULK, body(shop[1:], rule={"auto_post": True}), 409)
+    assert again["code"] == "rule_overlap"
+    api.post(BULK, body(shop[1:]))
+    content = bank(("20260601", card(SHOP, "200001"), -700), opening=87399)
+    assert api.upload(content, source_id=account)["auto_posted_count"] == 1

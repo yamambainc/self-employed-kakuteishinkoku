@@ -459,7 +459,7 @@ def void(ctx: Context, settlement_id: str, data: VoidInput) -> SettlementResult:
 
 
 @dataclass(frozen=True)
-class _Book:
+class Book:
     """候補を探すために、1 回だけ読むデータ。"""
 
     invoices: list[receivables.Invoice]
@@ -467,7 +467,7 @@ class _Book:
     partners: dict[str, set[str]]
 
 
-def _read(ctx: Context) -> _Book:
+def read_book(ctx: Context) -> Book:
     a, p = schema.partner_alias, schema.partner
     partners: dict[str, set[str]] = defaultdict(set)
     for partner_id, alias in ctx.connection.execute(select(a.c.partner_id, a.c.alias_norm)):
@@ -476,19 +476,15 @@ def _read(ctx: Context) -> _Book:
         for name in (normalize_or_none(r.name), normalize_or_none(r.name_kana)):
             if name:
                 partners[name].add(r.id)
-    return _Book(receivables.open_invoices(ctx, date.max), partners)
+    return Book(receivables.open_invoices(ctx, date.max), partners)
 
 
-def _matched(book: _Book, transaction: transactions.Transaction) -> set[str]:
+def partners_of(book: Book, transaction: transactions.Transaction) -> set[str]:
+    """相手の名前が、名前か別名と一致する取引先。"""
     raw = [n for x in transaction.ledger_lines for n in (x.counterparty, x.description)]
     raw += [n for x in transaction.detail_lines for n in (x.counterparty, x.description)]
     names = {n for n in map(normalize_or_none, raw) if n}
     return {partner for name in names for partner in book.partners.get(name, ())}
-
-
-def matched_partners(ctx: Context, transaction: transactions.Transaction) -> set[str]:
-    """相手の名前が、名前か別名と一致する取引先。"""
-    return _matched(_read(ctx), transaction)
 
 
 def suggest(ctx: Context, transaction_id: str) -> CandidateList:
@@ -497,7 +493,7 @@ def suggest(ctx: Context, transaction_id: str) -> CandidateList:
 
 def candidates(ctx: Context, transaction: transactions.Transaction) -> CandidateList:
     """入金の額と一致する、同じ取引先の請求の組。"""
-    return _candidates(_read(ctx), transaction)
+    return _candidates(read_book(ctx), transaction)
 
 
 @dataclass(frozen=True)
@@ -533,8 +529,8 @@ class _Match:
         )
 
 
-def _candidates(book: _Book, transaction: transactions.Transaction) -> CandidateList:
-    matched = _matched(book, transaction)
+def _candidates(book: Book, transaction: transactions.Transaction) -> CandidateList:
+    matched = partners_of(book, transaction)
     found = heapq.nsmallest(
         MAX_CANDIDATES,
         _matches(book, transaction, matched),
@@ -552,7 +548,7 @@ def _candidates(book: _Book, transaction: transactions.Transaction) -> Candidate
 
 
 def _matches(
-    book: _Book, transaction: transactions.Transaction, matched: set[str]
+    book: Book, transaction: transactions.Transaction, matched: set[str]
 ) -> Iterable[_Match]:
     if transaction.entry or transaction.direction != "IN" or transaction.is_merged:
         return
@@ -602,26 +598,20 @@ class ReceiptList(Output):
 
 def receipts(ctx: Context) -> ReceiptList:
     """残高のある請求への入金と思われる、未仕訳の入金。"""
-    book = _read(ctx)
+    book = read_book(ctx)
     if not book.invoices:
         return ReceiptList(items=[])
     query = transactions.TransactionQuery(status="unposted", direction="IN")
     return ReceiptList(
-        items=[
-            x
-            for x in transactions.search_all(ctx, query)
-            if _has_open_invoice(book, x) or any(True for _ in _matches(book, x, set()))
-        ]
+        items=[x for x in transactions.search_all(ctx, query) if is_receipt(book, x)]
     )
 
 
-def has_open_invoice(ctx: Context, transaction: transactions.Transaction) -> bool:
-    """相手が、残高のある請求を持つ取引先か。"""
-    return _has_open_invoice(_read(ctx), transaction)
-
-
-def _has_open_invoice(book: _Book, transaction: transactions.Transaction) -> bool:
-    partners = _matched(book, transaction)
+def is_receipt(book: Book, transaction: transactions.Transaction) -> bool:
+    """残高のある請求への入金と思われるか。額が合うか、相手が請求先のとき。"""
+    if transaction.direction != "IN":
+        return False
+    partners = partners_of(book, transaction)
     return any(
         x.partner_id in partners and x.accrual_date <= transaction.line_date for x in book.invoices
-    )
+    ) or any(True for _ in _matches(book, transaction, set()))
