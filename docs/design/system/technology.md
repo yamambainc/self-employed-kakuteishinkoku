@@ -40,17 +40,18 @@
 - 使う操作は `PutObject`、`GetObject`、`HeadObject`、`ListObjectsV2`、`CreateBucket` に限る。
   - 別の S3 互換コンテナへ替えるときに、サービスを直さずに済ませるため。
 
-## PDF
+## 帳簿と申告の書類
 
-[ReportLab](https://pypi.org/project/reportlab/) で文字と表を描き、[pypdf](https://pypi.org/project/pypdf/) で国税庁の様式に重ねる。
+帳簿と申告の控えの PDF は、[ReportLab](https://pypi.org/project/reportlab/) で描く。
 
-- ReportLab は、日本語の TrueType フォントを、使った文字だけ埋め込める。長い表の改ページも扱える。
-- pypdf は、様式のページを縮小して、文字のページを重ねられる。
-- どちらも BSD ライセンスで、公開リポジトリのコードに条件が付かない。PyMuPDF は AGPL なので採らない。
-- HTML から作る方式は採らない。様式の欄に座標で合わせる用途に向かないため。
+- 日本語の TrueType フォントを、使った文字だけ埋め込める。長い表の改ページも扱える。
+- BSD ライセンスで、公開リポジトリのコードに条件が付かない。
+- HTML から作る方式は採らない。イメージにブラウザを入れることになるため。
 - フォントは BIZ UDGothic（SIL Open Font License）を同梱する。
 
 `.xtx` は [lxml](https://pypi.org/project/lxml/) で作り、国税庁の XML スキーマで検証する。標準の XML モジュールには、スキーマの検証が無いため。
+
+国税庁の CAB ファイルは、[cabextract](https://www.cabextract.org.uk/) で展開する。日本語のファイル名を、文字コードを指定して読めるため。
 
 ## 入口
 

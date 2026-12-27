@@ -48,7 +48,7 @@ sequenceDiagram
 
 1. 決算サービスの現在の版を、もう一度照合する
 2. 年分を `FINALIZED` にし、`calculation_run` を固定し、[繰越損失](../data-model/loss-carryovers.md)の行を作る。1 つのトランザクションで行う
-3. [書類](../output/README.md)の PDF と `.xtx` を保存する。様式やスキーマが無ければ、保存しなかったものを示す
+3. [書類](../output/README.md)の確定版を保存する。[スキーマ](../output/etax-schema.md)が無ければ控えだけを保存し、`.xtx` を保存しなかったことを示す
 4. `filing` の[バックアップ](../../system/backup.md#2-つのサービスの組)を取る
 
 - 3 と 4 に失敗しても、確定は有効とする。画面からやり直せる。

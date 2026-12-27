@@ -18,7 +18,6 @@
 
 | 列 | 値 |
 |---|---|
-| `submission_method` | `ETAX`、`PAPER` |
 | `electronic_books` | `NONE`、`SUPERIOR`（優良な電子帳簿）、`SEAMLESS`（デジタルシームレス保存） |
 
 - `electronic_books` を申告の設定とするのは、控除の額と申告書の記帳の区分だけに使うため。

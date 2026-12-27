@@ -17,9 +17,10 @@
 
 ## 出力
 
-- [書類の出力](output/README.md)：PDF、転記の一覧
-- [様式と欄](output/forms.md)
+- [書類の出力](output/README.md)：転記の一覧、申告の控え
+- [様式の定義](output/forms.md)
 - [e-Tax データの出力](output/etax-data.md)
+- [e-Tax のスキーマ](output/etax-schema.md)
 
 ## API と画面
 

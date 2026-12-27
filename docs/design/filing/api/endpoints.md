@@ -16,8 +16,8 @@
 | `GET /filing-years/{year}/calculation` | 計算の結果と根拠 |
 | `GET /filing-years/{year}/finalization-check` | 確定の前の検査 |
 | `POST /filing-years/{year}/finalize`、`POST /filing-years/{year}/unfinalize` | 申告の確定、確定の解除 |
-| `GET /filing-years/{year}/reports/{書類}.pdf` | 書類の PDF |
-| `GET /filing-years/{year}/etax-data` | `.xtx` の出力 |
+| `GET /filing-years/{year}/reports/{書類}.pdf` | [申告の控え](../output/README.md#申告の控え)の PDF |
+| `GET /filing-years/{year}/etax-data/{手続}` | [`.xtx`](filing-years.md#書類の出力) の出力 |
 | `GET /filing-years/{year}/transcription/{書類}` | 書類ごとの[転記の一覧](filing-years.md#書類の出力) |
 | `POST /documents`、`GET /documents`、`PATCH /documents/{id}` | 証憑の登録、検索、検索項目の変更 |
 | `GET /documents/{id}/content` | ファイルの取得 |

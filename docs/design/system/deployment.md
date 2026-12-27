@@ -8,7 +8,7 @@
 |---|---|---|---|
 | `gateway` | Caddy に画面の静的ファイルを足したもの | `127.0.0.1:8080` | なし |
 | `books` | `services/books` の Dockerfile | なし | `books-db`、`./backup` |
-| `filing` | `services/filing` の Dockerfile | なし | `filing-db`、`./backup`、`./forms` |
+| `filing` | `services/filing` の Dockerfile | なし | `filing-db`、`etax-schema`、`./backup` |
 | `objectstore` | `versity/versitygw`（版を固定） | なし | `objects` |
 
 - `books` と `filing` のプロセスは、それぞれ 1 つにする。SQLite の書き込みを 1 つのプロセスに集めるため。
@@ -45,13 +45,13 @@
 
 ## データの置き場
 
-- `books-db`、`filing-db`、`objects` は、Docker の名前付きボリュームに置く。
+- `books-db`、`filing-db`、`etax-schema`、`objects` は、Docker の名前付きボリュームに置く。
   - SQLite の WAL は共有メモリを使い、Docker Desktop のバインドマウントでは動作が保証されない。
   - versitygw はメタデータを拡張属性に保存する。ホスト側のファイルシステムによっては使えない。
 - 各サービスのコンテナには、自分のデータベースのボリュームだけを付ける。
 - オブジェクトストレージのバケットは、`books` と `filing` の 2 つに分ける。各サービスは自分のバケットだけを使う。
-- `./backup` と `./forms` はホストのディレクトリにする。利用者がファイルを出し入れするため。
-- どちらも commit の対象から外す。
+- `etax-schema` には、[取り込んだスキーマ](../filing/output/etax-schema.md#取得)だけを置く。もう一度取り込めるので、バックアップの対象にしない。
+- `./backup` はホストのディレクトリにする。利用者がファイルを出し入れするため。commit の対象から外す。
 
 ## 設定と秘密情報
 

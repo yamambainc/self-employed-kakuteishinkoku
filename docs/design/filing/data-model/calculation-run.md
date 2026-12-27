@@ -20,13 +20,15 @@
 
 ## generated_report
 
-保存した提出用の書類ごとに 1 行を持つ。
+保存した[確定版](../output/README.md#出力できる状態)の `.xtx` と控えごとに 1 行を持つ。
 
 | 列 | 内容 |
 |---|---|
 | `document_id` | 保存した[ファイル](../../shared/documents.md) |
-| `report` | 書類の種類 |
+| `report` | 書類の種類。`.xtx` か控えか |
 | `closing_import_id` | もとにした決算 |
 | `calculation_run_id` | もとにした計算。消費税の申告書では空 |
+| `procedure_version` | `.xtx` に使った[手続の版](../output/etax-schema.md#版の組)。控えでは空 |
 
 - 行の変更と削除は、トリガーで拒否する。
+- 保存した `.xtx` を開くときに、`procedure_version` が、その日に使う版と違えば、作り直しを促す。
