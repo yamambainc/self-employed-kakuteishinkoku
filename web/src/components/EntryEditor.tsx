@@ -6,10 +6,19 @@ import {
   useApportionmentRules,
   useOpenLiabilities,
   useTaxCategories,
+  useYears,
 } from '../api/hooks'
 import { parseYen, percent, yen } from '../format'
 import { DocumentPicker } from './DocumentPicker'
-import { apportion, lineError, splitLine, totals, type Draft, type DraftLine } from './entry'
+import {
+  apportion,
+  CATEGORIES,
+  lineError,
+  splitLine,
+  totals,
+  type Draft,
+  type DraftLine,
+} from './entry'
 import { AccountSelect, PartnerSelect, TaxCategorySelect } from './selects'
 
 const SIDES = [
@@ -170,6 +179,10 @@ function LineEditor({
   const reducesAsset = account?.category === 'ASSET' && line.side === 'CREDIT'
   const defaultTax = reducesAsset ? null : account?.default_tax_category
   const tax = categories.find((t) => t.code === (line.tax || defaultTax))
+  const isSale = tax?.treatment === 'TAXABLE' && ['SALE', 'SALE_RETURN'].includes(tax.side)
+  const { data: years } = useYears()
+  const method = years?.items.find((y) => String(y.year) === day.slice(0, 4))?.settings
+    .consumption_tax_method
   const isPurchase = tax?.treatment === 'TAXABLE' && tax.side.startsWith('PURCHASE')
 
   const isPayment = account?.category === 'LIABILITY' && line.side === 'DEBIT'
@@ -225,7 +238,14 @@ function LineEditor({
         value={line.account}
         invalid={error !== undefined}
         onChange={(value) =>
-          onChange({ account: value, tax: '', invoice: '', taxAmount: '', settles: '' })
+          onChange({
+            account: value,
+            tax: '',
+            invoice: '',
+            taxAmount: '',
+            category: '',
+            settles: '',
+          })
         }
       />
       <input
@@ -254,7 +274,7 @@ function LineEditor({
           value={line.tax}
           category={account?.category}
           empty={emptyTax}
-          onChange={(value) => onChange({ tax: value, invoice: '', taxAmount: '' })}
+          onChange={(value) => onChange({ tax: value, invoice: '', taxAmount: '', category: '' })}
         />
         <PartnerSelect
           label={`${name}の取引先`}
@@ -273,6 +293,21 @@ function LineEditor({
             <option value="LEDGER_ONLY">帳簿だけでよい取引</option>
             <option value="TRANSITIONAL">経過措置（適格請求書なし）</option>
             <option value="NONE">控除しない</option>
+          </select>
+        )}
+        {isSale && (method === 'SIMPLIFIED' || line.category !== '') && (
+          <select
+            className="in"
+            aria-label={`${name}の事業区分`}
+            value={line.category}
+            onChange={(e) => onChange({ category: e.target.value })}
+          >
+            <option value="">事業区分: 年分の設定</option>
+            {CATEGORIES.map(([code, label]) => (
+              <option key={code} value={code}>
+                {label}
+              </option>
+            ))}
           </select>
         )}
         {canApportion && (

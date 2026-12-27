@@ -1,5 +1,6 @@
 """契約の版、行の一覧、作る側の検査。"""
 
+import json
 from typing import Any
 
 import pytest
@@ -189,7 +190,7 @@ def test_unknown_items_and_types_are_rejected() -> None:
         _changed("income_statement.rows.0.report_line", "UNKNOWN")
 
 
-@pytest.mark.parametrize("version", ["2.0", "0.9", "1.1", "x", ""])
+@pytest.mark.parametrize("version", ["2.0", "0.9", "1.2", "x", ""])
 def test_unknown_version_is_rejected(version: str) -> None:
     raw = encode(ClosingContent.model_validate(_content(contract_version=version)))
     with pytest.raises(UnsupportedVersionError):
@@ -201,3 +202,12 @@ def test_destinations_exist() -> None:
         assert destination(code, "BLUE") == code
         moved = destination(code, "WHITE")
         assert moved is None or not REPORT_LINES[moved].is_blue_only
+
+
+def test_content_before_the_consumption_tax_items_is_read() -> None:
+    """1.0 の決算は、消費税の計算の項目が無くても読める。"""
+    data = json.loads(encode(ClosingContent.model_validate(_content(contract_version="1.0"))))
+    for name in ("form", "special_code", "annual_amount", "balance_amount", "values"):
+        del data["consumption_tax"][name]
+    tax = decode(json.dumps(data).encode()).consumption_tax
+    assert (tax.form, tax.annual_amount, tax.values) == (None, None, {})

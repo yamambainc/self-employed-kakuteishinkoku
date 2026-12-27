@@ -11,8 +11,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 DIRECTORY: Final = Path(__file__).parent / "procedures"
 
-type Kind = Literal["income-tax"]
-KINDS: Final[tuple[Kind, ...]] = ("income-tax",)
+type Kind = Literal["income-tax", "consumption-tax"]
+type ClosingForm = Literal["GENERAL", "SIMPLIFIED"]
+KINDS: Final[tuple[Kind, ...]] = ("income-tax", "consumption-tax")
 
 
 class Procedure(BaseModel):
@@ -23,6 +24,8 @@ class Procedure(BaseModel):
     name: str
     # 手続のスキーマの場所。先頭のフォルダーの名前が、名前空間の終わりになる
     schema_path: Annotated[str, Field(alias="schema")]
+    # 消費税だけ。決算の消費税の申告書の種類
+    closing_form: ClosingForm | None = None
     forms: dict[str, int]
     year_from: int
     year_to: int
@@ -54,10 +57,16 @@ def load() -> dict[Kind, tuple[Procedure, ...]]:
     }
 
 
-def find(kind: Kind, year: int, today: date) -> Procedure | None:
+def find(
+    kind: Kind, year: int, today: date, closing_form: ClosingForm | None = None
+) -> Procedure | None:
     """使う組。受付の開始前なら、最初の組とする。"""
     items = sorted(
-        (p for p in load()[kind] if p.year_from <= year <= p.year_to),
+        (
+            p
+            for p in load()[kind]
+            if p.year_from <= year <= p.year_to and p.closing_form == closing_form
+        ),
         key=lambda p: p.accepted_from,
     )
     if items and today < items[0].accepted_from:

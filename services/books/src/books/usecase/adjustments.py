@@ -201,6 +201,6 @@ def _content(entry: journal.JournalEntry) -> _Content:
                 x.tax_date,
                 x.invoice_status,
             )
-            for x in entry.lines
+            for x in journal.gross_lines(entry)
         ),
     )

@@ -2235,7 +2235,8 @@
               "enum": [
                 "blue-return",
                 "income-expense-statement",
-                "income-tax-return"
+                "income-tax-return",
+                "consumption-tax-return"
               ],
               "type": "string",
               "title": "Report"
@@ -2353,7 +2354,8 @@
               "enum": [
                 "blue-return",
                 "income-expense-statement",
-                "income-tax-return"
+                "income-tax-return",
+                "consumption-tax-return"
               ],
               "type": "string",
               "title": "Report"
@@ -2465,7 +2467,10 @@
             "in": "path",
             "required": true,
             "schema": {
-              "const": "income-tax",
+              "enum": [
+                "income-tax",
+                "consumption-tax"
+              ],
               "type": "string",
               "title": "Kind"
             }
@@ -2580,7 +2585,8 @@
         "tags": [
           "確定と書類"
         ],
-        "summary": "確定した年分の、e-Tax のデータの保存",
+        "summary": "e-Tax のデータの作成と保存",
+        "description": "所得税は申告を確定した年分だけ、消費税は締めた最新の決算があれば作れる。",
         "operationId": "saveEtaxData",
         "parameters": [
           {
@@ -2599,7 +2605,10 @@
             "in": "path",
             "required": true,
             "schema": {
-              "const": "income-tax",
+              "enum": [
+                "income-tax",
+                "consumption-tax"
+              ],
               "type": "string",
               "title": "Kind"
             }
@@ -3502,6 +3511,53 @@
         ],
         "title": "ConfirmationList"
       },
+      "ConsumptionTaxReport": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          },
+          "etax": {
+            "$ref": "#/components/schemas/EtaxStatus"
+          },
+          "blocked": {
+            "items": {
+              "$ref": "#/components/schemas/FilingNotice"
+            },
+            "type": "array",
+            "title": "Blocked"
+          },
+          "not_made": {
+            "items": {
+              "$ref": "#/components/schemas/NotMade"
+            },
+            "type": "array",
+            "title": "Not Made"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "document_id",
+          "etax",
+          "blocked",
+          "not_made"
+        ],
+        "title": "ConsumptionTaxReport",
+        "description": "消費税の申告書と付表。所得税の書類とは別に、出力できるかを決める。"
+      },
       "DeductionInput": {
         "properties": {
           "type": {
@@ -3947,7 +4003,7 @@
           "is_current"
         ],
         "title": "EtaxStatus",
-        "description": "確定した年分の、保存したデータ。"
+        "description": "保存したデータ。"
       },
       "FamilyInput": {
         "properties": {
@@ -5129,9 +5185,15 @@
             "type": "array",
             "title": "Not Made"
           },
-          "consumption_tax_note": {
-            "type": "string",
-            "title": "Consumption Tax Note"
+          "consumption_tax": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConsumptionTaxReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -5143,7 +5205,7 @@
           "etax",
           "blocked",
           "not_made",
-          "consumption_tax_note"
+          "consumption_tax"
         ],
         "title": "ReportList"
       },
@@ -5203,7 +5265,8 @@
             "enum": [
               "blue-return",
               "income-expense-statement",
-              "income-tax-return"
+              "income-tax-return",
+              "consumption-tax-return"
             ],
             "title": "Report"
           },
@@ -5415,7 +5478,8 @@
             "enum": [
               "blue-return",
               "income-expense-statement",
-              "income-tax-return"
+              "income-tax-return",
+              "consumption-tax-return"
             ],
             "title": "Report"
           },

@@ -1,0 +1,52 @@
+# 令和 8 年 9 月 30 日以前に始まる課税期間用。欄と要素の対応は、帳票フィールド仕様書の SHB033 Ver2.0 による
+report: consumption-tax-return
+title: 付表 2-3 課税売上割合・控除対象仕入税額等の計算表
+form: SHB033
+version: 2
+year_from: 2026
+year_to: 2026
+pages:
+  - title: 付表 2-3
+    items:
+      - {label: 課税期間（自）, tag: DTA00020, format: DATE, value: period.start}
+      - {label: 課税期間（至）, tag: DTA00030, format: DATE, value: period.end}
+      - {label: 氏名, tag: DTA00040, format: TEXT, value: person.name}
+      - {code: G01, label: ① 課税売上額（税抜き） 税率6.24%適用分, tag: DTB00020, value: sheets.SHB033.G01}
+      - {code: G20, label: ① 課税売上額（税抜き） 税率7.8%適用分, tag: DTB00030, value: sheets.SHB033.G20}
+      - {code: G41, label: ① 課税売上額（税抜き） 合計, tag: DTB00040, value: sheets.SHB033.G41}
+      - {code: G42, label: ② 免税売上額, tag: DTB00050, value: sheets.SHB033.G42}
+      - {code: G44, label: ④ 課税資産の譲渡等の対価の額, tag: DTB00070, value: sheets.SHB033.G44}
+      - {code: G45, label: ⑤ 課税資産の譲渡等の対価の額, tag: DTC00010, value: sheets.SHB033.G45}
+      - {code: G46, label: ⑥ 非課税売上額, tag: DTC00020, value: sheets.SHB033.G46}
+      - {code: G47, label: ⑦ 資産の譲渡等の対価の額, tag: DTC00030, value: sheets.SHB033.G47}
+      - {code: C01, label: ⑧ 課税売上割合, tag: DTD00000, format: RATE, value: sheets.SHB033.C01}
+      - {code: G02, label: ⑨ 課税仕入れに係る支払対価の額（税込み） 税率6.24%適用分, tag: DTE00020, value: sheets.SHB033.G02}
+      - {code: G21, label: ⑨ 課税仕入れに係る支払対価の額（税込み） 税率7.8%適用分, tag: DTE00030, value: sheets.SHB033.G21}
+      - {code: G48, label: ⑨ 課税仕入れに係る支払対価の額（税込み） 合計, tag: DTE00040, value: sheets.SHB033.G48}
+      - {code: G03, label: ⑩ 課税仕入れに係る消費税額 税率6.24%適用分, tag: DTE00060, value: sheets.SHB033.G03}
+      - {code: G22, label: ⑩ 課税仕入れに係る消費税額 税率7.8%適用分, tag: DTE00070, value: sheets.SHB033.G22}
+      - {code: G49, label: ⑩ 課税仕入れに係る消費税額 合計, tag: DTE00080, value: sheets.SHB033.G49}
+      - {code: G04, label: ⑪ 適格請求書発行事業者以外の者から行った課税仕入れに係る経過措置の適用を受ける課税仕入れに係る支払対価の額（税込み） 税率6.24%適用分, tag: DTE00280, value: sheets.SHB033.G04}
+      - {code: G23, label: ⑪ 適格請求書発行事業者以外の者から行った課税仕入れに係る経過措置の適用を受ける課税仕入れに係る支払対価の額（税込み） 税率7.8%適用分, tag: DTE00290, value: sheets.SHB033.G23}
+      - {code: G50, label: ⑪ 適格請求書発行事業者以外の者から行った課税仕入れに係る経過措置の適用を受ける課税仕入れに係る支払対価の額（税込み） 合計, tag: DTE00300, value: sheets.SHB033.G50}
+      - {code: G05, label: ⑫ 適格請求書発行事業者以外の者から行った課税仕入れに係る経過措置により課税仕入れに係る消費税額とみなされる額 税率6.24%適用分, tag: DTE00320, value: sheets.SHB033.G05}
+      - {code: G24, label: ⑫ 適格請求書発行事業者以外の者から行った課税仕入れに係る経過措置により課税仕入れに係る消費税額とみなされる額 税率7.8%適用分, tag: DTE00330, value: sheets.SHB033.G24}
+      - {code: G51, label: ⑫ 適格請求書発行事業者以外の者から行った課税仕入れに係る経過措置により課税仕入れに係る消費税額とみなされる額 合計, tag: DTE00340, value: sheets.SHB033.G51}
+      - {code: G07, label: ⑯ 納税義務の免除を受けない（受ける）こととなった場合における消費税額の調整（加算又は減算）額 税率6.24%適用分, tag: DTE00200, value: sheets.SHB033.G07}
+      - {code: G28, label: ⑯ 納税義務の免除を受けない（受ける）こととなった場合における消費税額の調整（加算又は減算）額 税率7.8%適用分, tag: DTE00210, value: sheets.SHB033.G28}
+      - {code: G55, label: ⑯ 納税義務の免除を受けない（受ける）こととなった場合における消費税額の調整（加算又は減算）額 合計, tag: DTE00220, value: sheets.SHB033.G55}
+      - {code: G08, label: ⑰ 課税仕入れ等の税額の合計額 税率6.24%適用分, tag: DTE00240, value: sheets.SHB033.G08}
+      - {code: G29, label: ⑰ 課税仕入れ等の税額の合計額 税率7.8%適用分, tag: DTE00250, value: sheets.SHB033.G29}
+      - {code: G56, label: ⑰ 課税仕入れ等の税額の合計額, tag: DTE00260, value: sheets.SHB033.G56}
+      - {code: G09, label: ⑱ 課税売上高が5億円以下、かつ、課税売上割合が95%以上の場合 税率6.24%適用分, tag: DTF00010, value: sheets.SHB033.G09}
+      - {code: G30, label: ⑱ 課税売上高が5億円以下、かつ、課税売上割合が95%以上の場合 税率7.8%適用分, tag: DTF00020, value: sheets.SHB033.G30}
+      - {code: G57, label: ⑱ 課税売上高が5億円以下、かつ、課税売上割合が95%以上の場合 合計, tag: DTF00030, value: sheets.SHB033.G57}
+      - {code: G17, label: ㉖ 控除対象仕入税額 税率6.24%適用分, tag: DTI00020, value: sheets.SHB033.G17}
+      - {code: G38, label: ㉖ 控除対象仕入税額 税率7.8%適用分, tag: DTI00030, value: sheets.SHB033.G38}
+      - {code: G65, label: ㉖ 控除対象仕入税額 合計, tag: DTI00040, value: sheets.SHB033.G65}
+      - {code: G18, label: ㉗ 控除過大調整税額 税率6.24%適用分, tag: DTI00060, value: sheets.SHB033.G18}
+      - {code: G39, label: ㉗ 控除過大調整税額 税率7.8%適用分, tag: DTI00070, value: sheets.SHB033.G39}
+      - {code: G66, label: ㉗ 控除過大調整税額 合計, tag: DTI00080, value: sheets.SHB033.G66}
+      - {code: G19, label: ㉘ 貸倒回収に係る消費税額 税率6.24%適用分, tag: DTJ00010, value: sheets.SHB033.G19}
+      - {code: G40, label: ㉘ 貸倒回収に係る消費税額 税率7.8%適用分, tag: DTJ00020, value: sheets.SHB033.G40}
+      - {code: G67, label: ㉘ 貸倒回収に係る消費税額 合計, tag: DTJ00030, value: sheets.SHB033.G67}

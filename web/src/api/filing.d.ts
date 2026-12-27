@@ -399,7 +399,10 @@ export interface paths {
          */
         get: operations["getEtaxData"];
         put?: never;
-        /** 確定した年分の、e-Tax のデータの保存 */
+        /**
+         * e-Tax のデータの作成と保存
+         * @description 所得税は申告を確定した年分だけ、消費税は締めた最新の決算があれば作れる。
+         */
         post: operations["saveEtaxData"];
         delete?: never;
         options?: never;
@@ -700,6 +703,21 @@ export interface components {
             /** Items */
             items: components["schemas"]["Confirmation"][];
         };
+        /**
+         * ConsumptionTaxReport
+         * @description 消費税の申告書と付表。所得税の書類とは別に、出力できるかを決める。
+         */
+        ConsumptionTaxReport: {
+            /** Name */
+            name: string;
+            /** Document Id */
+            document_id: string | null;
+            etax: components["schemas"]["EtaxStatus"];
+            /** Blocked */
+            blocked: components["schemas"]["FilingNotice"][];
+            /** Not Made */
+            not_made: components["schemas"]["NotMade"][];
+        };
         /** DeductionInput */
         DeductionInput: {
             /**
@@ -859,7 +877,7 @@ export interface components {
         };
         /**
          * EtaxStatus
-         * @description 確定した年分の、保存したデータ。
+         * @description 保存したデータ。
          */
         EtaxStatus: {
             /** Document Id */
@@ -1318,8 +1336,7 @@ export interface components {
             blocked: components["schemas"]["FilingNotice"][];
             /** Not Made */
             not_made: components["schemas"]["NotMade"][];
-            /** Consumption Tax Note */
-            consumption_tax_note: string;
+            consumption_tax: components["schemas"]["ConsumptionTaxReport"] | null;
         };
         /** RuleSource */
         RuleSource: {
@@ -1344,7 +1361,7 @@ export interface components {
              * Report
              * @enum {string}
              */
-            report: "blue-return" | "income-expense-statement" | "income-tax-return";
+            report: "blue-return" | "income-expense-statement" | "income-tax-return" | "consumption-tax-return";
             /** Name */
             name: string;
             /** Document Id */
@@ -1419,7 +1436,7 @@ export interface components {
              * Report
              * @enum {string}
              */
-            report: "blue-return" | "income-expense-statement" | "income-tax-return";
+            report: "blue-return" | "income-expense-statement" | "income-tax-return" | "consumption-tax-return";
             /** Title */
             title: string;
             /** Year */
@@ -2747,7 +2764,7 @@ export interface operations {
             };
             path: {
                 year: number;
-                report: "blue-return" | "income-expense-statement" | "income-tax-return";
+                report: "blue-return" | "income-expense-statement" | "income-tax-return" | "consumption-tax-return";
             };
             cookie?: never;
         };
@@ -2795,7 +2812,7 @@ export interface operations {
             };
             path: {
                 year: number;
-                report: "blue-return" | "income-expense-statement" | "income-tax-return";
+                report: "blue-return" | "income-expense-statement" | "income-tax-return" | "consumption-tax-return";
             };
             cookie?: never;
         };
@@ -2843,7 +2860,7 @@ export interface operations {
             };
             path: {
                 year: number;
-                kind: "income-tax";
+                kind: "income-tax" | "consumption-tax";
             };
             cookie?: never;
         };
@@ -2889,7 +2906,7 @@ export interface operations {
             };
             path: {
                 year: number;
-                kind: "income-tax";
+                kind: "income-tax" | "consumption-tax";
             };
             cookie?: never;
         };

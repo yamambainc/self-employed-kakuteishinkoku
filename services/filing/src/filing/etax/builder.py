@@ -220,6 +220,12 @@ def _build_form(
         {"VR": f"{form.version}.0", "id": element_id, "page": "1", **attributes},
     )
     used: set[str] = set()
+    if not any(page.tag.startswith(f"{form.form_id}-") for page in tree.children):
+        # 消費税の付表のように、ページに分かれていない帳票
+        for part in tree.children:
+            _emit(root, part, form.values, it_ids, used)
+        _reject_unknown(form.values, used)
+        return element_id
     for page in tree.children:
         # 参照だけのページは作らない
         for number, sheet in enumerate(_sheets(page, form.values), start=1):

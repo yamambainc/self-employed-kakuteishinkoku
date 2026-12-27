@@ -31,6 +31,7 @@ erDiagram
   account ||--o{ journal_line : has
   fiscal_year ||--o{ journal_entry : has
   fiscal_year ||--o{ closing_snapshot : has
+  fiscal_year ||--o{ inventory_adjustment : has
   journal_entry ||--o{ document_link : has
   document ||--o{ document_link : has
   invoice ||--o{ document_link : has

@@ -1,0 +1,37 @@
+# 令和 8 年 9 月 30 日以前に始まる課税期間用。欄と要素の対応は、帳票フィールド仕様書の SHB070 Ver1.0 による
+report: consumption-tax-return
+title: 付表 6 特別控除税額の計算表
+form: SHB070
+version: 1
+year_from: 2026
+year_to: 2026
+pages:
+  - title: 付表 6（2 割特例）
+    items:
+      - {label: 課税期間（自）, tag: AYA00020, format: DATE, value: period.start}
+      - {label: 課税期間（至）, tag: AYA00030, format: DATE, value: period.end}
+      - {label: 氏名, tag: AYA00040, format: TEXT, value: person.name}
+      - {code: G01, label: ① 課税資産の譲渡等の対価の額 税率6.24%適用分, tag: AYB00020, value: sheets.SHB070.G01}
+      - {code: G09, label: ① 課税資産の譲渡等の対価の額 税率7.8%適用分, tag: AYB00030, value: sheets.SHB070.G09}
+      - {code: G17, label: ① 課税資産の譲渡等の対価の額 合計, tag: AYB00040, value: sheets.SHB070.G17}
+      - {code: G02, label: ② 課税標準額 税率6.24%適用分, tag: AYB00060, value: sheets.SHB070.G02}
+      - {code: G10, label: ② 課税標準額 税率7.8%適用分, tag: AYB00070, value: sheets.SHB070.G10}
+      - {code: G18, label: ② 課税標準額 合計, tag: AYB00080, value: sheets.SHB070.G18}
+      - {code: G03, label: ③ 課税標準額に対する消費税額 税率6.24%適用分, tag: AYB00100, value: sheets.SHB070.G03}
+      - {code: G11, label: ③ 課税標準額に対する消費税額 税率7.8%適用分, tag: AYB00110, value: sheets.SHB070.G11}
+      - {code: G19, label: ③ 課税標準額に対する消費税額 合計, tag: AYB00120, value: sheets.SHB070.G19}
+      - {code: G04, label: ④ 貸倒回収に係る消費税額 税率6.24%適用分, tag: AYB00140, value: sheets.SHB070.G04}
+      - {code: G12, label: ④ 貸倒回収に係る消費税額 税率7.8%適用分, tag: AYB00150, value: sheets.SHB070.G12}
+      - {code: G20, label: ④ 貸倒回収に係る消費税額 合計, tag: AYB00160, value: sheets.SHB070.G20}
+      - {code: G05, label: ⑤ 売上対価の返還等に係る消費税額 税率6.24%適用分, tag: AYB00180, value: sheets.SHB070.G05}
+      - {code: G13, label: ⑤ 売上対価の返還等に係る消費税額 税率7.8%適用分, tag: AYB00190, value: sheets.SHB070.G13}
+      - {code: G21, label: ⑤ 売上対価の返還等に係る消費税額 合計, tag: AYB00200, value: sheets.SHB070.G21}
+      - {code: G06, label: ⑥ 控除対象仕入税額の計算の基礎となる消費税額 税率6.24%適用分, tag: AYB00220, value: sheets.SHB070.G06}
+      - {code: G14, label: ⑥ 控除対象仕入税額の計算の基礎となる消費税額 税率7.8%適用分, tag: AYB00230, value: sheets.SHB070.G14}
+      - {code: G22, label: ⑥ 控除対象仕入税額の計算の基礎となる消費税額 合計, tag: AYB00240, value: sheets.SHB070.G22}
+      - {code: G07, label: ⑦ 特別控除税額 税率6.24%適用分, tag: AYC00020, value: sheets.SHB070.G07}
+      - {code: G15, label: ⑦ 特別控除税額 税率7.8%適用分, tag: AYC00030, value: sheets.SHB070.G15}
+      - {code: G23, label: ⑦ 特別控除税額 合計, tag: AYC00040, value: sheets.SHB070.G23}
+      - {code: G08, label: ⑧ 貸倒れに係る税額 税率6.24%適用分, tag: AYD00020, value: sheets.SHB070.G08}
+      - {code: G16, label: ⑧ 貸倒れに係る税額 税率7.8%適用分, tag: AYD00030, value: sheets.SHB070.G16}
+      - {code: G24, label: ⑧ 貸倒れに係る税額 合計, tag: AYD00040, value: sheets.SHB070.G24}

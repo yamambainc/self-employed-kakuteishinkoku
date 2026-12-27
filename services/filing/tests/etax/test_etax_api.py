@@ -81,7 +81,7 @@ def test_new_version_needs_another_file(ready: Any, request: pytest.FixtureReque
     old = ready.get(f"{YEAR}/reports")["etax"]["document_id"]
     later: Procedure = request.getfixturevalue("next_version")
     root = ready.client.app.state.services.schema_dir
-    first = next(root.iterdir())
+    first = next(root.glob("RKO0010-*"))
     first.rename(root / later.directory)
     status = ready.get(f"{YEAR}/reports")["etax"]
     assert (status["document_id"], status["is_current"]) == (old, False)

@@ -27,6 +27,15 @@ CODES = (
     codes.DEFERRED_ASSET_MONTHS,
     codes.BAD_DEBT_ALLOWANCE_RATIO,
     codes.CONSUMPTION_TAX_LIABILITY_LIMIT,
+    codes.REDUCED_FOOD_DEEMED_PURCHASE_RATIO,
+    codes.SIMPLIFIED_TAX_SALES_LIMIT,
+    codes.FULL_INPUT_CREDIT_CONDITION,
+    codes.TRANSITIONAL_CREDIT_PARTNER_LIMIT,
+    codes.CONSUMPTION_TAX_BASE_ROUNDING,
+    codes.CONSUMPTION_TAX_AMOUNT_ROUNDING,
+    codes.CONSUMPTION_TAX_PAYMENT_ROUNDING,
+    codes.CONSUMPTION_TAX_REFUND_ROUNDING,
+    codes.LOCAL_CONSUMPTION_TAX_RATIO,
 )
 
 
@@ -92,4 +101,4 @@ def special_codes(connection: Connection, year: int) -> set[str]:
 def simplified_categories(connection: Connection, year: int) -> set[str]:
     """簡易課税の事業区分。"""
     found = taxrules.find(connection, codes.DEEMED_PURCHASE_RATIO, TaxYear(year))
-    return {row.key1 for row in found.rows}
+    return {row.key1 for row in found.rows if row.key1.startswith("TYPE_")}

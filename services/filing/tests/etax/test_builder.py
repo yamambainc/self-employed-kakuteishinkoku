@@ -153,8 +153,12 @@ def test_era_boundaries(day: date, expected: tuple[int, int]) -> None:
 
 
 def test_cross_check_treats_missing_as_zero() -> None:
-    pairs = {("A", "x"): (("B", "y"), ("C", "z"))}
+    pairs = {("A", "B"): {"x": "y"}, ("A", "C"): {"x": "z"}}
     assert find_mismatches({}, {"A", "B"}, pairs) == []
     fields = {("A", "x"): ["1"], ("C", "z"): ["2"]}
     # ファイルに入れていない帳票とは比べない
     assert find_mismatches(fields, {"A", "B"}, pairs) == [(("A", "x"), ("B", "y"))]
+    # 足し引きした値とも比べる
+    summed = {("A", "B"): {"x": "p-q"}}
+    fields = {("A", "x"): ["-3"], ("B", "p"): ["2"], ("B", "q"): ["5"]}
+    assert find_mismatches(fields, {"A", "B"}, summed) == []

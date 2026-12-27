@@ -45,6 +45,7 @@ ACCOUNTS: Final = (
     Account("transfer_clearing", "資金移動中", "ASSET_EXTRA", None, "TRANSFER_CLEARING"),
     Account("input_tax", "仮払消費税", "ASSET_EXTRA", None, "INPUT_TAX"),
     Account("interim_tax_asset", "仮払金（中間納付）", "ASSET_EXTRA", None, "INTERIM_TAX_ASSET"),
+    Account("other_receivables", "未収入金", "ASSET_EXTRA"),
     Account("notes_payable", "支払手形", "NOTES_PAYABLE"),
     Account("accounts_payable", "買掛金", "ACCOUNTS_PAYABLE"),
     Account("borrowings", "借入金", "BORROWINGS"),

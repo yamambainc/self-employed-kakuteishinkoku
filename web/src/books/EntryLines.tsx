@@ -24,7 +24,10 @@ export function EntryLines({ entry }: { entry: Schemas['JournalEntry'] }) {
                   : '貸方'
                 : ''}
             </td>
-            <td style={{ width: 200 }}>{l.account_name}</td>
+            <td style={{ width: 200 }}>
+              {l.account_name}
+              {l.tax_parent_line_no !== null && <span className="sub sm"> 自動</span>}
+            </td>
             <td className="n" style={{ width: 110 }}>
               {yen(l.amount)}
             </td>
@@ -33,7 +36,10 @@ export function EntryLines({ entry }: { entry: Schemas['JournalEntry'] }) {
                 {l.partner_name && <span>{l.partner_name}</span>}
                 {l.tax_category_name && <span className="tag">{l.tax_category_name}</span>}
                 {l.tax_amount !== null && (
-                  <span className="sub sm">うち消費税 {yen(l.tax_amount)}</span>
+                  <span className="sub sm">
+                    {l.gross_amount === l.amount ? 'うち' : `税込 ${yen(l.gross_amount)}、うち`}
+                    消費税 {yen(l.tax_amount)}
+                  </span>
                 )}
                 {l.invoice_status && <span className="tag">{INVOICE[l.invoice_status]}</span>}
                 {l.tax_date && l.tax_date !== entry.entry_date && (

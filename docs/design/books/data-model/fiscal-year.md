@@ -22,22 +22,27 @@
 | `return_type` | `BLUE`（青色）、`WHITE`（白色） |
 | `consumption_tax_method` | `EXEMPT`（免税）、`SIMPLIFIED`（簡易）、`STANDARD`（本則） |
 | `consumption_tax_special_code` | 2 割特例などの特例。使わなければ空。税マスタにある特例から選ぶ |
-| `taxable_from` | その年の課税期間の開始日。年の途中の登録では登録日 |
+| `taxable_from` | その年に課税事業者になった日。前の年から続いていれば 1 月 1 日、年の途中の登録では登録日。計算の対象の始まりに使う |
 | `base_period_sales_amount`、`specified_period_sales_amount` | 納税義務の判定に使う過去の課税売上高。帳簿だけでは分からない年に入力する。その人のすべての事業の合計とする |
+| `specified_period_salary_amount` | 特定期間に払った給与。課税売上高の代わりに判定に使える |
+| `has_taxable_election` | 課税事業者選択届出書の効力がある |
+| `is_exemption_restricted` | 高額な資産の購入などで、[免税事業者になれない](../../../tax/consumption-tax/taxable-status.md)年 |
 | `interim_national_amount`、`interim_local_amount` | 消費税の中間納付の、国税と地方消費税の額 |
 | `simplified_category` | 簡易課税の既定の事業区分 |
 | `tax_accounting` | `INCLUDED`（税込）、`EXCLUDED`（税抜） |
+| `tax_accrued_in` | 納付額を計上する年。`THIS_YEAR`（税額を計算した年）、`NEXT_YEAR`（納付した年） |
 | `invoice_registration_no` | 適格請求書発行事業者の登録番号 |
 | `invoice_registered_on` | 登録日 |
 
-- 免税の年は `tax_accounting` を `INCLUDED` に限る。
+- 免税の年は `tax_accounting` を `INCLUDED` に限り、`has_taxable_election` と `is_exemption_restricted` を認めない。
+- 税抜経理では `tax_accrued_in` を `THIS_YEAR` に限る。
 - 課税の年は `taxable_from` を必須とする。
 - 特例は、簡易と本則のどちらとも組み合わせられる。使う申告書の様式が、届出の状態で変わるため。
 - `CLOSED` の年分の設定の変更は、トリガーで拒否する。
 
 ## 新しい年分の作成
 
-- 直前の年分の設定を写して作る。中間納付の額、過去の課税売上高、次の年分に使えない特例は写さない。
+- 直前の年分の設定を写して作る。中間納付の額、過去の課税売上高と給与、`is_exemption_restricted`、次の年分に使えない特例は写さない。
 - 写した直後は、画面で確認を求める。
 
 ## fiscal_year_confirmation
@@ -69,7 +74,22 @@
 
 - 特例と簡易課税は、選んだ年に適用期間があるかを税マスタで確認する。
 - 免税を選べるか、簡易と特例の条件に合うかは、過去の課税売上高から[納税義務](../../../tax/consumption-tax/taxable-status.md)に従って示す。
+  - 過去の課税売上高が空なら、帳簿から求める。その期間の全体の帳簿があり、未仕訳の取引が無く、その年分の `OTHER_TAXABLE_SALES` が「なし」のときに限る。
 - 青色申告の承認と、消費税の届出と登録は、利用者に[確認](#fiscal_year_confirmation)を求める。
+
+## inventory_adjustment
+
+[棚卸資産の調整](../../../tax/consumption-tax/elections.md#免税と課税が切り替わるときの棚卸資産)の対象の在庫を、1 行に 1 つ持つ。
+
+| 列 | 内容 |
+|---|---|
+| `year` | 調整する年分 |
+| `kind` | `OPENING`（課税事業者になった日の前日の在庫）、`CLOSING`（翌年に免税になる年の年末の在庫） |
+| `description`、`cost_amount` | 在庫の名前と、税込の取得費用 |
+| `rate_kind`、`purchased_on` | 税率の種類と、仕入れた日 |
+| `is_transitional` | インボイスの無い仕入れか |
+
+- 特例を使わない本則課税の年分だけで登録できる。
 
 ## 設定で変わるもの
 

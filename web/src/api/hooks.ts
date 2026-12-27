@@ -313,7 +313,7 @@ export const useDepreciation = (year: number) =>
       ),
   })
 
-export type AdjustmentKind = 'depreciation' | 'apportionment'
+export type AdjustmentKind = 'depreciation' | 'apportionment' | 'consumption-tax'
 
 export const useAdjustment = (year: number, kind: AdjustmentKind) =>
   useQuery({
@@ -324,6 +324,38 @@ export const useAdjustment = (year: number, kind: AdjustmentKind) =>
           params: { path: { year, kind } },
         }),
       ),
+  })
+
+/** その年分に選べる、消費税の特例。 */
+export const useTaxOptions = (year: number) =>
+  useQuery({
+    queryKey: ['tax-options', year],
+    enabled: year >= 2025 && year <= 2100,
+    queryFn: () => unwrap(api.GET('/api/books/v1/tax-options', { params: { query: { year } } })),
+  })
+
+export const useConsumptionTax = (year: number) =>
+  useQuery({
+    queryKey: ['consumption-tax', year],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/books/v1/fiscal-years/{year}/consumption-tax', {
+          params: { path: { year } },
+        }),
+      ),
+  })
+
+export const useInventoryAdjustments = (year: number) =>
+  useQuery({
+    queryKey: ['inventory-adjustments', year],
+    queryFn: async () =>
+      (
+        await unwrap(
+          api.GET('/api/books/v1/fiscal-years/{year}/inventory-adjustments', {
+            params: { path: { year } },
+          }),
+        )
+      ).items,
   })
 
 export const useApportionmentRules = () =>
