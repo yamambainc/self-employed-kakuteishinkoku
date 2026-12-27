@@ -60,6 +60,12 @@ test('最初の年分と期首残高を作る', async () => {
   const answer = page.getByRole('region', { name: '消費税の質問' })
   const registered = answer.getByRole('radiogroup', { name: /インボイス/ })
   await expect(answer.getByRole('status')).toContainText('過去の売上を入れると')
+  // 登録だけを答えても、特例を使えるかは売上で決まることを示す
+  await registered.getByLabel('はい').check()
+  await expect(answer.getByRole('status')).toContainText(
+    '2024 年の売上と、2025 年の 1〜6 月の売上を入れると、2 割特例を使えるか',
+  )
+  await registered.getByLabel('いいえ').check()
   await answer.getByLabel('2024 年の売上').fill('0')
   await answer.getByLabel('2025 年の 1〜6 月の売上').fill('0')
   await expect(answer.getByRole('status')).toContainText('免税事業者です')

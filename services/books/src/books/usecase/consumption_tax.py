@@ -589,8 +589,12 @@ class TaxStatus(Output):
     # 答えに合う設定。判定できなければ空
     consumption_tax_method: Literal["EXEMPT", "SIMPLIFIED", "STANDARD"] | None
     taxable_from: date | None
-    # 使える特例。使えないか、判定できなければ空
+    # その年分の特例。使えなければ空
     special_code: str | None
+    # 特例を使えるか。過去の売上が足りず、判定できなければ空
+    is_special_available: bool | None
+    # 判定に足りない、過去の売上
+    missing: list[Literal["BASE_PERIOD_SALES", "SPECIFIED_PERIOD_SALES"]]
     # 過去の課税売上高の境界額。超えると課税事業者になる
     sales_limit_amount: int
 
@@ -619,6 +623,7 @@ def status(ctx: Context, q: TaxStatusQuery) -> TaxStatus:
     )
     found = tax.judge_liability(data, rules)
     limits = rules.find(codes.CONSUMPTION_TAX_LIABILITY_LIMIT, TaxYear(q.year))
+    special = tax.can_use_special(data, rules)
     method: Literal["EXEMPT", "SIMPLIFIED", "STANDARD"] | None = None
     if found.is_taxable:
         simplified = tax.can_use_simplified(
@@ -633,7 +638,9 @@ def status(ctx: Context, q: TaxStatusQuery) -> TaxStatus:
         reasons=[LIABILITY_REASONS[r] for r in found.reasons],
         consumption_tax_method=method,
         taxable_from=_taxable_from(q, found) if found.is_taxable else None,
-        special_code=tax.special_code(q.year, rules) if tax.can_use_special(data, rules) else None,
+        special_code=None if special is False else tax.special_code(q.year, rules),
+        is_special_available=special,
+        missing=[r.value for r in found.unknown],
         sales_limit_amount=limits.amount("BASE_PERIOD_SALES"),
     )
 

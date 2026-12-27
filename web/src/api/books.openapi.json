@@ -18360,6 +18360,28 @@
             ],
             "title": "Special Code"
           },
+          "is_special_available": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Special Available"
+          },
+          "missing": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "BASE_PERIOD_SALES",
+                "SPECIFIED_PERIOD_SALES"
+              ]
+            },
+            "type": "array",
+            "title": "Missing"
+          },
           "sales_limit_amount": {
             "type": "integer",
             "title": "Sales Limit Amount"
@@ -18373,6 +18395,8 @@
           "consumption_tax_method",
           "taxable_from",
           "special_code",
+          "is_special_available",
+          "missing",
           "sales_limit_amount"
         ],
         "title": "TaxStatus"
