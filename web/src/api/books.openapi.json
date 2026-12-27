@@ -17807,6 +17807,10 @@
               }
             ],
             "title": "Confirm Amount"
+          },
+          "can_confirm": {
+            "type": "boolean",
+            "title": "Can Confirm"
           }
         },
         "additionalProperties": false,
@@ -17817,7 +17821,8 @@
           "from",
           "to",
           "message",
-          "confirm_amount"
+          "confirm_amount",
+          "can_confirm"
         ],
         "title": "StatementGap",
         "description": "年分の中の、明細の無い期間。前後の残高がつながる期間は含まない。"

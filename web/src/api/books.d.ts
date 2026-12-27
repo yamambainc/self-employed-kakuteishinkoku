@@ -4284,6 +4284,8 @@ export interface components {
             message: string;
             /** Confirm Amount */
             confirm_amount: number | null;
+            /** Can Confirm */
+            can_confirm: boolean;
         };
         /** StatementGapList */
         StatementGapList: {

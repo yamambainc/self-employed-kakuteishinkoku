@@ -176,7 +176,7 @@ function Gaps() {
               取引は無かった（残高 {yen(x.confirm_amount)} 円のまま）
             </button>
           ) : (
-            <Link to="/books/masters?tab=sources">残高を確かめる</Link>
+            x.can_confirm && <Link to="/books/masters?tab=sources">残高を確かめる</Link>
           )}
         </div>
       ))}

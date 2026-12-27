@@ -213,6 +213,43 @@ def test_quiet_year_end_is_confirmed_at_once(api: Api, account: Any) -> None:
     assert checks["missing_statement_periods"] == checks["balance_not_confirmed"] == "OK"
 
 
+def test_later_statement_overrides_the_confirmation(api: Api, account: Any) -> None:
+    """取引が無かったと確かめた後に、残高のつながらない明細を取り込むと、抜けとして示す。"""
+    _opening(api, 100_000)
+    api.upload(
+        bank(("20260105", "普通預金", 100), ("20260201", "普通預金", 5)), source_id=account["bank"]
+    )
+    [end] = api.get(GAPS)["items"]
+    path = f"/import-sources/{end['source_id']}/balance-confirmations"
+    api.post(path, {"covered_from": end["from"], "as_of": end["to"], "amount": 100_105})
+    later = bank(("20270110", "普通預金", 1), ("20270112", "普通預金", 1), opening=80_000)
+    api.upload(later, source_id=account["bank"])
+    [gap] = api.get(GAPS)["items"]
+    assert (gap["from"], gap["to"]) == ("2026-02-01", "2026-12-31")
+    assert (gap["confirm_amount"], gap["can_confirm"]) == (None, False)
+    assert gap["message"].startswith("残高を確かめた期間ですが、前の残高 100,105 円と、2027-01-10")
+    assert "80,000 円が違います" in gap["message"]
+    checks = {x["code"]: x["status"] for x in api.get("/fiscal-years/2026/closing-check")["items"]}
+    assert checks["missing_statement_periods"] == "BLOCKER"
+    # 抜けていた明細を取り込むと、残高がつながる
+    missing = bank(("20261220", "普通預金", -20_105), opening=100_105)
+    api.upload(missing, source_id=account["bank"])
+    assert api.get(GAPS)["items"] == []
+
+
+def test_later_statement_agrees_with_the_confirmation(api: Api, account: Any) -> None:
+    _opening(api, 100_000)
+    api.upload(
+        bank(("20260105", "普通預金", 100), ("20260201", "普通預金", 5)), source_id=account["bank"]
+    )
+    [end] = api.get(GAPS)["items"]
+    path = f"/import-sources/{end['source_id']}/balance-confirmations"
+    api.post(path, {"covered_from": end["from"], "as_of": end["to"], "amount": 100_105})
+    later = bank(("20270110", "普通預金", 1), opening=100_105)
+    assert api.upload(later, source_id=account["bank"])["missing_periods"] == []
+    assert api.get(GAPS)["items"] == []
+
+
 # 承認番号による結び付け
 
 

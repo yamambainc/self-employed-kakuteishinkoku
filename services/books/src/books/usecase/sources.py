@@ -19,7 +19,9 @@ from books.domain.coverage import (
     balance_after,
     before_first,
     bridged,
+    disconnected,
     missing_periods,
+    outside,
 )
 from books.domain.names import normalize
 from books.domain.statement import Direction, KindCode
@@ -144,8 +146,7 @@ def _opening_amount(ctx: Context, row: Row[Any]) -> int:
     return int(total)
 
 
-def _confirmed(ctx: Context, source_id: str) -> list[Coverage]:
-    """残高の確認は、その期間の明細をすべて取り込んだことの確認も兼ねる。"""
+def _confirmations(ctx: Context, source_id: str) -> list[Coverage]:
     k = schema.source_balance_confirmation
     return [
         Coverage(
@@ -156,6 +157,15 @@ def _confirmed(ctx: Context, source_id: str) -> list[Coverage]:
         )
         for r in ctx.connection.execute(select(k).where(k.c.source_id == source_id))
     ]
+
+
+def _confirmed(ctx: Context, source_id: str) -> list[Coverage]:
+    """残高の確認は、その期間の明細をすべて取り込んだことの確認も兼ねる。
+
+    確かめた後に取り込んだ明細で、前後の残高が違うと分かった間には使わない。
+    """
+    broken = disconnected(coverages(ctx, source_id))
+    return [part for x in _confirmations(ctx, source_id) for part in outside(x, broken)]
 
 
 def list_sources(ctx: Context) -> ImportSourceList:
@@ -205,6 +215,8 @@ class StatementGap(Output):
     message: str
     # 取引が無かったと確かめるときに、残高の確認に送る額。確かめられない期間では空
     confirm_amount: int | None
+    # 残高の確認で補えるか。前後の残高が違う期間は、明細を取り込むしかない
+    can_confirm: bool
 
 
 class StatementGapList(Output):
@@ -270,7 +282,7 @@ def year_ends(ctx: Context, year: int, signs: Mapping[str, int]) -> list[YearEnd
                 account_code=row.ledger_account_code,
                 day=end,
                 gaps=[
-                    _gap(ctx, row, p, covered, totals, signs[row.ledger_account_code])
+                    _gap(ctx, row, p, covered, signs[row.ledger_account_code])
                     for p in missing_periods([*covered, *_confirmed(ctx, row.id)], start, end)
                 ],
                 statement_amount=amount,
@@ -284,16 +296,17 @@ def _gap(
     row: Row[Any],
     period: tuple[date, date],
     covered: Sequence[Coverage],
-    totals: Mapping[date, int],
     sign: int,
 ) -> StatementGap:
     """足りない期間の、直し方。前後の残高が分かれば添える。"""
     start, end = period
+    confirmations = _confirmations(ctx, row.id)
     after = next(
         (c.opening_amount for c in covered if c.period_from == end + timedelta(days=1)), None
     )
     has_later = any(c.period_from > end for c in covered)
     confirm = None
+    can_confirm = True
     if not covered:
         message = "明細のファイルを取り込んでください"
     elif not has_later:
@@ -316,12 +329,18 @@ def _gap(
             )
     else:
         message = "この期間の明細を取り込んでください"
-        before = balance_after(start - timedelta(days=1), covered, totals)
-        if before is not None and after is not None:
+        # 抜けた間は年をまたぐことがあるので、年分で区切る前の、前後のファイルの残高を比べる
+        before = max((c for c in covered if c.period_from < start), key=lambda c: c.period_to)
+        later = min((c for c in covered if c.period_from > end), key=lambda c: c.period_from)
+        closing, reopened = before.closing_amount, later.opening_amount
+        if closing is not None and reopened is not None and closing != reopened:
+            can_confirm = False
             message = (
-                f"前の残高 {before * sign:,} 円と、後の残高 {after * sign:,} 円が違います。"
-                + message
+                f"前の残高 {closing * sign:,} 円と、{later.period_from} からの明細の前の残高 "
+                f"{reopened * sign:,} 円が違います。" + message
             )
+            if any(c.period_from <= end and start <= c.period_to for c in confirmations):
+                message = "残高を確かめた期間ですが、" + message
     return StatementGap(
         source_id=row.id,
         source_name=row.name,
@@ -329,6 +348,7 @@ def _gap(
         end=end,
         message=message,
         confirm_amount=confirm,
+        can_confirm=can_confirm,
     )
 
 
