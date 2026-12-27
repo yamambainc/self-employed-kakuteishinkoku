@@ -38,6 +38,7 @@ class LedgerLine(Output):
     counterparty: str | None
     description: str | None
     approval_no: str | None
+    origins: list[sources.LineOrigin]
 
 
 class RelatedTransaction(Output):
@@ -175,7 +176,7 @@ def load(ctx: Context, ids: Sequence[str]) -> list[Transaction]:
     root = func.coalesce(t.c.merged_into_id, t.c.id)
     ledger: dict[str, list[tuple[bool, LedgerLine]]] = defaultdict(list)
     detail_ids: dict[str, list[str]] = defaultdict(list)
-    for r in c.execute(
+    rows = c.execute(
         select(
             root.label("root"),
             t.c.merged_into_id,
@@ -191,7 +192,9 @@ def load(ctx: Context, ids: Sequence[str]) -> list[Transaction]:
         .outerjoin(a, a.c.code == i.c.ledger_account_code)
         .where(root.in_(ids))
         .order_by(x.c.line_date, x.c.id)
-    ):
+    ).all()
+    origins = sources.load_origins(ctx, [r.id for r in rows if r.nature != "DETAIL"])
+    for r in rows:
         if r.nature == "DETAIL":
             detail_ids[r.root].append(r.id)
             continue
@@ -208,6 +211,7 @@ def load(ctx: Context, ids: Sequence[str]) -> list[Transaction]:
             counterparty=r.counterparty_raw,
             description=r.description,
             approval_no=r.approval_no,
+            origins=origins[r.id],
         )
         ledger[r.root].append((r.merged_into_id is not None, line))
     details = {

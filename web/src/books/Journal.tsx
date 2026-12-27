@@ -40,6 +40,7 @@ export function JournalPage() {
     isAdjustment ? 'new' : null,
   )
   const undocumented = params.get('undocumented') === '1'
+  const mismatched = params.get('mismatched') === '1'
   const id = params.get('id') ?? undefined
   const q = useDeferredValue(text.trim())
   const low = parseYen(min)
@@ -53,6 +54,7 @@ export function JournalPage() {
     ...(account && { account_code: account }),
     ...(q && { q }),
     ...(undocumented && { has_document: false, account_category: 'EXPENSE' as const }),
+    ...(mismatched && { mismatched_year: year.year }),
     effective_only: effective,
   })
   const entry = useEntry(id)
@@ -161,6 +163,14 @@ export function JournalPage() {
         {undocumented && (
           <span className="tag wa">
             証憑の無い経費だけ{' '}
+            <button type="button" className="link" onClick={() => setParams({})}>
+              解除
+            </button>
+          </span>
+        )}
+        {mismatched && (
+          <span className="tag wa">
+            年分の設定と合わない仕訳だけ{' '}
             <button type="button" className="link" onClick={() => setParams({})}>
               解除
             </button>

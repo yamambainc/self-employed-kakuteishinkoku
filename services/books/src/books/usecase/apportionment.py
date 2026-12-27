@@ -257,6 +257,7 @@ def plan(ctx: Context, year: int) -> adjustments.AdjustmentPlan:
 
     lines: dict[date, list[adjustments.PlannedLine]] = defaultdict(list)
     private: dict[date, int] = defaultdict(int)
+    shares: list[adjustments.PrivateShare] = []
     for key in sorted(groups):
         members = groups[key]
         rule = members[0][0]
@@ -283,6 +284,17 @@ def plan(ctx: Context, year: int) -> adjustments.AdjustmentPlan:
             )
         )
         private[day] += part if total > 0 else -part
+        shares.append(
+            adjustments.PrivateShare(
+                account_name=rule.account_name,
+                entry_date=day,
+                total_amount=total,
+                business_num=rule.business_num,
+                business_den=rule.business_den,
+                private_amount=part if total > 0 else -part,
+                basis_note=rule.basis_note,
+            )
+        )
     owner_draw = masters.role_account(ctx, "OWNER_DRAW").code
     entries = []
     for day, found in sorted(lines.items()):
@@ -301,7 +313,7 @@ def plan(ctx: Context, year: int) -> adjustments.AdjustmentPlan:
                 key=day.isoformat(), entry_date=day, description="家事按分", lines=found
             )
         )
-    return adjustments.plan(ctx, year, KIND, entries)
+    return adjustments.plan(ctx, year, KIND, entries).model_copy(update={"shares": shares})
 
 
 def apply(ctx: Context, year: int, data: adjustments.ApplyInput) -> adjustments.AdjustmentPlan:

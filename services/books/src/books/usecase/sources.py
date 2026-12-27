@@ -1,7 +1,7 @@
 """取込元と、取り込んだ明細。"""
 
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any, Literal, Self
@@ -505,12 +505,11 @@ def text_match(q: str) -> ColumnElement[bool]:
     return or_(*options)
 
 
-def load_lines(ctx: Context, ids: list[str]) -> list[SourceLine]:
-    c = ctx.connection
-    x, i, k = schema.source_line, schema.import_source, schema.transaction_link
+def load_origins(ctx: Context, ids: Sequence[str]) -> dict[str, list[LineOrigin]]:
+    """明細ごとの、取込元のファイルと行。取り込んだ順に並べる。"""
     o, f, d = schema.source_line_origin, schema.import_file, schema.document
     origins: dict[str, list[LineOrigin]] = defaultdict(list)
-    for r in c.execute(
+    for r in ctx.connection.execute(
         select(o.c.source_line_id, d.c.id, d.c.file_name, o.c.row_no)
         .join(f, f.c.id == o.c.import_file_id)
         .join(d, d.c.id == f.c.document_id)
@@ -520,6 +519,13 @@ def load_lines(ctx: Context, ids: list[str]) -> list[SourceLine]:
         origins[r.source_line_id].append(
             LineOrigin(document_id=r.id, file_name=r.file_name, row_no=r.row_no)
         )
+    return origins
+
+
+def load_lines(ctx: Context, ids: list[str]) -> list[SourceLine]:
+    c = ctx.connection
+    x, i, k = schema.source_line, schema.import_source, schema.transaction_link
+    origins = load_origins(ctx, ids)
     rows = {
         r.id: r
         for r in c.execute(

@@ -6,9 +6,16 @@
 
 [設定](../data-model/fiscal-year.md)の全項目を送る。
 
-- 応答は、保存した設定、税制の条件の検査の結果、設定と合わない仕訳の件数とする。
+- 応答は、保存した年分とする。
 - 列の組み合わせの誤りは `invalid_setting`（422）とし、保存しない。
-- 利用者の確認が要る条件は、保存したうえで `findings` に返す。
+- 税制の条件に合わない設定も、組み合わせが正しければ保存する。理由は `settings-check` で示す。
+
+## GET /fiscal-years/{year}/settings-check
+
+年分の設定が、税制の条件や、登録済みの仕訳と資産に合うかを返す。
+
+- `items` は、[締めの前の検査](#get-fiscal-yearsyearclosing-check)と同じ形で、合わないものと判定できないものだけを入れる。
+- `mismatched_entry_count` は、申告の種類で使えない科目か、経理方式と違う分け方の仕訳の件数とする。`GET /journal-entries?mismatched_year=` で、その一覧を返す。
 
 ## GET、POST /fiscal-years/{year}/adjustments/{種類}
 

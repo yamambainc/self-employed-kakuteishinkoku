@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { api, unwrap, type Schemas } from '../api/client'
 import { useCommand, useDetails } from '../api/hooks'
 import { AccountSelect, PartnerSelect } from '../components/selects'
+import { ConfirmButton } from '../components/Confirm'
 import { Dialog, ErrorNote, Field, Loading } from '../components/ui'
 import { parseYen, yen } from '../format'
 import { useYear } from '../year'
@@ -163,14 +164,20 @@ export function DetailsTab() {
                         >
                           変更
                         </button>{' '}
-                        <button
-                          type="button"
-                          className="btn s"
+                        <ConfirmButton
+                          label="削除"
                           disabled={!isOpen || remove.isPending}
-                          onClick={() => remove.mutate(x.id)}
+                          onConfirm={() => remove.mutate(x.id)}
                         >
-                          削除
-                        </button>
+                          <b>{spec.title}</b>
+                          <p>
+                            {spec.fields
+                              .map((f) => [f.label, shown(x, f)])
+                              .filter(([, value]) => value)
+                              .map((pair) => pair.join(' '))
+                              .join('、')}
+                          </p>
+                        </ConfirmButton>
                       </td>
                     </tr>
                   ))}

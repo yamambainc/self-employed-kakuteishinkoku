@@ -13,7 +13,7 @@ from books.api.deps import (
     Limit,
     ReadContext,
 )
-from books.usecase import journal, transactions
+from books.usecase import closing, journal, transactions
 
 router = APIRouter(prefix="/journal-entries", tags=["仕訳"])
 
@@ -34,6 +34,9 @@ def search(
     actor: str | None = None,
     q: str | None = None,
     effective_only: bool = False,
+    mismatched_year: Annotated[
+        int | None, Query(ge=2000, le=2100, description="この年分の設定と合わない仕訳だけにする")
+    ] = None,
     cursor: Cursor = None,
     limit: Limit = PAGE_LIMIT,
 ) -> journal.EntryPage:
@@ -51,6 +54,9 @@ def search(
         actor=actor,
         q=q,
         effective_only=effective_only,
+        ids=frozenset(closing.mismatched_entries(ctx, mismatched_year))
+        if mismatched_year
+        else None,
     )
     return journal.search_entries(ctx, query, cursor, limit)
 

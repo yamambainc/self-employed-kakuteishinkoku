@@ -125,3 +125,45 @@ test('消費税の申告書を、申告の確定を待たずに確定版で開�
   const etax = page.getByRole('region', { name: '消費税の e-Tax のデータ' })
   await expect(etax).toContainText('python -m filing.schemas install')
 })
+
+test('写した設定の印と、設定と合わない仕訳を示す', async ({ page }) => {
+  await call(page, '/fiscal-years', { year: 2027 })
+  await call(page, '/journal-entries', {
+    entry_date: '2027-05-01',
+    description: '架空の売上',
+    lines: [
+      { side: 'DEBIT', account_code: 'cash', amount: 110_000 },
+      { side: 'CREDIT', account_code: 'sales', amount: 110_000 },
+    ],
+  })
+  await page.goto('/books/years/2027?tab=settings')
+  await expect(page.getByText('前の年分から写した').first()).toBeVisible()
+  await page.getByRole('radio', { name: '税込', exact: true }).check()
+  await page.getByRole('button', { name: '設定を保存する' }).click()
+  await expect(page.getByRole('status')).toContainText('保存しました')
+  const problems = page.getByRole('region', { name: '設定の検査' })
+  await expect(problems).toContainText('経理方式と合いません')
+  await problems.getByRole('link', { name: '合わない仕訳 1 件を見る' }).click()
+  await expect(page.getByText('年分の設定と合わない仕訳だけ')).toBeVisible()
+  await expect(row(page, '架空の売上')).toHaveCount(1)
+})
+
+test('申告情報の削除は、消える内容を確かめてから行う', async ({ page }) => {
+  await call(
+    page,
+    '/filing-years/2026/filing-inputs',
+    { type: 'DEDUCTION', kind: 'SOCIAL_INSURANCE', payee_name: '架空年金', amount: 12_000 },
+    'filing',
+  )
+  await page.goto('/filing/years/2026?tab=inputs')
+  const saved = row(page, '架空年金')
+  await saved.getByRole('button', { name: /削除/ }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('架空年金')
+  await expect(dialog).toContainText('12,000 円')
+  await dialog.getByRole('button', { name: 'やめる' }).click()
+  await expect(saved).toBeVisible()
+  await saved.getByRole('button', { name: /削除/ }).click()
+  await dialog.getByRole('button', { name: '削除する' }).click()
+  await expect(saved).toBeHidden()
+})

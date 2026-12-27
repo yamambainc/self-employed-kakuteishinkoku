@@ -26,16 +26,36 @@ const METHODS = [
   ['STANDARD', '本則課税'],
 ] as const
 
+/** 前の年分と同じ値の項目。空の項目と、毎年変わる項目は除く。 */
+export const sameSettings = (before: Settings, now: Settings): (keyof Settings)[] =>
+  (
+    [
+      'return_type',
+      'consumption_tax_method',
+      'consumption_tax_special_code',
+      'simplified_category',
+      'tax_accounting',
+      'tax_accrued_in',
+      'has_taxable_election',
+      'invoice_registration_no',
+    ] as const
+  ).filter((x) => now[x] !== null && now[x] !== false && before[x] === now[x])
+
 /** 年分の設定の入力欄。 */
 export function SettingsFields({
   value,
   year,
+  copied = [],
   onChange,
 }: {
   value: Settings
   year: number
+  /** 前の年分から写したままの項目。 */
+  copied?: (keyof Settings)[]
   onChange: (value: Settings) => void
 }) {
+  const mark = (name: keyof Settings) =>
+    copied.includes(name) && <span className="tag">前の年分から写した</span>
   const set = (values: Partial<Settings>) => onChange({ ...value, ...values })
   const exempt = value.consumption_tax_method === 'EXEMPT'
   const { data: options } = useTaxOptions(year)
@@ -56,6 +76,7 @@ export function SettingsFields({
             {type === 'BLUE' ? '青色' : '白色'}
           </label>
         ))}
+        {mark('return_type')}
       </span>
       <span className="lb">消費税</span>
       <span className="row" role="radiogroup" aria-label="消費税">
@@ -84,6 +105,7 @@ export function SettingsFields({
             {label}
           </label>
         ))}
+        {mark('consumption_tax_method')}
       </span>
       {!exempt && (
         <>
@@ -118,6 +140,7 @@ export function SettingsFields({
                   ))}
                 </select>
                 <span className="sub sm">仕訳の行で選んでいない売上に使います</span>
+                {mark('simplified_category')}
               </span>
             </>
           )}
@@ -133,6 +156,7 @@ export function SettingsFields({
                   }
                 />
                 {SPECIALS[special] ?? special}を使う（インボイスの登録で課税事業者になった年）
+                {mark('consumption_tax_special_code')}
               </label>
             </>
           )}
@@ -150,6 +174,7 @@ export function SettingsFields({
               </label>
             ))}
             <span className="sub sm">仕訳を登録した後に変えると、登録し直しが要ります</span>
+            {mark('tax_accounting')}
           </span>
           {!excluded && (
             <>
@@ -166,6 +191,7 @@ export function SettingsFields({
                     {x === 'THIS_YEAR' ? 'この年の経費にする' : '納付した年の経費にする'}
                   </label>
                 ))}
+                {mark('tax_accrued_in')}
               </span>
             </>
           )}
@@ -218,6 +244,7 @@ export function SettingsFields({
                 onChange={(e) => set({ has_taxable_election: e.target.checked })}
               />
               課税事業者選択届出書の効力がある
+              {mark('has_taxable_election')}
             </label>
             <br />
             <label className="plain">
@@ -249,6 +276,7 @@ export function SettingsFields({
           onChange={(e) => set({ invoice_registered_on: e.target.value || null })}
         />
         <span className="sub sm">適格請求書発行事業者だけ</span>
+        {mark('invoice_registration_no')}
       </span>
     </>
   )

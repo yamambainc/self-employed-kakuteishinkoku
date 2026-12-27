@@ -1146,6 +1146,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books/v1/fiscal-years/{year}/settings-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 年分の設定と合わないものの検査 */
+        get: operations["checkFiscalYearSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/books/v1/fiscal-years/{year}/statement-details": {
         parameters: {
             query?: never;
@@ -1612,6 +1629,11 @@ export interface components {
             registered: components["schemas"]["JournalEntry"][];
             /** Problems */
             problems: components["schemas"]["CalculationProblem"][];
+            /**
+             * Shares
+             * @default []
+             */
+            shares: components["schemas"]["PrivateShare"][];
         };
         /**
          * Allocated
@@ -3223,6 +3245,8 @@ export interface components {
             description: string | null;
             /** Approval No */
             approval_no: string | null;
+            /** Origins */
+            origins: components["schemas"]["LineOrigin"][];
         };
         /** LedgerRow */
         LedgerRow: {
@@ -3711,6 +3735,29 @@ export interface components {
             /** Priority */
             priority?: number | null;
         };
+        /**
+         * PrivateShare
+         * @description 家事按分の根拠。同じ割合で分ける仕訳のまとまり。
+         */
+        PrivateShare: {
+            /** Account Name */
+            account_name: string;
+            /**
+             * Entry Date
+             * Format: date
+             */
+            entry_date: string;
+            /** Total Amount */
+            total_amount: number;
+            /** Business Num */
+            business_num: number;
+            /** Business Den */
+            business_den: number;
+            /** Private Amount */
+            private_amount: number;
+            /** Basis Note */
+            basis_note: string;
+        };
         /** ProfessionalFeeInput */
         ProfessionalFeeInput: {
             /**
@@ -3929,6 +3976,18 @@ export interface components {
              * @enum {string}
              */
             tax_accrued_in: "THIS_YEAR" | "NEXT_YEAR";
+        };
+        /**
+         * SettingsCheck
+         * @description 年分の設定が、税制の条件や、登録済みのものと合うか。
+         */
+        SettingsCheck: {
+            /** Year */
+            year: number;
+            /** Items */
+            items: components["schemas"]["CheckItem"][];
+            /** Mismatched Entry Count */
+            mismatched_entry_count: number;
         };
         /** Settlement */
         Settlement: {
@@ -6517,6 +6576,8 @@ export interface operations {
                 actor?: string | null;
                 q?: string | null;
                 effective_only?: boolean;
+                /** @description この年分の設定と合わない仕訳だけにする */
+                mismatched_year?: number | null;
                 cursor?: string | null;
                 limit?: number;
             };
@@ -8514,6 +8575,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InventoryList"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    checkFiscalYearSettings: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsCheck"];
                 };
             };
             /** @description 要る接続先が止まっている */

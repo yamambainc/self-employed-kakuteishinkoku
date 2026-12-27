@@ -21,6 +21,18 @@ JSON = "application/json"
 DetailBody = Annotated[details.DetailInput, Body()]
 
 
+# 年分の設定の検査
+
+
+@router.get(
+    "/fiscal-years/{year}/settings-check",
+    operation_id="checkFiscalYearSettings",
+    summary="年分の設定と合わないものの検査",
+)
+def check_settings(year: Year, ctx: ReadContext) -> closing.SettingsCheck:
+    return closing.check_settings(ctx, year)
+
+
 # 決算書の内訳
 
 

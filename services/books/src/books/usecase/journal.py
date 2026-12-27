@@ -837,6 +837,8 @@ class EntryQuery(Input):
     q: str | None = None
     # 訂正と取り消しで打ち消された仕訳と、反対仕訳を除く
     effective_only: bool = False
+    # この中の仕訳だけに絞る
+    ids: frozenset[str] | None = None
 
 
 def search_entries(ctx: Context, query: EntryQuery, cursor: str | None, limit: int) -> EntryPage:
@@ -877,6 +879,8 @@ def search_entries(ctx: Context, query: EntryQuery, cursor: str | None, limit: i
             d.c.voided_at.is_(None),
         )
         where.append(linked if query.has_document else ~linked)
+    if query.ids is not None:
+        where.append(e.c.id.in_(query.ids))
     if query.effective_only:
         other = e.alias()
         where += [e.c.kind != "REVERSAL", ~exists().where(other.c.reverses_entry_id == e.c.id)]
