@@ -161,7 +161,8 @@ function TransactionSplit({
       <div className="r">
         {tab === 'unposted' ? (
           <PostingPanel
-            key={current.id}
+            // まとめると口座の行が変わるので、同じ取引でも入力欄を作り直す
+            key={`${current.id}-${current.is_merged}`}
             transaction={current}
             takesFocus={advanced !== null}
             onDone={() => {

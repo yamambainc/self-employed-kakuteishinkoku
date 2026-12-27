@@ -53,6 +53,8 @@ MAY: Sequence[Row] = (
     ("080525", "2", "11", 60000, "ｶｸｳﾌﾄﾞｳｻﾝ(ﾕ"),
     ("080529", "1", "11", 110000, "ｶ)ｶｸｳｼﾖｳｼﾞ"),
 )
+# 4 月 15 日の出金の、移動先の口座
+SAVINGS: Sequence[Row] = (("080415", "1", "18", 12000, ""),)
 OPENING = 1_000_000
 
 
@@ -63,6 +65,9 @@ def main() -> None:
         "gmo_aozora_2026-05.csv": zengin(("080501", "080531"), "080601", after_april, MAY),
         "gmo_aozora_2026-04_05.csv": zengin(
             ("080401", "080531"), "080601", OPENING, (*APRIL, *MAY)
+        ),
+        "gmo_aozora_savings_2026-04.csv": zengin(
+            ("080401", "080430"), "080501", OPENING, SAVINGS, account="3333333"
         ),
     }
     for name, content in files.items():

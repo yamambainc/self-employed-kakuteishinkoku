@@ -247,6 +247,35 @@ test('同じ動きを表す仕訳を、2 回計上しない', async () => {
   await expect(page.locator('tbody tr.pick-row').first()).toHaveAttribute('aria-current', 'false')
 })
 
+test('口座間の移動をまとめ、1 つの仕訳にする', async () => {
+  await menu(page, '取込')
+  await page.getByTestId('import-file').setInputFiles(statement('gmo_aozora_savings_2026-04.csv'))
+  await page.getByLabel('名前').fill('積立口座')
+  await page.getByLabel('残高を持つ科目').selectOption({ label: '定期預金' })
+  await page.getByRole('button', { name: '取込元を登録する' }).click()
+  await page.getByRole('button', { name: '取り込む', exact: true }).click()
+  await expect(unposted(page)).toContainText('8 件')
+
+  await menu(page, '取引の仕訳')
+  await pick(page, '△ 12,000')
+  const combine = async () => {
+    await page.getByRole('radio', { name: /口座間の移動/ }).check()
+    await page.getByRole('button', { name: '口座間の移動としてまとめる' }).click()
+    await expect(page.getByLabel('借方の科目')).toHaveValue('time_deposit')
+    await expect(page.getByLabel('貸方の科目')).toHaveValue('ordinary_deposit')
+    await expect(unposted(page)).toContainText('7 件')
+  }
+  await combine()
+  // 取り消すと、相手の科目を選ぶ形に戻る
+  await page.getByRole('button', { name: 'まとめを取り消す' }).click()
+  await expect(page.getByLabel('借方の科目')).toHaveValue('')
+  await expect(page.getByRole('button', { name: '確定する' })).toBeDisabled()
+  await expect(unposted(page)).toContainText('8 件')
+  await combine()
+  await page.getByRole('button', { name: '確定する' }).click()
+  await expect(unposted(page)).toContainText('6 件')
+})
+
 test('バックアップを保存する', async () => {
   await page.getByRole('button', { name: 'バックアップ' }).click()
   const dialog = page.getByRole('dialog')
@@ -258,7 +287,7 @@ test('バックアップを保存する', async () => {
 
 test('ホームに残りの作業が出る', async () => {
   await menu(page, 'ホーム')
-  await expect(row(page, '未仕訳の取引')).toContainText('7 件')
+  await expect(row(page, '未仕訳の取引')).toContainText('6 件')
   await expect(row(page, '証憑の無い経費')).toBeVisible()
   expect(problems).toEqual([])
 })
