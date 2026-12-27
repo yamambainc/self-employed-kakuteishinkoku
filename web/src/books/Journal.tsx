@@ -17,6 +17,7 @@ import { DateRange, Dialog, ErrorNote, Field, Loading } from '../components/ui'
 import { actorName, dateTime, parseYen, yen } from '../format'
 import { useYear } from '../year'
 import { EntryLines } from './EntryLines'
+import { LedgerFiles } from './Reports'
 
 type Entry = Schemas['JournalEntry']
 
@@ -152,6 +153,7 @@ export function JournalPage() {
           </span>
         )}
         <span className="grow" />
+        <LedgerFiles name="journal" />
         <button type="button" className="btn pri" disabled={!isOpen} onClick={() => setMode('new')}>
           仕訳を登録
         </button>

@@ -25,10 +25,9 @@ def _definitions(connection: Any) -> dict[str, list[str]]:
     }
 
 
-def test_migrations_create_the_defined_schema(empty: Api) -> None:
-    with empty.services.database.read() as c:
-        assert compare_metadata(MigrationContext.configure(c), metadata) == []
-        migrated = _definitions(c)
+def assert_schema_is_defined(connection: Any) -> None:
+    assert compare_metadata(MigrationContext.configure(connection), metadata) == []
+    migrated = _definitions(connection)
     fresh = create_engine("sqlite://")
     with fresh.begin() as c:
         metadata.create_all(c)
@@ -36,6 +35,11 @@ def test_migrations_create_the_defined_schema(empty: Api) -> None:
             c.execute(text(sql))
         defined = _definitions(c)
     assert migrated == defined
+
+
+def test_migrations_create_the_defined_schema(empty: Api) -> None:
+    with empty.services.database.read() as c:
+        assert_schema_is_defined(c)
 
 
 def test_every_table_is_strict(empty: Api) -> None:

@@ -14,6 +14,9 @@
   --bad-soft: #fdecea;
   --ok: #17683a;
   --ok-soft: #e6f4ea;
+  --s1: #257de0;
+  --s2: #00b894;
+  --s3: #f47230;
 }
 * {
   box-sizing: border-box;
@@ -525,4 +528,85 @@ dialog h2 {
 }
 .row select.in {
   max-width: 170px;
+}
+
+/* 帳票 */
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 40px;
+  align-items: start;
+}
+tfoot td {
+  border-top: 1px solid var(--line2);
+}
+tr.total td {
+  font-weight: 700;
+  background: var(--soft);
+}
+tr.detail td {
+  color: var(--sub);
+  font-size: 13px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+tr.detail td:first-child {
+  padding-left: 28px;
+}
+.wide-table {
+  overflow-x: auto;
+}
+.figures {
+  display: flex;
+  gap: 56px;
+  margin: 10px 0 0;
+}
+.figures dt {
+  color: var(--sub);
+  font-size: 13px;
+}
+.figures dd {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.trend {
+  margin: 8px 0 14px;
+  max-width: 1080px;
+}
+.trend figcaption {
+  gap: 18px;
+}
+.trend .plot {
+  position: relative;
+}
+.trend .plot > svg {
+  display: block;
+  width: 100%;
+}
+.trend .axis {
+  font-size: 12px;
+  fill: var(--sub);
+}
+.trend .series {
+  font-size: 13px;
+  font-weight: 600;
+  fill: var(--ink);
+}
+.trend .tip {
+  position: absolute;
+  top: 12px;
+  min-width: 170px;
+  padding: 8px 12px;
+  border: 1px solid var(--line2);
+  border-radius: 7px;
+  background: #fff;
+  box-shadow: 0 2px 12px #0002;
+  font-size: 13px;
+  pointer-events: none;
+}
+.trend .tip i {
+  width: 10px;
+  height: 3px;
 }

@@ -28,6 +28,8 @@ from sqlalchemy import (
     Table,
     Text,
     UniqueConstraint,
+    column,
+    table,
 )
 from sqlalchemy.schema import SchemaItem
 
@@ -635,7 +637,25 @@ TRIGGERS = [
 ]
 
 VIEWS = [
+    # base_kind は、反対仕訳では打ち消した仕訳の種類。期首残高と決算の仕訳を見分ける
     "CREATE VIEW posted_line AS SELECT l.*, e.year, e.entry_no, e.entry_date, e.kind, "
+    "coalesce(o.kind, e.kind) AS base_kind, e.description, e.posted_at, e.reverses_entry_id, "
     "CASE l.side WHEN 'DEBIT' THEN l.amount ELSE -l.amount END AS signed_amount "
-    "FROM journal_line l JOIN journal_entry e ON e.id = l.entry_id WHERE e.state = 'POSTED'",
+    "FROM journal_line l JOIN journal_entry e ON e.id = l.entry_id "
+    "LEFT JOIN journal_entry o ON o.id = e.reverses_entry_id WHERE e.state = 'POSTED'",
 ]
+
+# 登録した仕訳の行。上のビューを、問い合わせで使うための定義
+posted_line = table(
+    "posted_line",
+    *(column(c.name, c.type) for c in journal_line.columns),
+    column("year", Integer),
+    column("entry_no", Integer),
+    column("entry_date", Text),
+    column("kind", Text),
+    column("base_kind", Text),
+    column("description", Text),
+    column("posted_at", Text),
+    column("reverses_entry_id", Text),
+    column("signed_amount", Integer),
+)

@@ -31,7 +31,9 @@ dev = [
   "schemathesis",
   "service-platform",
   "taxrules",
+  "pypdf",
   "types-pyyaml",
+  "types-reportlab",
 ]
 
 [tool.ruff]

@@ -198,6 +198,35 @@ export const useDocuments = (query: Query<'/api/books/v1/documents'>) =>
       ),
   })
 
+export const useBalanceSheet = (date: string) =>
+  useQuery({
+    queryKey: ['balance-sheet', date],
+    placeholderData: keepPreviousData,
+    queryFn: () =>
+      unwrap(api.GET('/api/books/v1/reports/balance-sheet', { params: { query: { date } } })),
+  })
+
+export const useIncomeStatement = (query: Query<'/api/books/v1/reports/income-statement'>) =>
+  useQuery({
+    queryKey: ['income-statement', query],
+    placeholderData: keepPreviousData,
+    queryFn: () => unwrap(api.GET('/api/books/v1/reports/income-statement', { params: { query } })),
+  })
+
+export const useAssetTrend = (query: Query<'/api/books/v1/reports/asset-trend'>) =>
+  useQuery({
+    queryKey: ['asset-trend', query],
+    placeholderData: keepPreviousData,
+    queryFn: () => unwrap(api.GET('/api/books/v1/reports/asset-trend', { params: { query } })),
+  })
+
+export const useLedger = (query: Query<'/api/books/v1/reports/ledger'>) =>
+  useQuery({
+    queryKey: ['ledger', query],
+    placeholderData: keepPreviousData,
+    queryFn: () => unwrap(api.GET('/api/books/v1/reports/ledger', { params: { query } })),
+  })
+
 export const useBackups = (enabled: boolean) =>
   useQuery({
     queryKey: ['backups'],

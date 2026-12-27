@@ -610,6 +610,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books/v1/reports/balance-sheet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 貸借対照表 */
+        get: operations["getBalanceSheet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/reports/income-statement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 損益計算書 */
+        get: operations["getIncomeStatement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/reports/asset-trend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 資産推移 */
+        get: operations["getAssetTrend"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/reports/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 総勘定元帳 */
+        get: operations["getLedger"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/fiscal-years/{year}/ledgers/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 帳簿の出力 */
+        get: operations["downloadLedger"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/books/v1/health": {
         parameters: {
             query?: never;
@@ -671,6 +756,22 @@ export interface components {
             /** Is Active */
             is_active: boolean;
         };
+        /** AccountAmount */
+        AccountAmount: {
+            /** Account Code */
+            account_code: string;
+            /** Account Name */
+            account_name: string;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "ASSET" | "LIABILITY" | "EQUITY" | "REVENUE" | "EXPENSE";
+            /** Report Line */
+            report_line: string;
+            /** Amount */
+            amount: number;
+        };
         /** AccountInput */
         AccountInput: {
             /** Code */
@@ -697,6 +798,15 @@ export interface components {
             default_tax_category?: string | null;
             /** Is Active */
             is_active?: boolean | null;
+        };
+        /** AssetTrend */
+        AssetTrend: {
+            /** Include Adjustments */
+            include_adjustments: boolean;
+            /** Points */
+            points: components["schemas"]["TrendPoint"][];
+            /** Accounts */
+            accounts: components["schemas"]["TrendAccount"][];
         };
         /** Backup */
         Backup: {
@@ -731,6 +841,30 @@ export interface components {
             byte_size: number;
             /** Problems */
             problems: components["schemas"]["IntegrityProblem"][];
+        };
+        /** BalanceSheet */
+        BalanceSheet: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Year */
+            year: number;
+            /** Debits */
+            debits: components["schemas"]["AccountAmount"][];
+            /** Credits */
+            credits: components["schemas"]["AccountAmount"][];
+            /** Income Amount */
+            income_amount: number;
+            /** Debit Total */
+            debit_total: number;
+            /** Credit Total */
+            credit_total: number;
+            /** Is Balanced */
+            is_balanced: boolean;
+            /** Is Opening Provisional */
+            is_opening_provisional: boolean;
         };
         /** Body_createDocument */
         Body_createDocument: {
@@ -1092,6 +1226,28 @@ export interface components {
             /** Booking Started On */
             booking_started_on?: string | null;
         };
+        /** IncomeStatement */
+        IncomeStatement: {
+            /** Year */
+            year: number;
+            /**
+             * Return Type
+             * @enum {string}
+             */
+            return_type: "BLUE" | "WHITE";
+            /** Include Adjustments */
+            include_adjustments: boolean;
+            /** Months */
+            months: string[];
+            /** Rows */
+            rows: components["schemas"]["StatementRow"][];
+            /** Revenue Amount */
+            revenue_amount: number;
+            /** Expense Amount */
+            expense_amount: number;
+            /** Income Amount */
+            income_amount: number;
+        };
         /** IntegrityProblem */
         IntegrityProblem: {
             /** Code */
@@ -1190,6 +1346,33 @@ export interface components {
             /** Memo */
             memo: string | null;
         };
+        /** Ledger */
+        Ledger: {
+            /** Account Code */
+            account_code: string;
+            /** Account Name */
+            account_name: string;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "ASSET" | "LIABILITY" | "EQUITY" | "REVENUE" | "EXPENSE";
+            /**
+             * Normal Side
+             * @enum {string}
+             */
+            normal_side: "DEBIT" | "CREDIT";
+            /** Opening Amount */
+            opening_amount: number;
+            /** Rows */
+            rows: components["schemas"]["LedgerRow"][];
+            /** Debit Total */
+            debit_total: number;
+            /** Credit Total */
+            credit_total: number;
+            /** Closing Amount */
+            closing_amount: number;
+        };
         /**
          * LedgerLine
          * @description 口座やカードの明細。取引の日付と金額の根拠になる。
@@ -1226,6 +1409,39 @@ export interface components {
             counterparty: string | null;
             /** Description */
             description: string | null;
+        };
+        /** LedgerRow */
+        LedgerRow: {
+            entry: components["schemas"]["EntryRef"];
+            /**
+             * Entry Date
+             * Format: date
+             */
+            entry_date: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "OPENING" | "NORMAL" | "ADJUSTMENT" | "REVERSAL";
+            /** Description */
+            description: string;
+            /** Partner Name */
+            partner_name: string | null;
+            /** Counter Accounts */
+            counter_accounts: string[];
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "DEBIT" | "CREDIT";
+            /** Amount */
+            amount: number;
+            /** Balance Amount */
+            balance_amount: number;
+            /** Posted At */
+            posted_at: string;
+            /** Reverses Entry No */
+            reverses_entry_no: number | null;
         };
         /** LineInput */
         LineInput: {
@@ -1663,6 +1879,32 @@ export interface components {
             /** Items */
             items: components["schemas"]["SourceLine"][];
         };
+        /** StatementAccount */
+        StatementAccount: {
+            /** Account Code */
+            account_code: string;
+            /** Account Name */
+            account_name: string;
+            /** Amount */
+            amount: number;
+            /** Monthly */
+            monthly: number[];
+        };
+        /** StatementRow */
+        StatementRow: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Is Total */
+            is_total: boolean;
+            /** Amount */
+            amount: number;
+            /** Monthly */
+            monthly: number[];
+            /** Accounts */
+            accounts: components["schemas"]["StatementAccount"][];
+        };
         /** StatusCounts */
         StatusCounts: {
             /** Unposted */
@@ -1783,6 +2025,31 @@ export interface components {
             /** Items */
             items: components["schemas"]["Transaction"][];
             counts: components["schemas"]["StatusCounts"];
+        };
+        /** TrendAccount */
+        TrendAccount: {
+            /** Account Code */
+            account_code: string;
+            /** Account Name */
+            account_name: string;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "ASSET" | "LIABILITY" | "EQUITY" | "REVENUE" | "EXPENSE";
+            /** Amounts */
+            amounts: number[];
+        };
+        /** TrendPoint */
+        TrendPoint: {
+            /** Month */
+            month: string;
+            /** Asset Amount */
+            asset_amount: number;
+            /** Liability Amount */
+            liability_amount: number;
+            /** Net Amount */
+            net_amount: number;
         };
         /** VoidInput */
         VoidInput: {
@@ -3895,6 +4162,228 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Document"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    getBalanceSheet: {
+        parameters: {
+            query: {
+                date: string;
+            };
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BalanceSheet"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    getIncomeStatement: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                /** @description 決算の仕訳を含める */
+                include_adjustments?: boolean;
+            };
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncomeStatement"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    getAssetTrend: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                /** @description 決算の仕訳を含める */
+                include_adjustments?: boolean;
+            };
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetTrend"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    getLedger: {
+        parameters: {
+            query: {
+                account: string;
+                from: string;
+                to: string;
+            };
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ledger"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    downloadLedger: {
+        parameters: {
+            query?: {
+                format?: "pdf" | "csv";
+            };
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                year: number;
+                name: "journal" | "ledger";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                    "text/csv": unknown;
                 };
             };
             /** @description 要る接続先が止まっている */

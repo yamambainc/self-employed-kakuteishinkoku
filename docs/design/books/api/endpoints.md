@@ -77,6 +77,9 @@
 
 ## 集計と締め
 
+- `from` と `to` は日付とする。資産推移では `2026-01` の形の月とする。
+- 損益計算書と総勘定元帳の期間は、1 つの年分の中に限る。
+
 帳簿は `journal`、`ledger`、`receivable-ledger`、`fixed-asset-register` とする。
 
 | メソッドとパス | 内容 |

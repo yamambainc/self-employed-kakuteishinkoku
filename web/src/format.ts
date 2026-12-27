@@ -23,6 +23,12 @@ export function dateTime(utc: string): string {
 
 export const dateOf = (utc: string): string => dateTime(utc).slice(0, 10)
 
+/** その年の今日。その年でなければ、年の終わりの日。 */
+export function dayInYear(year: number, now = new Date()): string {
+  const today = dateOf(now.toISOString())
+  return today.startsWith(`${year}-`) ? today : `${year}-12-31`
+}
+
 export function addDays(day: string, days: number): string {
   const date = new Date(`${day}T00:00:00Z`)
   date.setUTCDate(date.getUTCDate() + days)

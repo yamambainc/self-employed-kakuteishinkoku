@@ -7,6 +7,7 @@ import { HomePage } from './books/Home'
 import { ImportsPage } from './books/Imports'
 import { JournalPage } from './books/Journal'
 import { MastersPage } from './books/Masters'
+import { ReportsPage } from './books/Reports'
 import { TransactionsPage } from './books/Transactions'
 import { YearPage } from './books/Year'
 import { Shell } from './Shell'
@@ -22,6 +23,7 @@ const router = createBrowserRouter([
       { path: 'transactions', element: <TransactionsPage /> },
       { path: 'journal-entries', element: <JournalPage /> },
       { path: 'documents', element: <DocumentsPage /> },
+      { path: 'reports', element: <ReportsPage /> },
       { path: 'years/:year', element: <YearPage /> },
       { path: 'masters', element: <MastersPage /> },
     ],

@@ -276,6 +276,44 @@ test('口座間の移動をまとめ、1 つの仕訳にする', async () => {
   await expect(unposted(page)).toContainText('6 件')
 })
 
+test('帳票の金額から、もとの仕訳をたどる', async () => {
+  await menu(page, '帳票')
+  await page.getByLabel('日付').fill('2026-05-31')
+  await expect(page.getByText('貸借 一致')).toBeVisible()
+  // 期首 1,000,000 から、仕訳した 5,500、60,000、9,720、4,320、12,000 を引く
+  await row(page, '普通預金').getByRole('link').click()
+  await expect(page.getByRole('tab', { name: '総勘定元帳' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  await expect(row(page, '期首残高')).toContainText('1,000,000')
+  await expect(row(page, '合計')).toContainText('908,460')
+  await expect(row(page, '仕訳 2 の反対仕訳')).toBeVisible()
+  await expect(row(page, '4 月分 通信料').last()).toContainText('通信費')
+
+  await page.getByRole('tab', { name: '損益計算書' }).click()
+  await page.getByLabel('期間の終わり').fill('2026-05-31')
+  await expect(row(page, '経費の計')).toContainText('43,540')
+  await expect(row(page, '青色申告特別控除前の所得金額')).toContainText('△ 43,540')
+
+  await page.getByRole('tab', { name: '資産推移' }).click()
+  await page.getByLabel('期間の終わり').fill('2026-05')
+  await expect(page.getByRole('img', { name: '資産、純資産、負債の推移' })).toBeVisible()
+  await expect(row(page, '2026-05')).toContainText('920,460')
+
+  await page.getByRole('tab', { name: '総勘定元帳' }).click()
+  const [pdf] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('link', { name: '総勘定元帳の PDF' }).click(),
+  ])
+  expect(pdf.suggestedFilename()).toBe('2026年分_総勘定元帳_確認用.pdf')
+  expect(
+    readFileSync(await pdf.path())
+      .subarray(0, 5)
+      .toString(),
+  ).toBe('%PDF-')
+})
+
 test('バックアップを保存する', async () => {
   await page.getByRole('button', { name: 'バックアップ' }).click()
   const dialog = page.getByRole('dialog')
@@ -289,5 +327,6 @@ test('ホームに残りの作業が出る', async () => {
   await menu(page, 'ホーム')
   await expect(row(page, '未仕訳の取引')).toContainText('6 件')
   await expect(row(page, '証憑の無い経費')).toBeVisible()
+  await expect(page.locator('.figures')).toContainText('所得△ 43,540')
   expect(problems).toEqual([])
 })
