@@ -498,6 +498,40 @@ def test_rent_suggestion_reflects_the_yearly_apportionment(ready: Api) -> None:
     assert (found["gross_amount"], found["amount"]) == (600000, 240000)
 
 
+def test_repeated_apportionment_keeps_the_paid_amount(ready: Api) -> None:
+    """按分を登録し直しても、支払った額は変わらない。"""
+    path = f"{YEAR}/statement-details"
+
+    def suggested() -> list[tuple[str | None, int, int]]:
+        found = [x for x in ready.get(path)["suggestions"] if x["kind"] == "INTEREST"]
+        return [(x["partner_id"], x["gross_amount"], x["amount"]) for x in found]
+
+    ready.entry("interest", "ordinary_deposit", 40000, "2026-06-30")
+    rule = {
+        "account_code": "interest",
+        "business_num": 50,
+        "business_den": 100,
+        "timing": "YEAR_END",
+        "basis_note": "使う割合",
+        "valid_from": "2026-01-01",
+    }
+    made = ready.post("/apportionment-rules", rule)
+    ready.adjust("apportionment")
+    assert suggested() == [(None, 40000, 20000)]
+    ready.patch(f"/apportionment-rules/{made['id']}", {"business_num": 40})
+    ready.adjust("apportionment")
+    assert suggested() == [(None, 40000, 16000)]
+    # 支払先が増えると、どの分の按分か決められないので、両方を支払った額で示す
+    partner = ready.post("/partners", {"name": "架空金融"})["id"]
+    lines = [
+        {"side": "DEBIT", "account_code": "interest", "amount": 90000, "partner_id": partner},
+        {"side": "CREDIT", "account_code": "ordinary_deposit", "amount": 90000},
+    ]
+    ready.post("/journal-entries", {"entry_date": "2026-07-31", "lines": lines})
+    ready.adjust("apportionment")
+    assert suggested() == [(partner, 90000, 90000), (None, 40000, 40000)]
+
+
 def test_rent_without_a_partner_is_suggested(ready: Api) -> None:
     path = f"{YEAR}/statement-details"
     before = ready.get(path)["suggestions"]
