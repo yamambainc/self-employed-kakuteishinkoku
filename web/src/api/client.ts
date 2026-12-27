@@ -1,8 +1,10 @@
 import createClient from 'openapi-fetch'
 
 import type { components, paths } from './books'
+import type { components as FilingComponents, paths as FilingPaths } from './filing'
 
 export type Schemas = components['schemas']
+export type FilingSchemas = FilingComponents['schemas']
 export type Problem = Schemas['ProblemBody']
 
 /** API が返したエラー。body.code で種類を見分ける。 */
@@ -21,6 +23,7 @@ export class ApiError extends Error {
 }
 
 export const api = createClient<paths>({ baseUrl: '/', headers: { 'X-Actor': 'ui' } })
+export const filingApi = createClient<FilingPaths>({ baseUrl: '/', headers: { 'X-Actor': 'ui' } })
 
 const OFFLINE: Problem = {
   type: '/problems/service-unavailable',

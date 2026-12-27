@@ -54,9 +54,12 @@ class BackupDirectory:
             raise BackupError("バックアップの名前が正しくありません")
         return self._root / name / self._service
 
-    def unused_name(self, suffix: str) -> str:
-        """自動で取るバックアップの名前。同じ秒に 2 回取るときは、次の秒を待つ。"""
-        while self._path(name := new_name(suffix)).exists():
+    def unused_name(self, suffix: str = "") -> str:
+        """自動で取るバックアップの名前。同じ秒に取ったものがあれば、次の秒を待つ。
+
+        同じ名前のバックアップは、2 つのサービスの組とみなすため。
+        """
+        while (self._root / (name := new_name(suffix))).exists():
             time.sleep(0.1)
         return name
 
@@ -111,13 +114,15 @@ class BackupDirectory:
                 return self._path(backup.name) / "objects"
         return None
 
-    def restore(
-        self, name: str, database: Path, store: ObjectStore, *, known_revisions: Iterable[str]
-    ) -> Backup | None:
-        """検証がすべて済んでから書き換える。退避したバックアップを返す。"""
+    def database(self, name: str) -> Path:
+        """バックアップの中の、データベースの写し。"""
+        return self._path(name) / DATABASE
+
+    def verify(self, name: str, known_revisions: Iterable[str]) -> dict[str, Any]:
+        """何も変えずに、復元できるバックアップであることを確かめる。"""
         source = self._path(name)
         try:
-            manifest = json.loads((source / MANIFEST).read_text())
+            manifest: dict[str, Any] = json.loads((source / MANIFEST).read_text())
         except (OSError, ValueError) as error:
             raise BackupError("バックアップがありません") from error
         if manifest.get("format") != FORMAT or manifest.get("service") != self._service:
@@ -125,6 +130,14 @@ class BackupDirectory:
         _verify(source, manifest)
         if manifest["schema_revision"] not in set(known_revisions):
             raise BackupError("新しい版のツールで作ったバックアップです。ツールを更新してください")
+        return manifest
+
+    def restore(
+        self, name: str, database: Path, store: ObjectStore, *, known_revisions: Iterable[str]
+    ) -> Backup | None:
+        """検証がすべて済んでから書き換える。退避したバックアップを返す。"""
+        source = self._path(name)
+        manifest = self.verify(name, known_revisions)
         # 証憑は追加されるだけなので、データベースより先に戻しても、今の帳簿に影響しない
         for file in manifest["files"]:
             if file.startswith("objects/"):

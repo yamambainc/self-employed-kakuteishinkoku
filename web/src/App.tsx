@@ -13,6 +13,8 @@ import { ReportsPage } from './books/Reports'
 import { SettlementPage } from './books/Settlement'
 import { TransactionsPage } from './books/Transactions'
 import { YearPage } from './books/Year'
+import { FilingShell } from './filing/Shell'
+import { FilingYearPage } from './filing/Year'
 import { Shell } from './Shell'
 
 const router = createBrowserRouter([
@@ -32,6 +34,14 @@ const router = createBrowserRouter([
       { path: 'reports', element: <ReportsPage /> },
       { path: 'years/:year', element: <YearPage /> },
       { path: 'masters', element: <MastersPage /> },
+    ],
+  },
+  {
+    path: '/filing',
+    element: <FilingShell />,
+    children: [
+      { index: true, element: null },
+      { path: 'years/:year', element: <FilingYearPage /> },
     ],
   },
   { path: '*', element: <Navigate to="/books" replace /> },

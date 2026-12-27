@@ -5,16 +5,17 @@ from datetime import date
 from typing import Any, Literal
 
 from pydantic import Field
+from service_platform import documents as stored
+from service_platform import paging
 from service_platform.api import Input, Output
 from service_platform.clock import now_utc
 from service_platform.files import INLINE_TYPES, Received
-from service_platform.ids import new_id
 from service_platform.problems import conflict, not_found, unprocessable
 from service_platform.tables import SEARCHABLE_KINDS
 from sqlalchemy import ColumnElement, Row, exists, func, select
 
 from books.store import schema
-from books.usecase import journal, paging
+from books.usecase import journal
 from books.usecase.context import Context
 from books.usecase.values import MAX_AMOUNT, VoidInput
 
@@ -89,21 +90,7 @@ class DocumentQuery(Input):
 
 def insert_file(ctx: Context, received: Received, **values: Any) -> str:
     """保管したファイルを指す行を作る。"""
-    document_id = new_id()
-    ctx.connection.execute(
-        schema.document.insert().values(
-            id=document_id,
-            object_key=received.object_key,
-            sha256=received.sha256,
-            file_name=received.file_name,
-            media_type=received.media_type,
-            byte_size=received.byte_size,
-            created_at=now_utc(),
-            actor=ctx.actor,
-            **values,
-        )
-    )
-    return document_id
+    return stored.insert(ctx.connection, schema.document, received, ctx.actor, **values)
 
 
 def create(ctx: Context, received: Received, fields: DocumentFields) -> Document:

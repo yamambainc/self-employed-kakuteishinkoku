@@ -6,6 +6,7 @@ from datetime import date
 from typing import Any, Literal, Self
 
 from pydantic import Field, model_validator
+from service_platform import paging
 from service_platform.api import Input, Output
 from service_platform.clock import now_utc
 from service_platform.ids import new_id
@@ -14,7 +15,7 @@ from sqlalchemy import ColumnElement, Row, and_, exists, func, or_, select
 
 from books.domain.statement import Direction, KindCode
 from books.store import schema
-from books.usecase import journal, liabilities, paging, sources
+from books.usecase import journal, liabilities, sources
 from books.usecase.context import Context
 
 NEAR_DAYS = 7

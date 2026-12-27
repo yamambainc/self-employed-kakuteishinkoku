@@ -3,10 +3,10 @@ import { NavLink, Outlet, useMatch, useNavigate } from 'react-router'
 
 import { toApiError } from './api/client'
 import { useHealth, useTransactionCounts, useYears } from './api/hooks'
-import { BackupDialog } from './books/Backup'
 import { SetupPage } from './books/Setup'
 import { ErrorNote, Loading } from './components/ui'
-import { YearContext } from './year'
+import { TopBar } from './TopBar'
+import { storedYear, storeYear, YearContext } from './year'
 
 const NAV = [
   ['/books', 'ホーム'],
@@ -22,19 +22,12 @@ const NAV = [
 ] as const
 
 const METHODS = { EXEMPT: '免税', SIMPLIFIED: '簡易課税', STANDARD: '本則課税' }
-const STORED = 'kakuteishinkoku.year'
-
-function storedYear(): number | null {
-  const value = Number(localStorage.getItem(STORED))
-  return value || null
-}
 
 export function Shell() {
   const [selected, setSelected] = useState(storedYear)
   // 年分の決算の画面では、URL の年分を選んだ年分にする
   const opened = Number(useMatch('/books/years/:year')?.params.year) || null
   const navigate = useNavigate()
-  const [backup, setBackup] = useState(false)
   const years = useYears()
   const health = useHealth()
   const items = years.data?.items ?? []
@@ -45,38 +38,14 @@ export function Shell() {
   const unposted = counts.data?.unposted ?? 0
 
   const setYear = (value: number) => {
-    localStorage.setItem(STORED, String(value))
+    storeYear(value)
     if (opened !== null) void navigate(`/books/years/${value}`)
     else setSelected(value)
   }
 
   return (
     <>
-      <header className="top">
-        <b>確定申告ツール</b>
-        <span className="seg">
-          <span className="on">決算</span>
-          <span aria-disabled="true">申告</span>
-        </span>
-        {year && (
-          <label className="row">
-            年分
-            <select
-              className="in"
-              value={year.year}
-              onChange={(e) => setYear(Number(e.target.value))}
-            >
-              {items.map((y) => (
-                <option key={y.year}>{y.year}</option>
-              ))}
-            </select>
-          </label>
-        )}
-        <span className="grow" />
-        <button type="button" className="btn s" onClick={() => setBackup(true)}>
-          バックアップ
-        </button>
-      </header>
+      <TopBar years={items.map((y) => y.year)} year={year?.year} onChange={setYear} />
       {year && (
         <div className="state">
           <span>
@@ -138,7 +107,6 @@ export function Shell() {
           </div>
         </YearContext>
       )}
-      {backup && <BackupDialog onClose={() => setBackup(false)} />}
     </>
   )
 }

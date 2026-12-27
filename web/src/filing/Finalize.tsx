@@ -1,0 +1,383 @@
+import { useState } from 'react'
+import { Link } from 'react-router'
+
+import { api, filingApi, unwrap, type FilingSchemas } from '../api/client'
+import {
+  useFinalizationCheck,
+  useReports,
+  useTranscription,
+  type ClosingState,
+  type Report,
+} from '../api/filing-hooks'
+import { useCommand } from '../api/hooks'
+import { ReasonDialog } from '../components/Reason'
+import { Dialog, ErrorNote, Loading } from '../components/ui'
+import { dateOf } from '../format'
+import { isLatest, STATUS_NAMES, useFiling } from './context'
+
+const YEAR = '/api/filing/v1/filing-years/{year}'
+const STATUS = {
+  OK: ['ok', '問題なし'],
+  NOTICE: ['wa', '確定できる'],
+  BLOCKER: ['bad', '確定できない'],
+} as const
+
+export function FinalizeTab() {
+  const { isOpen } = useFiling()
+  return (
+    <>
+      {isOpen ? <Checks /> : <Finalized />}
+      <Documents />
+    </>
+  )
+}
+
+function Checks() {
+  const { year } = useFiling()
+  const { data, error } = useFinalizationCheck(year.year, true)
+  const [showAll, setShowAll] = useState(false)
+  const [accepted, setAccepted] = useState<string[]>([])
+  const finalize = useCommand(async (acknowledged: string[], key) => {
+    const result = await unwrap(
+      filingApi.POST(`${YEAR}/finalize`, {
+        params: { path: { year: year.year }, header: key },
+        body: { acknowledged },
+      }),
+    )
+    // 申告の分と同じ名前で、決算の分のバックアップを続けて取る。失敗しても、確定は有効
+    try {
+      const { items } = await unwrap(filingApi.GET('/api/filing/v1/backups'))
+      if (items[0])
+        await unwrap(api.POST('/api/books/v1/backups', { body: { name: items[0].name } }))
+    } catch {
+      /* バックアップの画面から取り直せる */
+    }
+    return result
+  })
+  const blockers = data?.items.filter((x) => x.status === 'BLOCKER').length ?? 0
+  const passed = data?.items.filter((x) => x.status === 'OK').length ?? 0
+  const shown = data?.items.filter((x) => showAll || x.status !== 'OK') ?? []
+  const needed = data?.acknowledgements ?? []
+  const isReady = data?.can_finalize && needed.every((x) => accepted.includes(x.code))
+  return (
+    <section aria-label="確定の前の検査">
+      <h2 style={{ marginTop: 0 }}>確定の前の検査</h2>
+      <ErrorNote error={error} />
+      {!data && !error && <Loading />}
+      {blockers > 0 && (
+        <div className="note wa" role="status">
+          確定できない条件が {blockers} 件残っています。
+        </div>
+      )}
+      {data && (
+        <>
+          <table>
+            <tbody>
+              {shown.map((x, i) => (
+                <tr key={x.code + String(i)}>
+                  <td style={{ width: 200 }}>{x.name}</td>
+                  <td>
+                    {x.message} {x.link && <Link to={x.link}>確認する</Link>}
+                  </td>
+                  <td className="n" style={{ width: 120 }}>
+                    <span className={`tag ${STATUS[x.status][0]}`}>{STATUS[x.status][1]}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p>
+            <button type="button" className="link sm" onClick={() => setShowAll(!showAll)}>
+              {showAll ? '問題の無いものを隠す' : `問題の無かった ${passed} 件も示す`}
+            </button>
+          </p>
+          {needed.map((x) => (
+            <div key={x.code} className="note wa">
+              <b>{x.name}：</b>
+              {x.message} {x.link && <Link to={x.link}>開く</Link>}
+              <br />
+              <label className="plain">
+                <input
+                  type="checkbox"
+                  checked={accepted.includes(x.code)}
+                  onChange={(e) =>
+                    setAccepted(
+                      e.target.checked
+                        ? [...accepted, x.code]
+                        : accepted.filter((code) => code !== x.code),
+                    )
+                  }
+                />
+                確かめたうえで、このまま確定する
+              </label>
+            </div>
+          ))}
+        </>
+      )}
+      <div className="row" style={{ marginTop: 16 }}>
+        <button
+          type="button"
+          className="btn pri"
+          disabled={!isReady || finalize.isPending}
+          onClick={() => finalize.mutate(accepted)}
+        >
+          申告を確定する
+        </button>
+        <span className="sub" role="status">
+          {finalize.isPending
+            ? '確定して、控えとバックアップを保存しています。'
+            : '確定すると、申告情報と計算の結果を固定し、書類の控えを保存します。税務署への提出はしません。'}
+        </span>
+      </div>
+      <ErrorNote error={finalize.error} />
+    </section>
+  )
+}
+
+function Finalized() {
+  const { year, status } = useFiling()
+  const { data } = useReports(year.year)
+  const [asking, setAsking] = useState(false)
+  const undo = useCommand((reason: string, key) =>
+    unwrap(
+      filingApi.POST(`${YEAR}/unfinalize`, {
+        params: { path: { year: year.year }, header: key },
+        body: { reason },
+      }),
+    ),
+  )
+  const [tone, name] = STATUS_NAMES[status?.status ?? 'UNKNOWN']
+  return (
+    <>
+      <div className="row">
+        <span className={`tag ${tone}`}>決算 {name}</span>
+        <span className="tag ok">確認 すべて回答</span>
+        {data && (
+          <span className={`tag ${data.blocked.length === 0 ? 'ok' : 'bad'}`}>
+            検算 {data.blocked.length === 0 ? '一致' : '不一致'}
+          </span>
+        )}
+        <span className="sub">{data?.finalized_at && `${dateOf(data.finalized_at)} に確定`}</span>
+        <span className="grow" />
+        <button type="button" className="btn" onClick={() => setAsking(true)}>
+          確定を解除
+        </button>
+      </div>
+      {status && !isLatest(status.status) && status.status !== 'UNKNOWN' && (
+        <div className="note wa">
+          <b>確定した後に、決算が変わりました。</b>
+          申告の書類を作り直す必要があります。確定を解除して、決算を取り込み直してください。
+        </div>
+      )}
+      {asking && (
+        <ReasonDialog
+          title="確定を解除する"
+          text="申告情報を直せるようになります。保存した控えは残りますが、書類は作り直す必要があります。"
+          submit="解除する"
+          label="解除の理由（必須）"
+          pending={undo.isPending}
+          error={undo.error}
+          onClose={() => setAsking(false)}
+          onSubmit={(reason) => undo.mutate(reason)}
+        />
+      )}
+    </>
+  )
+}
+
+function Documents() {
+  const { year, status, isOpen } = useFiling()
+  const { data, error } = useReports(year.year)
+  const [viewing, setViewing] = useState<Report | null>(null)
+  const [accepted, setAccepted] = useState(false)
+  const save = useCommand((_: null) =>
+    unwrap(filingApi.POST(`${YEAR}/reports`, { params: { path: { year: year.year } } })),
+  )
+  if (error) return <ErrorNote error={error} />
+  if (!data) return <Loading />
+  // 古い決算で作った書類は、確かめてからだけ開く
+  const isOutdated = !isOpen && !!status && !isLatest(status.status) && status.status !== 'UNKNOWN'
+  const acknowledged: ClosingState | null = isOutdated && accepted ? status.status : null
+  const isUsable = data.blocked.length === 0 && (!isOutdated || accepted)
+  const isMissing = data.state === 'FINAL' && data.reports.some((x) => !x.document_id)
+  const pdf = (report: Report) =>
+    `/api/filing/v1/filing-years/${year.year}/reports/${report}.pdf` +
+    (acknowledged ? `?acknowledged_closing_status=${acknowledged}` : '')
+  return (
+    <section aria-label="所得税の書類">
+      <h2>所得税の書類{isOpen && '（確認用）'}</h2>
+      {data.blocked.map((x) => (
+        <div key={x.message} className="note wa">
+          書類を出力できません。{x.message}{' '}
+          <Link to={`/filing/years/${year.year}?tab=inputs`}>申告情報を開く</Link>
+        </div>
+      ))}
+      {isOutdated && (
+        <div className="note wa">
+          <label className="plain">
+            <input
+              type="checkbox"
+              checked={accepted}
+              onChange={(e) => setAccepted(e.target.checked)}
+            />
+            古い決算で作った書類であることを確かめて、開く
+          </label>
+        </div>
+      )}
+      {isMissing && (
+        <div className="note wa">
+          控えを、まだすべて保存していません。{' '}
+          <button
+            type="button"
+            className="btn s"
+            disabled={save.isPending}
+            onClick={() => save.mutate(null)}
+          >
+            控えを保存する
+          </button>
+          <ErrorNote error={save.error} />
+        </div>
+      )}
+      <table>
+        <tbody>
+          {data.reports.map((x) => (
+            <tr key={x.report}>
+              <td>{x.name}</td>
+              <td className="n">
+                <button
+                  type="button"
+                  className="btn s"
+                  aria-label={`${x.name}の転記の一覧`}
+                  disabled={!isUsable}
+                  onClick={() => setViewing(x.report)}
+                >
+                  転記の一覧
+                </button>{' '}
+                {isUsable && (isOpen || x.document_id) ? (
+                  <a
+                    className="btn s"
+                    aria-label={`${x.name}の控え`}
+                    href={pdf(x.report)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    控え (PDF)
+                  </a>
+                ) : (
+                  <button type="button" className="btn s" aria-label={`${x.name}の控え`} disabled>
+                    控え (PDF)
+                  </button>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {data.not_made.length > 0 && (
+        <div className="note wa">
+          <b>このツールでは作らない書類</b>
+          があります。e-Tax ソフトなどで、別に用意してください。
+          <ul>
+            {data.not_made.map((x) => (
+              <li key={x.name}>
+                {x.name}（{x.reason}）
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <p className="sub">
+        控えは手元に残すためのもので、提出には使えません。{data.consumption_tax_note}
+      </p>
+      {viewing && (
+        <TranscriptionDialog
+          report={viewing}
+          acknowledged={acknowledged}
+          onClose={() => setViewing(null)}
+        />
+      )}
+    </section>
+  )
+}
+
+/** 欄ごとの値。e-Tax などに写すときに、1 つずつコピーできる。 */
+function TranscriptionDialog({
+  report,
+  acknowledged,
+  onClose,
+}: {
+  report: Report
+  acknowledged: ClosingState | null
+  onClose: () => void
+}) {
+  const { year } = useFiling()
+  const { data, error } = useTranscription(year.year, report, acknowledged)
+  const [showAll, setShowAll] = useState(false)
+  const [copied, setCopied] = useState('')
+  const copy = async (line: FilingSchemas['Line']) => {
+    await navigator.clipboard.writeText(line.copy_text)
+    setCopied(line.label)
+  }
+  return (
+    <Dialog title={data ? `転記の一覧：${data.title}` : '転記の一覧'} onClose={onClose} wide>
+      <div className="row">
+        {data?.state === 'PREVIEW' && <span className="tag wa">確認用</span>}
+        <label className="plain">
+          <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
+          空の欄も示す
+        </label>
+        <span className="sub" role="status">
+          {copied && `「${copied}」をコピーしました`}
+        </span>
+        <span className="grow" />
+        <button type="button" className="btn s" onClick={onClose}>
+          閉じる
+        </button>
+      </div>
+      <ErrorNote error={error} />
+      {!data && !error && <Loading />}
+      <div style={{ maxHeight: '65vh', overflowY: 'auto', marginTop: 10 }}>
+        {data?.pages.map((page) => (
+          <section key={page.title} aria-label={page.title}>
+            <h2 style={{ fontSize: 15, marginTop: 14 }}>{page.title}</h2>
+            <table>
+              <thead>
+                <tr>
+                  <th style={{ width: 90 }}>項目コード</th>
+                  <th>欄</th>
+                  <th className="n">値</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {page.lines
+                  .filter((x) => showAll || x.text !== '')
+                  .map((x) => (
+                    <tr key={x.label}>
+                      <td className="sub">{x.code}</td>
+                      <td>{x.label}</td>
+                      <td className="n" style={{ whiteSpace: 'normal' }}>
+                        {x.text}
+                      </td>
+                      <td className="n" style={{ width: 80 }}>
+                        {x.copy_text !== '' && (
+                          <button
+                            type="button"
+                            className="btn s"
+                            aria-label={`${x.label}をコピー`}
+                            onClick={() => void copy(x)}
+                          >
+                            コピー
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </section>
+        ))}
+      </div>
+    </Dialog>
+  )
+}

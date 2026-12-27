@@ -127,6 +127,38 @@ test('年分、期首残高、取引先、ルールを用意する', async () =>
   }
 })
 
+/** 源泉徴収された売上の入金。収入は 575,000 円で、20,420 円を引かれている。 */
+async function postWithheldSales() {
+  const read = async <T>(path: string) =>
+    ((await (await page.request.get(`/api/books/v1${path}`)).json()) as { items: T[] }).items
+  const partner = (await read<{ id: string; name: string }>('/partners')).find(
+    (x) => x.name === '架空商事',
+  )
+  const items = await read<{ id: string; amount: number; line_date: string }>(
+    '/transactions?status=unposted&limit=200',
+  )
+  const receipts = items.filter((x) => x.amount === 554580)
+  expect(receipts).toHaveLength(5)
+  for (const x of receipts) {
+    await call(page, `/transactions/${x.id}/posting`, {
+      entry: {
+        entry_date: x.line_date,
+        description: '開発の報酬',
+        lines: [
+          { side: 'DEBIT', account_code: 'ordinary_deposit', amount: 554580 },
+          {
+            side: 'DEBIT',
+            account_code: 'owner_draw_withholding',
+            amount: 20420,
+            partner_id: partner?.id,
+          },
+          { side: 'CREDIT', account_code: 'sales', amount: 575000, partner_id: partner?.id },
+        ],
+      },
+    })
+  }
+}
+
 test('1 年分の明細を取り込み、残りを仕訳する', async () => {
   await menu(page, '取込')
   await page.getByTestId('import-file').setInputFiles(statement)
@@ -134,7 +166,10 @@ test('1 年分の明細を取り込み、残りを仕訳する', async () => {
   await page.getByRole('button', { name: '取込元を登録する' }).click()
   await expect(page.getByText('新しい 58 件')).toBeVisible()
   await page.getByRole('button', { name: '取り込む', exact: true }).click()
-  await expect(page.getByText('自動の確定 54 件')).toBeVisible()
+  await expect(page.getByText('自動の確定 49 件')).toBeVisible()
+  await expect(unposted(page)).toContainText('9 件')
+  await postWithheldSales()
+  await page.reload()
   // 資産の購入 2 件と、請求の入金 2 件が残る
   await expect(unposted(page)).toContainText('4 件')
 

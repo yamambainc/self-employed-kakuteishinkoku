@@ -463,7 +463,7 @@ test('バックアップを保存する', async () => {
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: '今の内容を保存する' }).click()
   await expect(dialog.getByText('保存しました')).toBeVisible()
-  await expect(dialog.getByRole('cell', { name: '帳簿と証憑' })).toBeVisible()
+  await expect(dialog.getByRole('cell', { name: '決算と申告' })).toBeVisible()
   await dialog.getByRole('button', { name: '閉じる' }).click()
 })
 

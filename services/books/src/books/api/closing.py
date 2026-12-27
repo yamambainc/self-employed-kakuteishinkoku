@@ -2,7 +2,6 @@ import logging
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Response
-from service_platform.backup import new_name
 
 from books.api.deps import (
     Commands,
@@ -110,7 +109,9 @@ def _save(commands: Commands, year: int) -> None:
         ("ledgers", lambda: ledger_files.save(services, commands.actor, year)),
         (
             "backup",
-            lambda: services.backups.create(services.database.path, services.store, new_name()),
+            lambda: services.backups.create(
+                services.database.path, services.store, services.backups.unused_name()
+            ),
         ),
     ):
         try:

@@ -18,6 +18,11 @@
   --s2: #00b894;
   --s3: #f47230;
 }
+/* 申告の画面 */
+body:has(.filing) {
+  --ac: #3a4fa3;
+  --ac-soft: #e9ecf8;
+}
 * {
   box-sizing: border-box;
 }
@@ -85,12 +90,13 @@ a,
   border-radius: 7px;
   overflow: hidden;
 }
-.seg span {
+.seg a {
   padding: 4px 18px;
   font-weight: 600;
   color: var(--faint);
+  text-decoration: none;
 }
-.seg .on {
+.seg .active {
   background: var(--ac);
   color: #fff;
 }
@@ -631,4 +637,43 @@ fieldset.plain {
 }
 .pick {
   flex-wrap: wrap;
+}
+
+/* 申告 */
+.tabs .done {
+  margin-left: 6px;
+  color: var(--ok);
+}
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
+  gap: 28px;
+  align-items: start;
+}
+.result {
+  text-align: right;
+  margin: 16px 10px;
+}
+.result b {
+  font-size: 30px;
+  margin-left: 18px;
+}
+.formula {
+  background: var(--soft);
+  border-radius: 6px;
+  padding: 7px 12px;
+  margin: 10px 0;
+}
+.checks {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px 14px;
+}
+.fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 16px;
+}
+.fields > .full {
+  grid-column: 1 / 3;
 }

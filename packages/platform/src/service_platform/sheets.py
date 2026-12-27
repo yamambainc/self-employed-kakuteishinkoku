@@ -63,6 +63,9 @@ class Sheet:
     heading_title: str = ""
     # 各ページの余白に入れる語
     mark: str = ""
+    # 各ページの下の余白に入れる注意
+    footer: str = ""
+    is_portrait: bool = False
     printed_at: datetime = field(default_factory=lambda: datetime.now(JST))
 
 
@@ -91,7 +94,7 @@ def to_pdf(sheet: Sheet) -> bytes:
     if FONT not in pdfmetrics.getRegisteredFontNames():
         pdfmetrics.registerFont(TTFont(FONT, FONT_FILE))
     out = io.BytesIO()
-    width, height = landscape(A4)
+    width, height = A4 if sheet.is_portrait else landscape(A4)
     document = BaseDocTemplate(
         out,
         pagesize=(width, height),
@@ -121,6 +124,7 @@ def to_pdf(sheet: Sheet) -> bytes:
         if sheet.mark:
             canvas.drawCentredString(width / 2, height - MARGIN, sheet.mark)
             canvas.drawCentredString(width / 2, MARGIN, sheet.mark)
+        canvas.drawString(MARGIN, MARGIN, sheet.footer)
         printed = sheet.printed_at.astimezone(JST).strftime("%Y-%m-%d %H:%M")
         canvas.drawRightString(width - MARGIN, height - MARGIN, f"出力 {printed}")
         canvas.drawRightString(width - MARGIN, MARGIN, f"{template.page} ページ")

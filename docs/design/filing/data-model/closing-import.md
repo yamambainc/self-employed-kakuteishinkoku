@@ -10,6 +10,7 @@
 | `year` | 年分 |
 | `kind` | `FINAL` または `TRIAL` |
 | `snapshot_id`、`revision` | 決算サービスの版。`TRIAL` では空 |
+| `snapshot_created_at` | 決算を締めた日時。`TRIAL` では空 |
 | `contract_version` | 契約の版 |
 | `content` | 受け取った内容のバイト列 |
 | `content_sha256` | 内容のハッシュ |

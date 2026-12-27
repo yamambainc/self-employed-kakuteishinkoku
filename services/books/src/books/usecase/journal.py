@@ -8,6 +8,7 @@ from typing import Any, Literal
 from arithmetic import Rounding, tax_included
 from closing_contract import REPORT_LINES
 from pydantic import Field
+from service_platform import paging
 from service_platform.api import Input, Output
 from service_platform.clock import now_utc
 from service_platform.ids import new_id
@@ -15,7 +16,7 @@ from service_platform.problems import conflict, not_found, unprocessable
 from sqlalchemy import ColumnElement, Row, and_, exists, func, or_, select
 
 from books.store import schema, tax
-from books.usecase import liabilities, paging
+from books.usecase import liabilities
 from books.usecase.context import Context
 from books.usecase.values import MAX_AMOUNT
 from books.usecase.years import year_closed

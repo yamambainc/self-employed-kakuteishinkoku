@@ -10,13 +10,15 @@ from pathlib import Path
 from typing import IO, Any
 
 import pytest
+from alembic.autogenerate import compare_metadata
+from alembic.runtime.migration import MigrationContext
 from books.app import create_app
 from books.settings import Settings
 from fastapi.testclient import TestClient
 from service_platform.objectstore import ObjectStore, ObjectStoreUnavailable
+from sqlalchemy import MetaData, create_engine, text
 
 SYNTHETIC = Path(__file__).parents[3] / "testdata" / "synthetic"
-API = "/api/books/v1"
 
 
 class MemoryStore(ObjectStore):
@@ -53,6 +55,8 @@ class MemoryStore(ObjectStore):
 class Api:
     """応答の状態コードを確かめて、JSON を返すクライアント。"""
 
+    prefix = "/api/books/v1"
+
     def __init__(self, client: TestClient, settings: Settings, store: ObjectStore) -> None:
         self.client = client
         self.settings = settings
@@ -67,7 +71,7 @@ class Api:
         headers = {"X-Actor": "ui", **kwargs.pop("headers", {})}
         if method == "POST":
             headers.setdefault("Idempotency-Key", f"test-key-{next(self._keys)}")
-        response = self.client.request(method, API + path, headers=headers, **kwargs)
+        response = self.client.request(method, self.prefix + path, headers=headers, **kwargs)
         wanted = (expect,) if expect else (200, 201)
         assert response.status_code in wanted, (response.status_code, response.text)
         return response.json()
@@ -131,6 +135,32 @@ class Api:
 
     def close(self, year: int = 2026, expect: int | None = None) -> Any:
         return self.post(f"/fiscal-years/{year}/close", {}, expect)
+
+
+def _definitions(connection: Any) -> dict[str, list[str]]:
+    """名前ごとの定義。テーブルの中の制約の順番は、違ってもよい。"""
+    rows = connection.execute(
+        text(
+            "SELECT name, type, sql FROM sqlite_schema WHERE sql <> '' AND name <> 'alembic_version'"
+        )
+    )
+    return {
+        r.name: sorted(r.sql.replace(",", " ").split()) if r.type == "table" else r.sql.split()
+        for r in rows
+    }
+
+
+def assert_schema_is_defined(connection: Any, metadata: MetaData, statements: list[str]) -> None:
+    """マイグレーションで作ったものが、テーブルとトリガーの定義と同じであることを確かめる。"""
+    assert compare_metadata(MigrationContext.configure(connection), metadata) == []
+    migrated = _definitions(connection)
+    fresh = create_engine("sqlite://")
+    with fresh.begin() as c:
+        metadata.create_all(c)
+        for sql in statements:
+            c.execute(text(sql))
+        defined = _definitions(c)
+    assert migrated == defined
 
 
 SETTINGS = {"return_type": "BLUE", "consumption_tax_method": "EXEMPT"}

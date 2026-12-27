@@ -16,3 +16,14 @@ export function useYear(): YearState {
   if (!value) throw new Error('YearContext の外で使っています')
   return value
 }
+
+const STORED = 'kakuteishinkoku.year'
+
+/** 選んだ年分は、決算と申告の両方の画面で使う。 */
+export function storedYear(): number | null {
+  return Number(localStorage.getItem(STORED)) || null
+}
+
+export function storeYear(value: number): void {
+  localStorage.setItem(STORED, String(value))
+}

@@ -4,42 +4,15 @@ import sqlite3
 from typing import Any
 
 import pytest
-from alembic.autogenerate import compare_metadata
-from alembic.runtime.migration import MigrationContext
 from books.store.schema import TRIGGERS, VIEWS, metadata
-from conftest import Api
-from sqlalchemy import create_engine, text
+from conftest import Api, assert_schema_is_defined
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
-
-
-def _definitions(connection: Any) -> dict[str, list[str]]:
-    """名前ごとの定義。テーブルの中の制約の順番は、違ってもよい。"""
-    rows = connection.execute(
-        text(
-            "SELECT name, type, sql FROM sqlite_schema WHERE sql <> '' AND name <> 'alembic_version'"
-        )
-    )
-    return {
-        r.name: sorted(r.sql.replace(",", " ").split()) if r.type == "table" else r.sql.split()
-        for r in rows
-    }
-
-
-def assert_schema_is_defined(connection: Any) -> None:
-    assert compare_metadata(MigrationContext.configure(connection), metadata) == []
-    migrated = _definitions(connection)
-    fresh = create_engine("sqlite://")
-    with fresh.begin() as c:
-        metadata.create_all(c)
-        for sql in (*VIEWS, *TRIGGERS):
-            c.execute(text(sql))
-        defined = _definitions(c)
-    assert migrated == defined
 
 
 def test_migrations_create_the_defined_schema(empty: Api) -> None:
     with empty.services.database.read() as c:
-        assert_schema_is_defined(c)
+        assert_schema_is_defined(c, metadata, [*VIEWS, *TRIGGERS])
 
 
 def test_every_table_is_strict(empty: Api) -> None:

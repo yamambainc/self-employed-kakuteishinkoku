@@ -106,7 +106,10 @@ def install_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     def handle_validation(_request: Request, error: RequestValidationError) -> JSONResponse:
-        items = [(_pointer(e["loc"]), str(e["msg"])) for e in error.errors()]
+        items = [
+            (_pointer(e["loc"]), str(e["msg"]).removeprefix("Value error, "))
+            for e in error.errors()
+        ]
         return _response(
             Problem(
                 HTTPStatus.BAD_REQUEST, "invalid_request", "入力の形式が正しくありません", items

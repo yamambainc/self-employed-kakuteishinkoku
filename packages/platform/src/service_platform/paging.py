@@ -6,9 +6,10 @@ import json
 from collections.abc import Sequence
 from typing import Any
 
+from sqlalchemy import ColumnElement, tuple_
+
 from service_platform.api import Output
 from service_platform.problems import Problem
-from sqlalchemy import ColumnElement, tuple_
 
 DEFAULT_LIMIT = 50
 MAX_LIMIT = 200

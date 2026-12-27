@@ -6,7 +6,7 @@ from taxrules import RuleSet, codes
 
 from filing.domain.income_tax.ages import age_at_year_end
 from filing.domain.income_tax.context import Context
-from filing.domain.income_tax.family import is_dependent
+from filing.domain.income_tax.family import SPECIFIC_AGES, is_dependent
 from filing.domain.income_tax.inputs import (
     Declared,
     Disability,
@@ -18,7 +18,6 @@ from filing.domain.income_tax.inputs import (
 from filing.domain.income_tax.result import Deductions
 
 DEPENDENT_AGE = 16
-SPECIFIC_AGES = range(19, 23)
 ELDERLY_AGE = 70
 CHILD_AGE_FOR_LIFE_INSURANCE = 23
 
