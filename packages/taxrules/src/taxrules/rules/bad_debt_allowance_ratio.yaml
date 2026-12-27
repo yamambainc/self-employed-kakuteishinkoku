@@ -1,6 +1,8 @@
 code: bad_debt_allowance_ratio
 name: 貸倒引当金の一括評価の率
 date_basis: TAX_YEAR
+rounding: FLOOR
+rounding_unit: 1
 sets:
   - valid_from: 2025-01-01
     valid_to: OPEN

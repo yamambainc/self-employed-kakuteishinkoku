@@ -274,18 +274,50 @@ def test_salary_income(year: int, column: int) -> None:
             assert 0 <= gap < (1 if salary >= 660 * MAN else 4000)
 
 
-def test_salary_income_formula_of_2026() -> None:
-    rows = table("other-income/aggregate.md", "| 収入（A） | 給与所得の金額")
-    assert len(rows) == 3
-    for salary_range, formula in rows:
+def salary_formulas() -> list[tuple[int, str, str]]:
+    """「別表第五と同じ結果になる式」の 2 つの表。"""
+    text = (DOCS / "other-income/aggregate.md").read_text(encoding="utf-8")
+    parts = text.split("別表第五と同じ結果になる式（令和")[1:]
+    assert [part[: part.index("年分")] for part in parts] == ["8", "10"]
+    rows = []
+    for year, part in zip((2026, 2028), parts, strict=True):
+        for line in part.split("|---|---|\n")[1].split("\n\n")[0].splitlines():
+            income, formula = (cell.strip() for cell in line.strip("|").split("|"))
+            rows.append((year, income, formula))
+    return rows
+
+
+def test_salary_income_formula() -> None:
+    rows = salary_formulas()
+    assert len(rows) == 3 + 6
+    for year, salary_range, formula in rows:
         for salary in map(yen, re.findall(r"[\d,]+円", salary_range)):
             if formula.startswith("A−"):
                 expected = Fraction(salary - yen(formula))
-            else:
-                match = re.fullmatch(r"B×([\d.]+)−([\d,]+円)", formula)
-                assert match
+            elif match := re.fullmatch(r"B×([\d.]+)−([\d,]+円)", formula):
                 expected = salary // 4000 * 1000 * Fraction(match[1]) - yen(match[2])
-            assert value(codes.SALARY_INCOME, TaxYear(2026), salary) == expected
+            else:
+                expected = Fraction(yen(formula))
+            assert value(codes.SALARY_INCOME, TaxYear(year), salary) == expected
+
+
+def test_old_straight_line_rate() -> None:
+    rows = table("depreciation/old-straight-line-rates.md", "| 年数")
+    pairs = {row[i]: row[i + 1] for row in rows for i in range(0, 8, 2) if row[i]}
+    assert {int(years) for years in pairs} == set(range(2, 101))
+    found = BOOK.find(codes.OLD_STRAIGHT_LINE_RATE, AcquisitionDate(date(2026, 4, 1)))
+    assert len(found.rows) == 99
+    for years, rate in pairs.items():
+        assert exact(found.ratio(years)) == Fraction(rate)
+
+
+def test_rounding_decided_by_design() -> None:
+    page = DOCS.parent / "design" / "shared" / "arithmetic.md"
+    rows = re.findall(r"^\|[^|]+\| `(\w+)` \| `(\w+)` \|$", page.read_text(encoding="utf-8"), re.M)
+    assert len(rows) == 6
+    rules = {rule.code: rule for rule in read_rules()}
+    for code, rounding in rows:
+        assert (rules[code].rounding, rules[code].rounding_unit) == (rounding, 1)
 
 
 def test_public_pension_income() -> None:
@@ -472,6 +504,7 @@ def test_other_ratios(
         (codes.LOSS_CARRYOVER_YEARS, "NET_LOSS", "income-tax/losses.md", "| 青色申告 | 全額 | 翌年以後3年間 |", 3),
         (codes.LOSS_CARRYOVER_YEARS, "LISTED_STOCK", "other-income/separate.md", "損失が生じた年の翌年以後3年間、上場株式等", 3),
         (codes.LOSS_CARRYOVER_YEARS, "FUTURES", "other-income/separate.md", "損失が生じた年の翌年以後3年間、先物取引", 3),
+        (codes.LOSS_CARRYOVER_YEARS, "CASUALTY_LOSS", "income-tax/insurance-and-other-deductions.md", "雑損失といい、翌年以後3年間繰り越せる", 3),
         (codes.DEPRECIATION_FINAL_BOOK_AMOUNT, "TANGIBLE", "depreciation/methods.md", "未償却残高が1円になるまで", 1),
         (codes.DEPRECIATION_FINAL_BOOK_AMOUNT, "INTANGIBLE", "depreciation/methods.md", "0円になるまで", 0),
         (codes.USED_ASSET_LIFE, "MINIMUM_YEARS", "depreciation/useful-lives.md", "2年未満になったら2年とする", 2),

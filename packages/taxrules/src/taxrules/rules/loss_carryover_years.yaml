@@ -10,5 +10,6 @@ sets:
       url: https://laws.e-gov.go.jp/law/340AC0000000033
     rows:
       - {key1: NET_LOSS, amount: 3}
+      - {key1: CASUALTY_LOSS, amount: 3}
       - {key1: LISTED_STOCK, amount: 3}
       - {key1: FUTURES, amount: 3}

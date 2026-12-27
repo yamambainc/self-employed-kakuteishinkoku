@@ -2,6 +2,8 @@
 code: private_use_reduction
 name: 家事用から転用した資産の減価の計算
 date_basis: ACQUISITION_DATE
+rounding: CEIL
+rounding_unit: 1
 sets:
   - valid_from: 2007-04-01
     valid_to: OPEN

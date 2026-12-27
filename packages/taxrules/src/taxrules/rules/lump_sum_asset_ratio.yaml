@@ -1,7 +1,7 @@
 code: lump_sum_asset_ratio
 name: 一括償却資産の1年分の割合
 date_basis: ACQUISITION_DATE
-rounding: CEIL
+rounding: FLOOR
 rounding_unit: 1
 sets:
   - valid_from: 2007-04-01

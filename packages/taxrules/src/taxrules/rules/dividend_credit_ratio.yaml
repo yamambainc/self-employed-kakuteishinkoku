@@ -2,6 +2,8 @@
 code: dividend_credit_ratio
 name: 配当控除の率
 date_basis: TAX_YEAR
+rounding: FLOOR
+rounding_unit: 1
 sets:
   - valid_from: 2025-01-01
     valid_to: OPEN

@@ -55,6 +55,7 @@
 - [少額の減価償却資産](depreciation/small-assets.md)
 - [按分・転用・除却・売却](depreciation/use-and-disposal.md)
 - [償却率表](depreciation/rates.md)
+- [旧定額法の償却率表](depreciation/old-straight-line-rates.md)：家事用からの転用に使う
 - [耐用年数](depreciation/useful-lives.md)
 
 ### 所得税

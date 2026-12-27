@@ -32,3 +32,18 @@ sets:
       - {from: 3600000, below: 6600000, rate: 32/10, offset: -440000, pre_divisor: 4, pre_unit: 1000}
       - {from: 6600000, below: 8500000, rate: 90/100, offset: -1100000}
       - {from: 8500000, rate: 1/1, offset: -1950000}
+  - valid_from: 2028-01-01
+    valid_to: OPEN
+    source:
+      title: 所得税法 別表第五
+      url: https://laws.e-gov.go.jp/law/340AC0000000033
+    rows:
+      - {below: 691000, amount: 0}
+      - {from: 691000, below: 2026000, rate: 1/1, offset: -690000}
+      - {from: 2026000, below: 2028000, amount: 1336000}
+      - {from: 2028000, below: 2032000, amount: 1338000}
+      - {from: 2032000, below: 2036000, amount: 1342000}
+      - {from: 2036000, below: 3600000, rate: 28/10, offset: -80000, pre_divisor: 4, pre_unit: 1000}
+      - {from: 3600000, below: 6600000, rate: 32/10, offset: -440000, pre_divisor: 4, pre_unit: 1000}
+      - {from: 6600000, below: 8500000, rate: 90/100, offset: -1100000}
+      - {from: 8500000, rate: 1/1, offset: -1950000}

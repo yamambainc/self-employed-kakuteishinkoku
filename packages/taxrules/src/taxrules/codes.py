@@ -51,6 +51,7 @@ LOCAL_CONSUMPTION_TAX_RATIO = _define("local_consumption_tax_ratio", TaxYear)
 # 減価償却：取得日で引く
 STRAIGHT_LINE_RATE = _define("straight_line_rate", AcquisitionDate)
 DECLINING_BALANCE_RATE = _define("declining_balance_rate", AcquisitionDate)
+OLD_STRAIGHT_LINE_RATE = _define("old_straight_line_rate", AcquisitionDate)
 DEPRECIATION_METHOD = _define("depreciation_method", AcquisitionDate)
 DEPRECIATION_FINAL_BOOK_AMOUNT = _define("depreciation_final_book_amount", AcquisitionDate)
 SMALL_ASSET_LIMIT = _define("small_asset_limit", AcquisitionDate)
