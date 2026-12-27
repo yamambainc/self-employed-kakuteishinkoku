@@ -44,6 +44,10 @@ function render(page) {
         }
         return `<a href="${escape(to)}">${this.parser.parseInline(tokens)}</a>`
       },
+      image({ href, text }) {
+        links.push({ page, target: join(dirname(page), href), hash: '' })
+        return `<a class="shot" href="${escape(href)}"><img src="${escape(href)}" alt="${escape(text)}" loading="lazy"></a>`
+      },
       code({ text, lang }) {
         return lang === 'mermaid'
           ? `<div class="scroll"><pre class="mermaid">${escape(text)}</pre></div>\n`
@@ -72,6 +76,7 @@ rmSync(dist, { recursive: true, force: true })
 mkdirSync(dist)
 pages.forEach(render)
 for (const f of ['index.html', 'style.css']) cpSync(join(here, f), join(dist, f))
+cpSync(join(docs, 'design/screens/images'), join(dist, 'design/screens/images'), { recursive: true })
 cpSync(join(here, 'node_modules/mermaid/dist/mermaid.min.js'), join(dist, 'mermaid.min.js'))
 
 const broken = links.filter(({ target, hash }) =>
