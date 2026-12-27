@@ -358,7 +358,7 @@ _LOW = {"base_period_sales_amount": 0, "specified_period_sales_amount": 0}
         # 売上が分からなければ、免税とは言えない
         ({}, None, None, None),
         (
-            {"base_period_sales_amount": 10000000, "specified_period_sales_amount": 0},
+            {"base_period_sales_amount": 10_000_000, "specified_period_sales_amount": 0},
             "EXEMPT",
             None,
             None,
@@ -391,7 +391,7 @@ _LOW = {"base_period_sales_amount": 0, "specified_period_sales_amount": 0}
         ),
         # 5,000 万円を超える年は、届出があっても本則課税になる
         (
-            {"base_period_sales_amount": 50000001, "has_simplified_notice": True},
+            {"base_period_sales_amount": 50_000_001, "has_simplified_notice": True},
             "STANDARD",
             "2026-01-01",
             None,
