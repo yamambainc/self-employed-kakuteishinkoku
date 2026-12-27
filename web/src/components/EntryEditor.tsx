@@ -277,9 +277,6 @@ function LineEditor({
           empty={emptyTax}
           onChange={(value) => onChange({ tax: value, invoice: '', taxAmount: '', category: '' })}
         />
-        {mustChoose && !line.tax && account.tax_note && (
-          <span className="sub sm">{account.tax_note}</span>
-        )}
         <PartnerSelect
           label={`${name}の取引先`}
           value={line.partner}
@@ -368,6 +365,9 @@ function LineEditor({
               </label>
             )}
           </>
+        )}
+        {mustChoose && !line.tax && account.tax_note && (
+          <span className="sub sm wide">{account.tax_note}</span>
         )}
         {error && (
           <span className="err" role="alert">

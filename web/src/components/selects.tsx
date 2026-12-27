@@ -33,7 +33,9 @@ export function AccountSelect({
     (a) => (a.is_active || a.code === value) && (!categories || categories.includes(a.category)),
   )
   // 種類を絞った一覧は短いので、分けない
-  const common = categories ? [] : shown.filter((a) => a.is_common)
+  const common = categories
+    ? []
+    : CATEGORIES.flatMap(([c]) => shown.filter((a) => a.is_common && a.category === c))
   const option = (a: Schemas['Account']) => (
     <option key={a.code} value={a.code}>
       {a.example ? `${a.name}：${a.example}` : a.name}
