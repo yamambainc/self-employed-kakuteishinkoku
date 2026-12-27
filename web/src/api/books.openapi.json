@@ -11872,11 +11872,25 @@
             "title": "Kind"
           },
           "partner_id": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Partner Id"
           },
           "partner_name": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Partner Name"
           },
           "account_code": {
@@ -11886,6 +11900,10 @@
           "account_name": {
             "type": "string",
             "title": "Account Name"
+          },
+          "gross_amount": {
+            "type": "integer",
+            "title": "Gross Amount"
           },
           "amount": {
             "type": "integer",
@@ -11900,6 +11918,7 @@
           "partner_name",
           "account_code",
           "account_name",
+          "gross_amount",
           "amount"
         ],
         "title": "DetailSuggestion",

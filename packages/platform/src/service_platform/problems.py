@@ -9,7 +9,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -93,6 +93,50 @@ def _response(problem: Problem) -> JSONResponse:
     )
 
 
+_HINTS: dict[str, str] = {}
+
+
+def text_pattern(regex: str, hint: str) -> Any:
+    """形の決まった文字列。合わないときは、hint を誤りの文にする。"""
+    _HINTS[regex] = hint
+    return Field(pattern=regex)
+
+
+# pydantic の誤りの種類ごとの文。{} には制約の値が入る
+_MESSAGES = {
+    "missing": "必須です",
+    "string_too_long": "{max_length} 文字までにしてください",
+    "greater_than": "{gt:,} より大きくしてください",
+    "greater_than_equal": "{ge:,} 以上にしてください",
+    "less_than": "{lt:,} より小さくしてください",
+    "less_than_equal": "{le:,} 以下にしてください",
+    "too_short": "{min_length} 件以上にしてください",
+    "too_long": "{max_length} 件までにしてください",
+    "extra_forbidden": "使えない項目です",
+    "literal_error": "選択肢から選んでください",
+    "json_invalid": "JSON の形式が正しくありません",
+}
+_KINDS = (
+    ("int_", "整数で入力してください"),
+    ("date_", "正しい日付を入力してください"),
+    ("bool_", "はいか、いいえで答えてください"),
+)
+
+
+def _message(error: Mapping[str, Any]) -> str:
+    kind, limits = str(error["type"]), error.get("ctx") or {}
+    if kind == "value_error":
+        return str(error["msg"]).removeprefix("Value error, ")
+    if kind == "string_pattern_mismatch":
+        return _HINTS.get(limits["pattern"], "形式が正しくありません")
+    if kind == "string_too_short":
+        shortest = limits["min_length"]
+        return "必須です" if shortest == 1 else f"{shortest} 文字以上にしてください"
+    if kind in _MESSAGES:
+        return _MESSAGES[kind].format(**limits)
+    return next((m for start, m in _KINDS if kind.startswith(start)), "形式が正しくありません")
+
+
 # 入力の値はログにも応答にも出さず、位置と理由だけを返す
 def _pointer(loc: Sequence[int | str]) -> str:
     parts = loc[1:] if loc and loc[0] == "body" else loc
@@ -106,10 +150,7 @@ def install_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     def handle_validation(_request: Request, error: RequestValidationError) -> JSONResponse:
-        items = [
-            (_pointer(e["loc"]), str(e["msg"]).removeprefix("Value error, "))
-            for e in error.errors()
-        ]
+        items = [(_pointer(e["loc"]), _message(e)) for e in error.errors()]
         return _response(
             Problem(
                 HTTPStatus.BAD_REQUEST, "invalid_request", "入力の形式が正しくありません", items

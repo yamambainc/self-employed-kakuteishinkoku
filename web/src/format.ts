@@ -64,6 +64,14 @@ export function monthEnd(month: string): string {
   return new Date(Date.UTC(year, no, 0)).toISOString().slice(0, 10)
 }
 
+/** 次の月の同じ日。月の終わりの日と、次の月に無い日は、月の終わりの日にする。 */
+export function nextMonth(day: string): string {
+  const month = addDays(monthEnd(day.slice(0, 7)), 1).slice(0, 7)
+  const end = monthEnd(month)
+  const isEnd = day === monthEnd(day.slice(0, 7))
+  return isEnd || day.slice(8) > end.slice(8) ? end : `${month}-${day.slice(8)}`
+}
+
 export function addDays(day: string, days: number): string {
   const date = new Date(`${day}T00:00:00Z`)
   date.setUTCDate(date.getUTCDate() + days)

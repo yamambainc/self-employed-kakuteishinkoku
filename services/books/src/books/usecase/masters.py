@@ -3,14 +3,14 @@
 from collections import defaultdict
 from datetime import date
 from itertools import pairwise
-from typing import Any, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from closing_contract import REPORT_LINES, Category
 from pydantic import Field, model_validator
 from service_platform.api import Input, Output
 from service_platform.columns import OPEN_END
 from service_platform.ids import new_id
-from service_platform.problems import conflict, not_found, unprocessable
+from service_platform.problems import conflict, not_found, text_pattern, unprocessable
 from sqlalchemy import Row, func, select
 
 from books.domain.chart import ACCOUNTS, HINTS, TAX_CATEGORIES
@@ -18,7 +18,7 @@ from books.domain.names import normalize
 from books.domain.statement import Direction, KindCode
 from books.store import schema
 from books.usecase.context import Context
-from books.usecase.values import MAX_AMOUNT
+from books.usecase.values import MAX_AMOUNT, CorporateNumber, RegistrationNo
 
 
 def load_initial_chart(ctx: Context) -> None:
@@ -65,7 +65,13 @@ class AccountList(Output):
 
 
 class AccountInput(Input):
-    code: str = Field(pattern=r"^[a-z][a-z0-9_]{0,39}$")
+    code: Annotated[
+        str,
+        text_pattern(
+            r"^[a-z][a-z0-9_]{0,39}$",
+            "英小文字で始め、英小文字、数字、下線で入力してください",
+        ),
+    ]
     name: str = Field(min_length=1, max_length=40)
     report_line: str
     default_tax_category: str | None = None
@@ -243,7 +249,7 @@ def check_account_code(ctx: Context, code: str, pointer: str) -> Row[Any]:
 
 
 class InvoiceRegistration(Input):
-    registration_no: str = Field(pattern=r"^T[0-9]{13}$")
+    registration_no: RegistrationNo
     valid_from: date = Field(strict=False)
     valid_to: date = Field(default=date.fromisoformat(OPEN_END), strict=False)
 
@@ -258,7 +264,7 @@ class PartnerFields(Input):
     name: str = Field(min_length=1, max_length=100)
     name_kana: str | None = Field(default=None, max_length=100)
     address: str | None = Field(default=None, max_length=200)
-    corporate_number: str | None = Field(default=None, pattern=r"^[0-9]{13}$")
+    corporate_number: CorporateNumber | None = None
     default_account_code: str | None = None
     # 明細に現れる名前
     aliases: list[str] = Field(default=[], max_length=50)
@@ -275,7 +281,7 @@ class PartnerPatch(Input):
     name: str | None = Field(default=None, min_length=1, max_length=100)
     name_kana: str | None = Field(default=None, max_length=100)
     address: str | None = Field(default=None, max_length=200)
-    corporate_number: str | None = Field(default=None, pattern=r"^[0-9]{13}$")
+    corporate_number: CorporateNumber | None = None
     default_account_code: str | None = None
     aliases: list[str] | None = Field(default=None, max_length=50)
     invoice_registrations: list[InvoiceRegistration] | None = Field(default=None, max_length=20)

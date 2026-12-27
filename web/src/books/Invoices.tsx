@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useLocation, useSearchParams } from 'react-router'
 
 import { api, toApiError, unwrap, type Schemas } from '../api/client'
 import { useCommand, useInvoice, useInvoices, useReceipts, useWithholdings } from '../api/hooks'
@@ -8,7 +8,7 @@ import { PartnerCreator } from '../components/PartnerCreator'
 import { ReasonDialog } from '../components/Reason'
 import { AccountSelect, PartnerSelect, TaxCategorySelect } from '../components/selects'
 import { ErrorNote, Loading, Tabs } from '../components/ui'
-import { dayInYear, parseYen, readable, yen } from '../format'
+import { dayInYear, nextMonth, parseYen, readable, yen } from '../format'
 import { useYear } from '../year'
 import { LedgerFiles } from './Reports'
 
@@ -25,7 +25,10 @@ export function InvoicesPage() {
   const [params, setParams] = useSearchParams()
   const [partner, setPartner] = useState('')
   const [day, setDay] = useState(dayInYear(year.year))
-  const [adding, setAdding] = useState(false)
+  // 新しい請求か、写す元の請求
+  const [adding, setAdding] = useState<Invoice | 'new' | null>(null)
+  // 消し込んだ後に移ってきたときの案内
+  const message = (useLocation().state as { message?: string } | null)?.message
   const tab = TABS.find(([key]) => key === params.get('tab'))?.[0] ?? 'open'
   const id = params.get('id')
   const { data, error } = useInvoices({
@@ -41,9 +44,10 @@ export function InvoicesPage() {
       <>
         <h1>請求を登録</h1>
         <InvoiceForm
-          onCancel={() => setAdding(false)}
+          {...(adding !== 'new' && { copied: adding })}
+          onCancel={() => setAdding(null)}
           onDone={(made) => {
-            setAdding(false)
+            setAdding(null)
             select(made.id)
           }}
         />
@@ -56,10 +60,15 @@ export function InvoicesPage() {
         <h1>売掛金</h1>
         <span className="grow" />
         <LedgerFiles name="receivable-ledger" />
-        <button type="button" className="btn pri" onClick={() => setAdding(true)}>
+        <button type="button" className="btn pri" onClick={() => setAdding('new')}>
           請求を登録
         </button>
       </div>
+      {message && (
+        <div className="note in2" role="status">
+          {message}
+        </div>
+      )}
       <Tabs value={tab} items={TABS} onChange={(next) => setParams({ tab: next })} />
       {tab === 'withholding' ? (
         <WithholdingTab />
@@ -81,7 +90,11 @@ export function InvoicesPage() {
           </div>
           <ErrorNote error={error} />
           {!data && !error && <Loading />}
-          {data?.items.length === 0 && <p className="sub">請求はありません。</p>}
+          {data?.items.length === 0 && (
+            <p className="sub">
+              {tab === 'open' ? '残高のある請求はありません。' : '請求はありません。'}
+            </p>
+          )}
           {data && data.items.length > 0 && (
             <InvoiceTable data={data} selected={id} onSelect={select} />
           )}
@@ -97,7 +110,7 @@ export function InvoicesPage() {
               </Link>
             </div>
           )}
-          {id && <InvoiceDetail key={id} id={id} onClose={() => select(null)} />}
+          {id && <InvoiceDetail key={id} id={id} onClose={() => select(null)} onCopy={setAdding} />}
           <Receipts />
         </>
       )}
@@ -201,7 +214,15 @@ function Receipts() {
   )
 }
 
-function InvoiceDetail({ id, onClose }: { id: string; onClose: () => void }) {
+function InvoiceDetail({
+  id,
+  onClose,
+  onCopy,
+}: {
+  id: string
+  onClose: () => void
+  onCopy: (invoice: Invoice) => void
+}) {
   const { data: v, error } = useInvoice(id)
   // 'edit'、'void' か、取り消す消込の ID
   const [mode, setMode] = useState<string | null>(null)
@@ -296,6 +317,11 @@ function InvoiceDetail({ id, onClose }: { id: string; onClose: () => void }) {
           <button type="button" className="btn" onClick={() => setMode('edit')}>
             変更する
           </button>
+          {!v.is_opening && (
+            <button type="button" className="btn" onClick={() => onCopy(v)}>
+              翌月の請求に写す
+            </button>
+          )}
         </div>
       )}
       {mode === 'void' && <VoidInvoiceDialog invoice={v} onClose={() => setMode(null)} />}
@@ -364,25 +390,31 @@ const salesLine = (values: Partial<SalesDraft> = {}): SalesDraft => ({
 
 function InvoiceForm({
   invoice,
+  copied,
   onDone,
   onCancel,
 }: {
   invoice?: Invoice
+  /** 写す元の請求。番号と摘要は写さない。 */
+  copied?: Invoice
   onDone: (invoice: Invoice) => void
   onCancel: () => void
 }) {
   const { year } = useYear()
-  const [partner, setPartner] = useState(invoice?.partner_id ?? '')
+  const source = invoice ?? copied
+  const [partner, setPartner] = useState(source?.partner_id ?? '')
   const [adding, setAdding] = useState(false)
   const [no, setNo] = useState(invoice?.invoice_no ?? '')
-  const [day, setDay] = useState(invoice?.accrual_date ?? '')
+  const [day, setDay] = useState(
+    copied ? nextMonth(copied.accrual_date) : (invoice?.accrual_date ?? ''),
+  )
   const [withholding, setWithholding] = useState(
-    invoice?.withholding_amount ? yen(invoice.withholding_amount) : '',
+    source?.withholding_amount ? yen(source.withholding_amount) : '',
   )
   const [description, setDescription] = useState(invoice?.description ?? '')
   const [lines, setLines] = useState<SalesDraft[]>(
-    invoice && !invoice.is_opening
-      ? invoice.sales_lines.map((x) =>
+    source && !source.is_opening
+      ? source.sales_lines.map((x) =>
           salesLine({
             account: x.account_code,
             tax: x.tax_category_code ?? '',

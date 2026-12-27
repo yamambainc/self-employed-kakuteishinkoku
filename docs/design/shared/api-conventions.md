@@ -44,7 +44,7 @@
 
 | 状態コード | 意味 | `code` の例 |
 |---|---|---|
-| 400 | 形式の誤り | `invalid_request` |
+| 400 | 形式の誤り。`detail` は、直し方が分かる日本語の文とする | `invalid_request` |
 | 404 | 対象が無い | `not_found` |
 | 409 | 今の状態と合わない | `year_closed`、`already_posted`、`possible_duplicate`、`idempotency_conflict` |
 | 422 | 業務の決まりに合わない | `unbalanced_entry`、`tax_rule_missing`、`unsupported_format` |

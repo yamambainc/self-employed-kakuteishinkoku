@@ -2347,13 +2347,15 @@ export interface components {
              */
             kind: "WAGE" | "RENT" | "INTEREST" | "PROFESSIONAL_FEE" | "BAD_DEBT_ALLOWANCE";
             /** Partner Id */
-            partner_id: string;
+            partner_id: string | null;
             /** Partner Name */
-            partner_name: string;
+            partner_name: string | null;
             /** Account Code */
             account_code: string;
             /** Account Name */
             account_name: string;
+            /** Gross Amount */
+            gross_amount: number;
             /** Amount */
             amount: number;
         };

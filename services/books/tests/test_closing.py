@@ -494,7 +494,30 @@ def test_rent_suggestion_reflects_the_yearly_apportionment(ready: Api) -> None:
     ]
     body = {"entry_date": "2026-12-31", "kind": "ADJUSTMENT", "lines": lines}
     ready.post("/journal-entries", body)
-    assert [x["amount"] for x in ready.get(path)["suggestions"]] == [240000]
+    [found] = ready.get(path)["suggestions"]
+    assert (found["gross_amount"], found["amount"]) == (600000, 240000)
+
+
+def test_rent_without_a_partner_is_suggested(ready: Api) -> None:
+    path = f"{YEAR}/statement-details"
+    before = ready.get(path)["suggestions"]
+    rent = {"account_code": "rent", "tax_category_code": "purchase_exempt", "amount": 50000}
+    lines = [
+        {"side": "DEBIT", **rent},
+        {"side": "CREDIT", "account_code": "ordinary_deposit", "amount": 50000},
+    ]
+    ready.post("/journal-entries", {"entry_date": "2026-06-30", "lines": lines})
+    [found] = [x for x in ready.get(path)["suggestions"] if x not in before]
+    assert (found["partner_id"], found["gross_amount"], found["amount"]) == (None, 50000, 50000)
+    partner = ready.post("/partners", {"name": "架空ビル"})["id"]
+    detail = {
+        "kind": "RENT",
+        "partner_id": partner,
+        "property": "事務所",
+        "rent_amount": 50000,
+        "expense_amount": 50000,
+    }
+    assert ready.post(path, detail)["suggestions"] == before
 
 
 def test_reversing_too_much_allowance_is_blocked(ready: Api) -> None:

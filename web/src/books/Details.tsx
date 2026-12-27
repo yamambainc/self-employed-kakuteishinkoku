@@ -188,10 +188,12 @@ export function DetailsTab() {
               <p className="sub sm">一括評価の限度額 {yen(data.allowance_limit_amount)} 円</p>
             )}
             {suggestions.map((s) => (
-              <div key={s.partner_id + s.account_code} className="pick">
-                <b>{s.partner_name}</b>
+              <div key={`${s.partner_id ?? ''}${s.account_code}`} className="pick">
+                <b>{s.partner_name ?? '取引先の無い仕訳'}</b>
                 <span className="sub sm">
-                  {s.account_name}の仕訳の合計 {yen(s.amount)} 円
+                  {s.account_name}の仕訳の合計 {yen(s.gross_amount)} 円
+                  {s.gross_amount !== s.amount && `、必要経費は ${yen(s.amount)} 円`}
+                  {!s.partner_id && '。支払先を選んで入力します'}
                 </span>
                 <span className="grow" />
                 <button
@@ -202,8 +204,8 @@ export function DetailsTab() {
                     setEditing({
                       kind,
                       values: {
-                        partner_id: s.partner_id,
-                        [kind === 'RENT' ? 'rent_amount' : 'interest_amount']: yen(s.amount),
+                        partner_id: s.partner_id ?? '',
+                        [kind === 'RENT' ? 'rent_amount' : 'interest_amount']: yen(s.gross_amount),
                         expense_amount: yen(s.amount),
                       },
                     })

@@ -168,7 +168,10 @@ function Allocate({
     (input: Schemas['SettlementInput'], key) =>
       unwrap(api.POST('/api/books/v1/settlements', { params: { header: key }, body: input })),
     // 一覧を読み直すと、この取引は仕訳済みになり、画面が替わる
-    () => void navigate('/books/invoices'),
+    () =>
+      void navigate('/books/invoices', {
+        state: { message: '消し込みました。売上の入金として、仕訳を登録しました。' },
+      }),
   )
   const problem = preview.error ? toApiError(preview.error) : null
   const duplicates =

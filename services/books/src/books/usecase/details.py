@@ -10,7 +10,7 @@ from service_platform.api import Input, Output
 from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import conflict, not_found, unprocessable
-from sqlalchemy import Row, func, select
+from sqlalchemy import Row, case, func, select
 from taxrules import TaxYear, codes
 
 from books.store import schema
@@ -88,10 +88,13 @@ class DetailSuggestion(Output):
     """科目と取引先ごとの仕訳の合計から作った案。"""
 
     kind: Kind
-    partner_id: str
-    partner_name: str
+    # 取引先の無い仕訳では空
+    partner_id: str | None
+    partner_name: str | None
     account_code: str
     account_name: str
+    # 支払いの合計と、家事按分などを除いた額
+    gross_amount: int
     amount: int
 
 
@@ -362,6 +365,27 @@ def _by_partner(ctx: Context, year: int) -> dict[tuple[str, str], int]:
     }
 
 
+def _without_partner(ctx: Context, year: int) -> dict[str, tuple[int, int]]:
+    """科目ごとの、取引先の無い費用の合計と、そこから年末の家事按分を除いた額。"""
+    x, e = schema.posted_line, schema.journal_entry
+    is_share = func.coalesce(e.c.adjustment_type, "") == "APPORTIONMENT"
+    net = func.sum(x.c.signed_amount)
+    return {
+        r.account_code: (r.gross, r.net)
+        for r in ctx.connection.execute(
+            select(
+                x.c.account_code,
+                func.sum(case((is_share, 0), else_=x.c.signed_amount)).label("gross"),
+                net.label("net"),
+            )
+            .join(e, e.c.id == x.c.entry_id)
+            .where(x.c.year == year, x.c.partner_id.is_(None))
+            .group_by(x.c.account_code)
+            .having(net > 0)
+        )
+    }
+
+
 def _reductions(ctx: Context, year: int) -> dict[str, int]:
     """科目ごとの、取引先の無い減額。年末の家事按分など。"""
     x = schema.posted_line
@@ -389,11 +413,11 @@ def _suggestions(ctx: Context, year: int, items: list[Detail]) -> list[DetailSug
     spent = _by_partner(ctx, year)
     partners = Counter(code for code, _ in spent)
     reductions = _reductions(ctx, year)
+    kinds: dict[str, Kind] = {"RENT": "RENT", "INTEREST": "INTEREST"}
     found = []
     for (code, partner_id), total in sorted(spent.items(), key=lambda pair: (pair[0][0], -pair[1])):
         # 取引先が 2 つ以上あると、どの分の減額か決められない
         amount = total + (reductions.get(code, 0) if partners[code] == 1 else 0)
-        kinds: dict[str, Kind] = {"RENT": "RENT", "INTEREST": "INTEREST"}
         kind = kinds.get(accounts[code].report_line)
         if kind is None or amount <= 0 or (kind, partner_id) in known:
             continue
@@ -404,7 +428,27 @@ def _suggestions(ctx: Context, year: int, items: list[Detail]) -> list[DetailSug
                 partner_name=names[partner_id],
                 account_code=code,
                 account_name=accounts[code].name,
+                gross_amount=total,
                 amount=amount,
+            )
+        )
+    for code, (gross, net) in sorted(_without_partner(ctx, year).items()):
+        kind = kinds.get(accounts[code].report_line)
+        # 仕訳に取引先の無い支払先の内訳を入れたら、案を出さない
+        if kind is None or any(
+            x.detail.kind == kind and (code, getattr(x.detail, "partner_id", None)) not in spent
+            for x in items
+        ):
+            continue
+        found.append(
+            DetailSuggestion(
+                kind=kind,
+                partner_id=None,
+                partner_name=None,
+                account_code=code,
+                account_name=accounts[code].name,
+                gross_amount=gross,
+                amount=net,
             )
         )
     return found

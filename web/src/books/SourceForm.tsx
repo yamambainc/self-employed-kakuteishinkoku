@@ -81,7 +81,7 @@ export function SourceForm({
             onChange={(e) => setName(e.target.value)}
           />
         </span>
-        <span className="lb">明細の性質</span>
+        <span className="lb">明細の種類</span>
         <span className="row">
           <label className="plain">
             <input
@@ -106,14 +106,17 @@ export function SourceForm({
         </span>
         {nature === 'LEDGER' ? (
           <>
-            <span className="lb">残高を持つ科目</span>
+            <span className="lb">この口座の科目</span>
             <span>
               <AccountSelect
-                label="残高を持つ科目"
+                label="この口座の科目"
                 value={account}
                 categories={['ASSET', 'LIABILITY']}
                 onChange={setAccount}
               />
+              <span className="sub sm" style={{ display: 'block' }}>
+                帳簿で、この口座の残高を表す科目。預金なら普通預金、クレジットカードなら未払金
+              </span>
             </span>
             {isCard && (
               <>
