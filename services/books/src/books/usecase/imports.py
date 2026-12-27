@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from datetime import date
 from typing import Any, Literal
 
+from service_platform import paging
 from service_platform.api import Output
 from service_platform.clock import now_utc
 from service_platform.files import Received
@@ -26,7 +27,7 @@ from books.domain.coverage import (
 from books.domain.names import normalize_or_none
 from books.domain.statement import LineKey, Statement, StatementLine, line_keys
 from books.store import schema
-from books.usecase import documents, paging, sources, suggestions, transactions
+from books.usecase import documents, sources, suggestions, transactions
 from books.usecase.context import Context
 
 

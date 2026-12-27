@@ -43,8 +43,11 @@ class PlatformTables:
     document: Table
 
 
-def define_tables(metadata: MetaData, *, counterparty: str) -> PlatformTables:
-    """共通のテーブルを metadata に足す。counterparty は証憑の取引先が指す列。"""
+def define_tables(metadata: MetaData, *, counterparty: str | None = None) -> PlatformTables:
+    """共通のテーブルを metadata に足す。
+
+    counterparty は証憑の取引先が指す列。取引先のテーブルを持たないサービスでは省く。
+    """
     audit_log = Table(
         "audit_log",
         metadata,
@@ -84,7 +87,7 @@ def define_tables(metadata: MetaData, *, counterparty: str) -> PlatformTables:
         Column("byte_size", Integer, nullable=False),
         Column("transaction_date", Text),
         Column("amount", Integer),
-        Column("counterparty", Text, ForeignKey(counterparty)),
+        Column("counterparty", Text, *([ForeignKey(counterparty)] if counterparty else [])),
         Column("created_at", Text, nullable=False),
         Column("actor", Text, nullable=False),
         Column("voided_at", Text),

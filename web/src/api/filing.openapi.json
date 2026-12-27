@@ -1,0 +1,5229 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "申告サービス",
+    "version": "1"
+  },
+  "paths": {
+    "/api/filing/v1/filing-years": {
+      "get": {
+        "tags": [
+          "年分"
+        ],
+        "summary": "年分の一覧",
+        "operationId": "listFilingYears",
+        "parameters": [
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilingYearList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "年分"
+        ],
+        "summary": "年分の作成",
+        "operationId": "createFilingYear",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/YearInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilingYear"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/filing-years/{year}": {
+      "get": {
+        "tags": [
+          "年分"
+        ],
+        "summary": "年分の取得",
+        "operationId": "getFilingYear",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilingYear"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/filing-years/{year}/settings": {
+      "get": {
+        "tags": [
+          "年分"
+        ],
+        "summary": "設定の取得",
+        "operationId": "getFilingYearSettings",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YearSettings"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "年分"
+        ],
+        "summary": "設定の変更",
+        "operationId": "putFilingYearSettings",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/YearSettings"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilingYear"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/filing-years/{year}/confirmations": {
+      "get": {
+        "tags": [
+          "年分"
+        ],
+        "summary": "利用者が答える確認の一覧",
+        "operationId": "listFilingConfirmations",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmationList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "年分"
+        ],
+        "summary": "確認の登録",
+        "operationId": "answerFilingConfirmation",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmationInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmationList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/filing-years/{year}/closing-status": {
+      "get": {
+        "tags": [
+          "決算の取込"
+        ],
+        "summary": "取り込んだ決算と、決算サービスとの照合",
+        "operationId": "getClosingStatus",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosingStatus"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/filing-years/{year}/closing-imports": {
+      "post": {
+        "tags": [
+          "決算の取込"
+        ],
+        "summary": "決算の取込",
+        "operationId": "importClosing",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "dry_run",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "検査と結果だけを返し、何も保存しない",
+              "default": false,
+              "title": "Dry Run"
+            },
+            "description": "検査と結果だけを返し、何も保存しない"
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/filing-years/{year}/filing-inputs": {
+      "get": {
+        "tags": [
+          "申告情報と計算"
+        ],
+        "summary": "申告情報の一覧",
+        "operationId": "listFilingInputs",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InputList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "申告情報と計算"
+        ],
+        "summary": "申告情報の登録",
+        "operationId": "createFilingInput",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/TaxpayerInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BusinessInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/OtherIncomeInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DeductionInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FamilyInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PrepaymentInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/UnpaidWithholdingInput"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "type",
+                  "mapping": {
+                    "TAXPAYER": "#/components/schemas/TaxpayerInput",
+                    "BUSINESS": "#/components/schemas/BusinessInput",
+                    "OTHER_INCOME": "#/components/schemas/OtherIncomeInput",
+                    "DEDUCTION": "#/components/schemas/DeductionInput",
+                    "FAMILY": "#/components/schemas/FamilyInput",
+                    "PREPAYMENT": "#/components/schemas/PrepaymentInput",
+                    "UNPAID_WITHHOLDING": "#/components/schemas/UnpaidWithholdingInput"
+                  }
+                },
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InputList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/filing-years/{year}/filing-inputs/{input_id}": {
+      "put": {
+        "tags": [
+          "申告情報と計算"
+        ],
+        "summary": "申告情報の変更",
+        "operationId": "replaceFilingInput",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "input_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Input Id"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/TaxpayerInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BusinessInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/OtherIncomeInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DeductionInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FamilyInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PrepaymentInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/UnpaidWithholdingInput"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "type",
+                  "mapping": {
+                    "TAXPAYER": "#/components/schemas/TaxpayerInput",
+                    "BUSINESS": "#/components/schemas/BusinessInput",
+                    "OTHER_INCOME": "#/components/schemas/OtherIncomeInput",
+                    "DEDUCTION": "#/components/schemas/DeductionInput",
+                    "FAMILY": "#/components/schemas/FamilyInput",
+                    "PREPAYMENT": "#/components/schemas/PrepaymentInput",
+                    "UNPAID_WITHHOLDING": "#/components/schemas/UnpaidWithholdingInput"
+                  }
+                },
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InputList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "申告情報と計算"
+        ],
+        "summary": "申告情報の取り消し",
+        "operationId": "deleteFilingInput",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "input_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Input Id"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InputList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/loss-carryovers": {
+      "get": {
+        "tags": [
+          "申告情報と計算"
+        ],
+        "summary": "繰越損失の一覧",
+        "operationId": "listLossCarryovers",
+        "parameters": [
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LossList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "申告情報と計算"
+        ],
+        "summary": "前年までの損失の登録",
+        "operationId": "createLossCarryover",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LossInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LossList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/loss-carryovers/{loss_id}": {
+      "delete": {
+        "tags": [
+          "申告情報と計算"
+        ],
+        "summary": "繰越損失の取り消し",
+        "operationId": "voidLossCarryover",
+        "parameters": [
+          {
+            "name": "loss_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Loss Id"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LossList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/filing-years/{year}/calculation": {
+      "get": {
+        "tags": [
+          "申告情報と計算"
+        ],
+        "summary": "税額と根拠",
+        "operationId": "getCalculation",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calculation"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/documents": {
+      "post": {
+        "tags": [
+          "証憑"
+        ],
+        "summary": "証憑の登録。申告情報か繰越損失を指定すると、結び付けも行う",
+        "operationId": "createDocument",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_createDocument"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "証憑"
+        ],
+        "summary": "証憑の一覧",
+        "operationId": "listDocuments",
+        "parameters": [
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/documents/{document_id}/content": {
+      "get": {
+        "tags": [
+          "証憑"
+        ],
+        "summary": "ファイルの取得",
+        "operationId": "getDocumentContent",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/documents/{document_id}/links": {
+      "post": {
+        "tags": [
+          "証憑"
+        ],
+        "summary": "申告情報か繰越損失への結び付け",
+        "operationId": "linkDocument",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/documents/{document_id}/links/{link_id}": {
+      "delete": {
+        "tags": [
+          "証憑"
+        ],
+        "summary": "結び付けの取り消し",
+        "operationId": "unlinkDocument",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "link_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Link Id"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/documents/{document_id}/void": {
+      "post": {
+        "tags": [
+          "証憑"
+        ],
+        "summary": "証憑を無効にする",
+        "operationId": "voidDocument",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/filing-years/{year}/finalization-check": {
+      "get": {
+        "tags": [
+          "確定と書類"
+        ],
+        "summary": "確定の前の検査",
+        "operationId": "checkFinalization",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinalizationCheck"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/filing-years/{year}/finalize": {
+      "post": {
+        "tags": [
+          "確定と書類"
+        ],
+        "summary": "申告の確定",
+        "operationId": "finalizeFiling",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinalizeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinalizeResult"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/filing-years/{year}/unfinalize": {
+      "post": {
+        "tags": [
+          "確定と書類"
+        ],
+        "summary": "確定の解除",
+        "operationId": "unfinalizeFiling",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnfinalizeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinalizeResult"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/filing-years/{year}/reports": {
+      "get": {
+        "tags": [
+          "確定と書類"
+        ],
+        "summary": "書類の一覧と状態",
+        "operationId": "listReports",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "確定と書類"
+        ],
+        "summary": "確定した書類の保存のやり直し",
+        "operationId": "saveReports",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/filing-years/{year}/reports/{report}.pdf": {
+      "get": {
+        "tags": [
+          "確定と書類"
+        ],
+        "summary": "申告の控え",
+        "operationId": "getReportPdf",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "blue-return",
+                "income-expense-statement",
+                "income-tax-return"
+              ],
+              "type": "string",
+              "title": "Report"
+            }
+          },
+          {
+            "name": "acknowledged_closing_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "NOT_IMPORTED",
+                    "UP_TO_DATE",
+                    "UP_TO_DATE_SAME_CONTENT",
+                    "NEWER_AVAILABLE",
+                    "WITHDRAWN",
+                    "NOT_FOUND",
+                    "TRIAL_CURRENT",
+                    "TRIAL_OUTDATED",
+                    "FINAL_AVAILABLE",
+                    "UNKNOWN"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "確認した、決算サービスとの照合の結果",
+              "title": "Acknowledged Closing Status"
+            },
+            "description": "確認した、決算サービスとの照合の結果"
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/pdf": {}
+            },
+            "headers": {
+              "X-Closing-Status": {
+                "description": "決算サービスとの照合の結果",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/filing-years/{year}/transcription/{report}": {
+      "get": {
+        "tags": [
+          "確定と書類"
+        ],
+        "summary": "転記の一覧",
+        "operationId": "getTranscription",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9999,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "blue-return",
+                "income-expense-statement",
+                "income-tax-return"
+              ],
+              "type": "string",
+              "title": "Report"
+            }
+          },
+          {
+            "name": "acknowledged_closing_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "NOT_IMPORTED",
+                    "UP_TO_DATE",
+                    "UP_TO_DATE_SAME_CONTENT",
+                    "NEWER_AVAILABLE",
+                    "WITHDRAWN",
+                    "NOT_FOUND",
+                    "TRIAL_CURRENT",
+                    "TRIAL_OUTDATED",
+                    "FINAL_AVAILABLE",
+                    "UNKNOWN"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "確認した、決算サービスとの照合の結果",
+              "title": "Acknowledged Closing Status"
+            },
+            "description": "確認した、決算サービスとの照合の結果"
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Transcription"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/health": {
+      "get": {
+        "tags": [
+          "システム"
+        ],
+        "summary": "起動の確認",
+        "operationId": "getHealth",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/filing/v1/backups": {
+      "get": {
+        "tags": [
+          "システム"
+        ],
+        "summary": "バックアップの一覧",
+        "operationId": "listBackups",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "システム"
+        ],
+        "summary": "バックアップの取得",
+        "operationId": "createBackup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupResult"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Available": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "FINAL",
+              "TRIAL"
+            ],
+            "title": "Kind"
+          },
+          "snapshot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Id"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "snapshot_id",
+          "revision",
+          "created_at"
+        ],
+        "title": "Available"
+      },
+      "Backup": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "has_objects": {
+            "type": "boolean",
+            "title": "Has Objects"
+          },
+          "byte_size": {
+            "type": "integer",
+            "title": "Byte Size"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "created_at",
+          "has_objects",
+          "byte_size"
+        ],
+        "title": "Backup"
+      },
+      "BackupInput": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{8}-[0-9]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "BackupInput"
+      },
+      "BackupList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Backup"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "BackupList"
+      },
+      "BackupResult": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "has_objects": {
+            "type": "boolean",
+            "title": "Has Objects"
+          },
+          "byte_size": {
+            "type": "integer",
+            "title": "Byte Size"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/IntegrityProblem"
+            },
+            "type": "array",
+            "title": "Problems"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "created_at",
+          "has_objects",
+          "byte_size",
+          "problems"
+        ],
+        "title": "BackupResult"
+      },
+      "Body_createDocument": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "received_as": {
+            "type": "string",
+            "enum": [
+              "ELECTRONIC",
+              "PAPER_COPY"
+            ],
+            "title": "Received As"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "CERTIFICATE",
+              "OTHER"
+            ],
+            "title": "Kind",
+            "default": "CERTIFICATE"
+          },
+          "filing_input_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filing Input Id"
+          },
+          "loss_carryover_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loss Carryover Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file",
+          "received_as"
+        ],
+        "title": "Body_createDocument"
+      },
+      "BusinessInput": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "BUSINESS",
+            "title": "Type",
+            "default": "BUSINESS"
+          },
+          "trade_name": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Trade Name",
+            "default": ""
+          },
+          "trade_name_kana": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Trade Name Kana",
+            "default": ""
+          },
+          "business_type": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Business Type",
+            "default": ""
+          },
+          "office_address": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Office Address"
+          },
+          "office_phone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^0[0-9]{1,4}-[0-9]{1,4}-[0-9]{3,4}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Office Phone"
+          },
+          "association": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Association",
+            "default": ""
+          },
+          "accountant_name": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Accountant Name",
+            "default": ""
+          },
+          "special_circumstances": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Special Circumstances",
+            "default": ""
+          },
+          "revenue_two_years_ago_amount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Two Years Ago Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "BusinessInput"
+      },
+      "Calculation": {
+        "properties": {
+          "closing": {
+            "$ref": "#/components/schemas/ImportedClosing"
+          },
+          "input_hash": {
+            "type": "string",
+            "title": "Input Hash"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/CalculationRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "balance_amount": {
+            "type": "integer",
+            "title": "Balance Amount"
+          },
+          "blue_deduction_conditions": {
+            "items": {
+              "$ref": "#/components/schemas/Premise"
+            },
+            "type": "array",
+            "title": "Blue Deduction Conditions"
+          },
+          "losses_carried_forward": {
+            "items": {
+              "$ref": "#/components/schemas/LossLeft"
+            },
+            "type": "array",
+            "title": "Losses Carried Forward"
+          },
+          "filing_blocked": {
+            "items": {
+              "$ref": "#/components/schemas/FilingNotice"
+            },
+            "type": "array",
+            "title": "Filing Blocked"
+          },
+          "confirmations": {
+            "items": {
+              "$ref": "#/components/schemas/FilingNotice"
+            },
+            "type": "array",
+            "title": "Confirmations"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "closing",
+          "input_hash",
+          "rows",
+          "balance_amount",
+          "blue_deduction_conditions",
+          "losses_carried_forward",
+          "filing_blocked",
+          "confirmations"
+        ],
+        "title": "Calculation"
+      },
+      "CalculationRow": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "amount": {
+            "type": "integer",
+            "title": "Amount"
+          },
+          "is_total": {
+            "type": "boolean",
+            "title": "Is Total"
+          },
+          "is_detail": {
+            "type": "boolean",
+            "title": "Is Detail"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/CalculationStep"
+            },
+            "type": "array",
+            "title": "Steps"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "amount",
+          "is_total",
+          "is_detail",
+          "steps"
+        ],
+        "title": "CalculationRow"
+      },
+      "CalculationStep": {
+        "properties": {
+          "formula": {
+            "type": "string",
+            "title": "Formula"
+          },
+          "inputs": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Inputs"
+          },
+          "result": {
+            "type": "integer",
+            "title": "Result"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/RuleSource"
+            },
+            "type": "array",
+            "title": "Rules"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "formula",
+          "inputs",
+          "result",
+          "rules"
+        ],
+        "title": "CalculationStep"
+      },
+      "CheckItem": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OK",
+              "BLOCKER",
+              "NOTICE"
+            ],
+            "title": "Status"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "status",
+          "count",
+          "message",
+          "link"
+        ],
+        "title": "CheckItem",
+        "description": "1 つの条件。BLOCKER があると締められない。NOTICE は、示すだけで締めを妨げない。"
+      },
+      "ClosingFigures": {
+        "properties": {
+          "revenue_amount": {
+            "type": "integer",
+            "title": "Revenue Amount"
+          },
+          "expense_amount": {
+            "type": "integer",
+            "title": "Expense Amount"
+          },
+          "income_before_deductions_amount": {
+            "type": "integer",
+            "title": "Income Before Deductions Amount"
+          },
+          "withheld_amount": {
+            "type": "integer",
+            "title": "Withheld Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "revenue_amount",
+          "expense_amount",
+          "income_before_deductions_amount",
+          "withheld_amount"
+        ],
+        "title": "ClosingFigures",
+        "description": "取り込む前に比べる金額。"
+      },
+      "ClosingStatus": {
+        "properties": {
+          "imported": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImportedClosing"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "NOT_IMPORTED",
+              "UP_TO_DATE",
+              "UP_TO_DATE_SAME_CONTENT",
+              "NEWER_AVAILABLE",
+              "WITHDRAWN",
+              "NOT_FOUND",
+              "TRIAL_CURRENT",
+              "TRIAL_OUTDATED",
+              "FINAL_AVAILABLE",
+              "UNKNOWN"
+            ],
+            "title": "Status"
+          },
+          "available": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Available"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "imported",
+          "status",
+          "available"
+        ],
+        "title": "ClosingStatus"
+      },
+      "ClosingWithholding": {
+        "properties": {
+          "partner_ref": {
+            "type": "string",
+            "title": "Partner Ref"
+          },
+          "partner_name": {
+            "type": "string",
+            "title": "Partner Name"
+          },
+          "revenue_amount": {
+            "type": "integer",
+            "title": "Revenue Amount"
+          },
+          "withheld_amount": {
+            "type": "integer",
+            "title": "Withheld Amount"
+          },
+          "unpaid_amount": {
+            "type": "integer",
+            "title": "Unpaid Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "partner_ref",
+          "partner_name",
+          "revenue_amount",
+          "withheld_amount",
+          "unpaid_amount"
+        ],
+        "title": "ClosingWithholding",
+        "description": "決算の、源泉徴収された支払者ごとの額。"
+      },
+      "Confirmation": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "COPIED_SETTINGS",
+              "UNSUPPORTED_INCOME",
+              "UNSUPPORTED_TAX_CREDIT",
+              "UNSUPPORTED_DEDUCTION",
+              "UNSUPPORTED_LOSS",
+              "ELECTRONIC_BOOKS_KEPT",
+              "ELECTRONIC_BOOKS_NOTICE",
+              "UNPAID_WITHHOLDING"
+            ],
+            "title": "Code"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "YES",
+                  "NO",
+                  "NONE",
+                  "EXISTS"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "is_blocking": {
+            "type": "boolean",
+            "title": "Is Blocking"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "question",
+          "answer",
+          "is_blocking"
+        ],
+        "title": "Confirmation"
+      },
+      "ConfirmationInput": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "COPIED_SETTINGS",
+              "UNSUPPORTED_INCOME",
+              "UNSUPPORTED_TAX_CREDIT",
+              "UNSUPPORTED_DEDUCTION",
+              "UNSUPPORTED_LOSS",
+              "ELECTRONIC_BOOKS_KEPT",
+              "ELECTRONIC_BOOKS_NOTICE",
+              "UNPAID_WITHHOLDING"
+            ],
+            "title": "Code"
+          },
+          "answer": {
+            "type": "string",
+            "enum": [
+              "YES",
+              "NO",
+              "NONE",
+              "EXISTS"
+            ],
+            "title": "Answer"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "answer"
+        ],
+        "title": "ConfirmationInput"
+      },
+      "ConfirmationList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Confirmation"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ConfirmationList"
+      },
+      "DeductionInput": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "DEDUCTION",
+            "title": "Type",
+            "default": "DEDUCTION"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "SOCIAL_INSURANCE",
+              "MUTUAL_AID",
+              "LIFE_NEW",
+              "LIFE_OLD",
+              "PENSION_NEW",
+              "PENSION_OLD",
+              "MEDICAL_CARE",
+              "EARTHQUAKE",
+              "OLD_LONG_TERM",
+              "DONATION",
+              "MEDICAL",
+              "CASUALTY",
+              "SINGLE_PARENT",
+              "WIDOW",
+              "WORKING_STUDENT",
+              "DISABLED"
+            ],
+            "title": "Kind"
+          },
+          "payee_name": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Payee Name",
+            "default": ""
+          },
+          "payee_address": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Payee Address",
+            "default": ""
+          },
+          "amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "minimum": 0.0,
+            "title": "Amount",
+            "default": 0
+          },
+          "year_end_adjusted_amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "minimum": 0.0,
+            "title": "Year End Adjusted Amount",
+            "default": 0
+          },
+          "reimbursed_amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "minimum": 0.0,
+            "title": "Reimbursed Amount",
+            "default": 0
+          },
+          "disaster_related_amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "minimum": 0.0,
+            "title": "Disaster Related Amount",
+            "default": 0
+          },
+          "is_self_medication": {
+            "type": "boolean",
+            "title": "Is Self Medication",
+            "default": false
+          },
+          "donation_recipient": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "HOMETOWN",
+                  "COMMUNITY_CHEST",
+                  "PREFECTURE",
+                  "CITY",
+                  "OTHER"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Donation Recipient"
+          },
+          "disability": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "GENERAL",
+                  "SPECIAL"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disability"
+          },
+          "is_requirement_confirmed": {
+            "type": "boolean",
+            "title": "Is Requirement Confirmed",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "DeductionInput"
+      },
+      "DisposalSuggestion": {
+        "properties": {
+          "input": {
+            "$ref": "#/components/schemas/OtherIncomeInput"
+          },
+          "changed_input_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed Input Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "input",
+          "changed_input_id"
+        ],
+        "title": "DisposalSuggestion",
+        "description": "決算の固定資産の売却から作る、譲渡所得の案。"
+      },
+      "Document": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "file_name": {
+            "type": "string",
+            "title": "File Name"
+          },
+          "can_preview": {
+            "type": "boolean",
+            "title": "Can Preview"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "CERTIFICATE",
+              "OTHER",
+              "GENERATED"
+            ],
+            "title": "Kind"
+          },
+          "received_as": {
+            "type": "string",
+            "enum": [
+              "ELECTRONIC",
+              "PAPER_COPY"
+            ],
+            "title": "Received As"
+          },
+          "media_type": {
+            "type": "string",
+            "title": "Media Type"
+          },
+          "byte_size": {
+            "type": "integer",
+            "title": "Byte Size"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "voided_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voided At"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentLink"
+            },
+            "type": "array",
+            "title": "Links"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "file_name",
+          "can_preview",
+          "kind",
+          "received_as",
+          "media_type",
+          "byte_size",
+          "created_at",
+          "voided_at",
+          "links"
+        ],
+        "title": "Document"
+      },
+      "DocumentLink": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "filing_input_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filing Input Id"
+          },
+          "loss_carryover_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loss Carryover Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "filing_input_id",
+          "loss_carryover_id"
+        ],
+        "title": "DocumentLink"
+      },
+      "DocumentList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Document"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "DocumentList"
+      },
+      "DocumentRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "file_name": {
+            "type": "string",
+            "title": "File Name"
+          },
+          "can_preview": {
+            "type": "boolean",
+            "title": "Can Preview"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "file_name",
+          "can_preview"
+        ],
+        "title": "DocumentRef"
+      },
+      "FamilyInput": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "FAMILY",
+            "title": "Type",
+            "default": "FAMILY"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "name_kana": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Name Kana",
+            "default": ""
+          },
+          "relation": {
+            "type": "string",
+            "enum": [
+              "SPOUSE",
+              "PARENT",
+              "OTHER"
+            ],
+            "title": "Relation"
+          },
+          "relation_name": {
+            "type": "string",
+            "maxLength": 10,
+            "title": "Relation Name",
+            "default": ""
+          },
+          "birth_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Birth Date"
+          },
+          "income_amount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income Amount"
+          },
+          "disability": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "GENERAL",
+              "SPECIAL"
+            ],
+            "title": "Disability",
+            "default": "NONE"
+          },
+          "lives_together": {
+            "type": "boolean",
+            "title": "Lives Together",
+            "default": true
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "is_family_employee": {
+            "type": "boolean",
+            "title": "Is Family Employee",
+            "default": false
+          },
+          "worked_months": {
+            "type": "integer",
+            "maximum": 12.0,
+            "minimum": 0.0,
+            "title": "Worked Months",
+            "default": 0
+          },
+          "salary_amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "minimum": 0.0,
+            "title": "Salary Amount",
+            "default": 0
+          },
+          "bonus_amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "minimum": 0.0,
+            "title": "Bonus Amount",
+            "default": 0
+          },
+          "withheld_amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "minimum": 0.0,
+            "title": "Withheld Amount",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "relation",
+          "birth_date"
+        ],
+        "title": "FamilyInput",
+        "description": "生計を一にする配偶者と親族、事業専従者。"
+      },
+      "FilingNotice": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "FilingNotice"
+      },
+      "FilingYear": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "FINALIZED"
+            ],
+            "title": "State"
+          },
+          "active_import_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Import Id"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/YearSettings"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "year",
+          "state",
+          "active_import_id",
+          "settings"
+        ],
+        "title": "FilingYear"
+      },
+      "FilingYearList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FilingYear"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "FilingYearList"
+      },
+      "FinalizationCheck": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "can_finalize": {
+            "type": "boolean",
+            "title": "Can Finalize"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CheckItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "acknowledgements": {
+            "items": {
+              "$ref": "#/components/schemas/CheckItem"
+            },
+            "type": "array",
+            "title": "Acknowledgements"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "year",
+          "can_finalize",
+          "items",
+          "acknowledgements"
+        ],
+        "title": "FinalizationCheck"
+      },
+      "FinalizeInput": {
+        "properties": {
+          "acknowledged": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Acknowledged",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "FinalizeInput"
+      },
+      "FinalizeResult": {
+        "properties": {
+          "filing_year": {
+            "$ref": "#/components/schemas/FilingYear"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "filing_year"
+        ],
+        "title": "FinalizeResult"
+      },
+      "Health": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/IntegrityProblem"
+            },
+            "type": "array",
+            "title": "Problems"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "problems"
+        ],
+        "title": "Health"
+      },
+      "ImportInput": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "FINAL",
+              "TRIAL"
+            ],
+            "title": "Kind"
+          },
+          "snapshot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "ImportInput"
+      },
+      "ImportResult": {
+        "properties": {
+          "closing": {
+            "$ref": "#/components/schemas/ImportedClosing"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImportedClosing"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "invalidated": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Invalidated"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "closing",
+          "before",
+          "invalidated"
+        ],
+        "title": "ImportResult",
+        "description": "取り込んだ（dry_run では、取り込む）決算と、今の決算。"
+      },
+      "ImportedClosing": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "FINAL",
+              "TRIAL"
+            ],
+            "title": "Kind"
+          },
+          "snapshot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Id"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "snapshot_created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Created At"
+          },
+          "imported_at": {
+            "type": "string",
+            "title": "Imported At"
+          },
+          "content_sha256": {
+            "type": "string",
+            "title": "Content Sha256"
+          },
+          "return_type": {
+            "type": "string",
+            "enum": [
+              "BLUE",
+              "WHITE"
+            ],
+            "title": "Return Type"
+          },
+          "consumption_tax_method": {
+            "type": "string",
+            "enum": [
+              "EXEMPT",
+              "SIMPLIFIED",
+              "STANDARD"
+            ],
+            "title": "Consumption Tax Method"
+          },
+          "tax_accounting": {
+            "type": "string",
+            "enum": [
+              "INCLUDED",
+              "EXCLUDED"
+            ],
+            "title": "Tax Accounting"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/ClosingFigures"
+          },
+          "trial_notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Trial Notes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "year",
+          "kind",
+          "snapshot_id",
+          "revision",
+          "snapshot_created_at",
+          "imported_at",
+          "content_sha256",
+          "return_type",
+          "consumption_tax_method",
+          "tax_accounting",
+          "figures",
+          "trial_notes"
+        ],
+        "title": "ImportedClosing"
+      },
+      "InputList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RegisteredInput"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/DisposalSuggestion"
+            },
+            "type": "array",
+            "title": "Suggestions"
+          },
+          "outdated_input_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Outdated Input Ids"
+          },
+          "withholdings": {
+            "items": {
+              "$ref": "#/components/schemas/ClosingWithholding"
+            },
+            "type": "array",
+            "title": "Withholdings"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "suggestions",
+          "outdated_input_ids",
+          "withholdings"
+        ],
+        "title": "InputList"
+      },
+      "IntegrityProblem": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "count"
+        ],
+        "title": "IntegrityProblem"
+      },
+      "Line": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "copy_text": {
+            "type": "string",
+            "title": "Copy Text"
+          },
+          "is_amount": {
+            "type": "boolean",
+            "title": "Is Amount"
+          },
+          "is_total": {
+            "type": "boolean",
+            "title": "Is Total"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "label",
+          "text",
+          "copy_text",
+          "is_amount",
+          "is_total"
+        ],
+        "title": "Line",
+        "description": "書類の 1 つの欄。"
+      },
+      "LinkInput": {
+        "properties": {
+          "filing_input_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filing Input Id"
+          },
+          "loss_carryover_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loss Carryover Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "LinkInput",
+        "description": "申告情報か繰越損失の、どちらか 1 つを指す。"
+      },
+      "LossInput": {
+        "properties": {
+          "origin_year": {
+            "type": "integer",
+            "maximum": 2100.0,
+            "minimum": 2000.0,
+            "title": "Origin Year"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "NET_LOSS",
+              "VARIABLE_INCOME",
+              "DISASTER_ASSET",
+              "CASUALTY_LOSS",
+              "LISTED_STOCK",
+              "FUTURES"
+            ],
+            "title": "Kind"
+          },
+          "origin_return_type": {
+            "type": "string",
+            "enum": [
+              "BLUE",
+              "WHITE"
+            ],
+            "title": "Origin Return Type"
+          },
+          "amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "minimum": 1.0,
+            "title": "Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "origin_year",
+          "kind",
+          "origin_return_type",
+          "amount"
+        ],
+        "title": "LossInput"
+      },
+      "LossLeft": {
+        "properties": {
+          "origin_year": {
+            "type": "integer",
+            "title": "Origin Year"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "NET_LOSS",
+              "VARIABLE_INCOME",
+              "DISASTER_ASSET",
+              "CASUALTY_LOSS",
+              "LISTED_STOCK",
+              "FUTURES"
+            ],
+            "title": "Kind"
+          },
+          "amount": {
+            "type": "integer",
+            "title": "Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "origin_year",
+          "kind",
+          "amount"
+        ],
+        "title": "LossLeft"
+      },
+      "LossList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RegisteredLoss"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "LossList"
+      },
+      "NotMade": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "reason"
+        ],
+        "title": "NotMade"
+      },
+      "OtherIncomeInput": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "OTHER_INCOME",
+            "title": "Type",
+            "default": "OTHER_INCOME"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "REAL_ESTATE",
+              "INTEREST",
+              "DIVIDEND",
+              "SALARY",
+              "PUBLIC_PENSION",
+              "MISC_BUSINESS",
+              "MISC_OTHER",
+              "TRANSFER",
+              "OCCASIONAL",
+              "GENERAL_STOCK",
+              "LISTED_STOCK",
+              "LISTED_DIVIDEND",
+              "FUTURES"
+            ],
+            "title": "Kind"
+          },
+          "payer_name": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Payer Name",
+            "default": ""
+          },
+          "payer_place": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Payer Place",
+            "default": ""
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Description",
+            "default": ""
+          },
+          "revenue_amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "minimum": 0.0,
+            "title": "Revenue Amount"
+          },
+          "expense_amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "minimum": 0.0,
+            "title": "Expense Amount",
+            "default": 0
+          },
+          "withheld_amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "minimum": 0.0,
+            "title": "Withheld Amount",
+            "default": 0
+          },
+          "unpaid_withheld_amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "minimum": 0.0,
+            "title": "Unpaid Withheld Amount",
+            "default": 0
+          },
+          "term": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "SHORT",
+                  "LONG"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Term"
+          },
+          "dividend_credit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "STOCK",
+                  "INVESTMENT_TRUST",
+                  "NONE"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dividend Credit"
+          },
+          "land_loan_interest_amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "minimum": 0.0,
+            "title": "Land Loan Interest Amount",
+            "default": 0
+          },
+          "is_through_broker": {
+            "type": "boolean",
+            "title": "Is Through Broker",
+            "default": true
+          },
+          "source_asset": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceAsset"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "revenue_amount"
+        ],
+        "title": "OtherIncomeInput"
+      },
+      "Premise": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "MET",
+              "MISSING",
+              "PREMISE"
+            ],
+            "title": "Status"
+          },
+          "limit_amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "status",
+          "limit_amount"
+        ],
+        "title": "Premise",
+        "description": "青色申告特別控除の上限額の条件。"
+      },
+      "PrepaymentInput": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "PREPAYMENT",
+            "title": "Type",
+            "default": "PREPAYMENT"
+          },
+          "amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "minimum": 0.0,
+            "title": "Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "amount"
+        ],
+        "title": "PrepaymentInput"
+      },
+      "ReasonInput": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "ReasonInput"
+      },
+      "RefundAccount": {
+        "properties": {
+          "bank_name": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Bank Name"
+          },
+          "branch_name": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Branch Name",
+            "default": ""
+          },
+          "account_type": {
+            "type": "string",
+            "enum": [
+              "ORDINARY",
+              "CURRENT",
+              "TAX_RESERVE",
+              "SAVINGS"
+            ],
+            "title": "Account Type"
+          },
+          "account_number": {
+            "type": "string",
+            "pattern": "^[0-9]{1,8}$",
+            "title": "Account Number"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "bank_name",
+          "account_type",
+          "account_number"
+        ],
+        "title": "RefundAccount",
+        "description": "還付金の受取口座。"
+      },
+      "RegisteredInput": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "input": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TaxpayerInput"
+              },
+              {
+                "$ref": "#/components/schemas/BusinessInput"
+              },
+              {
+                "$ref": "#/components/schemas/OtherIncomeInput"
+              },
+              {
+                "$ref": "#/components/schemas/DeductionInput"
+              },
+              {
+                "$ref": "#/components/schemas/FamilyInput"
+              },
+              {
+                "$ref": "#/components/schemas/PrepaymentInput"
+              },
+              {
+                "$ref": "#/components/schemas/UnpaidWithholdingInput"
+              }
+            ],
+            "title": "Input",
+            "discriminator": {
+              "propertyName": "type",
+              "mapping": {
+                "BUSINESS": "#/components/schemas/BusinessInput",
+                "DEDUCTION": "#/components/schemas/DeductionInput",
+                "FAMILY": "#/components/schemas/FamilyInput",
+                "OTHER_INCOME": "#/components/schemas/OtherIncomeInput",
+                "PREPAYMENT": "#/components/schemas/PrepaymentInput",
+                "TAXPAYER": "#/components/schemas/TaxpayerInput",
+                "UNPAID_WITHHOLDING": "#/components/schemas/UnpaidWithholdingInput"
+              }
+            }
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentRef"
+            },
+            "type": "array",
+            "title": "Documents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "input",
+          "documents"
+        ],
+        "title": "RegisteredInput"
+      },
+      "RegisteredLoss": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "origin_year": {
+            "type": "integer",
+            "title": "Origin Year"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "NET_LOSS",
+              "VARIABLE_INCOME",
+              "DISASTER_ASSET",
+              "CASUALTY_LOSS",
+              "LISTED_STOCK",
+              "FUTURES"
+            ],
+            "title": "Kind"
+          },
+          "origin_return_type": {
+            "type": "string",
+            "enum": [
+              "BLUE",
+              "WHITE"
+            ],
+            "title": "Origin Return Type"
+          },
+          "amount": {
+            "type": "integer",
+            "title": "Amount"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "CALCULATED",
+              "ENTERED"
+            ],
+            "title": "Source"
+          },
+          "remaining_amount": {
+            "type": "integer",
+            "title": "Remaining Amount"
+          },
+          "last_year": {
+            "type": "integer",
+            "title": "Last Year"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentRef"
+            },
+            "type": "array",
+            "title": "Documents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "origin_year",
+          "kind",
+          "origin_return_type",
+          "amount",
+          "source",
+          "remaining_amount",
+          "last_year",
+          "documents"
+        ],
+        "title": "RegisteredLoss"
+      },
+      "RenderedPage": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/Line"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "title",
+          "lines"
+        ],
+        "title": "RenderedPage"
+      },
+      "ReportList": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "PREVIEW",
+              "FINAL"
+            ],
+            "title": "State"
+          },
+          "finalized_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finalized At"
+          },
+          "reports": {
+            "items": {
+              "$ref": "#/components/schemas/SavedReport"
+            },
+            "type": "array",
+            "title": "Reports"
+          },
+          "blocked": {
+            "items": {
+              "$ref": "#/components/schemas/FilingNotice"
+            },
+            "type": "array",
+            "title": "Blocked"
+          },
+          "not_made": {
+            "items": {
+              "$ref": "#/components/schemas/NotMade"
+            },
+            "type": "array",
+            "title": "Not Made"
+          },
+          "consumption_tax_note": {
+            "type": "string",
+            "title": "Consumption Tax Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "state",
+          "finalized_at",
+          "reports",
+          "blocked",
+          "not_made",
+          "consumption_tax_note"
+        ],
+        "title": "ReportList"
+      },
+      "RuleSource": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Values"
+          },
+          "valid_from": {
+            "type": "string",
+            "title": "Valid From"
+          },
+          "valid_to": {
+            "type": "string",
+            "title": "Valid To"
+          },
+          "source_title": {
+            "type": "string",
+            "title": "Source Title"
+          },
+          "source_url": {
+            "type": "string",
+            "title": "Source Url"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "values",
+          "valid_from",
+          "valid_to",
+          "source_title",
+          "source_url"
+        ],
+        "title": "RuleSource"
+      },
+      "SavedReport": {
+        "properties": {
+          "report": {
+            "type": "string",
+            "enum": [
+              "blue-return",
+              "income-expense-statement",
+              "income-tax-return"
+            ],
+            "title": "Report"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "report",
+          "name",
+          "document_id"
+        ],
+        "title": "SavedReport"
+      },
+      "SourceAsset": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "disposed_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Disposed On"
+          },
+          "proceeds_amount": {
+            "type": "integer",
+            "title": "Proceeds Amount"
+          },
+          "book_amount": {
+            "type": "integer",
+            "title": "Book Amount"
+          },
+          "expense_amount": {
+            "type": "integer",
+            "title": "Expense Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "disposed_on",
+          "proceeds_amount",
+          "book_amount",
+          "expense_amount"
+        ],
+        "title": "SourceAsset",
+        "description": "譲渡所得のもとにした、決算の固定資産の売却。"
+      },
+      "TaxpayerInput": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "TAXPAYER",
+            "title": "Type",
+            "default": "TAXPAYER"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "name_kana": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name Kana"
+          },
+          "postal_code": {
+            "type": "string",
+            "pattern": "^[0-9]{3}-[0-9]{4}$",
+            "title": "Postal Code"
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Address"
+          },
+          "january_address": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "January Address"
+          },
+          "birth_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Birth Date"
+          },
+          "occupation": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Occupation",
+            "default": ""
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^0[0-9]{1,4}-[0-9]{1,4}-[0-9]{3,4}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "tax_office": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Tax Office"
+          },
+          "refund_account": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RefundAccount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "etax_user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{16}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Etax User Id"
+          },
+          "resident_tax_collection": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "WITHHELD",
+                  "SELF"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resident Tax Collection"
+          },
+          "has_other_prefecture_office": {
+            "type": "boolean",
+            "title": "Has Other Prefecture Office",
+            "default": false
+          },
+          "business_tax_exempt_amount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Tax Exempt Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "name_kana",
+          "postal_code",
+          "address",
+          "birth_date",
+          "tax_office"
+        ],
+        "title": "TaxpayerInput"
+      },
+      "Transcription": {
+        "properties": {
+          "report": {
+            "type": "string",
+            "enum": [
+              "blue-return",
+              "income-expense-statement",
+              "income-tax-return"
+            ],
+            "title": "Report"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "PREVIEW",
+              "FINAL"
+            ],
+            "title": "State"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/RenderedPage"
+            },
+            "type": "array",
+            "title": "Pages"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "report",
+          "title",
+          "year",
+          "state",
+          "pages"
+        ],
+        "title": "Transcription"
+      },
+      "UnfinalizeInput": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "UnfinalizeInput"
+      },
+      "UnpaidWithholdingInput": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "UNPAID_WITHHOLDING",
+            "title": "Type",
+            "default": "UNPAID_WITHHOLDING"
+          },
+          "partner_ref": {
+            "type": "string",
+            "title": "Partner Ref"
+          },
+          "remaining_amount": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "minimum": 0.0,
+            "title": "Remaining Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "partner_ref",
+          "remaining_amount"
+        ],
+        "title": "UnpaidWithholdingInput",
+        "description": "決算の後に入金があったときの、未納付の源泉徴収税額の修正。"
+      },
+      "YearInput": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "maximum": 2100.0,
+            "minimum": 2025.0,
+            "title": "Year"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "year"
+        ],
+        "title": "YearInput"
+      },
+      "YearSettings": {
+        "properties": {
+          "electronic_books": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "SUPERIOR",
+              "SEAMLESS"
+            ],
+            "title": "Electronic Books",
+            "default": "NONE"
+          },
+          "income_kinds": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "REAL_ESTATE",
+                "INTEREST",
+                "DIVIDEND",
+                "SALARY",
+                "PUBLIC_PENSION",
+                "MISC_BUSINESS",
+                "MISC_OTHER",
+                "TRANSFER",
+                "OCCASIONAL",
+                "GENERAL_STOCK",
+                "LISTED_STOCK",
+                "LISTED_DIVIDEND",
+                "FUTURES"
+              ]
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Income Kinds",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "YearSettings"
+      },
+      "ProblemItem": {
+        "properties": {
+          "pointer": {
+            "title": "Pointer",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pointer",
+          "detail"
+        ],
+        "title": "ProblemItem",
+        "type": "object"
+      },
+      "ProblemBody": {
+        "additionalProperties": true,
+        "description": "エラーの応答。項目を足す API は、足した項目も同じ階層に入れる。",
+        "properties": {
+          "type": {
+            "title": "Type",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "errors": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ProblemItem"
+            },
+            "title": "Errors",
+            "type": "array"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code"
+        ],
+        "title": "ProblemBody",
+        "type": "object"
+      }
+    }
+  }
+}

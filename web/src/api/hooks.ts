@@ -417,13 +417,6 @@ export const useLedger = (query: Query<'/api/books/v1/reports/ledger'>) =>
     queryFn: () => unwrap(api.GET('/api/books/v1/reports/ledger', { params: { query } })),
   })
 
-export const useBackups = (enabled: boolean) =>
-  useQuery({
-    queryKey: ['backups'],
-    enabled,
-    queryFn: async () => (await unwrap(api.GET('/api/books/v1/backups'))).items,
-  })
-
 export const useHealth = () =>
   useQuery({
     queryKey: ['health'],
@@ -465,9 +458,11 @@ export function useCommand<I, O>(
         throw error
       }
     },
-    onSuccess: (result) => {
+    onSuccess: async (result) => {
       onSaved?.(result)
-      return client.invalidateQueries()
+      // 初めての読み込みの途中だと読み直さないので、保存する前の内容が残る。先に取りやめる
+      await client.cancelQueries()
+      await client.invalidateQueries()
     },
   })
 }

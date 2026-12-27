@@ -3,6 +3,7 @@
 from filing.domain.income_tax.business import BlueCondition, BlueOption, blue_deduction_options
 from filing.domain.income_tax.calculate import calculate
 from filing.domain.income_tax.errors import Finding, InputError, UnsupportedError
+from filing.domain.income_tax.family import listed_family
 from filing.domain.income_tax.inputs import (
     Casualty,
     Closing,
@@ -54,4 +55,5 @@ __all__ = [
     "blue_deduction_options",
     "calculate",
     "canonical_json",
+    "listed_family",
 ]

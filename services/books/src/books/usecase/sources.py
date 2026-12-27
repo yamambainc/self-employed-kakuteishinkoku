@@ -7,6 +7,7 @@ from datetime import date, timedelta
 from typing import Any, Literal, Self
 
 from pydantic import ConfigDict, Field, model_validator
+from service_platform import paging
 from service_platform.api import Input, Output
 from service_platform.clock import now_utc, today_jst
 from service_platform.ids import new_id
@@ -17,7 +18,7 @@ from books.domain.coverage import Coverage, balance_after, missing_periods
 from books.domain.names import normalize
 from books.domain.statement import Direction, KindCode
 from books.store import schema
-from books.usecase import masters, paging
+from books.usecase import masters
 from books.usecase.context import Context
 from books.usecase.values import MAX_AMOUNT
 from books.usecase.years import first_book_day

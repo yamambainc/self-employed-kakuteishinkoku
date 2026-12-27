@@ -27,7 +27,7 @@ same() {
 }
 
 restore() {
-  echo y | ./restore.sh "$1"
+  yes y | ./restore.sh "$1"
   docker compose up --wait --wait-timeout 60
 }
 

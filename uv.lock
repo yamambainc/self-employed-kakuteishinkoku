@@ -303,13 +303,25 @@ version = "0.0.0"
 source = { editable = "services/filing" }
 dependencies = [
     { name = "arithmetic" },
+    { name = "closing-contract" },
+    { name = "fastapi" },
+    { name = "python-multipart" },
+    { name = "pyyaml" },
+    { name = "service-platform" },
     { name = "taxrules" },
+    { name = "uvicorn" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "arithmetic", editable = "packages/arithmetic" },
+    { name = "closing-contract", editable = "packages/closing_contract" },
+    { name = "fastapi", specifier = "==0.168.5" },
+    { name = "python-multipart", specifier = ">=0.0.37" },
+    { name = "pyyaml", specifier = ">=6.0.3,<7" },
+    { name = "service-platform", editable = "packages/platform" },
     { name = "taxrules", editable = "packages/taxrules" },
+    { name = "uvicorn", specifier = ">=0.58" },
 ]
 
 [[package]]

@@ -1,11 +1,10 @@
 from datetime import date
 from typing import Annotated, Any
-from urllib.parse import quote
 
 from fastapi import APIRouter, File, Form, Query, UploadFile
 from fastapi.responses import StreamingResponse
-from service_platform.files import INLINE_TYPES, receive
-from service_platform.problems import Problem
+from service_platform import documents as stored
+from service_platform.files import receive
 
 from books.api.deps import (
     PAGE_LIMIT,
@@ -104,22 +103,7 @@ def update(
     responses={200: {"content": {"application/octet-stream": {}}}},
 )
 def content(document_id: str, ctx: ReadContext, found: ServicesDep) -> StreamingResponse:
-    row = documents.row(ctx, document_id)
-    try:
-        body = found.store.read(row.object_key)
-    except FileNotFoundError as error:
-        raise Problem(404, "file_missing", "証憑のファイルが、保管場所にありません") from error
-    placement = "inline" if row.media_type in INLINE_TYPES else "attachment"
-    return StreamingResponse(
-        body,
-        media_type=row.media_type,
-        headers={
-            "Content-Disposition": f"{placement}; filename*=UTF-8''{quote(row.file_name, safe='')}",
-            "Content-Length": str(row.byte_size),
-            "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "private, no-store",
-        },
-    )
+    return stored.stream(found.store, documents.row(ctx, document_id))
 
 
 @router.post(

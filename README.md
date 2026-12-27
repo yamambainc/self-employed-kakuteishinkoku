@@ -17,7 +17,8 @@ Docker と Docker Compose が要ります。
 
 - 止めるときは `docker compose down` を実行する。帳簿と証憑は Docker のボリュームに残る。
 - `docker compose down -v` は、帳簿と証憑も消す。
-- バックアップは `./backup` に置かれる。
+- バックアップは `./backup` に置かれる。戻すときは `./restore.sh <バックアップの名前>` を実行する。名前を省くと、一覧を示す。
+- 決算だけを使うときは、`docker compose up -d gateway books` で起動できる。
 
 ## 開発
 
@@ -28,7 +29,7 @@ Docker と Docker Compose が要ります。
 | 依存の取得 | `uv sync`、`npm --prefix web ci` |
 | サーバの検査 | `uv run ruff check`、`uv run ruff format --check`、`uv run mypy`、`uv run pytest` |
 | 画面の検査 | `npm --prefix web run lint`、`npm --prefix web run typecheck`、`npm --prefix web test` |
-| 画面からの一連の操作 | 帳簿が空の環境を起動して、`npm --prefix web run e2e` |
+| 画面からの一連の操作 | 帳簿が空の環境を起動して、`npm --prefix web run e2e -- books.spec.ts`。1 年分は、空の環境で `closing.spec.ts`、`filing.spec.ts` の順に実行する |
 | API の型の作り直し | `scripts/generate-api.sh` |
 
 - API の入出力を変えたら、型を作り直して一緒に commit する。CI が差を検査する。

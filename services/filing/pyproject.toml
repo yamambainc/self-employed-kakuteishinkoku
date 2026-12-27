@@ -2,7 +2,16 @@
 name = "filing"
 version = "0.0.0"
 requires-python = ">=3.14,<3.15"
-dependencies = ["arithmetic", "taxrules"]
+dependencies = [
+  "arithmetic",
+  "closing-contract",
+  "fastapi==0.168.5",
+  "python-multipart>=0.0.37",
+  "pyyaml>=6.0.3,<7",
+  "service-platform",
+  "taxrules",
+  "uvicorn>=0.58",
+]
 
 [build-system]
 requires = ["uv_build>=0.14.0,<0.15"]

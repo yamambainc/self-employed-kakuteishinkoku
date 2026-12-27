@@ -1,0 +1,315 @@
+# 令和 8 年分以降用。欄と要素の対応は、帳票フィールド仕様書の KOA210 Ver12.0 による
+report: blue-return
+title: 青色申告決算書（一般用）
+form: KOA210
+version: 12
+year_from: 2026
+pages:
+  - title: 1 ページ 損益計算書
+    items:
+      - {label: 住所, tag: AMB00010, format: TEXT, value: person.address, required: true}
+      - {label: 氏名（フリガナ）, tag: AMB00030, format: TEXT, value: person.name_kana, required: true}
+      - {label: 氏名, tag: AMB00040, format: TEXT, value: person.name, required: true}
+      - {label: 事業所所在地, tag: AMB00050, format: TEXT, value: business.office_address}
+      - {label: 自宅電話番号, tag: AMB00070, format: TEXT, value: person.phone}
+      - {label: 事業所電話番号, tag: AMB00080, format: TEXT, value: business.office_phone}
+      - {label: 業種名, tag: AMB00090, format: TEXT, value: business.business_type}
+      - {label: 屋号, tag: AMB00100, format: TEXT, value: business.trade_name}
+      - {label: 加入団体名, tag: AMB00110, format: TEXT, value: business.association}
+      - {label: 廃業, tag: AMJ00010, format: CODE, value: period.closed}
+      - {label: 廃業年月日, tag: AMJ00020, format: DATE, value: period.closed_on}
+      - {label: 依頼税理士等の氏名, tag: AMC00020, format: TEXT, value: business.accountant_name}
+      - {label: 事業期間（自）, tag: AMF00030, format: DAY, value: period.start}
+      - {label: 事業期間（至）, tag: AMF00040, format: DAY, value: period.end}
+      - {code: G01, label: ① 売上（収入）金額（雑収入を含む）, tag: AMF00100, lines: [SALES, HOME_CONSUMPTION, OTHER_INCOME], total: true}
+      - {code: G02, label: ② 期首商品（製品）棚卸高, tag: AMF00120, lines: [OPENING_INVENTORY]}
+      - {code: G03, label: ③ 仕入金額（製品製造原価）, tag: AMF00130, lines: [PURCHASES]}
+      - {code: G04, label: ④ 小計, tag: AMF00140, value: statement.cost_subtotal, total: true}
+      - {code: G05, label: ⑤ 期末商品（製品）棚卸高, tag: AMF00150, lines: [CLOSING_INVENTORY]}
+      - {code: G06, label: ⑥ 差引原価, tag: AMF00160, value: statement.cost, total: true}
+      - {code: G07, label: ⑦ 差引金額, tag: AMF00170, value: statement.gross, total: true}
+      - {code: G08, label: ⑧ 租税公課, tag: AMF00190, lines: [TAXES_AND_DUES]}
+      - {code: G09, label: ⑨ 荷造運賃, tag: AMF00200, lines: [PACKING_AND_FREIGHT]}
+      - {code: G10, label: ⑩ 水道光熱費, tag: AMF00210, lines: [UTILITIES]}
+      - {code: G11, label: ⑪ 旅費交通費, tag: AMF00220, lines: [TRAVEL]}
+      - {code: G12, label: ⑫ 通信費, tag: AMF00230, lines: [COMMUNICATION]}
+      - {code: G13, label: ⑬ 広告宣伝費, tag: AMF00240, lines: [ADVERTISING]}
+      - {code: G14, label: ⑭ 接待交際費, tag: AMF00250, lines: [ENTERTAINMENT]}
+      - {code: G15, label: ⑮ 損害保険料, tag: AMF00260, lines: [INSURANCE]}
+      - {code: G16, label: ⑯ 修繕費, tag: AMF00270, lines: [REPAIRS]}
+      - {code: G17, label: ⑰ 消耗品費, tag: AMF00280, lines: [SUPPLIES]}
+      - {code: G18, label: ⑱ 減価償却費, tag: AMF00290, lines: [DEPRECIATION]}
+      - {code: G19, label: ⑲ 福利厚生費, tag: AMF00300, lines: [WELFARE]}
+      - {code: G20, label: ⑳ 給料賃金, tag: AMF00310, lines: [WAGES]}
+      - {code: G21, label: ㉑ 外注工賃, tag: AMF00320, lines: [OUTSOURCING]}
+      - {code: G22, label: ㉒ 利子割引料, tag: AMF00330, lines: [INTEREST]}
+      - {code: G23, label: ㉓ 地代家賃, tag: AMF00340, lines: [RENT]}
+      - {code: G24, label: ㉔ 貸倒金, tag: AMF00350, lines: [BAD_DEBTS]}
+      - label: 追加した科目
+        tag: AMF00355
+        rows: extra.EXPENSE_EXTRA
+        max: 6
+        fields:
+          - {label: 科目, tag: AMF00060, format: TEXT, value: name}
+          - {label: 金額, tag: AMF00360, value: amount}
+      - {code: G31, label: ㉛ 雑費, tag: AMF00370, lines: [MISCELLANEOUS]}
+      - {code: G32, label: ㉜ 経費の計, tag: AMF00380, value: statement.expenses, total: true}
+      - {code: G33, label: ㉝ 差引金額, tag: AMF00390, value: statement.after_expenses, total: true}
+      - {code: G34, label: ㉞ 貸倒引当金の繰戻額, tag: AMF00420, lines: [BAD_DEBT_ALLOWANCE_REVERSAL]}
+      - {code: G37, label: ㊲ 繰戻額等の計, tag: AMF00440, value: statement.reversals, total: true}
+      - {code: G38, label: ㊳ 専従者給与, tag: AMF00460, lines: [FAMILY_EMPLOYEE_SALARIES]}
+      - {code: G39, label: ㊴ 貸倒引当金の繰入額, tag: AMF00470, lines: [BAD_DEBT_ALLOWANCE_INDIVIDUAL, BAD_DEBT_ALLOWANCE_COLLECTIVE]}
+      - {code: G42, label: ㊷ 繰入額等の計, tag: AMF00490, value: statement.provisions, total: true}
+      - {code: G43, label: ㊸ 青色申告特別控除前の所得金額, tag: AMF00500, value: statement.income_before_deductions, total: true}
+      - {code: G44, label: ㊹ 青色申告特別控除額, tag: AMF00510, value: statement.blue_deduction, total: true}
+      - {code: G45, label: ㊺ 所得金額, tag: AMF00530, value: statement.income, total: true}
+  - title: 2 ページ 内訳
+    items:
+      - {code: G01, label: 1 月の売上（収入）金額, tag: AMF00600, value: monthly.sales_1}
+      - {code: G17, label: 1 月の仕入金額, tag: AMF00610, value: monthly.purchases_1}
+      - {code: G02, label: 2 月の売上（収入）金額, tag: AMF00630, value: monthly.sales_2}
+      - {code: G18, label: 2 月の仕入金額, tag: AMF00640, value: monthly.purchases_2}
+      - {code: G03, label: 3 月の売上（収入）金額, tag: AMF00660, value: monthly.sales_3}
+      - {code: G19, label: 3 月の仕入金額, tag: AMF00670, value: monthly.purchases_3}
+      - {code: G04, label: 4 月の売上（収入）金額, tag: AMF00690, value: monthly.sales_4}
+      - {code: G20, label: 4 月の仕入金額, tag: AMF00700, value: monthly.purchases_4}
+      - {code: G05, label: 5 月の売上（収入）金額, tag: AMF00720, value: monthly.sales_5}
+      - {code: G21, label: 5 月の仕入金額, tag: AMF00730, value: monthly.purchases_5}
+      - {code: G06, label: 6 月の売上（収入）金額, tag: AMF00750, value: monthly.sales_6}
+      - {code: G22, label: 6 月の仕入金額, tag: AMF00760, value: monthly.purchases_6}
+      - {code: G07, label: 7 月の売上（収入）金額, tag: AMF00780, value: monthly.sales_7}
+      - {code: G23, label: 7 月の仕入金額, tag: AMF00790, value: monthly.purchases_7}
+      - {code: G08, label: 8 月の売上（収入）金額, tag: AMF00810, value: monthly.sales_8}
+      - {code: G24, label: 8 月の仕入金額, tag: AMF00820, value: monthly.purchases_8}
+      - {code: G09, label: 9 月の売上（収入）金額, tag: AMF00840, value: monthly.sales_9}
+      - {code: G25, label: 9 月の仕入金額, tag: AMF00850, value: monthly.purchases_9}
+      - {code: G10, label: 10 月の売上（収入）金額, tag: AMF00870, value: monthly.sales_10}
+      - {code: G26, label: 10 月の仕入金額, tag: AMF00880, value: monthly.purchases_10}
+      - {code: G11, label: 11 月の売上（収入）金額, tag: AMF00900, value: monthly.sales_11}
+      - {code: G27, label: 11 月の仕入金額, tag: AMF00910, value: monthly.purchases_11}
+      - {code: G12, label: 12 月の売上（収入）金額, tag: AMF00930, value: monthly.sales_12}
+      - {code: G28, label: 12 月の仕入金額, tag: AMF00940, value: monthly.purchases_12}
+      - {code: G13, label: 家事消費等, tag: AMF00950, lines: [HOME_CONSUMPTION]}
+      - {code: G14, label: 雑収入, tag: AMF00960, lines: [OTHER_INCOME]}
+      - {code: G15, label: 売上（収入）金額の計, tag: AMF00980, lines: [SALES, HOME_CONSUMPTION, OTHER_INCOME], total: true}
+      - {code: G29, label: 仕入金額の計, tag: AMF00990, lines: [PURCHASES], total: true}
+      - {code: G16, label: 売上のうち軽減税率対象, tag: AMF00995, value: monthly.reduced_sales}
+      - {code: G30, label: 仕入のうち軽減税率対象, tag: AMF00997, value: monthly.reduced_purchases}
+      - {label: 貸倒引当金 ① 個別評価による本年分繰入額, tag: AMF01010, value: allowance.individual}
+      - {label: 貸倒引当金 ② 一括評価の対象となる貸金の合計額, tag: AMF01030, value: allowance.base}
+      - {label: 貸倒引当金 ③ 本年分繰入限度額, tag: AMF01040, value: allowance.limit}
+      - {label: 貸倒引当金 ④ 本年分繰入額, tag: AMF01050, value: allowance.collective}
+      - {label: 貸倒引当金 ⑤ 本年分の貸倒引当金繰入額, tag: AMF01060, value: allowance.total}
+      - label: 給料賃金
+        tag: AMF01080
+        rows: wages.rows
+        max: 4
+        fields:
+          - {label: 氏名, tag: AMF01090, format: TEXT, value: name}
+          - {label: 年齢, tag: AMF01100, format: NUMBER, value: age}
+          - {label: 従事月数, tag: AMF01110, format: NUMBER, value: months}
+          - {label: 給料賃金, tag: AMF01130, value: salary}
+          - {label: 賞与, tag: AMF01140, value: bonus}
+          - {label: 合計, tag: AMF01150, value: total}
+          - {label: 源泉徴収税額, tag: AMF01160, value: withheld}
+      - {label: 給料賃金 その他の人数, tag: AMF01180, format: NUMBER, value: wages.other.count}
+      - {label: 給料賃金 その他の従事月数, tag: AMF01190, format: NUMBER, value: wages.other.months}
+      - {label: 給料賃金 その他の給料賃金, tag: AMF01210, value: wages.other.salary}
+      - {label: 給料賃金 その他の賞与, tag: AMF01220, value: wages.other.bonus}
+      - {label: 給料賃金 その他の合計, tag: AMF01230, value: wages.other.total}
+      - {label: 給料賃金 その他の源泉徴収税額, tag: AMF01240, value: wages.other.withheld}
+      - {label: 給料賃金 延べ従事月数の計, tag: AMF01260, format: NUMBER, value: wages.sum.months}
+      - {label: 給料賃金 給料賃金の計, tag: AMF01280, value: wages.sum.salary}
+      - {label: 給料賃金 賞与の計, tag: AMF01290, value: wages.sum.bonus}
+      - {label: 給料賃金 合計の計, tag: AMF01300, value: wages.sum.total}
+      - {label: 給料賃金 源泉徴収税額の計, tag: AMF01310, value: wages.sum.withheld}
+      - label: 専従者給与
+        tag: AMF01330
+        rows: employees.rows
+        max: 4
+        fields:
+          - {label: 氏名, tag: AMF01340, format: TEXT, value: name}
+          - {label: 続柄, tag: AMF01350, format: TEXT, value: relation}
+          - {label: 年齢, tag: AMF01360, format: NUMBER, value: age}
+          - {label: 従事月数, tag: AMF01370, format: NUMBER, value: months}
+          - {label: 給料, tag: AMF01390, value: salary}
+          - {label: 賞与, tag: AMF01400, value: bonus}
+          - {label: 合計, tag: AMF01410, value: total}
+          - {label: 源泉徴収税額, tag: AMF01420, value: withheld}
+      - {label: 専従者給与 延べ従事月数の計, tag: AMF01440, format: NUMBER, value: employees.sum.months}
+      - {label: 専従者給与 給料の計, tag: AMF01460, value: employees.sum.salary}
+      - {label: 専従者給与 賞与の計, tag: AMF01470, value: employees.sum.bonus}
+      - {label: 専従者給与 合計の計, tag: AMF01480, value: employees.sum.total}
+      - {label: 専従者給与 源泉徴収税額の計, tag: AMF01490, value: employees.sum.withheld}
+      - label: 地代家賃
+        tag: AMF02120
+        rows: rents
+        max: 2
+        fields:
+          - {label: 支払先の住所, tag: AMF02140, format: TEXT, value: address}
+          - {label: 支払先の氏名, tag: AMF02150, format: TEXT, value: name}
+          - {label: 賃借物件, tag: AMF02160, format: TEXT, value: property}
+          - {label: 権利金と更新料, tag: AMF02180, value: key_money}
+          - {label: 賃借料, tag: AMF02200, value: rent}
+          - {label: 必要経費算入額, tag: AMF02210, value: expense}
+      - {label: 特別控除 ⑥ 本年分の不動産所得の金額, tag: AMF01510, value: blue.real_estate, total: true}
+      - {label: 特別控除 ⑦ 青色申告特別控除前の所得金額, tag: AMF01520, value: blue.business, total: true}
+      - {label: 特別控除 ⑧ 65 万円などと⑥の少ない方, tag: AMF01540, value: blue.high_from_real_estate, total: true}
+      - {label: 特別控除 ⑨ 青色申告特別控除額, tag: AMF01550, value: blue.high_from_business, total: true}
+      - {label: 特別控除（10 万円の場合）⑧ 10 万円と⑥の少ない方, tag: AMF01570, value: blue.low_from_real_estate, total: true}
+      - {label: 特別控除（10 万円の場合）⑨ 青色申告特別控除額, tag: AMF01580, value: blue.low_from_business, total: true}
+  - title: 3 ページ 明細と減価償却
+    items:
+      - label: 売上先
+        tag: AMF02230
+        rows: sales.rows
+        max: 3
+        fields:
+          - {label: 名称, tag: AMF02240, format: TEXT, value: name}
+          - {label: 所在地, tag: AMF02250, format: TEXT, value: address}
+          - {label: 登録番号, tag: AMF02270, format: TEXT, value: registration_no}
+          - {label: 法人番号, tag: AMF02280, format: TEXT, value: corporate_number}
+          - {label: 売上（収入）金額, tag: AMF02290, value: amount}
+      - {label: 上記以外の売上先の計（雑収入を含む）, tag: AMF02300, value: sales.others}
+      - {label: 売上（収入）金額の計, tag: AMF02310, value: sales.total, total: true}
+      - label: 仕入先
+        tag: AMF02330
+        rows: purchases.rows
+        max: 3
+        fields:
+          - {label: 名称, tag: AMF02340, format: TEXT, value: name}
+          - {label: 所在地, tag: AMF02350, format: TEXT, value: address}
+          - {label: 登録番号, tag: AMF02370, format: TEXT, value: registration_no}
+          - {label: 法人番号, tag: AMF02380, format: TEXT, value: corporate_number}
+          - {label: 仕入金額, tag: AMF02390, value: amount}
+      - {label: 上記以外の仕入先の計, tag: AMF02400, value: purchases.others}
+      - {label: 仕入金額の計, tag: AMF02410, value: purchases.total, total: true}
+      - label: 減価償却
+        tag: AMF01600
+        rows: depreciation.rows
+        max: 7
+        fields:
+          - {label: 資産の名称等, tag: AMF01610, format: TEXT, value: name}
+          - {label: 面積又は数量, tag: AMF01620, format: NUMBER, value: quantity}
+          - {label: 取得年月, tag: AMF01630, format: MONTH, value: acquired_on}
+          - {label: ㋑ 取得価額, tag: AMF01640, value: acquisition}
+          - {label: 償却保証額, tag: AMF01645, value: guarantee}
+          - {label: ㋺ 償却の基礎になる金額, tag: AMF01650, value: base}
+          - {label: 償却方法, tag: AMF01660, format: TEXT, value: method}
+          - {label: 耐用年数, tag: AMF01670, format: NUMBER, value: life}
+          - {label: ㋩ 償却率又は改定償却率, tag: AMF01690, format: RATE, value: rate}
+          - {label: ㋥ 本年中の償却期間（月）, tag: AMF01720, format: NUMBER, value: months}
+          - {label: ㋭ 本年分の普通償却費, tag: AMF01730, value: ordinary}
+          - {label: ㋣ 本年分の償却費合計, tag: AMF01750, value: depreciation}
+          - {label: ㋠ 事業専用割合（%）, tag: AMF01760, format: RATE, value: business_percent}
+          - {label: ㋷ 本年分の必要経費算入額, tag: AMF01770, value: expense}
+          - {label: ㋦ 未償却残高, tag: AMF01780, value: closing_book}
+          - {label: 摘要, tag: AMF01790, format: TEXT, value: remark}
+      - {label: 減価償却 本年分の普通償却費の計, tag: AMF01810, value: depreciation.sum.ordinary}
+      - {label: 減価償却 本年分の償却費合計の計, tag: AMF01830, value: depreciation.sum.depreciation}
+      - {label: 減価償却 本年分の必要経費算入額の計, tag: AMF01840, value: depreciation.sum.expense}
+      - {label: 減価償却 未償却残高の計, tag: AMF01850, value: depreciation.sum.closing_book}
+      - label: 利子割引料
+        tag: AMF01870
+        rows: interests
+        max: 2
+        fields:
+          - {label: 支払先の住所, tag: AMF01890, format: TEXT, value: address}
+          - {label: 支払先の氏名, tag: AMF01900, format: TEXT, value: name}
+          - {label: 期末現在の借入金等の金額, tag: AMF01910, value: debt}
+          - {label: 本年中の利子割引料, tag: AMF01920, value: interest}
+          - {label: 必要経費算入額, tag: AMF01930, value: expense}
+      - label: 税理士・弁護士等の報酬
+        tag: AMF02040
+        rows: fees
+        max: 2
+        fields:
+          - {label: 支払先の住所, tag: AMF02060, format: TEXT, value: address}
+          - {label: 支払先の氏名, tag: AMF02070, format: TEXT, value: name}
+          - {label: 本年中の報酬等の金額, tag: AMF02080, value: fee}
+          - {label: 必要経費算入額, tag: AMF02090, value: expense}
+          - {label: 源泉徴収税額, tag: AMF02100, value: withheld}
+      - {label: 本年中における特殊事情, tag: AMF02110, format: TEXT, value: business.special_circumstances}
+  - title: 4 ページ 貸借対照表
+    items:
+      - {label: 期首の日, tag: AMG00050, format: DAY, value: period.start}
+      - {label: 期末の日, tag: AMG00010, format: DATE, value: period.end}
+      - {label: 期首 現金, tag: AMG00060, opening: CASH}
+      - {label: 期首 当座預金, tag: AMG00070, opening: CHECKING_DEPOSIT}
+      - {label: 期首 定期預金, tag: AMG00080, opening: TIME_DEPOSIT}
+      - {label: 期首 その他の預金, tag: AMG00090, opening: OTHER_DEPOSIT}
+      - {label: 期首 受取手形, tag: AMG00100, opening: NOTES_RECEIVABLE}
+      - {label: 期首 売掛金, tag: AMG00110, opening: ACCOUNTS_RECEIVABLE}
+      - {label: 期首 有価証券, tag: AMG00120, opening: SECURITIES}
+      - {label: 期首 棚卸資産, tag: AMG00130, opening: INVENTORY}
+      - {label: 期首 前払金, tag: AMG00140, opening: PREPAYMENTS}
+      - {label: 期首 貸付金, tag: AMG00150, opening: LOANS_RECEIVABLE}
+      - {label: 期首 建物, tag: AMG00160, opening: BUILDINGS}
+      - {label: 期首 建物附属設備, tag: AMG00170, opening: BUILDING_EQUIPMENT}
+      - {label: 期首 機械装置, tag: AMG00180, opening: MACHINERY}
+      - {label: 期首 車両運搬具, tag: AMG00190, opening: VEHICLES}
+      - {label: 期首 工具器具備品, tag: AMG00200, opening: TOOLS}
+      - {label: 期首 土地, tag: AMG00210, opening: LAND}
+      - {label: 期首 資産の合計, tag: AMG00230, value: balance.opening_assets, total: true}
+      - {label: 期末 現金, tag: AMG00260, closing: CASH}
+      - {label: 期末 当座預金, tag: AMG00270, closing: CHECKING_DEPOSIT}
+      - {label: 期末 定期預金, tag: AMG00280, closing: TIME_DEPOSIT}
+      - {label: 期末 その他の預金, tag: AMG00290, closing: OTHER_DEPOSIT}
+      - {label: 期末 受取手形, tag: AMG00300, closing: NOTES_RECEIVABLE}
+      - {label: 期末 売掛金, tag: AMG00310, closing: ACCOUNTS_RECEIVABLE}
+      - {label: 期末 有価証券, tag: AMG00320, closing: SECURITIES}
+      - {label: 期末 棚卸資産, tag: AMG00330, closing: INVENTORY}
+      - {label: 期末 前払金, tag: AMG00340, closing: PREPAYMENTS}
+      - {label: 期末 貸付金, tag: AMG00350, closing: LOANS_RECEIVABLE}
+      - {label: 期末 建物, tag: AMG00360, closing: BUILDINGS}
+      - {label: 期末 建物附属設備, tag: AMG00370, closing: BUILDING_EQUIPMENT}
+      - {label: 期末 機械装置, tag: AMG00380, closing: MACHINERY}
+      - {label: 期末 車両運搬具, tag: AMG00390, closing: VEHICLES}
+      - {label: 期末 工具器具備品, tag: AMG00400, closing: TOOLS}
+      - {label: 期末 土地, tag: AMG00410, closing: LAND}
+      - label: 追加した資産の科目
+        tag: AMG00025
+        rows: balance.ASSET_EXTRA
+        max: 5
+        fields:
+          - {label: 科目, tag: AMG00030, format: TEXT, value: name}
+          - {label: 期首, tag: AMG00220, value: opening}
+          - {label: 期末, tag: AMG00420, value: closing}
+      - {label: 期末 事業主貸, tag: AMG00430, closing: OWNER_DRAW}
+      - {label: 期末 資産の合計, tag: AMG00440, value: balance.closing_assets, total: true}
+      - {label: 期首 支払手形, tag: AMG00510, opening: NOTES_PAYABLE}
+      - {label: 期首 買掛金, tag: AMG00520, opening: ACCOUNTS_PAYABLE}
+      - {label: 期首 借入金, tag: AMG00530, opening: BORROWINGS}
+      - {label: 期首 未払金, tag: AMG00540, opening: ACCRUED_LIABILITIES}
+      - {label: 期首 前受金, tag: AMG00550, opening: ADVANCES_RECEIVED}
+      - {label: 期首 預り金, tag: AMG00560, opening: DEPOSITS_RECEIVED}
+      - {label: 期首 貸倒引当金, tag: AMG00580, opening: BAD_DEBT_ALLOWANCE}
+      - {label: 期首 元入金, tag: AMG00600, opening: CAPITAL}
+      - {label: 期首 負債・資本の合計, tag: AMG00610, value: balance.opening_claims, total: true}
+      - {label: 期末 支払手形, tag: AMG00640, closing: NOTES_PAYABLE}
+      - {label: 期末 買掛金, tag: AMG00650, closing: ACCOUNTS_PAYABLE}
+      - {label: 期末 借入金, tag: AMG00660, closing: BORROWINGS}
+      - {label: 期末 未払金, tag: AMG00670, closing: ACCRUED_LIABILITIES}
+      - {label: 期末 前受金, tag: AMG00680, closing: ADVANCES_RECEIVED}
+      - {label: 期末 預り金, tag: AMG00690, closing: DEPOSITS_RECEIVED}
+      - {label: 期末 貸倒引当金, tag: AMG00710, closing: BAD_DEBT_ALLOWANCE}
+      - label: 追加した負債の科目
+        tag: AMG00465
+        rows: balance.liabilities_upper
+        max: 7
+        fields:
+          - {label: 科目, tag: AMG00470, format: TEXT, value: name}
+          - {label: 期首, tag: AMG00570, value: opening}
+          - {label: 期末, tag: AMG00700, value: closing}
+      - label: 追加した負債の科目（貸倒引当金の下）
+        tag: AMG00475
+        rows: balance.liabilities_lower
+        max: 5
+        fields:
+          - {label: 科目, tag: AMG00480, format: TEXT, value: name}
+          - {label: 期首, tag: AMG00590, value: opening}
+          - {label: 期末, tag: AMG00720, value: closing}
+      - {label: 期末 事業主借, tag: AMG00730, closing: OWNER_CONTRIBUTION}
+      - {label: 期末 元入金, tag: AMG00740, closing: CAPITAL}
+      - {label: 期末 青色申告特別控除前の所得金額, tag: AMG00750, value: statement.income_before_deductions, total: true}
+      - {label: 期末 負債・資本の合計, tag: AMG00760, value: balance.closing_claims, total: true}
