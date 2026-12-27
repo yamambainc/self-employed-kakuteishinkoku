@@ -19,7 +19,7 @@
 ## 技術の指定
 
 - データベース：SQLite
-- サーバ：Go と echo v5
+- サーバ：Python と FastAPI
 - 画面：TypeScript、React、Vite
 - 証憑と取込元ファイルの保管：S3 互換のオブジェクトストレージ（既存の Docker コンテナ）
 
