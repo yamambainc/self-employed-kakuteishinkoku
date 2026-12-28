@@ -1,23 +1,41 @@
 """勘定科目、税区分、取引先、仕訳ルールの登録と変更。"""
 
 from collections import defaultdict
-from datetime import date
 from itertools import pairwise
-from typing import Annotated, Any, Literal, Self
+from typing import Any
 
 from closing_contract import REPORT_LINES, Category
-from pydantic import Field, model_validator
-from service_platform.api import Input, Output
-from service_platform.columns import OPEN_END
 from service_platform.ids import new_id
-from service_platform.problems import conflict, not_found, text_pattern, unprocessable
+from service_platform.problems import conflict, not_found, unprocessable
 from sqlalchemy import Row, func, select
 
 from books.domain.chart import ACCOUNTS, HINTS, TAX_CATEGORIES
 from books.domain.names import normalize
-from books.domain.statement import Direction, KindCode
 from books.store import schema
-from books.types.values import MAX_AMOUNT, CorporateNumber, RegistrationNo
+from books.types.accounts import (
+    Account,
+    AccountInput,
+    AccountList,
+    AccountPatch,
+    ReportLine,
+    ReportLineList,
+    TaxCategory,
+    TaxCategoryList,
+)
+from books.types.accounts import ReadOnlyRole as ReadOnlyRole
+from books.types.partners import (
+    InvoiceRegistration,
+    Partner,
+    PartnerInput,
+    PartnerList,
+    PartnerPatch,
+)
+from books.types.posting_rules import (
+    PostingRule,
+    PostingRuleInput,
+    PostingRuleList,
+    PostingRulePatch,
+)
 from books.usecase.context import Context
 
 
@@ -43,67 +61,6 @@ def load_initial_chart(ctx: Context) -> None:
 
 
 # 勘定科目
-
-
-class Account(Output):
-    code: str
-    name: str
-    category: Category
-    report_line: str
-    report_line_name: str
-    default_tax_category: str | None
-    system_role: str | None
-    is_active: bool
-    # 科目を選ぶ画面に出す説明。利用者が足した科目では空
-    example: str | None
-    is_common: bool
-    tax_note: str | None
-
-
-class AccountList(Output):
-    items: list[Account]
-
-
-class AccountInput(Input):
-    code: Annotated[
-        str,
-        text_pattern(
-            r"^[a-z][a-z0-9_]{0,39}$",
-            "英小文字で始め、英小文字、数字、下線で入力してください",
-        ),
-    ]
-    name: str = Field(min_length=1, max_length=40)
-    report_line: str
-    default_tax_category: str | None = None
-
-
-class AccountPatch(Input):
-    name: str | None = Field(default=None, min_length=1, max_length=40)
-    report_line: str | None = None
-    default_tax_category: str | None = None
-    is_active: bool | None = None
-
-
-class ReportLine(Output):
-    code: str
-    name: str
-    category: Category
-
-
-class ReportLineList(Output):
-    items: list[ReportLine]
-
-
-class TaxCategory(Output):
-    code: str
-    name: str
-    side: str
-    treatment: str
-    rate_kind: str | None
-
-
-class TaxCategoryList(Output):
-    items: list[TaxCategory]
 
 
 def list_report_lines() -> ReportLineList:
@@ -248,55 +205,6 @@ def check_account_code(ctx: Context, code: str, pointer: str) -> Row[Any]:
 # 取引先
 
 
-class InvoiceRegistration(Input):
-    registration_no: RegistrationNo
-    valid_from: date = Field(strict=False)
-    valid_to: date = Field(default=date.fromisoformat(OPEN_END), strict=False)
-
-    @model_validator(mode="after")
-    def _ordered(self) -> Self:
-        if self.valid_from > self.valid_to:
-            raise ValueError("取消日は登録日以後にしてください")
-        return self
-
-
-class PartnerFields(Input):
-    name: str = Field(min_length=1, max_length=100)
-    name_kana: str | None = Field(default=None, max_length=100)
-    address: str | None = Field(default=None, max_length=200)
-    corporate_number: CorporateNumber | None = None
-    default_account_code: str | None = None
-    # 明細に現れる名前
-    aliases: list[str] = Field(default=[], max_length=50)
-    invoice_registrations: list[InvoiceRegistration] = Field(default=[], max_length=20)
-
-
-class PartnerInput(PartnerFields):
-    pass
-
-
-class PartnerPatch(Input):
-    """aliases と invoice_registrations は、送った内容で全体を置き換える。"""
-
-    name: str | None = Field(default=None, min_length=1, max_length=100)
-    name_kana: str | None = Field(default=None, max_length=100)
-    address: str | None = Field(default=None, max_length=200)
-    corporate_number: CorporateNumber | None = None
-    default_account_code: str | None = None
-    aliases: list[str] | None = Field(default=None, max_length=50)
-    invoice_registrations: list[InvoiceRegistration] | None = Field(default=None, max_length=20)
-    is_active: bool | None = None
-
-
-class Partner(PartnerFields):
-    id: str
-    is_active: bool
-
-
-class PartnerList(Output):
-    items: list[Partner]
-
-
 def list_partners(ctx: Context) -> PartnerList:
     c = ctx.connection
     p, a, r = schema.partner, schema.partner_alias, schema.partner_invoice_registration
@@ -434,54 +342,6 @@ def _replace_registrations(
 # 仕訳ルール
 
 
-class PostingRuleInput(Input):
-    name: str = Field(min_length=1, max_length=100)
-    source_id: str | None = None
-    direction: Direction | None = None
-    kind_code: KindCode | None = None
-    counterparty_pattern: str | None = Field(default=None, max_length=100)
-    min_amount: int | None = Field(default=None, gt=0, le=MAX_AMOUNT)
-    max_amount: int | None = Field(default=None, gt=0, le=MAX_AMOUNT)
-    account_code: str
-    partner_id: str | None = None
-    tax_category_code: str | None = None
-    description: str | None = Field(default=None, max_length=200)
-    auto_post: bool = False
-    is_active: bool = True
-    priority: int = Field(default=100, ge=0, le=9999)
-
-    @model_validator(mode="after")
-    def _amounts(self) -> Self:
-        if self.min_amount and self.max_amount and self.min_amount > self.max_amount:
-            raise ValueError("金額の下限が上限より大きくなっています")
-        return self
-
-
-class PostingRulePatch(Input):
-    name: str | None = Field(default=None, min_length=1, max_length=100)
-    source_id: str | None = None
-    direction: Direction | None = None
-    kind_code: KindCode | None = None
-    counterparty_pattern: str | None = Field(default=None, max_length=100)
-    min_amount: int | None = Field(default=None, gt=0, le=MAX_AMOUNT)
-    max_amount: int | None = Field(default=None, gt=0, le=MAX_AMOUNT)
-    account_code: str | None = None
-    partner_id: str | None = None
-    tax_category_code: str | None = None
-    description: str | None = Field(default=None, max_length=200)
-    auto_post: bool | None = None
-    is_active: bool | None = None
-    priority: int | None = Field(default=None, ge=0, le=9999)
-
-
-class PostingRule(PostingRuleInput):
-    id: str
-
-
-class PostingRuleList(Output):
-    items: list[PostingRule]
-
-
 def list_rules(ctx: Context, *, active_only: bool = False) -> PostingRuleList:
     t = schema.posting_rule
     query = select(t).order_by(t.c.priority, t.c.id)
@@ -578,21 +438,6 @@ def _rule_values(ctx: Context, rule: PostingRuleInput) -> dict[str, Any]:
         "is_active": int(rule.is_active),
     }
     return values
-
-
-ReadOnlyRole = Literal[
-    "RECEIVABLE",
-    "OWNER_DRAW",
-    "OWNER_DRAW_WITHHOLDING",
-    "OWNER_CONTRIBUTION",
-    "CAPITAL",
-    "DEPRECIATION",
-    "INPUT_TAX",
-    "OUTPUT_TAX",
-    "TAX_PAYABLE",
-    "INTERIM_TAX_ASSET",
-    "INTERIM_TAX_EXPENSE",
-]
 
 
 def role_account(ctx: Context, role: ReadOnlyRole) -> Account:

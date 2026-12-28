@@ -15,6 +15,7 @@ from sqlalchemy import Row
 from books.domain.names import normalize_or_none
 from books.domain.statement import Direction
 from books.types.journal import EntryContent, EntryRef, InvoiceStatus, LineInput, Side
+from books.types.posting_rules import PostingRule, PostingRuleInput
 from books.usecase import (
     apportionment,
     asset_candidates,
@@ -146,7 +147,7 @@ class BulkEntry(Output):
 
 class BulkPostingResult(Output):
     items: list[BulkEntry]
-    rule: masters.PostingRule | None
+    rule: PostingRule | None
 
 
 # 参照
@@ -426,7 +427,7 @@ def _errors_of(transaction: transactions.Transaction) -> Iterator[None]:
 
 def _create_rule(
     ctx: Context, data: BulkPostingInput, transaction: transactions.Transaction
-) -> masters.PostingRule:
+) -> PostingRule:
     assert data.rule is not None
     if data.rule.auto_post:
         if data.ratio is not None or data.invoice_status is not None:
@@ -449,7 +450,7 @@ def _create_rule(
             "この摘要では、仕訳ルールを作れません",
             [("/rule", "条件に使える文字がありません")],
         )
-    wanted = masters.PostingRuleInput(
+    wanted = PostingRuleInput(
         name=_title(transaction)[:100],
         direction=transaction.direction,
         counterparty_pattern=name[:100],

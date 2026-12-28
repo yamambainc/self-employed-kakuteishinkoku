@@ -14,8 +14,9 @@ from books.types.assets import (
     OptionList,
     TreatmentOption,
 )
+from books.types.years import FiscalYear
 from books.usecase.context import Context
-from books.usecase.years import FiscalYear, list_years
+from books.usecase.years import list_years
 
 TREATMENT_NAMES: dict[str, str] = {
     "EXPENSE": "使い始めた年の経費",

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Query
 from service_platform.clock import today_jst
 
 from books.api.deps import CommandsDep, DryRun, IdempotencyKey, ReadContext, Year
+from books.types.liabilities import OpenLiabilityList
 from books.types.values import VoidInput
 from books.usecase import liabilities, receivables, settlements
 
@@ -145,5 +146,5 @@ def withholdings(year: Year, ctx: ReadContext) -> receivables.WithholdingList:
 @router.get(
     "/open-liabilities", operation_id="listOpenLiabilities", summary="支払いの残っている未払金など"
 )
-def open_liabilities(ctx: ReadContext, as_of: date | None = None) -> liabilities.OpenLiabilityList:
-    return liabilities.OpenLiabilityList(items=liabilities.open_liabilities(ctx, until=as_of))
+def open_liabilities(ctx: ReadContext, as_of: date | None = None) -> OpenLiabilityList:
+    return OpenLiabilityList(items=liabilities.open_liabilities(ctx, until=as_of))

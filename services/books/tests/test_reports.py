@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from books.domain.income_statement import LAYOUTS
 from books.types.journal import EntryContent, LineInput
+from books.types.years import YearInput
 from books.usecase import balances, journal, reports, years
 from books.usecase.context import Context
 from closing_contract import REPORT_LINES
@@ -300,7 +301,7 @@ def test_reports_agree_with_each_other(api: Api, rows: list[Any]) -> None:
     """どの仕訳でも、貸借が一致し、貸借対照表、損益計算書、資産推移、元帳の金額がそろう。"""
     with api.services.database.rehearse() as connection:
         ctx = Context(connection, "ui")
-        years.create_year(ctx, years.YearInput(year=2027))
+        years.create_year(ctx, YearInput(year=2027))
         for debit, credit, amount, month, year, kind in rows:
             journal.post(
                 ctx,

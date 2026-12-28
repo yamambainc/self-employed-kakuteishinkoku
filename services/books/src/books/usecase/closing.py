@@ -16,6 +16,7 @@ from taxrules import RuleMissingError
 
 from books.store import schema
 from books.types.adjustments import ApplyInput
+from books.types.years import FiscalYear
 from books.usecase import (
     apportionment,
     asset_candidates,
@@ -33,7 +34,7 @@ from books.usecase import (
     transactions,
 )
 from books.usecase.context import Context
-from books.usecase.years import FiscalYear, get_year, list_years, year_closed
+from books.usecase.years import get_year, list_years, year_closed
 
 
 class ClosingCheck(Output):

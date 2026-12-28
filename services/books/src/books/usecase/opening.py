@@ -1,39 +1,18 @@
 """最初の年分の期首残高。"""
 
-from datetime import date
 from typing import Literal
 
-from pydantic import Field
-from service_platform.api import Input, Output
 from service_platform.problems import unprocessable
 from sqlalchemy import exists, select
 
 from books.store import schema
 from books.types.journal import EntryContent, EntryRef, JournalEntry, LineInput
-from books.types.values import MAX_AMOUNT
+from books.types.opening import OpeningBalances, OpeningInput, OpeningLine
 from books.usecase import journal, masters
 from books.usecase.context import Context
 from books.usecase.years import get_year, year_closed
 
 DEBIT_CATEGORIES = {"ASSET"}
-
-
-class OpeningLine(Input):
-    account_code: str
-    # 資産は借方、負債は貸方の残高を正とする
-    amount: int = Field(gt=0, le=MAX_AMOUNT)
-
-
-class OpeningInput(Input):
-    lines: list[OpeningLine] = Field(max_length=100)
-
-
-class OpeningBalances(Output):
-    book_start_date: date
-    lines: list[OpeningLine]
-    # 資産から負債を引いた元入金
-    capital_amount: int
-    entry: EntryRef | None
 
 
 def get_opening(ctx: Context, year: int) -> OpeningBalances:

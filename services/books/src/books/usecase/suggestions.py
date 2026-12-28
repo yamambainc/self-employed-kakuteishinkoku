@@ -11,12 +11,13 @@ from sqlalchemy import ColumnElement, func, select
 from books.domain.names import normalize_or_none
 from books.store import schema
 from books.types.journal import EntryContent, InvoiceStatus, JournalEntry, LineInput, Side
+from books.types.liabilities import OpenLiability
+from books.types.posting_rules import PostingRule
 from books.usecase import (
     apportionment,
     asset_candidates,
     documents,
     journal,
-    liabilities,
     masters,
     screening,
     settlements,
@@ -267,7 +268,7 @@ def _settlements(ctx: Context, transaction: transactions.Transaction) -> list[Su
 
 
 def _payment(
-    ctx: Context, transaction: transactions.Transaction, payable: liabilities.OpenLiability
+    ctx: Context, transaction: transactions.Transaction, payable: OpenLiability
 ) -> Suggestion:
     lines = posting_lines(ctx, transaction, payable.account_code, payable.partner_id)
     return Suggestion(
@@ -292,9 +293,7 @@ def names_of(transaction: transactions.Transaction) -> list[str]:
     return [n for n in map(normalize_or_none, raw) if n]
 
 
-def matching_rules(
-    ctx: Context, transaction: transactions.Transaction
-) -> list[masters.PostingRule]:
+def matching_rules(ctx: Context, transaction: transactions.Transaction) -> list[PostingRule]:
     base = transaction.ledger_lines[0]
     names = names_of(transaction)
     return [
@@ -463,9 +462,7 @@ def auto_post(ctx: Context, transaction_id: str) -> bool:
     return True
 
 
-def _post_by_rule(
-    ctx: Context, transaction: transactions.Transaction, rule: masters.PostingRule
-) -> str:
+def _post_by_rule(ctx: Context, transaction: transactions.Transaction, rule: PostingRule) -> str:
     lines = posting_lines(
         ctx, transaction, rule.account_code, rule.partner_id, rule.tax_category_code
     )

@@ -127,7 +127,10 @@ REEXPORTED: dict[str, set[str]] = {
         "usecase.assets.ratio_at_disposal",
         "usecase.assets.results",
         "usecase.journal.AdjustmentType",
+        "usecase.masters.ReadOnlyRole",
         "usecase.values.MAX_AMOUNT",
+        "usecase.years.FiscalYear",
+        "usecase.years.Settings",
     },
     "filing": set(),
 }

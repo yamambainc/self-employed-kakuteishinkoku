@@ -17,11 +17,12 @@ from books.types.assets import (
 )
 from books.types.journal import EntryContent, LineInput, Side
 from books.types.values import VoidInput
+from books.types.years import FiscalYear
 from books.usecase import journal, masters
 from books.usecase.assets import BUSINESS_INCOME_TREATMENTS, editable_asset, get_asset
 from books.usecase.context import Context
 from books.usecase.depreciation import KIND, calculate_year, planned_entry, to_model
-from books.usecase.years import FiscalYear, get_year, year_closed
+from books.usecase.years import get_year, year_closed
 
 
 def dispose(ctx: Context, asset_id: str, data: DisposalInput) -> FixedAsset:

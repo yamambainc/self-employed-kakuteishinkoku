@@ -5,6 +5,7 @@ import io
 from typing import Any
 
 import pytest
+from books.types.partners import PartnerInput
 from books.types.values import VoidInput
 from books.usecase import integrity, receivables, settlements
 from books.usecase.context import Context
@@ -585,7 +586,7 @@ def test_balances_agree_after_any_operations(api: Api, steps: list[Any]) -> None
 
     with api.services.database.rehearse() as connection:
         ctx = Context(connection, "ui")
-        partner = masters.create_partner(ctx, masters.PartnerInput(name="取引先")).id
+        partner = masters.create_partner(ctx, PartnerInput(name="取引先")).id
         invoices: list[str] = []
         settled: list[str] = []
         for action, target, amount, kind in steps:

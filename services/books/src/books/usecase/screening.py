@@ -9,6 +9,7 @@ from service_platform.api import Output
 from sqlalchemy import Row, exists, func, select
 
 from books.store import schema
+from books.types.liabilities import OpenLiability
 from books.usecase import liabilities, settlements, transactions
 from books.usecase.context import Context
 
@@ -40,7 +41,7 @@ class Facts:
 
     years: Mapping[int, Row[Any]]
     book: settlements.Book
-    liabilities: Sequence[liabilities.OpenLiability]
+    liabilities: Sequence[OpenLiability]
 
 
 def read_facts(ctx: Context) -> Facts:
@@ -126,9 +127,7 @@ def transfer_ids(ctx: Context, transaction: transactions.Transaction) -> list[st
     )
 
 
-def payables(
-    facts: Facts, transaction: transactions.Transaction
-) -> list[liabilities.OpenLiability]:
+def payables(facts: Facts, transaction: transactions.Transaction) -> list[OpenLiability]:
     """額が一致するか、取引先が同じ、支払いの残っている計上。"""
     if transaction.direction != "OUT" or transaction.is_merged:
         return []

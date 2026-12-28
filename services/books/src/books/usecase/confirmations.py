@@ -9,8 +9,9 @@ from service_platform.problems import unprocessable
 from sqlalchemy import select
 
 from books.store import schema
+from books.types.years import FiscalYear, Settings
 from books.usecase.context import Context
-from books.usecase.years import FiscalYear, Settings, get_year, year_closed
+from books.usecase.years import get_year, year_closed
 
 Code = Literal[
     "COPIED_SETTINGS",

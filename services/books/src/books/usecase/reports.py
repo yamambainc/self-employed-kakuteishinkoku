@@ -12,10 +12,11 @@ from sqlalchemy import select
 from books.domain import income_statement
 from books.store import schema
 from books.types.journal import EntryKind, EntryRef
+from books.types.years import FiscalYear, ReturnType
 from books.usecase import balances, journal
 from books.usecase.balances import AccountInfo
 from books.usecase.context import Context
-from books.usecase.years import FiscalYear, ReturnType, first_book_day, get_year, list_years
+from books.usecase.years import first_book_day, get_year, list_years
 
 MAX_MONTHS = 120
 

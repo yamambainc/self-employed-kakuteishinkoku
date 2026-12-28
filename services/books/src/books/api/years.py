@@ -3,6 +3,8 @@ from typing import Any
 from fastapi import APIRouter
 
 from books.api.deps import CommandsDep, IdempotencyKey, ReadContext, Year
+from books.types.opening import OpeningBalances, OpeningInput
+from books.types.years import FiscalYear, FiscalYearList, Settings, YearInput, YearPatch
 from books.usecase import confirmations, opening, years
 from books.usecase.context import Context
 
@@ -10,7 +12,7 @@ router = APIRouter(tags=["年分"])
 
 
 @router.get("/fiscal-years", operation_id="listFiscalYears", summary="年分の一覧")
-def list_years(ctx: ReadContext) -> years.FiscalYearList:
+def list_years(ctx: ReadContext) -> FiscalYearList:
     return years.list_years(ctx)
 
 
@@ -19,31 +21,29 @@ def list_years(ctx: ReadContext) -> years.FiscalYearList:
     operation_id="createFiscalYear",
     summary="年分の作成",
     status_code=201,
-    response_model=years.FiscalYear,
+    response_model=FiscalYear,
 )
-def create_year(
-    body: years.YearInput, commands: CommandsDep, idempotency_key: IdempotencyKey
-) -> Any:
+def create_year(body: YearInput, commands: CommandsDep, idempotency_key: IdempotencyKey) -> Any:
     return commands.post(idempotency_key, body, lambda ctx: years.create_year(ctx, body))
 
 
 @router.patch("/fiscal-years/{year}", operation_id="updateFiscalYear", summary="廃業した日の変更")
-def update_year(year: Year, body: years.YearPatch, commands: CommandsDep) -> years.FiscalYear:
+def update_year(year: Year, body: YearPatch, commands: CommandsDep) -> FiscalYear:
     return commands.write(lambda ctx: years.update_year(ctx, year, body))
 
 
 @router.get(
     "/fiscal-years/{year}/settings", operation_id="getFiscalYearSettings", summary="設定の取得"
 )
-def get_settings(year: Year, ctx: ReadContext) -> years.Settings:
+def get_settings(year: Year, ctx: ReadContext) -> Settings:
     return years.get_year(ctx, year).settings
 
 
 @router.put(
     "/fiscal-years/{year}/settings", operation_id="putFiscalYearSettings", summary="設定の変更"
 )
-def put_settings(year: Year, body: years.Settings, commands: CommandsDep) -> years.FiscalYear:
-    def change(ctx: Context) -> years.FiscalYear:
+def put_settings(year: Year, body: Settings, commands: CommandsDep) -> FiscalYear:
+    def change(ctx: Context) -> FiscalYear:
         before = years.get_year(ctx, year).settings
         after = years.update_settings(ctx, year, body)
         confirmations.settings_changed(ctx, year, before, after.settings)
@@ -57,7 +57,7 @@ def put_settings(year: Year, body: years.Settings, commands: CommandsDep) -> yea
     operation_id="getOpeningBalances",
     summary="最初の年分の期首残高の取得",
 )
-def get_opening(year: Year, ctx: ReadContext) -> opening.OpeningBalances:
+def get_opening(year: Year, ctx: ReadContext) -> OpeningBalances:
     return opening.get_opening(ctx, year)
 
 
@@ -66,9 +66,7 @@ def get_opening(year: Year, ctx: ReadContext) -> opening.OpeningBalances:
     operation_id="putOpeningBalances",
     summary="最初の年分の期首残高の入力",
 )
-def put_opening(
-    year: Year, body: opening.OpeningInput, commands: CommandsDep
-) -> opening.OpeningBalances:
+def put_opening(year: Year, body: OpeningInput, commands: CommandsDep) -> OpeningBalances:
     return commands.write(lambda ctx: opening.put_opening(ctx, year, body))
 
 
