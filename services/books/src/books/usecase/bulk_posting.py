@@ -106,12 +106,12 @@ def get_group(
     items = [_grouped(ctx, t, obstacles.get(t.id)) for t in shown]
     if not found:
         return GroupDetail(items=[], total=0, template=None, partner_id=None)
-    partners = settlements.partners_of(facts.book, found[-1])
+    partner = suggestions.matching_partner(ctx, facts.book, found[-1])
     return GroupDetail(
         items=items,
         total=len(found),
-        template=_template(ctx, found[-1]),
-        partner_id=next(iter(partners)) if len(partners) == 1 else None,
+        template=_template(ctx, facts.book, found[-1]),
+        partner_id=partner.id if partner else None,
     )
 
 
@@ -127,11 +127,14 @@ def _grouped(ctx: Context, t: Transaction, obstacle: Obstacle | None) -> Grouped
     )
 
 
-def _template(ctx: Context, transaction: Transaction) -> GroupTemplate | None:
-    """仕訳ルール、同じ相手か摘要の過去の仕訳、摘要の言葉から決めた内容。"""
+def _template(
+    ctx: Context, book: settlements.Book, transaction: Transaction
+) -> GroupTemplate | None:
+    """仕訳ルール、取引先の既定の科目、同じ相手か摘要の過去の仕訳、摘要の言葉から決めた内容。"""
     side = journal.OPPOSITE["DEBIT" if transaction.direction == "IN" else "CREDIT"]
     for found in (
         *suggestions.by_rule(ctx, transaction),
+        *suggestions.by_partner(ctx, book, transaction),
         *suggestions.by_history(ctx, transaction),
         *suggestions.by_wording(ctx, transaction),
     ):

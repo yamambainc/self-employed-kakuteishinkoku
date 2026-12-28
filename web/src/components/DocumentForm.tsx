@@ -3,7 +3,7 @@ import { useState, type SyntheticEvent } from 'react'
 import { api, toApiError, unwrap, type Schemas } from '../api/client'
 import { useCommand } from '../api/hooks'
 import { parseYen, yen } from '../format'
-import { PartnerCreator } from './PartnerCreator'
+import { AddPartner } from './PartnerDialog'
 import { PartnerSelect } from './selects'
 import { ErrorNote, Field } from './ui'
 
@@ -41,7 +41,6 @@ export function DocumentForm({
   const [day, setDay] = useState(date)
   const [money, setMoney] = useState(amount ? yen(amount) : '')
   const [partner, setPartner] = useState('')
-  const [adding, setAdding] = useState(false)
   const create = useCommand((input: Input, key) =>
     unwrap(
       api.POST('/api/books/v1/documents', {
@@ -117,18 +116,8 @@ export function DocumentForm({
             onChange={setPartner}
           />
         </Field>
-        <button type="button" className="link sm" onClick={() => setAdding(!adding)}>
-          取引先を追加
-        </button>
+        <AddPartner onSaved={(saved) => setPartner(saved.id)} />
       </div>
-      {adding && (
-        <PartnerCreator
-          onDone={(created) => {
-            setPartner(created.id)
-            setAdding(false)
-          }}
-        />
-      )}
       {receivedAs === 'PAPER_COPY' && (
         <div className="note wa">
           紙の原本も保存してください。写しだけでは、保存の要件を満たしません。

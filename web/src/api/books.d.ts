@@ -4567,7 +4567,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "REFUND" | "TRANSFER" | "SETTLEMENT" | "PAYMENT" | "RULE" | "DOCUMENT" | "HISTORY" | "WORDING";
+            reason: "REFUND" | "TRANSFER" | "SETTLEMENT" | "PAYMENT" | "RULE" | "DOCUMENT" | "PARTNER" | "HISTORY" | "WORDING";
             /** Title */
             title: string;
             /** Reason Detail */

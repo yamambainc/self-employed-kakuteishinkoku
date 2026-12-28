@@ -1,13 +1,16 @@
 import { expect, test } from 'vitest'
 
+import type { Schemas } from '../api/client'
 import {
   apportion,
+  fitsSide,
   isComplete,
   newLine,
   splitLine,
   toAssetDraft,
   toContent,
   totals,
+  withPartner,
   type Draft,
 } from './entry'
 
@@ -81,4 +84,45 @@ test('固定資産の科目に変えた行を、同じ順の行に入れる', ()
     ['tools', 'purchase_out_of_scope', '3,000'],
     ['ordinary_deposit', '', '5,500'],
   ])
+})
+
+const account = (code: string, category: Schemas['Account']['category'], is_active = true) =>
+  ({ code, category, is_active }) as Schemas['Account']
+const ACCOUNTS = [
+  account('books', 'EXPENSE'),
+  account('sales', 'REVENUE'),
+  account('cash', 'ASSET'),
+  account('old', 'EXPENSE', false),
+]
+const partner = (default_account_code: string | null, is_active = true) =>
+  ({ id: 'p1', default_account_code, is_active }) as Schemas['Partner']
+
+test('取引先を選ぶと、空の科目に既定の科目が入り、前の税区分は残らない', () => {
+  const line = newLine('DEBIT', { tax: 'purchase_exempt', invoice: 'NONE' })
+  expect(withPartner(line, 'p1', partner('books'), ACCOUNTS)).toEqual({
+    partner: 'p1',
+    account: 'books',
+    tax: '',
+    invoice: '',
+    taxAmount: '',
+    category: '',
+    settles: '',
+  })
+})
+
+test('科目が入っている行と、使えない既定の科目では、取引先だけを変える', () => {
+  const only = { partner: 'p1' }
+  const debit = newLine('DEBIT')
+  const credit = newLine('CREDIT')
+  const filled = newLine('DEBIT', { account: 'cash', tax: 'x' })
+  expect(withPartner(filled, 'p1', partner('books'), ACCOUNTS)).toEqual(only)
+  expect(withPartner(debit, 'p1', partner(null), ACCOUNTS)).toEqual(only)
+  expect(withPartner(debit, 'p1', partner('old'), ACCOUNTS)).toEqual(only)
+  expect(withPartner(debit, 'p1', partner('books', false), ACCOUNTS)).toEqual(only)
+  // 借方の収益と、貸方の経費
+  expect(withPartner(debit, 'p1', partner('sales'), ACCOUNTS)).toEqual(only)
+  expect(withPartner(credit, 'p1', partner('books'), ACCOUNTS)).toEqual(only)
+  expect(withPartner(credit, 'p1', partner('sales'), ACCOUNTS)).toMatchObject({ account: 'sales' })
+  expect(withPartner(debit, '', undefined, ACCOUNTS)).toEqual({ partner: '' })
+  expect(ACCOUNTS.map((a) => fitsSide(a, 'DEBIT'))).toEqual([true, false, true, true])
 })
