@@ -4,14 +4,16 @@
 """
 
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from datetime import date
 from itertools import combinations
 from typing import Any, Final
 
 from closing_contract import model as m
 
+from filing.forms.definition import Form, find
 from filing.forms.heading import heading
+from filing.forms.reports import CONSUMPTION_TAX
 from filing.types.etax import ClosingForm
 from filing.types.inputs import Inputs
 
@@ -108,6 +110,43 @@ def _tenths(part: int, whole: int) -> str:
         return "0.0"
     tenths = part * 1000 // whole
     return f"{tenths // 10}.{tenths % 10}"
+
+
+def closing_sheets(content: m.ClosingContent) -> dict[str, Sheet]:
+    """欄の値。様式の欄が定まっていない年分では空。"""
+    try:
+        return sheets(content.consumption_tax, content.year)
+    except FormUnavailableError:
+        return {}
+
+
+def is_outdated(content: m.ClosingContent) -> bool:
+    """様式に対応している年分なのに、決算が計算の結果を持たないか。"""
+    return content.consumption_tax.result is None and content.year <= LAST_YEAR
+
+
+def _form_id(sheet: str) -> str:
+    """欄の値の「SHA010-1」のような名前から、帳票の ID を取り出す。"""
+    return sheet.split("-", maxsplit=1)[0]
+
+
+def find_forms(sheets: Iterable[str], year: int) -> tuple[Form, ...]:
+    """欄の値を入れる帳票。申告書を先に、付表を後に並べる。足りない帳票があれば空。"""
+    wanted = {_form_id(x) for x in sheets}
+    found = sorted(
+        (f for f in find(CONSUMPTION_TAX, year) if f.form in wanted), key=lambda f: f.form
+    )
+    return tuple(found) if {f.form for f in found} == wanted else ()
+
+
+def not_made(content: m.ClosingContent) -> Iterator[tuple[str, str]]:
+    """要るが、このツールでは作らない書類の、名前と理由。"""
+    sheets = closing_sheets(content)
+    if any(sheets.get(name, {}).get("G08") for name in ("SHA010-1", "SHA020-1")):
+        yield (
+            "消費税の還付申告に関する明細書（個人事業者用）",
+            "控除不足還付税額がある。申告書に必ず添える",
+        )
 
 
 def closing_form(tax: m.ConsumptionTax) -> ClosingForm | None:

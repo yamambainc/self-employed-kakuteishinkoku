@@ -3,7 +3,6 @@
 import io
 from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Final
 
 import closing_contract as contract
 from service_platform.clock import now_utc, today_jst
@@ -18,6 +17,7 @@ from filing.forms import consumption_tax as consumption_tax_fields
 from filing.forms import income_tax
 from filing.forms.definition import Form, find
 from filing.forms.render import Rendered, render
+from filing.forms.reports import CONSUMPTION_TAX, NAMES, income_tax_reports, not_made
 from filing.store import documents, finalizations, inputs
 from filing.store import reports as store
 from filing.store.reports import SavedEtax
@@ -39,12 +39,6 @@ from filing.usecase.context import Context
 from filing.usecase.resources import Resources
 from filing.usecase.years import get_year
 
-NAMES: Final[dict[Report, str]] = {
-    "blue-return": "青色申告決算書",
-    "income-expense-statement": "収支内訳書",
-    "income-tax-return": "確定申告書",
-    "consumption-tax-return": "消費税の申告書と付表",
-}
 FOOTER = "申告の控え（提出には使えません）"
 # 保存したものを示すとき、利用者が確かめる必要の無い照合の結果
 _PASSABLE = (*closings.LATEST, "UNKNOWN")
@@ -61,57 +55,6 @@ class Prepared:
     rendered: Rendered
     state: State
     is_trial: bool
-
-
-def names(return_type: str) -> tuple[Report, ...]:
-    """年分で使う、所得税の書類。"""
-    first: Report = "blue-return" if return_type == "BLUE" else "income-expense-statement"
-    return (first, "income-tax-return")
-
-
-def not_made(found: Calculated) -> Iterator[NotMade]:
-    """この年分で要るが、このツールでは作らない書類。"""
-    kinds = {x.kind for x in found.inputs.other_incomes}
-    deductions = {x.kind: x for x in found.inputs.deductions}
-    carried = {x.value.kind.value for x in found.losses} | {
-        x.kind.value for x in found.result.new_losses
-    }
-    statement = NAMES[names(found.closing.return_type)[0]]
-    stocks = kinds & {"GENERAL_STOCK", "LISTED_STOCK"}
-    if "REAL_ESTATE" in kinds:
-        yield NotMade(name=f"{statement}（不動産所得用）", reason="不動産所得がある")
-    if "TRANSFER" in kinds:
-        yield NotMade(name="譲渡所得の内訳書（総合課税用）", reason="総合課税の譲渡所得がある")
-    if stocks:
-        yield NotMade(
-            name="株式等に係る譲渡所得等の金額の計算明細書", reason="株式等の譲渡所得がある"
-        )
-    if "LISTED_STOCK" in carried or {"LISTED_STOCK", "LISTED_DIVIDEND"} <= kinds:
-        yield NotMade(
-            name="確定申告書付表（上場株式等に係る譲渡損失の損益通算及び繰越控除用）",
-            reason="上場株式等の譲渡損失を、配当と通算するか、繰り越すとき",
-        )
-    if "FUTURES" in kinds:
-        yield NotMade(
-            name="先物取引に係る雑所得等の金額の計算明細書", reason="先物取引の所得がある"
-        )
-    if "FUTURES" in carried:
-        yield NotMade(
-            name="確定申告書付表（先物取引に係る繰越損失用）", reason="先物取引の損失を繰り越す"
-        )
-    if medical := deductions.get("MEDICAL"):
-        yield NotMade(
-            name="セルフメディケーション税制の明細書"
-            if medical.is_self_medication
-            else "医療費控除の明細書",
-            reason="医療費控除を受ける",
-        )
-    allowance = found.content.breakdowns.bad_debt_allowance
-    if allowance and allowance.individual_amount:
-        yield NotMade(
-            name="個別評価による貸倒引当金に関する明細書",
-            reason="個別評価の貸倒引当金を繰り入れている",
-        )
 
 
 def is_finalized(ctx: Context, year: int) -> bool:
@@ -141,7 +84,7 @@ def list_reports(ctx: Context, year: int) -> ReportList:
         finalized_at=event.occurred_at if event else None,
         reports=[
             SavedReport(report=name, name=NAMES[name], document_id=saved.get(name))
-            for name in names(settings.return_type)
+            for name in income_tax_reports(settings.return_type)
         ],
         etax=etax_status(ctx, year, "income-tax") if is_final else None,
         blocked=blocked,
@@ -157,12 +100,13 @@ def _consumption_tax(
         return None
     problem = consumption_tax.problem(ctx, year)
     return ConsumptionTaxReport(
-        name=NAMES[consumption_tax.REPORT],
-        document_id=saved.get(consumption_tax.REPORT),
+        name=NAMES[CONSUMPTION_TAX],
+        document_id=saved.get(CONSUMPTION_TAX),
         etax=etax_status(ctx, year, "consumption-tax"),
         blocked=[FilingNotice(code=problem.code, message=problem.title)] if problem else [],
         not_made=[
-            NotMade(name=name, reason=reason) for name, reason in consumption_tax.not_made(content)
+            NotMade(name=name, reason=reason)
+            for name, reason in consumption_tax_fields.not_made(content)
         ],
     )
 
@@ -237,14 +181,14 @@ def checked(ctx: Context, year: int) -> tuple[Calculated, State]:
 
 def prepare(ctx: Context, year: int, report: Report, status: Status | None = None) -> Prepared:
     """書類の欄の値を求める。status は、決算サービスとの照合の結果。"""
-    if report == consumption_tax.REPORT:
+    if report == CONSUMPTION_TAX:
         return _prepare_consumption_tax(ctx, year, status)
     calculated, state = checked(ctx, year)
     return build(calculated, report, state)
 
 
 def build(calculated: Calculated, report: Report, state: State) -> Prepared:
-    if report not in names(calculated.closing.return_type):
+    if report not in income_tax_reports(calculated.closing.return_type):
         raise conflict("report_not_applicable", "この年分では使わない書類です")
     forms = find(report, calculated.year)
     if not forms:
@@ -403,9 +347,9 @@ def has_consumption_tax(ctx: Context, year: int) -> bool:
 
 
 def _to_save(ctx: Context, year: int, content: contract.ClosingContent) -> Iterator[Report]:
-    yield from names(content.settings.return_type)
+    yield from income_tax_reports(content.settings.return_type)
     if has_consumption_tax(ctx, year):
-        yield consumption_tax.REPORT
+        yield CONSUMPTION_TAX
 
 
 def check_status(status: Status, acknowledged: str | None) -> None:

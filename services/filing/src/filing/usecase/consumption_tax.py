@@ -1,23 +1,19 @@
 """消費税の申告書と付表。書類を作れる年分かを確かめ、欄の値をそろえる。"""
 
-from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Any, Final
+from typing import Any
 
-import closing_contract as contract
 from service_platform.problems import Problem, conflict, unprocessable
 
 from filing.forms import consumption_tax as fields
-from filing.forms.definition import Form, find
+from filing.forms.definition import Form
 from filing.forms.heading import missing_refund_account
 from filing.forms.render import Rendered, render
 from filing.types.etax import ClosingForm
 from filing.types.inputs import Inputs
-from filing.types.reports import RenderedPage, Report
+from filing.types.reports import RenderedPage
 from filing.usecase import closings, inputs
 from filing.usecase.context import Context
-
-REPORT: Final[Report] = "consumption-tax-return"
 
 
 @dataclass(frozen=True)
@@ -52,23 +48,21 @@ def load(ctx: Context, year: int) -> Return:
             "consumption_tax_not_calculated",
             f"決算で、消費税の計算を止めています。{tax.reason or ''}",
         )
-    sheets = _sheets(content)
-    if not sheets and _is_outdated(content):
+    sheets = fields.closing_sheets(content)
+    if not sheets and fields.is_outdated(content):
         raise conflict(
             "form_not_available",
             "古い版のツールで締めた決算なので、申告書の欄の値がありません。"
             "決算を締め直してから、取り込み直してください",
         )
-    forms = tuple(f for f in find(REPORT, year) if any(_belongs(s, f.form) for s in sheets))
-    if {f.form for f in forms} != {_form_id(s) for s in sheets} or not forms:
+    forms = fields.find_forms(sheets, year)
+    if not forms:
         raise conflict(
             "form_not_available",
             f"{year} 年分の消費税の申告書の様式に、まだ対応していません",
         )
     given = Inputs.of(inputs.load(ctx, year))
     values = fields.build(content, sheets, given)
-    # 申告書を先に、付表を後に並べる
-    forms = tuple(sorted(forms, key=lambda f: f.form))
     pages: list[RenderedPage] = []
     missing: list[str] = []
     for form in forms:
@@ -87,30 +81,8 @@ def load(ctx: Context, year: int) -> Return:
         values=values,
         given=given,
         is_refund=is_refund,
-        not_made=tuple(not_made(content)),
+        not_made=tuple(fields.not_made(content)),
     )
-
-
-def _sheets(content: contract.ClosingContent) -> dict[str, fields.Sheet]:
-    """欄の値。様式の欄が定まっていない年分では空。"""
-    try:
-        return fields.sheets(content.consumption_tax, content.year)
-    except fields.FormUnavailableError:
-        return {}
-
-
-def _is_outdated(content: contract.ClosingContent) -> bool:
-    """様式に対応している年分なのに、決算が計算の結果を持たないか。"""
-    return content.consumption_tax.result is None and content.year <= fields.LAST_YEAR
-
-
-def _form_id(sheet: str) -> str:
-    """欄の値の「SHA010-1」のような名前から、帳票の ID を取り出す。"""
-    return sheet.split("-", maxsplit=1)[0]
-
-
-def _belongs(sheet: str, form: str) -> bool:
-    return _form_id(sheet) == form
 
 
 def check_complete(found: Return) -> None:
@@ -120,16 +92,6 @@ def check_complete(found: Return) -> None:
             "required_field_missing",
             "書類の必須の欄に値がありません。申告情報を入力してください",
             [(f"/{name}", "値がありません") for name in found.rendered.missing],
-        )
-
-
-def not_made(content: contract.ClosingContent) -> Iterator[tuple[str, str]]:
-    """要るが、このツールでは作らない書類の、名前と理由。"""
-    sheets = _sheets(content)
-    if any(sheets.get(name, {}).get("G08") for name in ("SHA010-1", "SHA020-1")):
-        yield (
-            "消費税の還付申告に関する明細書（個人事業者用）",
-            "控除不足還付税額がある。申告書に必ず添える",
         )
 
 

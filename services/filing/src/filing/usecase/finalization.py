@@ -9,6 +9,7 @@ from service_platform.ids import new_id
 from service_platform.problems import Problem, conflict
 
 from filing.forms.heading import missing_refund_account
+from filing.forms.reports import income_tax_reports
 from filing.store import finalizations as store
 from filing.store import losses, years
 from filing.types.calculation import Calculated
@@ -38,7 +39,9 @@ STATUS_NAMES: dict[Status, str] = {
     "FINAL_AVAILABLE": "確定した決算がある",
     "UNKNOWN": "確認できない",
 }
-# 優良な電子帳簿で、取引から入力までに通常かかる期間（2 か月と 7 営業日）を、長めに見た日数
+# 最初の仕訳の入力が遅いことを知らせる日数。優良な電子帳簿では、入力までに通常かかる期間を最長 2 か月とする
+# （docs/tax/blue-return/electronic-books.md）。2 か月は長くて 62 日なので、余裕を足した長めの目安とする。
+# 要件に合わないと決めるものではなく、利用者に確かめてもらう
 _ENTRY_DAYS = 75
 _WITHOUT_CERTIFICATE = ("SINGLE_PARENT", "WIDOW", "WORKING_STUDENT", "DISABLED")
 
@@ -149,7 +152,7 @@ def _calculation(ctx: Context, year: int, found: Checks, link: str) -> None:
     )
     missing: list[str] = []
     unavailable: list[str] = []
-    for report in reports.names(calculated.closing.return_type):
+    for report in income_tax_reports(calculated.closing.return_type):
         try:
             missing += reports.build(calculated, report, "FINAL").rendered.missing
         except Problem as error:
