@@ -66,11 +66,14 @@ export function Dialog({
   title,
   onClose,
   wide = false,
+  isLocked = false,
   children,
 }: {
   title: string
   onClose: () => void
   wide?: boolean
+  /** 保存の途中などで、閉じられないようにする。 */
+  isLocked?: boolean
   children: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -90,7 +93,11 @@ export function Dialog({
         // 上に重ねたダイアログの cancel も、React が部品の親に伝える
         if (e.target !== e.currentTarget) return
         e.preventDefault()
-        onClose()
+        if (!isLocked) onClose()
+      }}
+      onClose={(e) => {
+        // Esc を続けて押すと、ブラウザは cancel を止めても閉じる
+        if (isLocked && e.target === e.currentTarget) e.currentTarget.showModal()
       }}
       // 中の Enter で、後ろの画面の操作が動かないようにする
       onKeyDown={(e) => e.stopPropagation()}
@@ -102,10 +109,18 @@ export function Dialog({
 }
 
 /** 保存のフォームの、終わりのボタン。 */
-export function DialogButtons({ pending, onClose }: { pending: boolean; onClose: () => void }) {
+export function DialogButtons({
+  pending,
+  isLocked = false,
+  onClose,
+}: {
+  pending: boolean
+  isLocked?: boolean
+  onClose: () => void
+}) {
   return (
     <div className="row end" style={{ marginTop: 16 }}>
-      <button type="button" className="btn" onClick={onClose}>
+      <button type="button" className="btn" disabled={isLocked} onClick={onClose}>
         やめる
       </button>
       <button type="submit" className="btn pri" disabled={pending}>

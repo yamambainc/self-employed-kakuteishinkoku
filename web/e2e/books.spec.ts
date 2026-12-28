@@ -746,6 +746,44 @@ test('仕訳帳の登録の途中で取引先を登録し、マスタで変更�
   await expect(row(page, '架空運送')).toBeVisible()
 })
 
+test('取引先の保存の途中では閉じず、失敗したら閉じられる', async () => {
+  await menu(page, '仕訳帳')
+  await page.getByRole('button', { name: '仕訳を登録' }).click()
+  await page.getByRole('button', { name: '取引先を追加' }).first().click()
+  const dialog = page.getByRole('dialog', { name: '取引先を追加' })
+  const cancel = dialog.getByRole('button', { name: 'やめる' })
+  let answer = () => {}
+  await page.route('**/api/books/v1/partners', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    await new Promise<void>((resolve) => (answer = resolve))
+    await route.fallback()
+  })
+  const press = async () => {
+    await expect(cancel).toBeDisabled()
+    // ブラウザは、2 回目の Esc を止めさせない
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Escape')
+    await expect(dialog).toBeVisible()
+    answer()
+  }
+  await dialog.getByLabel('名前', { exact: true }).fill('架空通信')
+  await dialog.getByRole('button', { name: '保存する' }).click()
+  await press()
+  // 同じ名前があるので失敗する
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  await expect(cancel).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+
+  await page.getByRole('button', { name: '取引先を追加' }).first().click()
+  await dialog.getByLabel('名前', { exact: true }).fill('架空郵便')
+  await dialog.getByRole('button', { name: '保存する' }).click()
+  await press()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByLabel('借方の取引先').locator('option:checked')).toHaveText('架空郵便')
+  await page.unroute('**/api/books/v1/partners')
+  await page.getByRole('button', { name: 'やめる' }).click()
+})
+
 test('請求、内訳、仕訳に付ける証憑の途中でも、同じダイアログで取引先を登録する', async () => {
   await menu(page, '売掛金')
   await page.getByRole('button', { name: '請求を登録' }).click()

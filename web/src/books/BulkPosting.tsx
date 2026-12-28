@@ -349,28 +349,30 @@ function GroupForm({ group, detail, onDone }: { group: Group; detail: Detail; on
         {isExpense && !found.default_tax_category && !tax && found.tax_note && (
           <span className="sub sm">{found.tax_note}</span>
         )}
-        <Field label="取引先" error={error?.at('/partner_id')}>
-          <PartnerSelect
-            label="取引先"
-            value={partner}
-            onChange={(id) =>
-              choosePartner(
-                id,
-                partners.find((p) => p.id === id),
-              )
-            }
-          />
-        </Field>
-        <span style={{ marginTop: 26 }}>
-          <AddPartner
-            name={group.by === 'NAME' ? (readable(group.title) ?? '') : ''}
-            account={found && fitsSide(found, side) ? found.code : ''}
-            onSaved={(saved) => {
-              clear()
-              choosePartner(saved.id, saved)
-            }}
-          />
-        </span>
+        <div className="row" style={{ alignItems: 'flex-start', flexWrap: 'nowrap' }}>
+          <Field label="取引先" error={error?.at('/partner_id')}>
+            <PartnerSelect
+              label="取引先"
+              value={partner}
+              onChange={(id) =>
+                choosePartner(
+                  id,
+                  partners.find((p) => p.id === id),
+                )
+              }
+            />
+          </Field>
+          <span style={{ marginTop: 26, whiteSpace: 'nowrap' }}>
+            <AddPartner
+              name={group.by === 'NAME' ? (readable(group.title) ?? '') : ''}
+              account={found && fitsSide(found, side) ? found.code : ''}
+              onSaved={(saved) => {
+                clear()
+                choosePartner(saved.id, saved)
+              }}
+            />
+          </span>
+        </div>
         {isPurchase && (
           <Field label="控除の根拠" error={error?.at('/invoice_status')}>
             <CreditSelect

@@ -18,9 +18,20 @@ def suggestions(api: Api, transaction: Any) -> list[Any]:
     return list(api.get(f"/transactions/{transaction['id']}/suggestions")["suggestions"])
 
 
-def template(api: Api, direction: str = "OUT") -> Any:
-    found = api.get("/transaction-groups")["items"]
-    return group(api, next(g for g in found if g["direction"] == direction))["template"]
+# 出金の収益と、明細の口座と同じ科目
+UNSUITABLE = ("sales", "ordinary_deposit")
+
+
+def bulk(api: Api) -> Any:
+    return group(api, api.get("/transaction-groups")["items"][0])
+
+
+def template(api: Api) -> Any:
+    return bulk(api)["template"]
+
+
+def chosen_partner(api: Api) -> Any:
+    return bulk(api)["partner_id"]
 
 
 def test_default_account_is_suggested(api: Api, shop: list[Any]) -> None:  # noqa: F811
@@ -56,13 +67,39 @@ def test_two_matching_partners_are_not_suggested(
     api: Api,
     shop: list[Any],  # noqa: F811
 ) -> None:
-    add(api)
+    partner = add(api)
     other = add(api, "supplies", name="カクウ　ブング", aliases=[])
     assert suggestions(api, shop[0]) == []
     assert template(api) is None
+    assert chosen_partner(api) is None
     # 使わない取引先は、合う数に入れない
     api.patch(f"/partners/{other['id']}", {"is_active": False})
     assert suggestions(api, shop[0])[0]["title"] == "新聞図書費"
+    assert chosen_partner(api) == partner["id"]
+    # 使わない取引先だけに合うときは、まとめて仕訳の初めの値にもしない
+    api.patch(f"/partners/{partner['id']}", {"is_active": False})
+    assert chosen_partner(api) is None
+
+
+@pytest.mark.parametrize("change", ["sales", "ordinary_deposit", "partner", "account"])
+def test_document_keeps_the_partner_without_unsuitable_accounts(
+    api: Api,
+    shop: list[Any],  # noqa: F811
+    change: str,
+) -> None:
+    """証憑の候補でも、使えない既定の科目は入れない。取引先と証憑は残す。"""
+    partner = add(api, change if change in UNSUITABLE else "books", aliases=[])
+    document = api.document(
+        b"%PDF-1", transaction_date="2026-04-10", amount=2201, partner_id=partner["id"]
+    )
+    if change not in UNSUITABLE:
+        [found] = suggestions(api, shop[1])
+        assert (found["title"], found["lines"][0]["account_code"]) == ("新聞図書費", "books")
+        path = "/accounts/books" if change == "account" else f"/partners/{partner['id']}"
+        api.patch(path, {"is_active": False})
+    [found] = suggestions(api, shop[1])
+    assert (found["reason"], found["title"], found["lines"]) == ("DOCUMENT", "架空文具", [])
+    assert (found["partner_id"], found["document_ids"]) == (partner["id"], [document["id"]])
 
 
 @pytest.mark.parametrize("code", [None, "sales", "ordinary_deposit"])

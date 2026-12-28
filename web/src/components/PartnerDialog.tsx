@@ -75,7 +75,12 @@ export function PartnerDialog({
     setRegistrations(registrations.map((r, i) => (i === index ? { ...r, ...values } : r)))
   // 仕訳のフォームの中から開いても、フォームを重ねない
   return createPortal(
-    <Dialog title={partner ? '取引先を変更' : '取引先を追加'} wide onClose={onClose}>
+    <Dialog
+      title={partner ? '取引先を変更' : '取引先を追加'}
+      wide
+      isLocked={save.isPending}
+      onClose={onClose}
+    >
       <form
         // 開いた画面の onChange と onSubmit に、この中の入力を伝えない
         onChange={(e) => e.stopPropagation()}
@@ -217,7 +222,8 @@ export function PartnerDialog({
           )}
         </div>
         <ErrorNote error={save.error} />
-        <DialogButtons pending={save.isPending} onClose={onClose} />
+        {/* 保存の途中で閉じると、登録した取引先を欄に選べない */}
+        <DialogButtons pending={save.isPending} isLocked={save.isPending} onClose={onClose} />
       </form>
     </Dialog>,
     document.body,

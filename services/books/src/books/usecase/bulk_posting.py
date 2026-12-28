@@ -106,12 +106,12 @@ def get_group(
     items = [_grouped(ctx, t, obstacles.get(t.id)) for t in shown]
     if not found:
         return GroupDetail(items=[], total=0, template=None, partner_id=None)
-    partners = settlements.partners_of(facts.book, found[-1])
+    partner = suggestions.matching_partner(ctx, facts.book, found[-1])
     return GroupDetail(
         items=items,
         total=len(found),
         template=_template(ctx, facts.book, found[-1]),
-        partner_id=next(iter(partners)) if len(partners) == 1 else None,
+        partner_id=partner.id if partner else None,
     )
 
 
