@@ -7,6 +7,7 @@ import io
 import tarfile
 import threading
 import time
+import unicodedata
 import zipfile
 from collections.abc import Collection, Iterator
 from pathlib import Path
@@ -17,7 +18,18 @@ import uvicorn
 from books.app import create_app as create_books
 from books.settings import Settings as BooksSettings
 from conftest import SETTINGS, Api, MemoryStore
-from export_contract import FAILURE, PART, Check, Excluded, Failure, File, Manifest, Part, Service
+from export_contract import (
+    FAILURE,
+    PART,
+    Check,
+    Excluded,
+    Failure,
+    File,
+    Manifest,
+    Part,
+    Paths,
+    Service,
+)
 from exporter.app import create_app
 from exporter.settings import Settings
 from exporter.sources import HttpSource, SourceUnavailable
@@ -339,3 +351,43 @@ def test_real_books_are_received_over_http(tmp_path: Path) -> None:
     finally:
         server.should_exit = True
         thread.join()
+
+
+NAMES = [
+    "架空商店",
+    "ガス（濁点を分けた名前）",
+    'A/B\\C:D*E?F"G<H>I|J',
+    "CON",
+    "末尾の点と空白. ",
+    "髙橋﨑①㈱",
+    "𠮷野家😀",
+    "ABC",
+    "abc",
+    "長い名前" * 30,
+]
+
+
+@pytest.mark.parametrize("limit", [None, 1000])
+def test_names_can_be_extracted_on_windows_and_macos(
+    client: TestClient, books: FakeSource, monkeypatch: pytest.MonkeyPatch, limit: int | None
+) -> None:
+    """limit は、4 GB を超えるときの形式を、小さい ZIP で使わせるためのもの。"""
+    if limit:
+        monkeypatch.setattr(zipfile, "ZIP64_LIMIT", limit)
+    paths = Paths()
+    names = [paths.file(paths.directory(n, n), n, ".pdf") for n in NAMES for _ in range(2)]
+    books.contents = {f"receipt/2026-12/{n}": n.encode() * 100 for n in names}
+    books.files = [_file(p, c) for p, c in books.contents.items()]
+    archive = zipfile.ZipFile(io.BytesIO(_download(client, _create(client))))
+    assert archive.testzip() is None
+    assert {n: archive.read(n) for n in books.contents} == books.contents
+    infos = archive.infolist()
+    assert len({i.filename.casefold() for i in infos}) == len(infos)
+    for info in infos:
+        assert info.filename.isascii() or info.flag_bits & 0x800
+        assert unicodedata.is_normalized("NFC", info.filename)
+        for part in info.filename.split("/"):
+            assert len(part.encode()) <= 255
+            assert not set(part) & set('\\:*?"<>|')
+            assert part == part.strip(" ").rstrip(".")
+            assert part.split(".")[0].upper() not in ("CON", "PRN", "AUX", "NUL")
