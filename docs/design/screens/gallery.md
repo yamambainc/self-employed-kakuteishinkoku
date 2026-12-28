@@ -12,6 +12,10 @@
 
 ![明細の取込](images/import.png)
 
+### [同じかもしれない明細の確認](../books/screens/import.md#同じかもしれない明細の確認)
+
+![同じかもしれない明細の確認](images/similar-lines.png)
+
 ### [対応していないファイルの取込](../books/screens/import.md#対応していないファイル)
 
 ![対応していないファイルの取込](images/import-unsupported.png)

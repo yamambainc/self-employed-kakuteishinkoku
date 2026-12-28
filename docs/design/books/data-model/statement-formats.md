@@ -51,7 +51,7 @@
 | `column_count` | 列の数 |
 | `date` | 日付の列と書式。年、月、日が別の列なら 3 列 |
 | `amount` | [金額の表し方](../flows/mapped-formats.md#金額)と、その列 |
-| `balance` | 残高の列と、行の並び順（古い順、新しい順） |
+| `balance` | 残高の列と、行の並び順（古い順、新しい順）。`BANK` だけ |
 | `counterparty`、`description` | 相手と摘要の列。2 列以上なら、空白でつなぐ |
 | `approval_no`、`terminal_id` | 承認番号と、端末の番号の列 |
 | `original` | 外貨の金額と、通貨の列 |

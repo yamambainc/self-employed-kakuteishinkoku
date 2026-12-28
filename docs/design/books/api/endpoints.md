@@ -22,7 +22,7 @@
 | `GET /fiscal-years/{year}/settings-check` | [設定と合わないものの検査](fiscal-years.md#get-fiscal-yearsyearsettings-check) |
 | `GET /fiscal-years/{year}/opening-balances`、`PUT` 同じ | 最初の年分の期首残高 |
 | `GET /fiscal-years/{year}/confirmations`、`POST` 同じ | 確認の一覧、登録 |
-| `GET /fiscal-years/{year}/statement-gaps` | 年分の中の、[明細の無い期間](../flows/source-import.md#残高のつながり)と、直し方 |
+| `GET /fiscal-years/{year}/statement-gaps` | 年分の中の、[明細の無い期間](../flows/source-import.md#残高のつながり)と、直し方。カードでは[残高の確認が要る期間](../flows/closing.md#カードの検査) |
 | `GET /fiscal-years/{year}/statement-details`、`POST`、`PUT`、`DELETE` | [決算書の内訳](../data-model/statement-details.md) |
 | `GET /tax-rules`、`GET /tax-rules/{code}?date=` | 決算に使う[税マスタの参照](../../shared/tax-master.md#参照) |
 

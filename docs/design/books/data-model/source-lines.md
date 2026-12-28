@@ -52,6 +52,7 @@
 - 列は `source_id`、`as_of`、`amount`、`covered_from`、`actor` とする。
 - カードでは、`as_of` の日までに利用して、まだ引き落とされていない額を `amount` に入れる。
   - `as_of` の後に届くファイルにも、その日までの利用が載ることがある。それを取り込んでから確かめる。
+  - 確認に要る期間は、[カードの検査](../flows/closing.md#カードの検査)に従う。
 - `covered_from` から `as_of` までの明細を、すべて取り込んだことの確認も兼ねる。
 
 ## import_file
@@ -60,7 +61,7 @@
 |---|---|
 | `source_id` | 取込元 |
 | `document_id` | 保管した元ファイル |
-| `format` | 組み込みの形式の名前。登録した形式では空 |
+| `format` | 組み込みの形式の名前。登録した形式では `mapped` |
 | `statement_format_id` | [登録した形式](statement-formats.md)。組み込みの形式では空 |
 | `period_from`、`period_to` | ファイルが対象とする期間 |
 | `exported_on` | ファイルの作成日 |
@@ -88,7 +89,7 @@
 | `excluded_at`、`excluded_reason` | `DETAIL` を対象外にした日時と理由 |
 
 - (`source_id`、`identity_key`、`occurrence_no`) を一意にする。
-- 金額と日付は変更しない。
+- 金額と日付は変更しない。カードの額が確定で変わったときは、新しい明細に置き換える。
 - 後から取り込んだ別の形式のファイルに摘要や店名があれば、空の列だけを補う。
   - カードの支払いの店名は、店名の無い形式の決まり文句を置き換える。どの順で取り込んでも、同じ内容にするため。
 
@@ -98,6 +99,8 @@
 
 - 1 つの明細は、期間の重なる複数のファイルに現れることがある。
 - `import_file_id`、`row_no`、元の行の全項目 `raw_json` を持つ。
+- `read_date`、`read_direction`、`read_amount` に、そのファイルで読んだ値を持つ。明細の値と同じなら空とする。
+  - 額の違う行を[同じ明細と答えた](../flows/similar-lines.md#答え)ことを、次の取込で使うため。
 
 ## 名前の正規化
 

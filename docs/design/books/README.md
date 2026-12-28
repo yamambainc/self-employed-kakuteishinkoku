@@ -9,11 +9,12 @@
 ## 流れ
 
 1. [明細の取込](flows/source-import.md)：ファイルを読み、明細と取引を作る
-2. [取込アダプタ](flows/import-adapters.md)：形式ごとの読み取り方
-3. [対応づけで読む形式](flows/mapped-formats.md)：利用者が登録した列の対応で読む
-4. [取引の仕訳](flows/posting.md)：取引から仕訳を作る。同じ相手の取引は[まとめて仕訳](flows/bulk-posting.md)できる
-5. [売掛金の消込](flows/settlement.md)：入金を請求に割り当てる
-6. [決算の締め](flows/closing.md)：決算の仕訳を作り、年分を固定する
+2. [同じかもしれない明細](flows/similar-lines.md)：同じ取引かを利用者に確かめる
+3. [取込アダプタ](flows/import-adapters.md)：形式ごとの読み取り方
+4. [対応づけで読む形式](flows/mapped-formats.md)：利用者が登録した列の対応で読む
+5. [取引の仕訳](flows/posting.md)：取引から仕訳を作る。同じ相手の取引は[まとめて仕訳](flows/bulk-posting.md)できる
+6. [売掛金の消込](flows/settlement.md)：入金を請求に割り当てる
+7. [決算の締め](flows/closing.md)：決算の仕訳を作り、年分を固定する
 
 ## 計算
 

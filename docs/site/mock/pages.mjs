@@ -54,6 +54,15 @@ import_unsupported:books('取込',`<h1>取込</h1>
 <div class="note in2" style="margin-top:14px">どの列が日付や金額かを一度登録すると、次からは同じ見出しのファイルを自動で見分けます。</div>
 <div class="row end" style="margin-top:14px"><span class="btn">やめる</span><span class="btn pri">この CSV の形式を登録する</span></div></div>`,{count:0,h:420}),
 
+similar_lines:books('取込',`<h1>取込</h1>
+<h2>同じ明細か確かめてください</h2>
+<div class="kv" style="margin-bottom:12px"><span>ファイル</span><span class="b">card-2026-05.csv</span><span>取込元</span><span>架空カード（未払金）</span></div>
+<div class="note wa">取り込み済みの明細と似た行が 2 件あります。同じ利用を別の明細として取り込むと、経費が 2 回計上されます。取り込んだ明細は、後から消せません。</div>
+${[[3,'2026-04-28','架空クラウド','1,523','架空クラウド','1,500',1],[6,'2026-04-30','架空書店 駅前店','2,750','架空書店','2,750',0]].map(([n,d,p,a,q,b,m])=>`<div style="border:1px solid var(--line2);border-radius:8px;padding:12px 18px;margin-top:14px">
+<table><tr><th style="width:170px"><th style="width:130px">日付<th>相手<th class="n" style="width:140px">利用の額</tr><tr><td class="sub">取込済み<td>${d}<td>${q}<td class="n">${b}</tr><tr><td class="sub">ファイルの ${n} 行目<td>${d}<td>${m?p:`<span class="tag wa">${p}</span>`}<td class="n">${m?`<span class="tag wa">${a}</span>`:a}</tr></table>
+<div class="row" style="margin-top:12px;gap:26px">${(m?['同じ利用。1,523 円が正しい','同じ利用。1,500 円が正しい','別の利用']:['同じ利用','別の利用']).map((t,i)=>`<span><span class="rd ${m&&i===0?'on':''}"></span> ${t}</span>`).join('')}</div></div>`).join('')}
+<div class="row end" style="margin-top:16px"><span class="sub sm">あと 1 件</span><span class="btn">やめる</span><span class="btn off">取り込む</span></div>`,{count:0}),
+
 formats:books('マスタ',`<h1>マスタ</h1>
 ${masterTabs}
 <div class="row" style="margin-bottom:8px"><span class="sub sm">銀行やカードの CSV の、どの列を何として取り込むかの一覧です。</span><span class="grow"></span><span class="btn pri">形式を登録</span></div>
@@ -69,7 +78,7 @@ ${formatSteps(1)}
 ${[[1,'架空カード ご利用明細','','','',''],[2,'ご利用日','ご利用先','ご利用金額','支払区分','備考'],[3,'2026/04/03','架空文具','3,300','1回',''],[4,'2026/04/08','架空クラウド','2,200','1回','月額'],[5,'2026/04/15','架空書店','1,980','1回',''],[0],[8,'合計','','10,670','','']].map(r=>r[0]===0?'<tr><td class="faint" colspan="6" style="text-align:center;padding:2px">2 行を省略</tr>':`<tr class="${r[0]===2?'on b':[1,8].includes(r[0])?'faint':''}"><td class="n faint">${r[0]}${r.slice(1).map((c,i)=>`<td class="${i===2?'n':''}">${c}`).join('')}</tr>`).join('')}</table>
 <h2>取り込む項目</h2>
 <table><tr><th style="width:150px">項目<th style="width:200px">列<th>読み方<th style="width:190px">3 行目の読み取り</tr>
-${[['日付','必須',sel('1 ご利用日',180),sel('2026/04/03（年/月/日）',230),'2026-04-03'],['金額','必須',sel('3 ご利用金額',180),`${sel('1 列で符号つき',150)} ${sel('正の額は利用（出金）',200)}`,'出金 3,300 円'],['相手','',sel('2 ご利用先',180),'','架空文具'],['摘要','',sel('5 備考',180),'','<span class="faint">空</span>'],['残高','',sel('なし',180),'<span class="sub sm">年末に、残高の確認が要ります</span>',''],['確定 / 未確定','',sel('なし',180),'<span class="sub sm">すべて確定とみなします</span>','確定']].map(([a,q,c,r,v])=>`<tr><td><b>${a}</b> ${q?`<span class="tag ac">${q}</span>`:''}<td>${c}<td>${r}<td>${v}</tr>`).join('')}</table>
+${[['日付','必須',sel('1 ご利用日',180),sel('2026/04/03（年/月/日）',230),'2026-04-03'],['金額','必須',sel('3 ご利用金額',180),`${sel('1 列で符号つき',150)} ${sel('正の額は利用（出金）',200)}`,'出金 3,300 円'],['相手','',sel('2 ご利用先',180),'','架空文具'],['摘要','',sel('5 備考',180),'','<span class="faint">空</span>'],['確定 / 未確定','',sel('なし',180),'<span class="tag wa">注意</span> <span class="sm">確定した明細のファイルだけを取り込んでください</span>','確定']].map(([a,q,c,r,v])=>`<tr><td><b>${a}</b> ${q?`<span class="tag ac">${q}</span>`:''}<td>${c}<td>${r}<td>${v}</tr>`).join('')}</table>
 <div style="margin-top:8px"><a class="sm">ほかの項目（承認番号、端末の番号、外貨の金額、取引区分）</a></div>
 <h2>読み飛ばす行</h2>
 <div class="row">${sel('1 ご利用日',160)}<span class="lb">が</span>${inp('合計',120)}${sel('と同じ',110)}<span class="sub sm">8 行目が当てはまります</span><span class="grow"></span><span class="btn s">条件を足す</span></div>
@@ -84,7 +93,7 @@ ${formatSteps(2)}
 ${[[3,'2026-04-03',0,'3,300','架空文具',''],[4,'2026-04-08',0,'2,200','架空クラウド','月額'],[5,'2026-04-15',0,'1,980','架空書店',''],[6,'2026-04-20',1,'1,980','架空書店','返品'],[7,'2026-04-26',0,'5,170','架空ガス','']].map(([n,d,i,a,p,m])=>`<tr><td class="n faint">${n}<td>${d}<td>${i?'<span class="tag wa">返金</span>':'利用'}<td class="n">${a}<td>${p}<td>${m}</tr>`).join('')}</table>
 <h2>読み飛ばした行 2 件</h2>
 <table class="sm"><tr><td class="n faint" style="width:60px">1<td>架空カード ご利用明細<td class="sub">見出しより前の行</tr><tr><td class="n faint" style="width:60px">8<td>合計 / 10,670<td class="sub">条件「ご利用日が 合計 と同じ」</tr></table>
-<p class="sub sm">サンプルの CSV は保存しません。登録するのは、列の対応と読み方だけです。残高の列が無いので、年末に残高の確認が要ります。</p>
+<p class="sub sm">サンプルの CSV は保存しません。登録するのは、列の対応と読み方だけです。カードでは、年末に未払いの額の確認が要ります。</p>
 <div class="row end"><span class="btn">対応づけに戻る</span><span class="btn pri">登録して、取込に戻る</span></div>`,{count:0}),
 
 posting:books('取引の仕訳',`<h1>取引の仕訳</h1>

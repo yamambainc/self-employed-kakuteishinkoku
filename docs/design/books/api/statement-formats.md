@@ -49,12 +49,15 @@ CSV の列の対応を登録する API です。決まりは[対応づけで読�
     {"row_no": 8, "reason": "RULE", "values": ["合計", "", "10,670", "", ""]}
   ],
   "pending_count": 0,
+  "excluded_pending_count": 0,
+  "future_count": 0,
   "same_header_formats": []
 }
 ```
 
 - `lines` は、読んだ明細のすべてとする。
 - `skipped_rows` の `reason` は、`RULE`（条件に合う）、`BLANK`（空の行）、`HEAD`（明細より前の行）とする。
+- 件数の意味は[ファイルの取込](imports.md#post-imports)と同じとする。
 
 ## そのほかの操作
 
