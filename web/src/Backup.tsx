@@ -1,5 +1,5 @@
 import { toApiError } from './api/client'
-import { useBackups, useCommand, type Service } from './api/hooks'
+import { useBackups, useCommand, useMonthlyBackup, type Service } from './api/hooks'
 import { takeBackup } from './components/BackupNotice'
 import { Dialog, Loading } from './components/ui'
 import { dateTime } from './format'
@@ -68,6 +68,13 @@ export function BackupDialog({ onClose }: { onClose: () => void }) {
           </div>
         )
       })}
+      <h2 style={{ fontSize: 15, marginTop: 18 }}>毎月の自動のバックアップ</h2>
+      <p className="sub">
+        起動しているときに、月に 1 回、自動で保存します。名前の最後に monthly が付きます。
+      </p>
+      {SERVICES.map(([service, label]) => (
+        <MonthlyState key={service} service={service} label={label} />
+      ))}
       <h2 style={{ fontSize: 15, marginTop: 18 }}>保存したバックアップ</h2>
       {SERVICES.map(
         ([service, label]) =>
@@ -127,5 +134,22 @@ export function BackupDialog({ onClose }: { onClose: () => void }) {
         </button>
       </div>
     </Dialog>
+  )
+}
+
+const MONTHLY_STATES = {
+  DONE: '保存済み',
+  RUNNING: '保存しています',
+  WAITING: '1 時間以内に保存します（年分を作るまでは保存しません）',
+  FAILED: '保存できていません',
+}
+
+function MonthlyState({ service, label }: { service: Service; label: string }) {
+  const { data } = useMonthlyBackup(service)
+  if (!data) return null
+  return (
+    <div className="sm">
+      {label}の {Number(data.month.slice(5))}月の分：{MONTHLY_STATES[data.state]}
+    </div>
   )
 }

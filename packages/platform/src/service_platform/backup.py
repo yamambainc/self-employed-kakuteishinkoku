@@ -11,6 +11,7 @@ import shutil
 import sqlite3
 import time
 from collections.abc import Iterable
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -25,6 +26,7 @@ MANIFEST = "manifest.json"
 # 書式を変えたら番号を上げ、前の番号も読めるままにする
 FORMAT = 1
 READABLE_FORMATS = (1,)
+UNWRITABLE = "バックアップの置き場に書き込めません。空き容量と権限を確かめてください"
 NEWER = "新しい版のツールで作ったバックアップです。ツールを更新してください"
 
 
@@ -47,10 +49,16 @@ def new_name(suffix: str = "") -> str:
     return f"{name}-{suffix}" if suffix else name
 
 
+def this_month() -> str:
+    """今月の分の名前の先頭。日本時間の YYYYMM。"""
+    return new_name()[:6]
+
+
 class BackupDirectory:
     def __init__(self, root: Path, service: str) -> None:
         self._root = root
         self._service = service
+        self._partial = f".{service}.partial"
 
     def _path(self, name: str) -> Path:
         if not NAME.fullmatch(name):
@@ -63,11 +71,22 @@ class BackupDirectory:
             time.sleep(0.1)
         return name
 
-    def list(self) -> list[Backup]:
+    def remove_partial(self) -> None:
+        """写している途中で終了したときの残りを消す。ほかに写す処理が無い、起動のときに呼ぶ。"""
+        for partial in self._root.glob(f"*/{self._partial}"):
+            shutil.rmtree(partial, ignore_errors=True)
+            _remove_if_empty(partial.parent)
+
+    def list(self, names: str = "*") -> list[Backup]:
+        """新しい順。names は、名前を絞り込む glob のパターン。"""
         found = []
-        for path in sorted(self._root.glob(f"*/{self._service}/{MANIFEST}"), reverse=True):
+        for path in sorted(self._root.glob(f"{names}/{self._service}/{MANIFEST}"), reverse=True):
             name = path.parent.parent.name
-            manifest = json.loads(path.read_text())
+            try:
+                manifest = json.loads(path.read_text())
+            except OSError, ValueError:
+                # 壊れたものは、無いものとして扱う
+                continue
             # 新しい版のツールで取ったものは、項目が違うことがあるので出さない
             if NAME.fullmatch(name) and manifest.get("format") in READABLE_FORMATS:
                 found.append(_describe(name, manifest))
@@ -78,14 +97,20 @@ class BackupDirectory:
         target = self._path(name)
         if target.exists():
             raise BackupError("同じ名前のバックアップがあります")
-        partial = target.with_name(f".{target.name}.partial")
+        partial = target.with_name(self._partial)
         shutil.rmtree(partial, ignore_errors=True)
         partial.mkdir(parents=True)
         # 写し始める前の日時とする。写している間の変更が、入ったように見えないようにするため
         created_at = now_utc()
         try:
             copy = partial / DATABASE
-            _vacuum_into(database, copy)
+            try:
+                _vacuum_into(database, copy)
+            except sqlite3.OperationalError as error:
+                # 容量の不足。元のデータベースのロック待ちなどは含めない
+                if error.sqlite_errorcode == sqlite3.SQLITE_FULL:
+                    raise BackupError(UNWRITABLE) from error
+                raise
             revision, objects = _inspect(copy)
             files = {DATABASE: _sha256(copy)}
             if store is not None:
@@ -243,5 +268,6 @@ def _sync_directory(path: Path) -> None:
 
 
 def _remove_if_empty(path: Path) -> None:
-    if path.is_dir() and not any(path.iterdir()):
+    # 空でないときと、もう片方のサービスが先に消したとき
+    with suppress(OSError):
         path.rmdir()

@@ -1,5 +1,5 @@
 import { api, filingApi, unwrap } from '../api/client'
-import { useBackups, useCommand, type Service } from '../api/hooks'
+import { useBackups, useCommand, useMonthlyBackup, type Service } from '../api/hooks'
 import { ErrorNote } from './ui'
 
 const NAMES = { books: '決算', filing: '申告' }
@@ -48,6 +48,35 @@ export function BackupNotice({
         {take.isPending ? '保存しています' : `${NAMES[service]}のバックアップを取る`}
       </button>
       <ErrorNote error={take.error} />
+    </div>
+  )
+}
+
+/** 今月の自動のバックアップに失敗していることの知らせ。取れるまで出す。 */
+export function MonthlyBackupNotice({ service }: { service: Service }) {
+  // 使っていないサービスは止まっていることがあるので、読めなくても知らせない
+  const { data } = useMonthlyBackup(service)
+  const retry = useCommand((_: null) =>
+    service === 'books'
+      ? unwrap(api.POST('/api/books/v1/backups/monthly'))
+      : unwrap(filingApi.POST('/api/filing/v1/backups/monthly')),
+  )
+  if (data?.state !== 'FAILED') return null
+  return (
+    <div className="note bad" role="alert" style={{ margin: '10px 20px' }}>
+      <b>
+        {NAMES[service]}の、{Number(data.month.slice(5))}月の自動のバックアップに失敗しました。
+      </b>
+      {data.reason}。時間をおいて、自動でもやり直します。{' '}
+      <button
+        type="button"
+        className="btn s"
+        disabled={retry.isPending}
+        onClick={() => retry.mutate(null)}
+      >
+        {retry.isPending ? '保存しています' : 'もう一度取る'}
+      </button>
+      <ErrorNote error={retry.error} />
     </div>
   )
 }

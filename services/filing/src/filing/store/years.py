@@ -31,6 +31,11 @@ def registered(connection: Connection) -> list[FilingYear]:
     ]
 
 
+def exists(connection: Connection) -> bool:
+    """年分を 1 つでも作ったか。"""
+    return connection.execute(select(schema.filing_year.c.year).limit(1)).first() is not None
+
+
 def insert(connection: Connection, year: int, settings: YearSettings) -> None:
     connection.execute(schema.filing_year.insert().values(year=year, state="OPEN"))
     connection.execute(

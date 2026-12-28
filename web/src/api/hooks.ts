@@ -511,6 +511,17 @@ export const useBackups = (service: Service) =>
       ).items,
   })
 
+/** 今月の自動のバックアップ。開いたままの画面でも、失敗に気付けるように読み直す。 */
+export const useMonthlyBackup = (service: Service) =>
+  useQuery({
+    queryKey: ['monthly-backup', service],
+    queryFn: () =>
+      service === 'books'
+        ? unwrap(api.GET('/api/books/v1/backups/monthly'))
+        : unwrap(filingApi.GET('/api/filing/v1/backups/monthly')),
+    refetchInterval: (query) => (query.state.data?.state === 'DONE' ? 10 : 1) * 60 * 1000,
+  })
+
 export const useSnapshots = (year: number) =>
   useQuery({
     queryKey: ['snapshots', year],
