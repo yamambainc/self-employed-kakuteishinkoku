@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 
 from books.store import schema
 from books.usecase import assets, balances, journal, masters, reports
+from books.usecase.asset_treatments import TREATMENT_NAMES
 from books.usecase.context import Context
 from books.usecase.years import get_year
 
@@ -220,7 +221,7 @@ def _assets(ctx: Context, year: int) -> list[Section]:
             [
                 asset.service_started_on.isoformat(),
                 "期首から引き継ぎ" if asset.opening_year else "使用の開始",
-                assets.TREATMENT_NAMES[asset.treatment],
+                TREATMENT_NAMES[asset.treatment],
                 life,
                 cost,
                 None,

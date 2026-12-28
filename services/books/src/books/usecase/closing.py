@@ -15,8 +15,8 @@ from sqlalchemy import Row, exists, func, select
 from taxrules import RuleMissingError
 
 from books.store import schema
+from books.types.adjustments import ApplyInput
 from books.usecase import (
-    adjustments,
     apportionment,
     asset_candidates,
     assets,
@@ -24,6 +24,7 @@ from books.usecase import (
     closing_content,
     confirmations,
     consumption_tax,
+    depreciation,
     details,
     integrity,
     receivables,
@@ -245,7 +246,7 @@ def _statements(ctx: Context, year: FiscalYear, found: Checks) -> None:
 def _adjustments(ctx: Context, year: FiscalYear, found: Checks) -> None:
     link = f"/books/years/{year.year}?tab=adjustments"
     for kind, name, plan in (
-        ("depreciation", "減価償却の仕訳", assets.plan(ctx, year.year)),
+        ("depreciation", "減価償却の仕訳", depreciation.plan(ctx, year.year)),
         ("apportionment", "家事按分の仕訳", apportionment.plan(ctx, year.year)),
     ):
         reasons = [p.message for p in plan.problems]
@@ -374,7 +375,7 @@ def _consumption_tax_entries(ctx: Context, year: FiscalYear, found: Checks, link
 
 def _assets(ctx: Context, year: FiscalYear, found: Checks) -> None:
     link = "/books/assets"
-    report = assets.report(ctx, year.year)
+    report = depreciation.report(ctx, year.year)
     over = report.special_used_amount - report.special_limit_amount
     found.add(
         "special_limit_exceeded",
@@ -821,7 +822,7 @@ def trial(ctx: Context, year: int) -> tuple[TrialSnapshot, bytes]:
     posted = closing_content.bookkeeping(ctx, year)
     notes = []
     for name, plan, apply in (
-        ("減価償却", assets.plan, assets.apply),
+        ("減価償却", depreciation.plan, depreciation.apply),
         ("家事按分", apportionment.plan, apportionment.apply),
         # 按分の後の仕入から計算するので、最後にする
         ("消費税", consumption_tax.plan, consumption_tax.apply),
@@ -836,7 +837,7 @@ def trial(ctx: Context, year: int) -> tuple[TrialSnapshot, bytes]:
                 reasons=[p.message for p in planned.problems],
             )
         if planned.status in ("MISSING", "STALE"):
-            apply(ctx, year, adjustments.ApplyInput(expected_input_hash=planned.input_hash))
+            apply(ctx, year, ApplyInput(expected_input_hash=planned.input_hash))
             notes.append(f"{name}の仕訳を、計算どおりに登録したものとして含めた")
     notes += [f"{x.name}：{x.message}" for x in before.items if x.status == "BLOCKER"]
     try:

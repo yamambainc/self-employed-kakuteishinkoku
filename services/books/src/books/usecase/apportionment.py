@@ -15,6 +15,13 @@ from sqlalchemy import select
 from taxrules import TransactionDate, codes
 
 from books.store import schema, tax
+from books.types.adjustments import (
+    AdjustmentPlan,
+    ApplyInput,
+    PlannedEntry,
+    PlannedLine,
+    PrivateShare,
+)
 from books.usecase import adjustments, masters
 from books.usecase.context import Context
 from books.usecase.years import get_year
@@ -225,7 +232,7 @@ def _tax_note(ctx: Context, row: Any, categories: dict[str, str]) -> str:
     return "、".join(x for x in notes if x)
 
 
-def plan(ctx: Context, year: int) -> adjustments.AdjustmentPlan:
+def plan(ctx: Context, year: int) -> AdjustmentPlan:
     settings = get_year(ctx, year).settings
     rules = list_rules(ctx).items
     x, a, e = schema.posted_line, schema.account, schema.journal_entry
@@ -270,9 +277,9 @@ def plan(ctx: Context, year: int) -> adjustments.AdjustmentPlan:
         )
         groups[key].append((rule, row, tax_day))
 
-    lines: dict[date, list[adjustments.PlannedLine]] = defaultdict(list)
+    lines: dict[date, list[PlannedLine]] = defaultdict(list)
     private: dict[date, int] = defaultdict(int)
-    shares: list[adjustments.PrivateShare] = []
+    shares: list[PrivateShare] = []
     t = schema.tax_category
     categories = {r.code: r.name for r in ctx.connection.execute(select(t.c.code, t.c.name))}
     for key in sorted(groups):
@@ -290,7 +297,7 @@ def plan(ctx: Context, year: int) -> adjustments.AdjustmentPlan:
         row = members[-1][1]
         tax_days = [d for _, _, d in members if d]
         lines[day].append(
-            adjustments.PlannedLine(
+            PlannedLine(
                 side="CREDIT" if total > 0 else "DEBIT",
                 account_code=row.account_code,
                 amount=part,
@@ -302,7 +309,7 @@ def plan(ctx: Context, year: int) -> adjustments.AdjustmentPlan:
         )
         private[day] += part if total > 0 else -part
         shares.append(
-            adjustments.PrivateShare(
+            PrivateShare(
                 account_name=rule.account_name,
                 entry_date=day,
                 total_amount=total,
@@ -319,7 +326,7 @@ def plan(ctx: Context, year: int) -> adjustments.AdjustmentPlan:
         amount = private[day]
         if amount:
             found.append(
-                adjustments.PlannedLine(
+                PlannedLine(
                     side="DEBIT" if amount > 0 else "CREDIT",
                     account_code=owner_draw,
                     amount=abs(amount),
@@ -327,14 +334,12 @@ def plan(ctx: Context, year: int) -> adjustments.AdjustmentPlan:
             )
         found.sort(key=lambda line: line.side == "CREDIT")
         entries.append(
-            adjustments.PlannedEntry(
-                key=day.isoformat(), entry_date=day, description="家事按分", lines=found
-            )
+            PlannedEntry(key=day.isoformat(), entry_date=day, description="家事按分", lines=found)
         )
     return adjustments.plan(ctx, year, KIND, entries).model_copy(update={"shares": shares})
 
 
-def apply(ctx: Context, year: int, data: adjustments.ApplyInput) -> adjustments.AdjustmentPlan:
+def apply(ctx: Context, year: int, data: ApplyInput) -> AdjustmentPlan:
     planned = plan(ctx, year)
     adjustments.check_hash(planned, data)
     adjustments.apply(ctx, planned, KIND)

@@ -72,7 +72,6 @@ PENDING: dict[str, set[str]] = {
         "usecase/adjustments.py",
         "usecase/apportionment.py",
         "usecase/asset_candidates.py",
-        "usecase/assets.py",
         "usecase/balances.py",
         "usecase/bulk_posting.py",
         "usecase/closing.py",
@@ -119,6 +118,14 @@ PENDING: dict[str, set[str]] = {
 # 型などを移した後も、前の場所から使えるようにしている名前。使う側を直したら消す
 REEXPORTED: dict[str, set[str]] = {
     "books": {
+        "usecase.adjustments.AdjustmentPlan",
+        "usecase.adjustments.ApplyInput",
+        "usecase.adjustments.CalculationProblem",
+        "usecase.adjustments.PlannedEntry",
+        "usecase.adjustments.PlannedLine",
+        "usecase.adjustments.Status",
+        "usecase.assets.ratio_at_disposal",
+        "usecase.assets.results",
         "usecase.journal.AdjustmentType",
         "usecase.values.MAX_AMOUNT",
     },
@@ -166,7 +173,11 @@ def _read(service: str, path: Path) -> Module:
     top = set(tree.body)
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            found.outside |= {a.name.split(".")[0] for a in node.names}
+            for name in (a.name for a in node.names):
+                if name.split(".")[0] == service:
+                    found.own.add(name.removeprefix(service).removeprefix("."))
+                else:
+                    found.outside.add(name.split(".")[0])
         elif isinstance(node, ast.ImportFrom):
             module = node.module or ""
             if module.split(".")[0] == service:
