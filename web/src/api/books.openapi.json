@@ -12567,6 +12567,13 @@
             "type": "array",
             "title": "Findings"
           },
+          "notices": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notices"
+          },
           "interim_paid_amount": {
             "type": "integer",
             "title": "Interim Paid Amount"
@@ -12586,6 +12593,7 @@
           "specified_period_sales_amount",
           "is_taxable",
           "findings",
+          "notices",
           "interim_paid_amount"
         ],
         "title": "ConsumptionTax"

@@ -347,6 +347,11 @@ function ConsumptionTaxReturn({
           消費税の申告書を作れません。{x.message}
         </div>
       ))}
+      {found.notices.map((x) => (
+        <div key={x} className="note wa">
+          {x}。
+        </div>
+      ))}
       {found.not_made.map((x) => (
         <div key={x.name} className="note wa">
           <b>{x.name}</b>

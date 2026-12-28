@@ -121,13 +121,16 @@ def simplified_detail(
     rule = rules.find(codes.DEEMED_PURCHASE_RATIO, TaxYear(year))
     net = _net_by_category(totaled, rule)
     sales = {key: rounding.round(gross * 10_000, key[0].gross) for key, gross in net.items()}
+    # 返品などが売上を超えた区分の税額は、税率ごとに 0 とする
     taxes = {
-        key: rounding.round(gross * key[0].national, key[0].gross) for key, gross in net.items()
+        key: max(0, rounding.round(gross * key[0].national, key[0].gross))
+        for key, gross in net.items()
     }
     categories = sorted({c for _, c in net})
     totals = {c: sum(v for (_, k), v in sales.items() if k == c) for c in categories}
     all_sales = sum(net_sales(group, rate, rounding) for rate, group in totaled.groups.items())
     condition = rule.ratio("MAJOR_TYPE_CONDITION")
+    only = categories[0] if len(categories) == 1 else None
 
     def is_major(chosen: tuple[int, ...]) -> bool:
         part = sum(totals[c] for c in chosen)
@@ -143,7 +146,7 @@ def simplified_detail(
             chosen,
             {
                 rate: _deemed_credit(
-                    rate, totaled.groups[rate], columns[rate], chosen, taxes, rule, rounding
+                    rate, totaled.groups[rate], columns[rate], chosen, only, taxes, rule, rounding
                 )
                 for rate in totaled.groups
             },
@@ -209,10 +212,12 @@ def _deemed_credit(
     group: Group,
     column: RateColumn,
     chosen: tuple[int, ...],
+    only: int | None,
     taxes: Mapping[tuple[Rate, int], int],
     rule: RuleSet,
     rounding: RuleSet,
 ) -> int:
+    """only は、その年分に 1 つだけの事業区分。"""
     if group.fully_credited:
         return column.basis
     own = {c: tax for (r, c), tax in taxes.items() if r == rate}
@@ -220,8 +225,10 @@ def _deemed_credit(
         ratio = rule.ratio(f"TYPE_{chosen[0]}")
         return rounding.round(column.basis * ratio.num, ratio.den)
     total = sum(own.values())
-    if total <= 0:
-        return 0
+    if total == 0:
+        # 貸倒れの回収だけがある税率。区分が 2 つ以上なら、使う率が決まらない
+        ratio = rule.ratio(f"TYPE_{only}") if only is not None else Ratio(0, 1)
+        return rounding.round(column.basis * ratio.num, ratio.den)
     if len(chosen) == 2:
         # 2 つのうち高い方の率をその事業に、低い方の率を残りの全部に使う
         high, low = sorted(chosen, key=lambda c: rule.ratio(f"TYPE_{c}").num, reverse=True)
