@@ -12,7 +12,7 @@
 | `format` | 任意 | [形式の `code`](statement-formats.md#get-statement-formats)。自動で決まらないときに指定する |
 | `source_id` | 任意 | 取込元。ファイルに口座番号が無いときに指定する |
 | `line_choices` | 任意 | [同じかもしれない明細](#同じかもしれない明細への答え)への答え |
-| `definition_hash` | 任意 | `dry_run` の応答の値。登録した形式を、確かめたときと同じ定義で読むために送る |
+| `definition_hash` | 登録した形式の確定では必須 | `dry_run` の応答の値。確かめたときと同じ定義で読むために送る |
 
 - `?dry_run=true` では、検証と照合の結果だけを返す。
 
@@ -95,6 +95,7 @@
 | `reading_mismatch` | 409 | 取込済みの行を、違う日付、向き、金額で読んでいる。行の番号を返す |
 | `invalid_line_choice` | 422 | 候補に無い明細、2 つの行への同じ明細、変えられない重複への答え |
 | `line_already_posted` | 409 | 額を置き換える取引が仕訳済みである。その取引を返す |
+| `definition_hash_required` | 422 | 登録した形式の確定で、`definition_hash` が無い |
 | `format_changed` | 409 | 登録した形式の定義が、確かめたときと違う |
 | `balance_discontinuity` | 409 | 直前の期間の残高とつながらない |
 | `object_store_unavailable` | 503 | 元のファイルを保存できない |
