@@ -11,12 +11,12 @@ from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import Problem, conflict, not_found, unprocessable
 from service_platform.tax_rules import RuleUse
-from sqlalchemy import ColumnElement, Row, func, select
 from taxrules import RuleMissingError
 
 from books.domain import depreciation as calc
 from books.domain.depreciation.periods import ratio_on
-from books.store import schema
+from books.store import accounts
+from books.store import assets as store
 from books.store.tax import DatabaseRules
 from books.types.adjustments import (
     AdjustmentPlan,
@@ -35,10 +35,8 @@ from books.types.assets import (
     CalculationStep,
     DepreciationItem,
     DepreciationReport,
-    Disposal,
     DisposalInput,
     FixedAsset,
-    OptionalAmount,
     OptionList,
     Schedule,
     TreatmentOption,
@@ -81,149 +79,23 @@ TREATMENT_NAMES: dict[str, str] = {
 
 
 def list_assets(ctx: Context) -> AssetList:
-    return AssetList(items=_load(ctx, schema.fixed_asset.c.voided_at.is_(None)))
+    return AssetList(items=store.registered(ctx.connection))
 
 
 def get_asset(ctx: Context, asset_id: str) -> FixedAsset:
-    found = _load(ctx, schema.fixed_asset.c.id == asset_id)
-    if not found:
+    found = store.find(ctx.connection, asset_id)
+    if found is None:
         raise not_found("固定資産")
-    return found[0]
-
-
-def _load(ctx: Context, *where: ColumnElement[bool]) -> list[FixedAsset]:
-    c = ctx.connection
-    a, n = schema.fixed_asset, schema.account
-    rows = c.execute(
-        select(a, n.c.name.label("account_name"))
-        .join(n, n.c.code == a.c.account_code)
-        .where(*where)
-        .order_by(a.c.service_started_on, a.c.id)
-    ).all()
-    ids = [r.id for r in rows]
-    entry_ids = {r.acquisition_entry_id for r in rows if r.acquisition_entry_id}
-
-    usages: dict[str, list[UsagePeriod]] = defaultdict(list)
-    u = schema.fixed_asset_usage
-    for r in c.execute(select(u).where(u.c.asset_id.in_(ids)).order_by(u.c.valid_from)):
-        usages[r.asset_id].append(
-            UsagePeriod(
-                business_num=r.business_num,
-                business_den=r.business_den,
-                valid_from=r.valid_from,
-                valid_to=r.valid_to,
-            )
-        )
-    optional: dict[str, list[OptionalAmount]] = defaultdict(list)
-    o = schema.fixed_asset_optional_amount
-    for r in c.execute(select(o).where(o.c.asset_id.in_(ids)).order_by(o.c.year)):
-        optional[r.asset_id].append(OptionalAmount(year=r.year, amount=r.amount))
-
-    d, x = schema.fixed_asset_disposal, schema.fixed_asset_disposal_entry
-    disposals = {
-        r.asset_id: r
-        for r in c.execute(select(d).where(d.c.asset_id.in_(ids), d.c.voided_at.is_(None)))
-    }
-    disposal_entries: dict[str, list[str]] = defaultdict(list)
-    for r in c.execute(select(x).where(x.c.disposal_id.in_([r.id for r in disposals.values()]))):
-        disposal_entries[r.disposal_id].append(r.journal_entry_id)
-        entry_ids.add(r.journal_entry_id)
-
-    p, y = schema.depreciation, schema.fiscal_year
-    history: dict[str, list[Row[Any]]] = defaultdict(list)
-    for r in c.execute(
-        select(p, y.c.state)
-        .join(y, y.c.year == p.c.year)
-        .where(p.c.asset_id.in_(ids))
-        .order_by(p.c.year)
-    ):
-        history[r.asset_id].append(r)
-        if r.journal_entry_id:
-            entry_ids.add(r.journal_entry_id)
-    e = schema.journal_entry
-    refs = {
-        r.id: EntryRef(id=r.id, entry_no=r.entry_no)
-        for r in c.execute(select(e.c.id, e.c.entry_no).where(e.c.id.in_(list(entry_ids))))
-    }
-
-    names = set(AssetFields.model_fields) - {"usages", "optional_amounts"}
-    result = []
-    for r in rows:
-        values = {n: r._mapping[n] for n in names}
-        for flag in ("is_rental", "is_short_lived", "is_converted"):
-            values[flag] = bool(values[flag])
-        disposal = disposals.get(r.id)
-        result.append(
-            FixedAsset(
-                **values,
-                id=r.id,
-                account_name=r.account_name,
-                private_use_reduction_amount=r.private_use_reduction_amount,
-                usages=usages[r.id],
-                optional_amounts=optional[r.id],
-                acquisition_entry=refs.get(r.acquisition_entry_id),
-                history=[
-                    YearDepreciation(
-                        year=h.year,
-                        opening_book_amount=h.opening_book_amount,
-                        months=h.months,
-                        depreciation_amount=h.depreciation_amount,
-                        business_num=h.business_num,
-                        business_den=h.business_den,
-                        expense_amount=h.expense_amount,
-                        closing_book_amount=h.closing_book_amount,
-                        steps=[],
-                        entry=refs.get(h.journal_entry_id),
-                    )
-                    for h in history[r.id]
-                ],
-                disposal=Disposal(
-                    kind=disposal.kind,
-                    disposed_on=disposal.disposed_on,
-                    proceeds_amount=disposal.proceeds_amount,
-                    insurance_amount=disposal.insurance_amount,
-                    expense_amount=disposal.expense_amount,
-                    entries=sorted(
-                        (refs[i] for i in disposal_entries[disposal.id]),
-                        key=lambda ref: ref.entry_no,
-                    ),
-                )
-                if disposal
-                else None,
-                is_fixed=any(h.state == "CLOSED" for h in history[r.id]),
-                voided_at=r.voided_at,
-            )
-        )
-    return result
+    return found
 
 
 def unregistered(ctx: Context) -> UnregisteredList:
     """固定資産の科目の借方のうち、台帳に結び付いていないもの。"""
-    x, a, f = schema.posted_line, schema.account, schema.fixed_asset
-    r = schema.journal_entry.alias()
-    registered = select(f.c.acquisition_entry_id).where(
-        f.c.voided_at.is_(None), f.c.acquisition_entry_id.is_not(None)
+    rows = store.unregistered_acquisitions(
+        ctx.connection,
+        report_lines=[n for n in ASSET_LINES if n != "ASSET_EXTRA"],
+        account_codes=["startup_costs"],
     )
-    rows = ctx.connection.execute(
-        select(
-            x.c.entry_id,
-            x.c.account_code,
-            a.c.name.label("account_name"),
-            func.sum(x.c.amount).label("amount"),
-        )
-        .join(a, a.c.code == x.c.account_code)
-        .outerjoin(r, r.c.reverses_entry_id == x.c.entry_id)
-        .where(
-            a.c.report_line.in_([n for n in ASSET_LINES if n != "ASSET_EXTRA"])
-            | (a.c.code == "startup_costs"),
-            x.c.side == "DEBIT",
-            x.c.kind == "NORMAL",
-            r.c.id.is_(None),
-            x.c.entry_id.not_in(registered),
-        )
-        .group_by(x.c.entry_id, x.c.account_code)
-        .order_by(func.min(x.c.entry_date), func.min(x.c.entry_no))
-    ).all()
     entries = {e.id: e for e in journal.load_entries(ctx, [row.entry_id for row in rows])}
     return UnregisteredList(
         items=[
@@ -271,18 +143,7 @@ def _model(ctx: Context, asset: FixedAsset) -> calc.Asset:
 
 def _calculate(ctx: Context, asset: FixedAsset, year: int) -> calc.YearResult | None:
     """保存した前の年分の結果から、1 つの年分を計算する。"""
-    p = schema.depreciation
-    row = ctx.connection.execute(
-        select(p)
-        .where(p.c.asset_id == asset.id, p.c.year < year)
-        .order_by(p.c.year.desc())
-        .limit(1)
-    ).one_or_none()
-    previous = (
-        calc.PreviousResult(row.year, row.closing_book_amount, row.revised_cost_amount)
-        if row
-        else None
-    )
+    previous = store.previous_result(ctx.connection, asset.id, year)
     return calc.calculate_year(_model(ctx, asset), year, previous, DatabaseRules(ctx.connection))
 
 
@@ -394,11 +255,11 @@ def _plan(
         KIND,
         entries,
         problems,
-        basis=[[x.asset.id, *_columns(x.result).values()] for x in computed],
+        basis=[[x.asset.id, *store.result_columns(x.result).values()] for x in computed],
     )
     if found.status in ("NONE", "CURRENT") and not _is_saved(ctx, year, computed):
         # 仕訳が無いか同じでも、保存した計算の結果が違えば、登録し直す
-        status: Status = "STALE" if _saved(ctx, year) else "MISSING"
+        status: Status = "STALE" if store.saved_results(ctx.connection, year) else "MISSING"
         return found.model_copy(update={"status": status})
     if found.status == "NONE" and computed:
         # 償却の額が 0 円でも、計算した結果は登録してある
@@ -438,7 +299,7 @@ def report(ctx: Context, year: int) -> DepreciationReport:
         ],
         accounts=account_checks(ctx, year),
         special_limit_amount=_special_limit(ctx, fiscal_year),
-        special_used_amount=_special_used(ctx, year),
+        special_used_amount=store.special_cost(ctx.connection, year),
     )
 
 
@@ -454,49 +315,16 @@ def _register(
     ctx: Context, year: int, computed: Sequence[_Computed], planned: AdjustmentPlan
 ) -> None:
     ids = adjustments.apply(ctx, planned, KIND)
-    p = schema.depreciation
-    ctx.connection.execute(p.delete().where(p.c.year == year))
+    store.delete_results_of_year(ctx.connection, year)
     for x in computed:
-        ctx.connection.execute(
-            p.insert().values(
-                asset_id=x.asset.id,
-                year=year,
-                journal_entry_id=ids.get(x.asset.id),
-                **_columns(x.result),
-            )
-        )
-
-
-def _columns(result: calc.YearResult) -> dict[str, Any]:
-    return {
-        "opening_book_amount": result.opening_book,
-        "base_amount": result.base,
-        "rate_num": result.rate.num if result.rate else None,
-        "rate_den": result.rate.den if result.rate else None,
-        "tax_rule_set_id": result.rate_rule_set_id,
-        "revised_cost_amount": result.revised_cost,
-        "guarantee_amount": result.guarantee,
-        "months": result.months,
-        "depreciation_amount": result.depreciation,
-        "business_num": result.business_ratio.num,
-        "business_den": result.business_ratio.den,
-        "expense_amount": result.expense,
-        "closing_book_amount": result.closing_book,
-    }
-
-
-def _saved(ctx: Context, year: int) -> dict[str, dict[str, Any]]:
-    p = schema.depreciation
-    return {
-        r.asset_id: dict(r._mapping)
-        for r in ctx.connection.execute(select(p).where(p.c.year == year))
-    }
+        store.insert_result(ctx.connection, x.asset.id, ids.get(x.asset.id), x.result)
 
 
 def _is_saved(ctx: Context, year: int, computed: Sequence[_Computed]) -> bool:
-    saved = _saved(ctx, year)
+    saved = store.saved_results(ctx.connection, year)
     return {x.asset.id for x in computed} == set(saved) and all(
-        all(saved[x.asset.id][k] == v for k, v in _columns(x.result).items()) for x in computed
+        all(saved[x.asset.id][k] == v for k, v in store.result_columns(x.result).items())
+        for x in computed
     )
 
 
@@ -508,8 +336,7 @@ def account_checks(ctx: Context, year: int) -> list[AccountCheck]:
     for asset in list_assets(ctx).items:
         register[asset.account_code] += _book_on(asset, end)
     current = balances.at(ctx, end, balances.openings(ctx)[year])
-    f = schema.fixed_asset
-    used = set(ctx.connection.execute(select(f.c.account_code)).scalars())
+    used = store.used_accounts(ctx.connection)
     codes = [
         code
         for code, info in accounts.items()
@@ -579,7 +406,7 @@ def options(
     except RuleMissingError as error:
         raise _missing_rule(error) from error
     limit = _special_limit(ctx, fiscal_year) if fiscal_year else 0
-    used = _special_used(ctx, service_started_on.year, asset_id)
+    used = store.special_cost(ctx.connection, service_started_on.year, asset_id)
     items = []
     for name in _candidates(asset_class):
         is_available = name in {t.value for t in available}
@@ -650,19 +477,6 @@ def _special_limit(ctx: Context, year: FiscalYear) -> int:
     )
 
 
-def _special_used(ctx: Context, year: int, except_id: str | None = None) -> int:
-    f = schema.fixed_asset
-    total = ctx.connection.execute(
-        select(func.coalesce(func.sum(f.c.acquisition_amount), 0)).where(
-            f.c.voided_at.is_(None),
-            f.c.treatment == "SMALL_ASSET_SPECIAL",
-            func.substr(f.c.service_started_on, 1, 4) == str(year),
-            f.c.id != (except_id or ""),
-        )
-    ).scalar_one()
-    return int(total)
-
-
 def create_asset(ctx: Context, data: AssetInput) -> FixedAsset:
     asset_id = new_id()
     _check_closed(ctx, data)
@@ -670,18 +484,14 @@ def create_asset(ctx: Context, data: AssetInput) -> FixedAsset:
     entry_id = data.acquisition_entry_id
     if data.is_converted:
         entry_id = _post_conversion(ctx, data, reduction)
-    values = _values(data)
-    ctx.connection.execute(
-        schema.fixed_asset.insert().values(
-            **{
-                **values,
-                "id": asset_id,
-                "acquisition_entry_id": entry_id,
-                "private_use_reduction_amount": reduction,
-                "created_at": now_utc(),
-                "actor": ctx.actor,
-            }
-        )
+    store.insert(
+        ctx.connection,
+        asset_id,
+        data,
+        acquisition_entry_id=entry_id,
+        private_use_reduction=reduction,
+        created_at=now_utc(),
+        actor=ctx.actor,
     )
     _write_periods(ctx, asset_id, data)
     made = get_asset(ctx, asset_id)
@@ -703,34 +513,19 @@ def preview(ctx: Context, data: AssetInput) -> Schedule:
     return Schedule(asset=made, years=[_year_output(r, None) for r in results])
 
 
-def _values(data: AssetFields) -> dict[str, Any]:
-    values = data.model_dump(mode="json", exclude={"usages", "optional_amounts"})
-    for flag in ("is_rental", "is_short_lived", "is_converted"):
-        values[flag] = int(values[flag])
-    return values
-
-
 def _write_periods(ctx: Context, asset_id: str, data: AssetFields) -> None:
-    c = ctx.connection
-    u, o = schema.fixed_asset_usage, schema.fixed_asset_optional_amount
-    c.execute(u.delete().where(u.c.asset_id == asset_id))
     usages = data.usages or [
         UsagePeriod(business_num=100, business_den=100, valid_from=data.service_started_on)
     ]
-    for usage in usages:
-        c.execute(
-            u.insert().values(id=new_id(), asset_id=asset_id, **usage.model_dump(mode="json"))
-        )
-    known = {r.year: r.amount for r in c.execute(select(o).where(o.c.asset_id == asset_id))}
+    store.replace_usages(ctx.connection, asset_id, [(new_id(), u) for u in usages])
+    known = store.optional_amounts(ctx.connection, asset_id)
     wanted = {x.year: x.amount for x in data.optional_amounts}
     for year in known.keys() | wanted.keys():
         if known.get(year) == wanted.get(year):
             continue
         if get_year(ctx, year).state == "CLOSED":
             raise year_closed(year)
-        c.execute(o.delete().where(o.c.asset_id == asset_id, o.c.year == year))
-        if year in wanted:
-            c.execute(o.insert().values(asset_id=asset_id, year=year, amount=wanted[year]))
+        store.set_optional_amount(ctx.connection, asset_id, year, wanted.get(year))
 
 
 def _check_closed(ctx: Context, data: AssetFields) -> None:
@@ -834,15 +629,7 @@ def _check_entry(ctx: Context, data: AssetFields, asset_id: str | None, fail: An
     debit = sum(
         x.amount for x in entry.lines if x.side == "DEBIT" and x.account_code == data.account_code
     )
-    f = schema.fixed_asset
-    others = ctx.connection.execute(
-        select(func.coalesce(func.sum(f.c.acquisition_amount), 0)).where(
-            f.c.acquisition_entry_id == data.acquisition_entry_id,
-            f.c.account_code == data.account_code,
-            f.c.voided_at.is_(None),
-            f.c.id != (asset_id or ""),
-        )
-    ).scalar_one()
+    others = store.cost_of_entry(ctx.connection, entry.id, data.account_code, asset_id)
     if entry.reversed_by or entry.kind == "REVERSAL" or debit < others + data.acquisition_amount:
         raise fail(
             "acquisition_entry_id",
@@ -925,13 +712,18 @@ def update_asset(ctx: Context, asset_id: str, data: AssetInput) -> FixedAsset:
     if changed:
         _check_closed(ctx, data)
         reduction = _check(ctx, data, asset_id)
-    values = {**_values(data), "private_use_reduction_amount": reduction}
+    entry_id = data.acquisition_entry_id
     if before.is_converted and changed:
         assert before.acquisition_entry is not None
         journal.reverse(ctx, before.acquisition_entry.id, "固定資産の変更")
-        values["acquisition_entry_id"] = _post_conversion(ctx, data, reduction)
-    f = schema.fixed_asset
-    ctx.connection.execute(f.update().where(f.c.id == asset_id).values(**values))
+        entry_id = _post_conversion(ctx, data, reduction)
+    store.update(
+        ctx.connection,
+        asset_id,
+        data,
+        acquisition_entry_id=entry_id,
+        private_use_reduction=reduction,
+    )
     _write_periods(ctx, asset_id, data)
     ctx.audit(
         "fixed_asset",
@@ -975,16 +767,14 @@ def void_asset(ctx: Context, asset_id: str, data: VoidInput) -> FixedAsset:
         raise conflict(
             "asset_in_use", "締めた年分で償却したか、除却や売却をした資産は、取り消せません"
         )
-    p = schema.depreciation
     for h in before.history:
         if h.entry:
             journal.reverse(ctx, h.entry.id, data.reason)
-    ctx.connection.execute(p.delete().where(p.c.asset_id == asset_id))
+    store.delete_results_of_asset(ctx.connection, asset_id)
     if before.is_converted and before.acquisition_entry:
         journal.reverse(ctx, before.acquisition_entry.id, data.reason)
-    f = schema.fixed_asset
     values = {"voided_at": now_utc(), "void_reason": data.reason}
-    ctx.connection.execute(f.update().where(f.c.id == asset_id).values(**values))
+    store.void(ctx.connection, asset_id, voided_at=values["voided_at"], reason=data.reason)
     ctx.audit("fixed_asset", asset_id, "VOID", None, values)
     return get_asset(ctx, asset_id)
 
@@ -1019,18 +809,8 @@ def dispose(ctx: Context, asset_id: str, data: DisposalInput) -> FixedAsset:
         raise conflict("later_year_depreciated", "後の年分で、償却を計上しています")
     _check_disposal(ctx, before, data, year)
     disposal_id = new_id()
-    ctx.connection.execute(
-        schema.fixed_asset_disposal.insert().values(
-            id=disposal_id,
-            asset_id=asset_id,
-            kind=data.kind,
-            disposed_on=data.disposed_on.isoformat(),
-            proceeds_amount=data.proceeds_amount,
-            insurance_amount=data.insurance_amount,
-            expense_amount=data.expense_amount,
-            created_at=now_utc(),
-            actor=ctx.actor,
-        )
+    store.insert_disposal(
+        ctx.connection, disposal_id, asset_id, data, created_at=now_utc(), actor=ctx.actor
     )
     asset = get_asset(ctx, asset_id)
     book = _depreciate_now(ctx, asset, year.year)
@@ -1043,11 +823,7 @@ def dispose(ctx: Context, asset_id: str, data: DisposalInput) -> FixedAsset:
             ),
             kind="NORMAL",
         )
-        ctx.connection.execute(
-            schema.fixed_asset_disposal_entry.insert().values(
-                journal_entry_id=entry_id, disposal_id=disposal_id
-            )
-        )
+        store.insert_disposal_entry(ctx.connection, disposal_id, entry_id)
     return get_asset(ctx, asset_id)
 
 
@@ -1065,11 +841,7 @@ def _check_disposal(ctx: Context, asset: FixedAsset, data: DisposalInput, year: 
             or account.code == asset.account_code
         ):
             raise fail("cash_account_code", "預金や現金などの科目を選んでください")
-    t = schema.tax_category
-    side = ctx.connection.execute(
-        select(t.c.side).where(t.c.code == data.tax_category_code)
-    ).scalar()
-    if side != "SALE":
+    if accounts.tax_side(ctx.connection, data.tax_category_code) != "SALE":
         raise fail("tax_category_code", "売上の税区分を選んでください")
     starts = year.settings.taxable_from
     if (
@@ -1091,11 +863,10 @@ def _depreciate_now(ctx: Context, asset: FixedAsset, year: int) -> int:
         raise unprocessable(
             "invalid_disposal", str(error), [("/disposed_on", "計算できません")]
         ) from error
-    p = schema.depreciation
     saved = next((h for h in asset.history if h.year == year), None)
     if saved and saved.entry:
         journal.reverse(ctx, saved.entry.id, "除却や売却による作り直し")
-    ctx.connection.execute(p.delete().where(p.c.asset_id == asset.id, p.c.year == year))
+    store.delete_results_of_asset(ctx.connection, asset.id, year)
     if result is None:
         return 0
     planned = _planned(ctx, asset, result)
@@ -1111,11 +882,7 @@ def _depreciate_now(ctx: Context, asset: FixedAsset, year: int) -> int:
             kind="ADJUSTMENT",
             adjustment_type=KIND,
         )
-    ctx.connection.execute(
-        p.insert().values(
-            asset_id=asset.id, year=year, journal_entry_id=entry_id, **_columns(result)
-        )
-    )
+    store.insert_result(ctx.connection, asset.id, entry_id, result)
     return result.closing_book
 
 
@@ -1239,16 +1006,10 @@ def void_disposal(ctx: Context, asset_id: str, data: VoidInput) -> FixedAsset:
         )
     for ref in asset.disposal.entries:
         journal.reverse(ctx, ref.id, data.reason)
-    p = schema.depreciation
     for h in asset.history:
         if h.year == year:
             if h.entry:
                 journal.reverse(ctx, h.entry.id, data.reason)
-            ctx.connection.execute(p.delete().where(p.c.asset_id == asset_id, p.c.year == year))
-    d = schema.fixed_asset_disposal
-    ctx.connection.execute(
-        d.update()
-        .where(d.c.asset_id == asset_id, d.c.voided_at.is_(None))
-        .values(voided_at=now_utc(), void_reason=data.reason)
-    )
+            store.delete_results_of_asset(ctx.connection, asset_id, year)
+    store.void_disposal(ctx.connection, asset_id, voided_at=now_utc(), reason=data.reason)
     return get_asset(ctx, asset_id)

@@ -72,7 +72,6 @@ PENDING: dict[str, set[str]] = {
         "usecase/adjustments.py",
         "usecase/apportionment.py",
         "usecase/asset_candidates.py",
-        "usecase/assets.py",
         "usecase/balances.py",
         "usecase/bulk_posting.py",
         "usecase/closing.py",
