@@ -10,12 +10,14 @@ from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import conflict, not_found, unprocessable
 
+from books.domain import settlement as domain
+from books.domain.chart import STANDARD
 from books.domain.names import normalize_or_none
 from books.store import accounts as stored_accounts
 from books.store import partners as stored_partners
 from books.store import settlements as store
 from books.types.journal import EntryContent, LineInput
-from books.types.receivables import Invoice, SalesLine
+from books.types.receivables import Invoice
 from books.types.settlements import (
     Candidate,
     CandidateAllocation,
@@ -35,15 +37,6 @@ MAX_FEE = 1000
 MAX_CANDIDATES = 5
 # 組み合わせを探す請求の数の上限。これより多ければ、古いものから選ぶ
 MAX_COMBINED = 12
-
-# 貸倒れの行に付けられる税区分
-BAD_DEBT_CATEGORIES = {
-    "bad_debt_taxable_standard",
-    "bad_debt_taxable_reduced_food",
-    "bad_debt_taxable_reduced_news",
-    "purchase_out_of_scope",
-}
-
 
 # 登録
 
@@ -225,7 +218,7 @@ def _fee_lines(
                 account_code="fees",
                 amount=amount,
                 partner_id=invoice.partner_id,
-                tax_category_code="purchase_taxable_standard",
+                tax_category_code=STANDARD,
                 invoice_status=status,
             )
         ]
@@ -235,42 +228,31 @@ def _fee_lines(
             "帳簿の開始日より前の請求では、手数料を売上の値引きにできません",
             [("/fee_is_discount", "支払手数料にしてください")],
         )
-    lines = []
-    for sale, part in _split(invoice, amount):
-        tax = sale.tax_category_code or ""
-        is_taxable = tax.startswith("sale_taxable_")
-        lines.append(
-            LineInput(
-                side="DEBIT",
-                account_code=sale.account_code,
-                amount=part,
-                partner_id=invoice.partner_id,
-                tax_category_code=tax.replace("sale_", "sale_return_", 1) if is_taxable else tax,
-                # 値引きは、売上のときの税率で差し引く
-                tax_date=invoice.accrual_date if is_taxable else None,
-            )
+    return [
+        LineInput(
+            side="DEBIT",
+            account_code=x.account_code,
+            amount=x.amount,
+            partner_id=invoice.partner_id,
+            tax_category_code=domain.discount_category(x),
+            # 値引きは、売上のときの税率で差し引く
+            tax_date=invoice.accrual_date if x.is_taxable else None,
         )
-    return lines
+        for x in domain.split(_sales(invoice), amount)
+    ]
 
 
-def _split(invoice: Invoice, amount: int) -> list[tuple[SalesLine, int]]:
-    """売上の行の額の割合で分ける。端数は、最後の行に入れる。"""
-    parts = []
-    rest = amount
-    for i, sale in enumerate(invoice.sales_lines, 1):
-        is_last = i == len(invoice.sales_lines)
-        part = rest if is_last else amount * sale.amount // invoice.total_amount
-        rest -= part
-        if part:
-            parts.append((sale, part))
-    return parts
+def _sales(invoice: Invoice) -> list[domain.SalePart]:
+    return [
+        domain.SalePart(x.account_code, x.tax_category_code or "", x.amount)
+        for x in invoice.sales_lines
+    ]
 
 
 def _bad_debt_lines(
     ctx: Context, data: SettlementInput, amount: int, invoice: Invoice
 ) -> list[LineInput]:
     """売上の税区分ごとに分けた、貸倒れの行。"""
-    parts: dict[str, int] = defaultdict(int)
     if invoice.is_opening:
         if not data.bad_debt_tax_category_code:
             raise unprocessable(
@@ -278,16 +260,15 @@ def _bad_debt_lines(
                 "帳簿の開始日より前の請求です。貸倒れの税区分を選んでください",
                 [("/bad_debt_tax_category_code", "必須です")],
             )
-        if data.bad_debt_tax_category_code not in BAD_DEBT_CATEGORIES:
+        if data.bad_debt_tax_category_code not in domain.BAD_DEBT_CATEGORIES:
             raise unprocessable(
                 "invalid_bad_debt_tax_category",
                 "貸倒れに使えない税区分です",
                 [("/bad_debt_tax_category_code", "課税売上の貸倒れか、不課税を選んでください")],
             )
-        parts[data.bad_debt_tax_category_code] = amount
+        parts = {data.bad_debt_tax_category_code: amount}
     else:
-        for sale, part in _split(invoice, amount):
-            parts[_bad_debt_category(sale.tax_category_code)] += part
+        parts = domain.bad_debts(_sales(invoice), amount)
     bad_debts = _bad_debt_account(ctx)
     return [
         LineInput(
@@ -297,18 +278,10 @@ def _bad_debt_lines(
             partner_id=invoice.partner_id,
             tax_category_code=category,
             # 課税売上の貸倒れは、売上のときの税率で控除する
-            tax_date=invoice.accrual_date if category.startswith("bad_debt_") else None,
+            tax_date=invoice.accrual_date if domain.is_taxable_bad_debt(category) else None,
         )
         for category, part in parts.items()
     ]
-
-
-def _bad_debt_category(sale: str | None) -> str:
-    """売上の税区分に対応する、貸倒れの税区分。課税売上でなければ、不課税とする。"""
-    prefix = "sale_taxable_"
-    if sale and sale.startswith(prefix):
-        return "bad_debt_taxable_" + sale.removeprefix(prefix)
-    return "purchase_out_of_scope"
 
 
 def _bad_debt_account(ctx: Context) -> str:

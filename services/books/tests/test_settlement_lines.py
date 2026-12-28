@@ -3,7 +3,10 @@
 from typing import Any
 
 import pytest
+from books.domain.settlement import SalePart, bad_debts, split
 from conftest import Api
+from hypothesis import given
+from hypothesis import strategies as st
 
 SALES = (
     (33_333, "sale_taxable_standard"),
@@ -152,3 +155,16 @@ def _settle(api: Api, body: dict[str, Any]) -> list[Any]:
         )
         for x in lines
     ]
+
+
+@given(
+    amounts=st.lists(st.integers(1, 10**9), min_size=1, max_size=8),
+    amount=st.integers(1, 10**9),
+)
+def test_split_keeps_the_total(amounts: list[int], amount: int) -> None:
+    codes = ("sale_taxable_standard", "sale_exempt")
+    sales = [SalePart("sales", codes[i % 2], n) for i, n in enumerate(amounts)]
+    parts = split(sales, amount)
+    assert sum(x.amount for x in parts) == amount
+    assert all(x.amount > 0 for x in parts)
+    assert sum(bad_debts(sales, amount).values()) == amount
