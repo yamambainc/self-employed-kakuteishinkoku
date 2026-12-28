@@ -200,6 +200,8 @@ function Allocate({
       })),
   })
   const toggle = (v: Invoice, on: boolean) => {
+    // 初めの額は入金の残りで決まるので、求める間は、ほかの割り当てを変えない
+    if (allocate.isPending) return
     const next = Object.fromEntries(Object.entries(rows).filter(([id]) => id !== v.id))
     if (on && transaction) allocate.mutate(v.id)
     else setRows(on ? { ...next, [v.id]: EMPTY } : next)
@@ -286,7 +288,6 @@ function Allocate({
                       type="checkbox"
                       aria-label={`${name} に割り当てる`}
                       checked={row !== undefined}
-                      disabled={allocate.isPending}
                       onChange={(e) => toggle(v, e.target.checked)}
                     />
                   </td>
@@ -302,6 +303,7 @@ function Allocate({
                         aria-label={`${name} の${LABELS[p]}`}
                         placeholder="0"
                         disabled={!row}
+                        readOnly={allocate.isPending}
                         value={row?.[p] ?? ''}
                         onChange={(e) =>
                           setRows({ ...rows, [v.id]: { ...EMPTY, ...row, [p]: e.target.value } })

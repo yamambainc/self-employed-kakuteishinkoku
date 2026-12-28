@@ -43,13 +43,19 @@ export function EntryEditor({ draft, onChange, error, fixedDate = false, prefix 
   const [picking, setPicking] = useState(false)
   const { difference } = totals(draft.lines)
   const split = useMutation({
-    mutationFn: (input: { key: string; rule_id: string; amount: number }) =>
+    mutationFn: (input: { line: DraftLine; day: string; rule_id: string; amount: number }) =>
       unwrap(
         api.GET('/api/books/v1/apportionment-rules/{rule_id}/split', {
           params: { path: { rule_id: input.rule_id }, query: { amount: input.amount } },
         }),
       ),
-    onSuccess: (x, { key }) => onChange(apportion(draft, key, x)),
+    onSuccess: (x, { line, day }) => {
+      // 計算の間に、割合の決まる項目を変えた行は、分けない
+      const now = draft.lines.find((l) => l.key === line.key)
+      if (draft.date !== day || now?.account !== line.account || now.partner !== line.partner)
+        return
+      onChange(apportion(draft, line.key, x))
+    },
   })
   const setLine = (key: string, values: Partial<DraftLine>) =>
     onChange({
@@ -88,7 +94,9 @@ export function EntryEditor({ draft, onChange, error, fixedDate = false, prefix 
                 onChange={(values) => setLine(line.key, values)}
                 onSplit={() => onChange(splitLine(draft, side))}
                 day={draft.date}
-                onApportion={(rule_id, amount) => split.mutate({ key: line.key, rule_id, amount })}
+                onApportion={(rule_id, amount) =>
+                  split.mutate({ line, day: draft.date, rule_id, amount })
+                }
                 onRemove={() =>
                   onChange({ ...draft, lines: draft.lines.filter((l) => l.key !== line.key) })
                 }
@@ -204,9 +212,10 @@ function LineEditor({
   const payable = isPayment && (payables.length > 0 || line.settles !== '')
 
   // 支払いのときに按分する科目。まだ分けていない額だけを対象にする
+  const isExpense = line.side === 'DEBIT' && account?.category === 'EXPENSE' && day !== ''
   const { data: rule } = useApplicableRule(
     { account_code: line.account, date: day, ...(line.partner && { partner_id: line.partner }) },
-    line.side === 'DEBIT' && account?.category === 'EXPENSE' && day !== '',
+    isExpense,
   )
   const amount = parseYen(line.amount) ?? 0
 
@@ -311,7 +320,7 @@ function LineEditor({
             ))}
           </select>
         )}
-        {rule && amount > 0 && (
+        {isExpense && rule && amount > 0 && (
           <button type="button" className="btn s" onClick={() => onApportion(rule.id, amount)}>
             家事の分を分ける（事業 {percent(rule)}）
           </button>

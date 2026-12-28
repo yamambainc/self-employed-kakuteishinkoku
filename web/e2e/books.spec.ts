@@ -491,6 +491,9 @@ test('支払いのときに、家事の分を分ける', async () => {
   await page.getByLabel('取引日').fill('2026-06-20')
   await page.getByLabel('借方の科目').selectOption('utilities')
   await page.getByLabel('借方の金額').fill('5501')
+  // 経費を減らす貸方の行では、分けない
+  await page.getByLabel('貸方の科目').selectOption('utilities')
+  await expect(page.getByRole('button', { name: /^家事の分を分ける/ })).toHaveCount(1)
   await page.getByRole('button', { name: '家事の分を分ける（事業 80%）' }).click()
   await expect(page.getByLabel('借方の金額').nth(0)).toHaveValue('4,400')
   await expect(page.getByLabel('借方の金額').nth(1)).toHaveValue('1,101')
