@@ -3,4 +3,4 @@
 from books.app import create_app
 from books.settings import Settings
 
-app = create_app(Settings.from_env())
+app = create_app(Settings.from_env(), is_scheduled=True)

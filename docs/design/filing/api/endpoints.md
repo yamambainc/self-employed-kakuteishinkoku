@@ -26,6 +26,7 @@
 | `POST /documents/{id}/void` | 無効にする |
 | `GET /tax-rules`、`GET /tax-rules/{code}?date=` | 申告に使う[税マスタの参照](../../shared/tax-master.md#参照) |
 | `POST /backups`、`GET /backups` | バックアップ |
+| `GET /backups/monthly`、`POST` 同じ | [毎月の自動のバックアップ](../../system/backup.md#毎月の自動のバックアップ)の状態、やり直し |
 | `GET /health` | 起動の確認 |
 
 - 申告情報は、[`type`](../data-model/filing-inputs.md) で種類を分ける。

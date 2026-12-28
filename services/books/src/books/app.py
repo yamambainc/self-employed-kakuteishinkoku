@@ -43,14 +43,18 @@ ROUTERS = (
 )
 
 
-def create_app(settings: Settings, store: ObjectStore | None = None) -> FastAPI:
-    """store は、テストで保管場所を差し替えるときに渡す。"""
+def create_app(
+    settings: Settings, store: ObjectStore | None = None, *, is_scheduled: bool = False
+) -> FastAPI:
+    """store は、テストで保管場所を差し替えるときに渡す。is_scheduled では、毎月の処理も動かす。"""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         services = Services.create(settings, store)
         services.start()
         app.state.services = services
+        if is_scheduled:
+            services.monthly.start()
         yield
         services.stop()
 

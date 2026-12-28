@@ -43,6 +43,11 @@ def first_book_day(connection: Connection) -> date | None:
     return date.fromisoformat(found) if found else None
 
 
+def exists(connection: Connection) -> bool:
+    """年分を 1 つでも作ったか。"""
+    return connection.execute(select(schema.fiscal_year.c.year).limit(1)).first() is not None
+
+
 def insert(
     connection: Connection,
     year: int,

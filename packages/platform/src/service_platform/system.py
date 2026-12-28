@@ -7,9 +7,10 @@ from fastapi import APIRouter, Depends
 from pydantic import Field
 
 from service_platform.api import Input, Output
+from service_platform.backup import UNWRITABLE, BackupDirectory, BackupError
 from service_platform.backup import Backup as StoredBackup
-from service_platform.backup import BackupDirectory, BackupError
 from service_platform.database import Database
+from service_platform.monthly import MonthlyBackup, State
 from service_platform.objectstore import ObjectStore
 from service_platform.problems import Problem
 
@@ -46,6 +47,21 @@ class BackupList(Output):
     items: list[Backup]
 
 
+class MonthlyStatus(Output):
+    """今月の、自動のバックアップ。WAITING は、次の確認を待っているか、年分がまだ無い。"""
+
+    # YYYY-MM
+    month: str
+    state: State
+    # FAILED のときの理由
+    reason: str | None
+
+
+def _monthly(monthly: MonthlyBackup) -> MonthlyStatus:
+    status = monthly.status()
+    return MonthlyStatus(month=status.month, state=status.state, reason=status.reason)
+
+
 def _fields(backup: StoredBackup) -> Backup:
     return Backup(
         name=backup.name,
@@ -61,6 +77,7 @@ class Inspectable(Protocol):
     database: Database
     store: ObjectStore
     backups: BackupDirectory
+    monthly: MonthlyBackup
     problems: dict[str, int]
 
     def inspect(self) -> dict[str, int]: ...
@@ -97,11 +114,29 @@ def create_router(services: Callable[..., Any]) -> APIRouter:
             raise Problem(
                 500,
                 "backup_failed",
-                "バックアップの置き場に書き込めません。空き容量と権限を確かめてください",
+                UNWRITABLE,
             ) from error
         return BackupResult(
             **_fields(backup).model_dump(),
             problems=[IntegrityProblem(code=c, count=n) for c, n in problems.items()],
         )
+
+    @router.get(
+        "/backups/monthly",
+        operation_id="getMonthlyBackup",
+        summary="今月の自動のバックアップの状態",
+    )
+    def monthly_backup(found: Found) -> MonthlyStatus:
+        return _monthly(found.monthly)
+
+    @router.post(
+        "/backups/monthly",
+        operation_id="retryMonthlyBackup",
+        summary="今月の自動のバックアップのやり直し",
+    )
+    def retry_monthly_backup(found: Found) -> MonthlyStatus:
+        """今月の分が無ければ取る。取れなかったことは、state と reason で返す。"""
+        found.monthly.run()
+        return _monthly(found.monthly)
 
     return router

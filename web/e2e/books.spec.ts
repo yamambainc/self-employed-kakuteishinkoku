@@ -594,6 +594,29 @@ test('バックアップを保存する', async () => {
   await dialog.getByRole('button', { name: '閉じる' }).click()
 })
 
+test('毎月の自動のバックアップに失敗すると、どちらの画面にも知らせ、取り直せる', async () => {
+  const MONTHLY = '**/api/books/v1/backups/monthly'
+  const FAILED = /決算の、12月の自動のバックアップに失敗しました。/
+  const failed = { month: '2026-12', state: 'FAILED', reason: '証憑の保管場所に接続できません' }
+  await page.route(MONTHLY, (route) =>
+    route.request().method() === 'GET' ? route.fulfill({ json: failed }) : route.fallback(),
+  )
+  await page.reload()
+  await expect(page.getByRole('alert')).toContainText(FAILED)
+  await expect(page.getByRole('alert')).toContainText('証憑の保管場所に接続できません')
+  await page.getByRole('link', { name: '申告', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText(FAILED)
+  await page.unroute(MONTHLY)
+  await page.getByRole('button', { name: 'もう一度取る' }).click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await page.getByRole('link', { name: '決算', exact: true }).click()
+  await page.getByRole('button', { name: 'バックアップ' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText(/決算の \d+月の分：保存済み/)).toBeVisible()
+  await expect(dialog.getByRole('cell', { name: /-monthly$/ })).toHaveCount(1)
+  await dialog.getByRole('button', { name: '閉じる' }).click()
+})
+
 test('ホームに残りの作業が出る', async () => {
   await menu(page, 'ホーム')
   await expect(row(page, '未仕訳の取引')).toContainText('3 件')

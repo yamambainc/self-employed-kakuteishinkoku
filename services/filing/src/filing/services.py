@@ -7,11 +7,12 @@ from pathlib import Path
 from service_platform import migration
 from service_platform.backup import BackupDirectory
 from service_platform.database import Database
+from service_platform.monthly import MonthlyBackup
 from service_platform.objectstore import ObjectStore, ObjectStoreUnavailable
 
 from filing.books_client import BooksClient, HttpTransport
 from filing.settings import Settings
-from filing.store import integrity, tax
+from filing.store import integrity, tax, years
 from filing.usecase.resources import Resources
 
 logger = logging.getLogger(__name__)
@@ -24,6 +25,10 @@ SERVICE = "filing"
 class Services(Resources):
     # 起動時の検査で見つかった誤りと件数
     problems: dict[str, int] = field(default_factory=dict)
+    monthly: MonthlyBackup = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.monthly = MonthlyBackup(self.backups, self._has_years, self._back_up)
 
     @staticmethod
     def create(
@@ -44,6 +49,7 @@ class Services(Resources):
         )
 
     def start(self) -> None:
+        self.backups.remove_partial()
         migration.upgrade(self.database, MIGRATIONS, self.backups)
         with self.database.write() as connection:
             tax.load(connection)
@@ -63,5 +69,14 @@ class Services(Resources):
                     problems["missing_document_file"] = missing
         return problems
 
+    def _has_years(self) -> bool:
+        with self.database.read() as connection:
+            return years.exists(connection)
+
+    def _back_up(self, name: str) -> None:
+        self.problems = self.inspect()
+        self.backups.create(self.database.path, self.store, name)
+
     def stop(self) -> None:
+        self.monthly.stop()
         self.database.dispose()

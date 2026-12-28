@@ -10208,6 +10208,87 @@
           }
         }
       }
+    },
+    "/api/books/v1/backups/monthly": {
+      "get": {
+        "tags": [
+          "システム"
+        ],
+        "summary": "今月の自動のバックアップの状態",
+        "operationId": "getMonthlyBackup",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthlyStatus"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "システム"
+        ],
+        "summary": "今月の自動のバックアップのやり直し",
+        "description": "今月の分が無ければ取る。取れなかったことは、state と reason で返す。",
+        "operationId": "retryMonthlyBackup",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthlyStatus"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -16069,6 +16150,44 @@
           "is_current"
         ],
         "title": "MethodChoice"
+      },
+      "MonthlyStatus": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "title": "Month"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "DONE",
+              "RUNNING",
+              "WAITING",
+              "FAILED"
+            ],
+            "title": "State"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "month",
+          "state",
+          "reason"
+        ],
+        "title": "MonthlyStatus",
+        "description": "今月の、自動のバックアップ。WAITING は、次の確認を待っているか、年分がまだ無い。"
       },
       "Obstacle": {
         "properties": {
