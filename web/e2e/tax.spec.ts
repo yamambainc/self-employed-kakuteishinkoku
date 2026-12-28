@@ -93,6 +93,79 @@ test('課税事業者の年分を、精算の仕訳まで済ませて締める',
   await expect(page.getByText('2026 年分の決算は締めてあります。')).toBeVisible()
 })
 
+test('締めた後に計算が変わると、両方の額と直す順番を示す', async ({ page }) => {
+  const note = page.getByText('締めた後に計算が変わったため、消費税の額が違います。')
+  const adjustments = '/books/years/2026?tab=adjustments'
+  const close = '/books/years/2026?tab=close'
+  // 額が同じ間は、何も出さない
+  await page.goto(close)
+  await expect(page.getByRole('region', { name: '締めた決算' })).toBeVisible()
+  await expect(note).toBeHidden()
+  await page.goto(adjustments)
+  await expect(page.getByRole('table', { name: '消費税の計算' })).toBeVisible()
+  await expect(page.getByText('締めた額')).toBeHidden()
+
+  // 計算の変わった版の応答にする
+  const change = (path: string, values: object) =>
+    page.route(`**/api/books/v1/fiscal-years/2026/${path}`, async (route) => {
+      const response = await route.fetch()
+      const body = (await response.json()) as object
+      await route.fulfill({ response, json: { ...body, ...values } })
+    })
+  await change('snapshots', {
+    consumption_tax_difference: {
+      closed_annual_amount: 80000,
+      current_annual_amount: 81000,
+      items: [],
+    },
+  })
+  await change('adjustments/consumption-tax', { status: 'STALE' })
+  await page.reload()
+  await expect(page.getByText('締めた額（80,000 円）と違います。')).toBeVisible()
+  const tax = page.getByRole('region', { name: '4. 消費税' })
+  await expect(tax.getByRole('button', { name: '作り直す' })).toBeDisabled()
+  await expect(tax).toContainText('作り直すには、先に締めの解除が要ります。')
+  await page.getByRole('link', { name: '「締め」の画面で、直し方を見る' }).click()
+  await expect(note).toBeVisible()
+  await expect(page.getByText('締めた額 80,000 円、今の計算の額 81,000 円')).toBeVisible()
+  const steps = page.getByRole('listitem').filter({ hasText: /締め|仕訳|取り込み/ })
+  await expect(steps).toHaveText([
+    'この画面で、締めを解除する',
+    '消費税の仕訳を作り直す',
+    'この画面で、締め直す',
+    '申告の画面で、決算を取り込み直す',
+  ])
+
+  // 税額が同じで、申告書の欄の値だけが違うとき
+  await change('adjustments/consumption-tax', {})
+  await change('snapshots', {
+    consumption_tax_difference: {
+      closed_annual_amount: 80000,
+      current_annual_amount: 80000,
+      items: [
+        { name: '控除対象仕入税額（10%）', closed: 38999, current: 39000 },
+        { name: '使った計算式', closed: '原則の計算', current: '第 1 種が 75% 以上の計算' },
+      ],
+    },
+  })
+  await page.goto(close)
+  await expect(note).toBeHidden()
+  await expect(page.getByText('消費税の申告書の欄の値が違います。')).toBeVisible()
+  await expect(page.getByText('納める額は変わりません。')).toBeVisible()
+  const values = page.getByRole('table', { name: '消費税の値の違い' })
+  await expect(values.getByRole('row', { name: /控除対象仕入税額/ })).toContainText('38,99939,000')
+  await expect(values.getByRole('row', { name: /使った計算式/ })).toContainText('原則の計算')
+  await expect(steps).toHaveText([
+    'この画面で、締めを解除する',
+    'この画面で、締め直す',
+    '申告の画面で、決算を取り込み直す',
+  ])
+  await page.goto(adjustments)
+  await expect(
+    page.getByText('税額は締めた額と同じですが、申告書の欄の値が違います。'),
+  ).toBeVisible()
+})
+
 test('消費税の申告書を、申告の確定を待たずに確定版で開く', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('link', { name: '申告', exact: true }).click()

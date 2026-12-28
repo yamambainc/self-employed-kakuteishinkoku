@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 
 import { api, unwrap, type Schemas } from '../api/client'
-import { useCommand, useConsumptionTax, useInventoryAdjustments } from '../api/hooks'
+import { useCommand, useConsumptionTax, useInventoryAdjustments, useSnapshots } from '../api/hooks'
 import { ConfirmButton } from '../components/Confirm'
 import { UsedRule } from '../components/TaxRules'
 import { ErrorNote, Loading } from '../components/ui'
@@ -16,6 +16,8 @@ const METHODS = { STANDARD: '本則課税', SIMPLIFIED: '簡易課税' }
 export function ConsumptionTax() {
   const { year } = useYear()
   const { data, error } = useConsumptionTax(year.year)
+  const { data: snapshots } = useSnapshots(year.year)
+  const difference = snapshots?.consumption_tax_difference
   const s = year.settings
   return (
     <>
@@ -45,6 +47,14 @@ export function ConsumptionTax() {
           {x}。
         </div>
       ))}
+      {difference && (
+        <div className="note wa">
+          {difference.closed_annual_amount !== difference.current_annual_amount
+            ? `締めた額（${yen(difference.closed_annual_amount)} 円）と違います。`
+            : '税額は締めた額と同じですが、申告書の欄の値が違います。'}
+          <Link to={`/books/years/${year.year}?tab=close`}>「締め」の画面で、直し方を見る</Link>
+        </div>
+      )}
       {data?.totals && <Totals data={data} totals={data.totals} />}
       {s.consumption_tax_method === 'STANDARD' && !s.consumption_tax_special_code && <Inventory />}
     </>

@@ -116,6 +116,12 @@ export function Card({
       <ErrorNote error={run.error} />
       {data && isPending && data.problems.length === 0 && (
         <div className="row end">
+          {!isOpen && (
+            <span className="sub">
+              {data.registered.length > 0 ? '作り直す' : '登録する'}には、先に
+              <Link to={`/books/years/${year.year}?tab=close`}>締めの解除</Link>が要ります。
+            </span>
+          )}
           <button
             type="button"
             className="btn pri"

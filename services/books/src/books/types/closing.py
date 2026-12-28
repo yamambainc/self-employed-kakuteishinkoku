@@ -47,10 +47,29 @@ class SnapshotVersion(SnapshotInfo):
     ledgers: list[SavedLedger]
 
 
+class ConsumptionTaxItem(Output):
+    """申告に渡す値の 1 つ。使った計算式などは、金額でなく文になる。"""
+
+    name: str
+    closed: int | str
+    current: int | str
+
+
+class ConsumptionTaxDifference(Output):
+    """締めた決算と、今の計算の違い。"""
+
+    # 1 年分の税額。同じでも、items のどれかは違う
+    closed_annual_amount: int
+    current_annual_amount: int
+    items: list[ConsumptionTaxItem]
+
+
 class SnapshotList(Output):
     items: list[SnapshotVersion]
     # 締めた後に、源泉徴収された額が決算と変わった
     withholding_difference_amount: int
+    # 締めた後に、消費税の計算が変わった。申告に渡す値がすべて同じなら空
+    consumption_tax_difference: ConsumptionTaxDifference | None
 
 
 class TrialSnapshot(SnapshotInfo):

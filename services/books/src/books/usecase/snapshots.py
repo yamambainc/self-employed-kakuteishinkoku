@@ -24,6 +24,7 @@ from books.types.closing import (
 from books.usecase import (
     apportionment,
     closing_content,
+    consumption_tax_difference,
     consumption_tax_settlement,
     depreciation,
     receivables,
@@ -170,12 +171,14 @@ def list_snapshots(ctx: Context, year: int) -> SnapshotList:
     get_year(ctx, year)
     reasons = years.reopen_reasons(ctx.connection, year)
     difference = 0
+    tax_difference = None
     items = []
     for row in store.registered(ctx.connection, year):
         content = contract.decode(row.content)
         if row.withdrawn_at is None:
             saved = sum(x.withheld_amount for x in content.withholdings)
             difference = receivables.withholdings(ctx, year).withheld_total - saved
+            tax_difference = consumption_tax_difference.find(ctx, content)
         items.append(
             SnapshotVersion(
                 **_info(content, row.content, row).model_dump(),
@@ -190,7 +193,11 @@ def list_snapshots(ctx: Context, year: int) -> SnapshotList:
                 ledgers=store.ledgers(ctx.connection, row.id),
             )
         )
-    return SnapshotList(items=items, withholding_difference_amount=difference)
+    return SnapshotList(
+        items=items,
+        withholding_difference_amount=difference,
+        consumption_tax_difference=tax_difference,
+    )
 
 
 def current_snapshot(ctx: Context, year: int) -> SnapshotInfo:
