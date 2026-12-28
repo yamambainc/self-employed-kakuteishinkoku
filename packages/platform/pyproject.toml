@@ -5,6 +5,7 @@ requires-python = ">=3.14,<3.15"
 dependencies = [
   "alembic>=1.20",
   "boto3>=1.45",
+  "export-contract",
   "fastapi==0.168.5",
   "reportlab>=4.4",
   "sqlalchemy>=2.1.10,<2.2",

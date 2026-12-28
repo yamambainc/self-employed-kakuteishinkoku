@@ -20,6 +20,7 @@ flowchart LR
 - [配置と接続の制限](deployment.md)
 - [技術の選定](technology.md)
 - [バックアップと復元](backup.md)
+- [ZIP の材料の出力](export.md)
 
 ## サービスの境界
 
@@ -64,6 +65,7 @@ flowchart LR
 | `packages/arithmetic` | 金額、率、端数処理 |
 | `packages/platform` | データベースの接続、API の規約、証憑の保存、変更の履歴 |
 | `packages/closing_contract` | 決算スナップショットの型と、版の変換 |
+| `packages/export_contract` | [ZIP の材料](export.md)の型と、パスの決め方 |
 | `web` | 画面 |
 
 - 共有ライブラリは、サービスのコードを import しない。

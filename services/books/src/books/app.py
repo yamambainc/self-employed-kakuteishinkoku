@@ -12,6 +12,7 @@ from books.api import (
     assets,
     closing,
     documents,
+    exports,
     imports,
     journal,
     masters,
@@ -61,4 +62,5 @@ def create_app(
     app = create_api(title="決算サービス", prefix=PREFIX, lifespan=lifespan)
     for module in ROUTERS:
         app.include_router(module.router, prefix=PREFIX)
+    app.include_router(exports.router)
     return app

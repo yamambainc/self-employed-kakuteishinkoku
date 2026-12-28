@@ -23,6 +23,7 @@ from service_platform.objectstore import ObjectStore
 NAME = re.compile(r"[0-9]{8}-[0-9]{6}(?:-[a-z][a-z-]*)?")
 DATABASE = "database.sqlite"
 MANIFEST = "manifest.json"
+MONTHLY = "monthly"
 # 書式を変えたら番号を上げ、前の番号も読めるままにする
 FORMAT = 1
 READABLE_FORMATS = (1,)
@@ -42,6 +43,21 @@ class Backup:
     # 証憑のファイルも入っているか。復元の直前の退避などでは、データベースだけになる
     has_objects: bool
     byte_size: int
+
+
+@dataclass(frozen=True)
+class MonthlyDatabase:
+    """毎月の自動のバックアップの、データベース。"""
+
+    name: str
+    # YYYY-MM
+    month: str
+    path: Path
+    sha256: str
+    # ファイルが無ければ 0
+    byte_size: int
+    created_at: str
+    schema_revision: str
 
 
 def new_name(suffix: str = "") -> str:
@@ -77,6 +93,24 @@ class BackupDirectory:
             shutil.rmtree(partial, ignore_errors=True)
             _remove_if_empty(partial.parent)
 
+    def monthly(self) -> list[MonthlyDatabase]:
+        """月ごとに 1 つ。同じ月に複数あれば、最後のもの。古い順。"""
+        found: dict[str, MonthlyDatabase] = {}
+        for backup in reversed(self.list(f"*-{MONTHLY}")):
+            directory = self._path(backup.name)
+            path = directory / DATABASE
+            month = f"{backup.name[:4]}-{backup.name[4:6]}"
+            found[month] = MonthlyDatabase(
+                name=backup.name,
+                month=month,
+                path=path,
+                sha256=json.loads((directory / MANIFEST).read_text())["files"][DATABASE],
+                byte_size=path.stat().st_size if path.is_file() else 0,
+                created_at=backup.created_at,
+                schema_revision=backup.schema_revision,
+            )
+        return list(found.values())
+
     def list(self, names: str = "*") -> list[Backup]:
         """新しい順。names は、名前を絞り込む glob のパターン。"""
         found = []
@@ -105,13 +139,13 @@ class BackupDirectory:
         try:
             copy = partial / DATABASE
             try:
-                _vacuum_into(database, copy)
+                vacuum_into(database, copy)
             except sqlite3.OperationalError as error:
                 # 容量の不足。元のデータベースのロック待ちなどは含めない
                 if error.sqlite_errorcode == sqlite3.SQLITE_FULL:
                     raise BackupError(UNWRITABLE) from error
                 raise
-            revision, objects = _inspect(copy)
+            revision, objects = inspect(copy)
             files = {DATABASE: _sha256(copy)}
             if store is not None:
                 previous = self._previous_objects()
@@ -193,7 +227,7 @@ def _describe(name: str, manifest: dict[str, Any]) -> Backup:
     )
 
 
-def _vacuum_into(database: Path, target: Path) -> None:
+def vacuum_into(database: Path, target: Path) -> None:
     connection = sqlite3.connect(database, autocommit=True)
     try:
         connection.execute("PRAGMA busy_timeout = 5000")
@@ -203,7 +237,8 @@ def _vacuum_into(database: Path, target: Path) -> None:
     _sync(target)
 
 
-def _inspect(copy: Path) -> tuple[str, dict[str, str]]:
+def inspect(copy: Path) -> tuple[str, dict[str, str]]:
+    """写しが壊れていないことを確かめ、スキーマの版と、証憑のハッシュを返す。"""
     connection = sqlite3.connect(f"file:{copy}?mode=ro", uri=True)
     try:
         if connection.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:

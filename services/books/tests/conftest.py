@@ -4,6 +4,7 @@ import itertools
 import os
 import socket
 import subprocess
+import tarfile
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -14,6 +15,7 @@ from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
 from books.app import create_app
 from books.settings import Settings
+from export_contract import FAILURE, PART, Failure, Part
 from fastapi.testclient import TestClient
 from service_platform.objectstore import ObjectStore, ObjectStoreUnavailable
 from sqlalchemy import MetaData, create_engine, text
@@ -132,6 +134,17 @@ class Api:
         """計算した決算の仕訳を登録する。"""
         path = f"/fiscal-years/{year}/adjustments/{kind}"
         return self.post(path, {"expected_input_hash": self.get(path)["input_hash"]})
+
+    def export(self, *allowed: str) -> tuple[dict[str, bytes], Part | Failure]:
+        """ZIP の材料の、パスごとの内容と、最後に付く一覧か失敗の理由。"""
+        response = self.client.post("/internal/export", json={"allowed": allowed})
+        assert response.status_code == 200, response.text
+        with tarfile.open(fileobj=io.BytesIO(response.content), mode="r|") as tar:
+            members = [(m.name, tar.extractfile(m).read()) for m in tar]  # type: ignore[union-attr]
+        *files, (last, body) = members
+        assert last in (PART, FAILURE)
+        assert len({name for name, _ in files}) == len(files)
+        return dict(files), (Part if last == PART else Failure).model_validate_json(body)
 
     def close(self, year: int = 2026, expect: int | None = None) -> Any:
         return self.post(f"/fiscal-years/{year}/close", {}, expect)

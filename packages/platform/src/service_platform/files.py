@@ -16,6 +16,16 @@ MAIL_HEADER = re.compile(
     r"\A(?:[A-Za-z][A-Za-z0-9-]*:[^\r\n]*\r?\n(?:[ \t][^\r\n]*\r?\n)*){3}", re.ASCII
 )
 MAIL_FIELDS = re.compile(r"^(?:from|date|message-id|received|mime-version):", re.I | re.M)
+# 種類ごとの拡張子。detect が返すものすべて
+EXTENSIONS = {
+    "application/pdf": ".pdf",
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/heic": ".heic",
+    "message/rfc822": ".eml",
+    "text/csv": ".csv",
+    "text/plain": ".txt",
+}
 INLINE_TYPES = ("application/pdf", "image/jpeg", "image/png")
 
 

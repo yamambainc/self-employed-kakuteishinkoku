@@ -1,0 +1,245 @@
+"""1 つのサービスの分の、ZIP の材料の出力。
+
+データベースの写し、毎月のデータベース、証憑を、tar の形で少しずつ渡す。最後のファイルが、
+全体の一覧（part.json）か、失敗の理由（failure.json）になる。
+"""
+
+import hashlib
+import logging
+import sqlite3
+import tarfile
+from collections.abc import Callable, Collection, Iterable, Iterator
+from dataclasses import dataclass
+from pathlib import Path
+from typing import IO, Annotated, Any, Protocol
+
+from export_contract import FAILURE, PART, Check, Excluded, Failure, File, Part, Reason, Service
+from export_contract import Request as ExportRequest
+from fastapi import APIRouter, Depends
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+from sqlalchemy import Connection
+
+from service_platform.backup import BackupDirectory, BackupError, inspect, vacuum_into
+from service_platform.clock import now_utc
+from service_platform.database import Database
+from service_platform.ids import new_id
+from service_platform.objectstore import ObjectStore
+from service_platform.problems import Problem
+
+logger = logging.getLogger(__name__)
+
+PREFIX = "/internal"
+COPIES = ".export-*"
+CHUNK = 1 << 20
+
+
+@dataclass(frozen=True)
+class Listing:
+    """サービスごとに決める、証憑のパスと、利用者への説明。"""
+
+    documents: list[File]
+    notes: list[str]
+
+
+class Exportable(Protocol):
+    database: Database
+    store: ObjectStore
+    backups: BackupDirectory
+
+
+@dataclass(frozen=True)
+class Prepared:
+    service: Service
+    created_at: str
+    # データベースの写し。ディレクトリからは消してあり、閉じると無くなる
+    copy: IO[bytes]
+    database: File
+    monthly: dict[str, Path]
+    files: list[File]
+    notes: list[str]
+
+
+def remove_copies(database: Path) -> None:
+    """写している途中で強制終了したときの残りを消す。起動のときに呼ぶ。"""
+    for path in database.parent.glob(COPIES):
+        path.unlink(missing_ok=True)
+
+
+def check(found: Exportable, service: Service, listing: Callable[[Connection], Listing]) -> Check:
+    """写す前に、保管場所に無い証憑を見つける。"""
+    with found.database.read() as connection:
+        documents = listing(connection).documents
+    keys = found.store.keys() if documents else set()
+    return Check(
+        service=service,
+        file_count=len(documents),
+        byte_size=sum(f.byte_size for f in documents),
+        problems=tuple(
+            Excluded(file=f, reason="MISSING") for f in documents if f.object_key not in keys
+        ),
+    )
+
+
+def prepare(
+    found: Exportable, service: Service, listing: Callable[[Connection], Listing]
+) -> Prepared:
+    """データベースを写し、写しから一覧を作る。一覧と中身を、同じ時点のものにするため。"""
+    created_at = now_utc()
+    path = found.database.path.with_name(COPIES.replace("*", new_id()))
+    try:
+        vacuum_into(found.database.path, path)
+        revision, _ = inspect(path)
+        copied = Database(path)
+        try:
+            with copied.read() as connection:
+                listed = listing(connection)
+        finally:
+            copied.dispose()
+        copy = path.open("rb")
+        database = File(
+            key="database",
+            role="DATABASE",
+            path=f"db-snapshot/latest/{service}.sqlite",
+            sha256=hashlib.file_digest(copy, "sha256").hexdigest(),
+            byte_size=path.stat().st_size,
+            created_at=created_at,
+            label="データベース",
+            schema_revision=revision,
+        )
+    except BackupError as error:
+        raise Problem(409, "export_failed", str(error)) from error
+    except (OSError, sqlite3.Error) as error:
+        is_locked = getattr(error, "sqlite_errorcode", None) == sqlite3.SQLITE_BUSY
+        hint = "少し待って、もう一度試してください" if is_locked else "空き容量を確かめてください"
+        raise Problem(500, "export_failed", f"データベースを写せません。{hint}") from error
+    finally:
+        # 開いたまま消すので、この後にどう終わっても残らない
+        path.unlink(missing_ok=True)
+    monthly = found.backups.monthly()
+    snapshots = [
+        File(
+            key=m.name,
+            role="MONTHLY",
+            path=f"db-snapshot/{m.month}/{service}.sqlite",
+            sha256=m.sha256,
+            byte_size=m.byte_size,
+            created_at=m.created_at,
+            label="毎月のデータベース",
+            schema_revision=m.schema_revision,
+        )
+        for m in monthly
+    ]
+    return Prepared(
+        service=service,
+        created_at=created_at,
+        copy=copy,
+        database=database,
+        monthly={m.name: m.path for m in monthly},
+        files=[*snapshots, *listed.documents],
+        notes=listed.notes,
+    )
+
+
+def stream(prepared: Prepared, store: ObjectStore, allowed: Collection[str]) -> Iterator[bytes]:
+    """tar の内容。allowed にある、壊れたファイルは除く。
+
+    ほかに壊れたファイルがあれば、残りも確かめて、まとめて知らせて終わる。
+    """
+    sent: list[File] = [prepared.database]
+    excluded: list[Excluded] = []
+    problems: list[Excluded] = []
+    with prepared.copy as copy:
+        copy.seek(0)
+        yield from _member(prepared.database, iter(lambda: copy.read(CHUNK), b""))
+    try:
+        for file in prepared.files:
+            content = _read(file, prepared, store)
+            if not isinstance(content, bytes):
+                found = Excluded(file=file, reason=content)
+                (excluded if file.key in allowed else problems).append(found)
+            elif not problems:
+                yield from _member(file, [content])
+                sent.append(file)
+    except Problem as error:
+        yield from _last(FAILURE, Failure(title=error.title))
+        return
+    if problems:
+        title = "壊れているか、保管場所に無いファイルがあります"
+        yield from _last(FAILURE, Failure(title=title, problems=tuple(problems)))
+        return
+    part = Part(
+        service=prepared.service,
+        created_at=prepared.created_at,
+        files=tuple(sent),
+        excluded=tuple(excluded),
+        notes=tuple(prepared.notes),
+    )
+    yield from _last(PART, part)
+
+
+def _read(file: File, prepared: Prepared, store: ObjectStore) -> bytes | Reason:
+    """渡す前に、記録したハッシュと合うことを確かめる。どれも、メモリに収まる大きさ。"""
+    try:
+        if file.role == "MONTHLY":
+            content = prepared.monthly[file.key].read_bytes()
+        else:
+            assert file.object_key is not None
+            content = _limited(store.read(file.object_key), file.byte_size)
+    except FileNotFoundError:
+        return "MISSING"
+    except OSError:
+        return "DAMAGED"
+    is_same = len(content) == file.byte_size and hashlib.sha256(content).hexdigest() == file.sha256
+    return content if is_same else "DAMAGED"
+
+
+def _limited(chunks: Iterable[bytes], limit: int) -> bytes:
+    """記録より大きいものを、読み切らずに止める。"""
+    content = bytearray()
+    for chunk in chunks:
+        content += chunk
+        if len(content) > limit:
+            break
+    return bytes(content)
+
+
+def _member(file: File, content: Iterable[bytes]) -> Iterator[bytes]:
+    yield _header(file.path, file.byte_size)
+    yield from content
+    yield b"\0" * (-file.byte_size % tarfile.BLOCKSIZE)
+
+
+def _header(name: str, size: int) -> bytes:
+    info = tarfile.TarInfo(name)
+    info.size = size
+    return info.tobuf(tarfile.PAX_FORMAT, "utf-8")
+
+
+def _last(name: str, body: BaseModel) -> Iterator[bytes]:
+    content = body.model_dump_json().encode()
+    yield _header(name, len(content))
+    yield content
+    yield b"\0" * (-len(content) % tarfile.BLOCKSIZE)
+    yield b"\0" * tarfile.BLOCKSIZE * 2
+
+
+def create_router(
+    services: Callable[..., Any], service: Service, listing: Callable[[Connection], Listing]
+) -> APIRouter:
+    """データベースの全体を渡すので、gateway から届かないパスに置く。"""
+    router = APIRouter(prefix=PREFIX, include_in_schema=False)
+    Found = Annotated[Exportable, Depends(services)]  # noqa: N806
+
+    @router.get("/export")
+    def check_export(found: Found) -> Check:
+        return check(found, service, listing)
+
+    @router.post("/export")
+    def export(body: ExportRequest, found: Found) -> StreamingResponse:
+        prepared = prepare(found, service, listing)
+        return StreamingResponse(
+            stream(prepared, found.store, set(body.allowed)), media_type="application/x-tar"
+        )
+
+    return router
