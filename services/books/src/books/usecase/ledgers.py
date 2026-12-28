@@ -10,7 +10,7 @@ from service_platform.sheets import Cell, Column, Section, Sheet
 from sqlalchemy import func, select
 
 from books.store import schema
-from books.usecase import assets, balances, journal, masters, reports
+from books.usecase import accounts, assets, balances, journal, reports
 from books.usecase.asset_treatments import TREATMENT_NAMES
 from books.usecase.context import Context
 from books.usecase.years import get_year
@@ -129,7 +129,7 @@ def _receivable(ctx: Context, year: int) -> list[Section]:
     x, p, v = schema.posted_line, schema.partner, schema.invoice
     s, a, r = schema.settlement, schema.settlement_allocation, schema.journal_entry.alias()
     c = ctx.connection
-    account = masters.role_account(ctx, "RECEIVABLE").code
+    account = accounts.role_account(ctx, "RECEIVABLE").code
     names = {r.id: r.name for r in c.execute(select(p.c.id, p.c.name).order_by(p.c.name, p.c.id))}
     opening: dict[str | None, int] = defaultdict(int)
     # 帳簿の開始日より前から残る請求は、開始仕訳の売掛金の内訳になる

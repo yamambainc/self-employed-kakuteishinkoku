@@ -6,9 +6,10 @@ from arithmetic import Ratio, Rounding, divide
 from service_platform.api import Output
 from taxrules import PaymentDate, RuleSet, codes
 
-from books.store.tax import DatabaseRules, consumption_rate
+from books.store.tax import DatabaseRules
 from books.usecase import transactions
 from books.usecase.context import Context
+from books.usecase.tax_rates import consumption_rate
 
 # 報酬の額は、この単位の額とみなす。偶然に一致する入金を減らすため
 UNIT = 1000
@@ -53,7 +54,7 @@ def guess_withholding(
     rule = DatabaseRules(ctx.connection).find_optional(codes.WITHHOLDING_TAX, PaymentDate(day))
     if rule is None:
         return None
-    rate = consumption_rate(ctx.connection, day, "STANDARD").ratio
+    rate = consumption_rate(ctx, day, "STANDARD").ratio
     for form in _FORMS:
         # 手取りは、報酬が増えると増える。手取りが入金の額になる、UNIT の倍数の報酬を探す
         low, high = 1, received * 2 // UNIT + 2

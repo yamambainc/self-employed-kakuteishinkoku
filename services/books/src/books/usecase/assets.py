@@ -24,14 +24,14 @@ from books.types.assets import (
 )
 from books.types.journal import EntryContent, LineInput
 from books.types.values import VoidInput
-from books.usecase import journal, masters
+from books.usecase import accounts, journal
 from books.usecase.asset_treatments import missing_rule, options
 from books.usecase.context import Context
-from books.usecase.depreciation import ASSET_LINES, to_model, year_output
-
-# closing_content.py のための、つなぎの再エクスポート
-from books.usecase.depreciation import ratio_at_disposal as ratio_at_disposal
-from books.usecase.depreciation import results as results
+from books.usecase.depreciation import (
+    ASSET_LINES,
+    to_model,
+    year_output,
+)
 from books.usecase.years import first_book_day, get_year, list_years, year_closed
 
 # 売ると事業所得になる処理。ほかは譲渡所得になる
@@ -148,7 +148,7 @@ def _check(ctx: Context, data: AssetFields, asset_id: str | None) -> int:
     def fail(field: str, message: str, code: str = "invalid_asset") -> Problem:
         return unprocessable(code, "固定資産の内容を確かめてください", [(f"/{field}", message)])
 
-    account = masters.check_account_code(ctx, data.account_code, "/account_code")
+    account = accounts.check_account_code(ctx, data.account_code, "/account_code")
     if (
         account.category != "ASSET"
         or account.report_line not in ASSET_LINES
@@ -237,7 +237,7 @@ def _check_entry(ctx: Context, data: AssetFields, asset_id: str | None, fail: An
 
 def _post_conversion(ctx: Context, data: AssetFields, reduction: int) -> str:
     """家事用の資産を、転用日の未償却残高で事業に入れる仕訳。"""
-    contribution = masters.role_account(ctx, "OWNER_CONTRIBUTION").code
+    contribution = accounts.role_account(ctx, "OWNER_CONTRIBUTION").code
     amount = data.acquisition_amount - reduction
     return journal.post(
         ctx,

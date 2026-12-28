@@ -17,20 +17,30 @@ from taxrules import RuleMissingError, TaxYear, codes
 from books.domain import consumption_tax as tax
 from books.store import schema
 from books.store.tax import DatabaseRules, special_codes
+from books.types.accounts import ReadOnlyRole
+from books.types.adjustments import (
+    AdjustmentPlan,
+    ApplyInput,
+    CalculationProblem,
+    PlannedEntry,
+    PlannedLine,
+    Status,
+)
+from books.types.journal import AdjustmentType
+from books.types.values import MAX_AMOUNT
+from books.types.years import FiscalYear, Settings
 from books.usecase import (
+    accounts,
     adjustments,
     balances,
     confirmations,
-    journal,
-    masters,
     transactions,
 )
 from books.usecase.context import Context
 from books.usecase.tax_periods import taxable_periods
-from books.usecase.values import MAX_AMOUNT
-from books.usecase.years import FiscalYear, Settings, get_year, list_years, year_closed
+from books.usecase.years import get_year, list_years, year_closed
 
-KIND: journal.AdjustmentType = "CONSUMPTION_TAX"
+KIND: AdjustmentType = "CONSUMPTION_TAX"
 _NATURAL = {
     "SALE": "CREDIT",
     "SALE_RETURN": "DEBIT",
@@ -238,15 +248,15 @@ _INPUT_ERRORS = {
 def interim_paid(ctx: Context, year: FiscalYear) -> int:
     """その年分の帳簿の、中間納付の額。"""
     is_excluded = year.settings.tax_accounting == "EXCLUDED"
-    role: masters.ReadOnlyRole = "INTERIM_TAX_ASSET" if is_excluded else "INTERIM_TAX_EXPENSE"
+    role: ReadOnlyRole = "INTERIM_TAX_ASSET" if is_excluded else "INTERIM_TAX_EXPENSE"
     return _balance(ctx, year.year, role)
 
 
-def _balance(ctx: Context, year: int, role: masters.ReadOnlyRole) -> int:
+def _balance(ctx: Context, year: int, role: ReadOnlyRole) -> int:
     """精算の仕訳の前の、その年の動き。借方を正とする。"""
     x, e = schema.posted_line, schema.journal_entry
     original = e.alias()
-    account = masters.role_account(ctx, role).code
+    account = accounts.role_account(ctx, role).code
     is_settlement = func.coalesce(original.c.adjustment_type, e.c.adjustment_type).is_(KIND)
     total = ctx.connection.execute(
         select(func.coalesce(func.sum(x.c.signed_amount), 0))
@@ -257,7 +267,7 @@ def _balance(ctx: Context, year: int, role: masters.ReadOnlyRole) -> int:
     return int(total)
 
 
-def plan(ctx: Context, year: int) -> adjustments.AdjustmentPlan:
+def plan(ctx: Context, year: int) -> AdjustmentPlan:
     """精算の仕訳。計算を止めている年分では、利用者が登録した仕訳をそのまま使う。"""
     fiscal_year = get_year(ctx, year)
     outcome = calculate(ctx, fiscal_year)
@@ -265,7 +275,7 @@ def plan(ctx: Context, year: int) -> adjustments.AdjustmentPlan:
         return adjustments.plan(ctx, year, KIND, [])
     if outcome.result is None:
         problems = [
-            adjustments.CalculationProblem(code=code, message=message)
+            CalculationProblem(code=code, message=message)
             for code, messages in (
                 ("consumption_tax_not_calculable", outcome.errors),
                 ("consumption_tax_stopped", outcome.stopped),
@@ -273,7 +283,7 @@ def plan(ctx: Context, year: int) -> adjustments.AdjustmentPlan:
             for message in messages
         ]
         planned = adjustments.plan(ctx, year, KIND, [], problems, basis="stopped")
-        status: adjustments.Status = "CURRENT" if planned.registered else "MISSING"
+        status: Status = "CURRENT" if planned.registered else "MISSING"
         if not planned.registered and fiscal_year.settings.tax_accrued_in == "NEXT_YEAR":
             status = "NONE"
         return planned.model_copy(update={"status": status})
@@ -281,9 +291,7 @@ def plan(ctx: Context, year: int) -> adjustments.AdjustmentPlan:
     return adjustments.plan(ctx, year, KIND, entries, basis=outcome.result.totals.annual)
 
 
-def _settlement(
-    ctx: Context, year: FiscalYear, result: tax.TaxResult
-) -> list[adjustments.PlannedEntry]:
+def _settlement(ctx: Context, year: FiscalYear, result: tax.TaxResult) -> list[PlannedEntry]:
     s = year.settings
     if s.tax_accounting == "INCLUDED" and s.tax_accrued_in == "NEXT_YEAR":
         return []
@@ -297,29 +305,29 @@ def _settlement(
     )
     if not lines:
         return []
-    accounts: dict[str, tuple[str, str | None]] = {
+    codes_by_role: dict[str, tuple[str, str | None]] = {
         # 精算の仕訳は、消費税の計算に入れない
         "TAX_EXPENSE": ("taxes_and_dues", "purchase_out_of_scope"),
         "OTHER_EXPENSE": ("miscellaneous", "purchase_out_of_scope"),
         "OTHER_INCOME": ("other_income", "sale_out_of_scope"),
         "TAX_RECEIVABLE": ("other_receivables", None),
-        "TAX_PAYABLE": (masters.role_account(ctx, "TAX_PAYABLE").code, None),
-        "OUTPUT_TAX": (masters.role_account(ctx, "OUTPUT_TAX").code, None),
-        "INPUT_TAX": (masters.role_account(ctx, "INPUT_TAX").code, None),
-        "INTERIM_TAX_ASSET": (masters.role_account(ctx, "INTERIM_TAX_ASSET").code, None),
+        "TAX_PAYABLE": (accounts.role_account(ctx, "TAX_PAYABLE").code, None),
+        "OUTPUT_TAX": (accounts.role_account(ctx, "OUTPUT_TAX").code, None),
+        "INPUT_TAX": (accounts.role_account(ctx, "INPUT_TAX").code, None),
+        "INTERIM_TAX_ASSET": (accounts.role_account(ctx, "INTERIM_TAX_ASSET").code, None),
     }
     return [
-        adjustments.PlannedEntry(
+        PlannedEntry(
             key="settlement",
             entry_date=date(year.year, 12, 31),
             description=f"{year.year} 年分の消費税",
             lines=[
-                adjustments.PlannedLine(
+                PlannedLine(
                     side=x.side,
-                    account_code=accounts[x.role][0],
+                    account_code=codes_by_role[x.role][0],
                     amount=x.amount,
-                    tax_category_code=accounts[x.role][1],
-                    tax_date=date(year.year, 12, 31) if accounts[x.role][1] else None,
+                    tax_category_code=codes_by_role[x.role][1],
+                    tax_date=date(year.year, 12, 31) if codes_by_role[x.role][1] else None,
                 )
                 for x in lines
             ],
@@ -327,7 +335,7 @@ def _settlement(
     ]
 
 
-def apply(ctx: Context, year: int, data: adjustments.ApplyInput) -> adjustments.AdjustmentPlan:
+def apply(ctx: Context, year: int, data: ApplyInput) -> AdjustmentPlan:
     planned = plan(ctx, year)
     adjustments.check_hash(planned, data)
     if planned.problems:
@@ -343,8 +351,8 @@ def apply(ctx: Context, year: int, data: adjustments.ApplyInput) -> adjustments.
 def remaining_balances(ctx: Context, year: FiscalYear) -> list[str]:
     """年分の終わりに、0 になっていない消費税の科目。税込経理では、使わない科目。"""
     current = balances.at(ctx, date(year.year, 12, 31), balances.openings(ctx)[year.year])
-    roles: tuple[masters.ReadOnlyRole, ...] = ("OUTPUT_TAX", "INPUT_TAX", "INTERIM_TAX_ASSET")
-    found = [masters.role_account(ctx, role) for role in roles]
+    roles: tuple[ReadOnlyRole, ...] = ("OUTPUT_TAX", "INPUT_TAX", "INTERIM_TAX_ASSET")
+    found = [accounts.role_account(ctx, role) for role in roles]
     return [f"{a.name} {abs(current[a.code]):,} 円" for a in found if current.get(a.code)]
 
 

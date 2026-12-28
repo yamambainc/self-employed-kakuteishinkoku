@@ -69,11 +69,9 @@ ALLOWED = {
 # まだ層に分けていないファイル。直したら消す。増やさない
 PENDING: dict[str, set[str]] = {
     "books": {
-        "usecase/adjustments.py",
         "usecase/apportionment.py",
         "usecase/asset_candidates.py",
         "usecase/balances.py",
-        "usecase/bulk_posting.py",
         "usecase/closing.py",
         "usecase/closing_content.py",
         "usecase/confirmations.py",
@@ -82,21 +80,15 @@ PENDING: dict[str, set[str]] = {
         "usecase/documents.py",
         "usecase/imports.py",
         "usecase/integrity.py",
-        "usecase/journal.py",
         "usecase/ledger_files.py",
         "usecase/ledgers.py",
-        "usecase/liabilities.py",
-        "usecase/masters.py",
-        "usecase/opening.py",
         "usecase/receivables.py",
         "usecase/reports.py",
         "usecase/screening.py",
         "usecase/settlements.py",
         "usecase/sources.py",
         "usecase/suggestions.py",
-        "usecase/tax_periods.py",
         "usecase/transactions.py",
-        "usecase/years.py",
     },
     "filing": {
         "api/finalization.py",
@@ -117,18 +109,7 @@ PENDING: dict[str, set[str]] = {
 
 # 型などを移した後も、前の場所から使えるようにしている名前。使う側を直したら消す
 REEXPORTED: dict[str, set[str]] = {
-    "books": {
-        "usecase.adjustments.AdjustmentPlan",
-        "usecase.adjustments.ApplyInput",
-        "usecase.adjustments.CalculationProblem",
-        "usecase.adjustments.PlannedEntry",
-        "usecase.adjustments.PlannedLine",
-        "usecase.adjustments.Status",
-        "usecase.assets.ratio_at_disposal",
-        "usecase.assets.results",
-        "usecase.journal.AdjustmentType",
-        "usecase.values.MAX_AMOUNT",
-    },
+    "books": set(),
     "filing": set(),
 }
 
@@ -140,6 +121,8 @@ class Module:
     own: set[str] = field(default_factory=set)
     # 外のパッケージの、先頭の名前
     outside: set[str] = field(default_factory=set)
+    # 外のモジュールの、全部の名前
+    outside_modules: set[str] = field(default_factory=set)
     # 関数の中か、型の検査のときだけの import
     hidden: list[str] = field(default_factory=list)
     reexported: set[str] = field(default_factory=set)
@@ -178,6 +161,7 @@ def _read(service: str, path: Path) -> Module:
                     found.own.add(name.removeprefix(service).removeprefix("."))
                 else:
                     found.outside.add(name.split(".")[0])
+                    found.outside_modules.add(name)
         elif isinstance(node, ast.ImportFrom):
             module = node.module or ""
             if module.split(".")[0] == service:
@@ -187,6 +171,7 @@ def _read(service: str, path: Path) -> Module:
                 }
             else:
                 found.outside.add(module.split(".")[0])
+                found.outside_modules.add(module)
         else:
             continue
         if node not in top:
@@ -217,6 +202,8 @@ def _problems(module: Module) -> Iterator[str]:
             yield f"{name} は、usecase を通して使ってください"
         elif layer == "usecase" and name == "store.schema":
             yield "テーブルは、store の関数を通して使ってください"
+    if layer == "store" and "service_platform.problems" in module.outside_modules:
+        yield "利用者向けのエラーは、usecase で出してください"
     for name in sorted(module.outside & FORBIDDEN.get(layer, set())):
         yield f"{name} は、この層では使えません"
     for statement in module.hidden:

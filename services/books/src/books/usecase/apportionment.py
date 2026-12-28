@@ -22,7 +22,7 @@ from books.types.adjustments import (
     PlannedLine,
     PrivateShare,
 )
-from books.usecase import adjustments, masters
+from books.usecase import accounts, adjustments
 from books.usecase.context import Context
 from books.usecase.years import get_year
 
@@ -89,7 +89,7 @@ def list_rules(ctx: Context) -> ApportionmentRuleList:
 
 
 def create_rule(ctx: Context, data: ApportionmentRuleInput) -> ApportionmentRule:
-    account = masters.check_account_code(ctx, data.account_code, "/account_code")
+    account = accounts.check_account_code(ctx, data.account_code, "/account_code")
     if account.category != "EXPENSE" or account.system_role == "DEPRECIATION":
         raise unprocessable(
             "invalid_apportionment_rule",
@@ -320,7 +320,7 @@ def plan(ctx: Context, year: int) -> AdjustmentPlan:
                 tax_note=_tax_note(ctx, row, categories),
             )
         )
-    owner_draw = masters.role_account(ctx, "OWNER_DRAW").code
+    owner_draw = accounts.role_account(ctx, "OWNER_DRAW").code
     entries = []
     for day, found in sorted(lines.items()):
         amount = private[day]

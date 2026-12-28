@@ -12,18 +12,20 @@ from sqlalchemy import func, select
 
 from books.domain import consumption_tax as tax
 from books.store import schema
+from books.types.years import FiscalYear
 from books.usecase import (
     assets,
     balances,
     confirmations,
     consumption_tax,
     consumption_tax_result,
+    depreciation,
     details,
     receivables,
     reports,
 )
 from books.usecase.context import Context
-from books.usecase.years import FiscalYear, get_year
+from books.usecase.years import get_year
 
 # 軽減税率の税区分
 REDUCED = ("REDUCED_FOOD", "REDUCED_NEWSPAPER")
@@ -345,7 +347,7 @@ def _depreciation(
 ) -> tuple[list[m.DepreciationRow], list[m.Trace]]:
     rows = []
     traces = []
-    for i, (asset, result) in enumerate(assets.results(ctx, year)):
+    for i, (asset, result) in enumerate(depreciation.results(ctx, year)):
         rows.append(
             m.DepreciationRow(
                 name=asset.name,
@@ -392,7 +394,7 @@ def _disposals(ctx: Context, year: int) -> list[m.AssetDisposal]:
             or asset.treatment in assets.BUSINESS_INCOME_TREATMENTS
         ):
             continue
-        ratio = assets.ratio_at_disposal(ctx, asset)
+        ratio = depreciation.ratio_at_disposal(ctx, asset)
         ids = [e.id for e in sold.entries]
         found.append(
             m.AssetDisposal(

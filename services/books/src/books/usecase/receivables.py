@@ -15,7 +15,7 @@ from sqlalchemy import ColumnElement, Row, and_, func, select
 from books.store import schema
 from books.types.journal import EntryContent, EntryRef, LineInput, LinkedDocument
 from books.types.values import MAX_AMOUNT, VoidInput
-from books.usecase import balances, journal, masters
+from books.usecase import accounts, balances, journal
 from books.usecase.context import Context
 from books.usecase.years import first_book_day, get_year, year_closed
 
@@ -129,7 +129,7 @@ def list_invoices(
     items = _load(ctx, where, as_of)
     if open_only:
         items = [x for x in items if x.balance_amount]
-    receivable = masters.role_account(ctx, "RECEIVABLE").code
+    receivable = accounts.role_account(ctx, "RECEIVABLE").code
     opening = balances.openings(ctx).get(as_of.year)
     return InvoiceList(
         as_of=as_of,
@@ -272,7 +272,7 @@ def _check(ctx: Context, data: InvoiceFields, invoice_id: str | None = None) -> 
             [("/withholding_amount", "請求の額以下にしてください")],
         )
     for i, line in enumerate(data.sales_lines):
-        account = masters.check_account_code(
+        account = accounts.check_account_code(
             ctx, line.account_code, f"/sales_lines/{i}/account_code"
         )
         if account.category != "REVENUE":
@@ -336,7 +336,7 @@ def _post(
         if year.state == "CLOSED":
             raise year_closed(year.year)
         return None
-    receivable = masters.role_account(ctx, "RECEIVABLE").code
+    receivable = accounts.role_account(ctx, "RECEIVABLE").code
     content = EntryContent(
         entry_date=data.accrual_date,
         description=data.description or _title(ctx, data),
@@ -505,7 +505,7 @@ def _direct(ctx: Context, year: int) -> list[tuple[str, int, int]]:
         schema.settlement,
         schema.journal_entry.alias(),
     )
-    withholding = masters.role_account(ctx, "OWNER_DRAW_WITHHOLDING").code
+    withholding = accounts.role_account(ctx, "OWNER_DRAW_WITHHOLDING").code
     rows = ctx.connection.execute(
         select(x.c.entry_id, x.c.partner_id, func.sum(x.c.signed_amount).label("amount"))
         .outerjoin(s, s.c.journal_entry_id == x.c.entry_id)

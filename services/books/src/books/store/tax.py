@@ -5,7 +5,6 @@ from datetime import date
 
 import taxrules
 from arithmetic import Ratio
-from service_platform.problems import unprocessable
 from sqlalchemy import Connection
 from taxrules import Basis, RuleCode, RuleSet, TaxYear, TransactionDate, codes
 
@@ -66,14 +65,8 @@ def load(connection: Connection) -> None:
 
 
 def consumption_rate(connection: Connection, day: date, rate_kind: str) -> ConsumptionRate:
-    try:
-        found = taxrules.find(connection, codes.CONSUMPTION_TAX_RATE, TransactionDate(day))
-    except taxrules.RuleMissingError as error:
-        raise unprocessable(
-            "tax_rule_missing",
-            f"{day.isoformat()} の消費税率が、税マスタにありません",
-            [("/lines", "税率を決める日を確かめてください")],
-        ) from error
+    """day の率。税マスタに無ければ RuleMissingError にする。"""
+    found = taxrules.find(connection, codes.CONSUMPTION_TAX_RATE, TransactionDate(day))
     assert found.id is not None
     return ConsumptionRate(found.id, found.ratio(rate_kind, "TOTAL"))
 

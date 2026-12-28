@@ -5,6 +5,7 @@ import io
 from typing import Any
 
 import pytest
+from books.types.partners import PartnerInput
 from books.types.values import VoidInput
 from books.usecase import integrity, receivables, settlements
 from books.usecase.context import Context
@@ -580,12 +581,12 @@ def test_balances_agree_after_any_operations(api: Api, steps: list[Any]) -> None
     """請求の残高の合計が、いつも帳簿の売掛金と一致する。"""
     from datetime import date
 
-    from books.usecase import masters
+    from books.usecase import partners as masters
     from service_platform.problems import Problem
 
     with api.services.database.rehearse() as connection:
         ctx = Context(connection, "ui")
-        partner = masters.create_partner(ctx, masters.PartnerInput(name="取引先")).id
+        partner = masters.create_partner(ctx, PartnerInput(name="取引先")).id
         invoices: list[str] = []
         settled: list[str] = []
         for action, target, amount, kind in steps:

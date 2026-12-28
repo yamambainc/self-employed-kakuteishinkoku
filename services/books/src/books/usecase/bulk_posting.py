@@ -4,22 +4,24 @@ from collections import defaultdict
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import date
-from typing import Any, Literal, Self
+from typing import Literal, Self
 
 from arithmetic import Ratio
 from pydantic import Field, model_validator
 from service_platform.api import Input, Output
 from service_platform.problems import Problem, conflict, unprocessable
-from sqlalchemy import Row
 
 from books.domain.names import normalize_or_none
 from books.domain.statement import Direction
+from books.types.accounts import Account
 from books.types.journal import EntryContent, EntryRef, InvoiceStatus, LineInput, Side
+from books.types.posting_rules import PostingRule, PostingRuleInput
 from books.usecase import (
+    accounts,
     apportionment,
     asset_candidates,
     journal,
-    masters,
+    posting_rules,
     screening,
     settlements,
     suggestions,
@@ -146,7 +148,7 @@ class BulkEntry(Output):
 
 class BulkPostingResult(Output):
     items: list[BulkEntry]
-    rule: masters.PostingRule | None
+    rule: PostingRule | None
 
 
 # 参照
@@ -263,7 +265,7 @@ def _template(ctx: Context, transaction: transactions.Transaction) -> GroupTempl
 def post(ctx: Context, data: BulkPostingInput) -> BulkPostingResult:
     """すべてを仕訳にする。1 件でも通らなければ、何も登録しない。"""
     found = _targets(ctx, data)
-    account = masters.check_account_code(ctx, data.account_code, "/account_code")
+    account = accounts.check_account_code(ctx, data.account_code, "/account_code")
     _check_ratio(ctx, data, account, found)
     entry_ids = [_post_one(ctx, data, t) for t in found]
     _check_assets(ctx, data, found, entry_ids)
@@ -350,7 +352,7 @@ def _check_assets(
 def _check_ratio(
     ctx: Context,
     data: BulkPostingInput,
-    account: Row[Any],
+    account: Account,
     found: Sequence[transactions.Transaction],
 ) -> None:
     if data.ratio is None:
@@ -426,7 +428,7 @@ def _errors_of(transaction: transactions.Transaction) -> Iterator[None]:
 
 def _create_rule(
     ctx: Context, data: BulkPostingInput, transaction: transactions.Transaction
-) -> masters.PostingRule:
+) -> PostingRule:
     assert data.rule is not None
     if data.rule.auto_post:
         if data.ratio is not None or data.invoice_status is not None:
@@ -449,7 +451,7 @@ def _create_rule(
             "この摘要では、仕訳ルールを作れません",
             [("/rule", "条件に使える文字がありません")],
         )
-    wanted = masters.PostingRuleInput(
+    wanted = PostingRuleInput(
         name=_title(transaction)[:100],
         direction=transaction.direction,
         counterparty_pattern=name[:100],
@@ -461,7 +463,7 @@ def _create_rule(
     )
     # 同じルールがあれば、増やさない。名前と順番の違いは、内容の違いとしない
     ignored = {"id", "name", "priority"}
-    for rule in masters.list_rules(ctx, active_only=True).items:
+    for rule in posting_rules.list_rules(ctx, active_only=True).items:
         if rule.model_dump(exclude=ignored) == wanted.model_dump(exclude=ignored):
             return rule
-    return masters.create_rule(ctx, wanted)
+    return posting_rules.create_rule(ctx, wanted)

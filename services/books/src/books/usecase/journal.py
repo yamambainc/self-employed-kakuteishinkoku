@@ -1,42 +1,39 @@
 """仕訳の登録、訂正、取り消し、検索。"""
 
-from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from arithmetic import Rounding, tax_included
 from closing_contract import REPORT_LINES
-from service_platform import paging
 from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import conflict, not_found, unprocessable
-from sqlalchemy import ColumnElement, Row, and_, exists, func, or_, select
 
-from books.domain.consumption_tax import split_line
-from books.store import schema, tax
-from books.types.journal import AdjustmentType as AdjustmentType
+from books.domain.consumption_tax import RateKind, split_line
+from books.store import accounts as stored_accounts
+from books.store import journal as store
+from books.store import partners as stored_partners
+from books.store import tax
+from books.types.accounts import Account, ReadOnlyRole, TaxCategory
 from books.types.journal import (
+    AdjustmentType,
     EntryContent,
     EntryInput,
-    EntryKind,
-    EntryManager,
     EntryPage,
     EntryQuery,
-    EntryRef,
     InvoiceStatus,
     JournalEntry,
     JournalLine,
     LineInput,
-    LinkedDocument,
-    LinkedTransaction,
-    ManagerKind,
     Side,
 )
+from books.types.years import FiscalYear
 from books.usecase import liabilities
 from books.usecase.context import Context
 from books.usecase.tax_periods import covers, taxable_periods
-from books.usecase.years import get_year, year_closed
+from books.usecase.tax_rates import consumption_rate
+from books.usecase.years import get_year, list_years, year_closed
 
 OPPOSITE: Mapping[str, Side] = {"DEBIT": "CREDIT", "CREDIT": "DEBIT"}
 # 白色の年に使えず、行き先も無い行
@@ -102,12 +99,16 @@ def post(
     """検査して仕訳を確定し、ID を返す。"""
     lines = _complete(ctx, data, with_tax=kind != "OPENING")
     liabilities.check(ctx, data)
-    entry_id = _write(
-        ctx,
+    entry_id = new_id()
+    store.insert(
+        ctx.connection,
+        entry_id,
+        [(new_id(), line) for line in lines],
         entry_date=data.entry_date,
         kind=kind,
         description=data.description.strip(),
-        lines=lines,
+        actor=ctx.actor,
+        posted_at=now_utc(),
         corrects_entry_id=corrects,
         reason=reason,
         adjustment_type=adjustment_type,
@@ -117,37 +118,34 @@ def post(
     return entry_id
 
 
-def open_year(ctx: Context, day: date) -> Row[Any]:
+def open_year(ctx: Context, day: date) -> FiscalYear:
     """day の年分。作成していないか、締めてあればエラーにする。"""
-    y, s = schema.fiscal_year, schema.fiscal_year_setting
-    row = ctx.connection.execute(
-        select(y, s.c.return_type).join(s, s.c.year == y.c.year).where(y.c.year == day.year)
-    ).one_or_none()
-    if row is None:
+    year = next((y for y in list_years(ctx).items if y.year == day.year), None)
+    if year is None:
         raise unprocessable(
             "year_not_found",
             f"{day.year} 年分を作成していません",
             [("/entry_date", "年分を作成した年の日にしてください")],
         )
-    if row.state == "CLOSED":
+    if year.state == "CLOSED":
         raise year_closed(day.year)
-    if day.isoformat() < row.book_start_date:
+    if day < year.book_start_date:
         raise unprocessable(
             "before_book_start",
             "帳簿の開始日より前の日です",
-            [("/entry_date", f"{row.book_start_date} 以後の日にしてください")],
+            [("/entry_date", f"{year.book_start_date} 以後の日にしてください")],
         )
-    return row
+    return year
 
 
 def _complete(ctx: Context, data: EntryContent, *, with_tax: bool) -> list[dict[str, Any]]:
     """科目、取引先、税区分を検査し、省かれた項目を補う。"""
     year = open_year(ctx, data.entry_date)
-    accounts = _by_key(ctx, schema.account, "code", {x.account_code for x in data.lines})
-    partners = _by_key(
-        ctx, schema.partner, "id", {x.partner_id for x in data.lines if x.partner_id}
+    accounts = {a.code: a for a in stored_accounts.registered(ctx.connection)}
+    partners = stored_partners.known_ids(
+        ctx.connection, {x.partner_id for x in data.lines if x.partner_id}
     )
-    categories = _by_key(ctx, schema.tax_category, "code", None)
+    categories = {t.code: t for t in stored_accounts.tax_categories(ctx.connection)}
 
     unknown: list[tuple[str, str]] = []
     by_setting: list[tuple[str, str]] = []
@@ -158,7 +156,7 @@ def _complete(ctx: Context, data: EntryContent, *, with_tax: bool) -> list[dict[
             unknown.append((f"/lines/{i}/partner_id", "源泉徴収した取引先を選んでください"))
         if account is None or not account.is_active:
             unknown.append((f"/lines/{i}/account_code", "使えない科目です"))
-        elif year.return_type == "WHITE" and account.report_line in BLUE_ONLY:
+        elif year.settings.return_type == "WHITE" and account.report_line in BLUE_ONLY:
             by_setting.append((f"/lines/{i}/account_code", "白色申告の年には使えない科目です"))
         if line.partner_id and line.partner_id not in partners:
             unknown.append((f"/lines/{i}/partner_id", "登録していない取引先です"))
@@ -217,7 +215,7 @@ class _TaxSplitter:
         self._rules = tax.DatabaseRules(ctx.connection)
 
     def split(
-        self, values: dict[str, Any], line: LineInput, category: Row[Any]
+        self, values: dict[str, Any], line: LineInput, category: TaxCategory
     ) -> dict[str, Any] | None:
         """values を本体の額に変え、消費税の行を返す。分けない行では None を返す。"""
         if not self._is_on or category.treatment != "TAXABLE":
@@ -229,7 +227,7 @@ class _TaxSplitter:
         is_purchase = category.side in ("PURCHASE", "PURCHASE_RETURN")
         parts = split_line(
             line.amount,
-            category.rate_kind,
+            cast(RateKind, category.rate_kind),
             tax_date,
             self._rules,
             invoice_status=values["invoice_status"] if is_purchase else None,
@@ -238,11 +236,8 @@ class _TaxSplitter:
         if parts.tax == 0 or parts.net == 0:
             return None
         values["amount"] = parts.net
-        role = "INPUT_TAX" if is_purchase else "OUTPUT_TAX"
-        a = schema.account
-        account = self._ctx.connection.execute(
-            select(a.c.code).where(a.c.system_role == role)
-        ).scalar_one()
+        role: ReadOnlyRole = "INPUT_TAX" if is_purchase else "OUTPUT_TAX"
+        account = stored_accounts.by_role(self._ctx.connection, role).code
         return {
             "side": line.side,
             "account_code": account,
@@ -253,8 +248,8 @@ class _TaxSplitter:
 
 def output_tax(ctx: Context, amount: int, category_code: str, day: date) -> int:
     """売上の税込の額のうち、税抜経理で仮受消費税に分ける額。分けない年分では 0。"""
-    t = schema.tax_category
-    category = ctx.connection.execute(select(t).where(t.c.code == category_code)).one()
+    category = stored_accounts.find_tax_category(ctx.connection, category_code)
+    assert category is not None
     line = LineInput(side="CREDIT", account_code="", amount=amount) if amount else None
     child = _TaxSplitter(ctx, day).split({}, line, category) if line else None
     return int(child["amount"]) if child else 0
@@ -279,7 +274,7 @@ def returned_category(code: str | None) -> str | None:
     return code
 
 
-def _default_tax_category(account: Row[Any], side: Side) -> str | None:
+def _default_tax_category(account: Account, side: Side) -> str | None:
     """科目の既定の税区分。費用の貸方と収益の借方は、返品や値引きとみなす。"""
     code: str | None = account.default_tax_category
     if account.category == "ASSET" and side == "CREDIT":
@@ -291,7 +286,7 @@ def _default_tax_category(account: Row[Any], side: Side) -> str | None:
 
 
 def _tax(
-    ctx: Context, index: int, line: LineInput, category: Row[Any] | None, entry_date: date
+    ctx: Context, index: int, line: LineInput, category: TaxCategory | None, entry_date: date
 ) -> dict[str, Any]:
     where = f"/lines/{index}"
     given = [
@@ -350,7 +345,9 @@ def _tax(
                 [(f"{where}/simplified_category", "事業区分を選んでください")],
             )
         values["simplified_category"] = line.simplified_category
-    rate = tax.consumption_rate(ctx.connection, tax_date, category.rate_kind)
+    # 課税の税区分には、必ず税率の種類がある
+    assert category.rate_kind is not None
+    rate = consumption_rate(ctx, tax_date, category.rate_kind)
     if line.tax_amount is not None and line.tax_amount > line.amount:
         raise unprocessable(
             "tax_amount_too_large",
@@ -371,53 +368,9 @@ def _tax(
 
 
 def default_invoice_status(ctx: Context, partner_id: str | None, day: date) -> InvoiceStatus:
-    r = schema.partner_invoice_registration
-    if (
-        partner_id
-        and ctx.connection.execute(
-            select(r.c.id).where(
-                r.c.partner_id == partner_id,
-                r.c.valid_from <= day.isoformat(),
-                r.c.valid_to >= day.isoformat(),
-            )
-        ).first()
-    ):
+    if partner_id and stored_partners.is_invoice_issuer(ctx.connection, partner_id, day):
         return "QUALIFIED"
     return "TRANSITIONAL" if tax.has_transitional_credit(ctx.connection, day) else "NONE"
-
-
-def _write(
-    ctx: Context,
-    *,
-    entry_date: date,
-    kind: EntryKind,
-    lines: Sequence[dict[str, Any]],
-    **extra: Any,
-) -> str:
-    c, e = ctx.connection, schema.journal_entry
-    entry_id = new_id()
-    c.execute(
-        e.insert().values(
-            id=entry_id,
-            year=entry_date.year,
-            entry_date=entry_date.isoformat(),
-            kind=kind,
-            state="BUILDING",
-            actor=ctx.actor,
-            **extra,
-        )
-    )
-    for no, line in enumerate(lines, 1):
-        c.execute(
-            schema.journal_line.insert().values(id=new_id(), entry_id=entry_id, line_no=no, **line)
-        )
-    last = select(func.coalesce(func.max(e.c.entry_no), 0)).where(e.c.year == entry_date.year)
-    c.execute(
-        e.update()
-        .where(e.c.id == entry_id)
-        .values(state="POSTED", entry_no=c.execute(last).scalar_one() + 1, posted_at=now_utc())
-    )
-    return entry_id
 
 
 # 訂正と取り消し
@@ -425,55 +378,33 @@ def _write(
 
 def reverse(ctx: Context, entry_id: str, reason: str) -> str:
     """反対仕訳を追加し、取引との対応を外す。"""
-    c, e, x = ctx.connection, schema.journal_entry, schema.journal_line
-    entry = c.execute(select(e).where(e.c.id == entry_id)).one()
-    open_year(ctx, date.fromisoformat(entry.entry_date))
-    if c.execute(select(e.c.id).where(e.c.reverses_entry_id == entry_id)).first():
+    c = ctx.connection
+    entry = get_entry(ctx, entry_id)
+    open_year(ctx, entry.entry_date)
+    if entry.reversed_by:
         raise conflict("already_reversed", "この仕訳は、すでに打ち消されています")
-    settled = c.execute(
-        select(x.c.entry_id)
-        .where(x.c.settles_line_id.in_(select(x.c.id).where(x.c.entry_id == entry_id)))
-        .distinct()
-    ).scalars()
-    active = [i for i in settled if not _is_reversed(ctx, i)]
+    active = store.active_payments(c, entry_id)
     if active:
         raise conflict(
             "has_settlements",
             "この仕訳を決済した仕訳があります。先に取り消してください",
             entry_ids=active,
         )
-    copied = [
-        c_.name
-        for c_ in x.columns
-        if c_.name not in ("id", "entry_id", "line_no", "side", "settles_line_id")
-    ]
-    lines = [
-        {"side": OPPOSITE[row.side], **{n: row._mapping[n] for n in copied}}
-        for row in c.execute(select(x).where(x.c.entry_id == entry_id).order_by(x.c.line_no))
-    ]
-    reversal_id = _write(
-        ctx,
-        entry_date=date.fromisoformat(entry.entry_date),
+    reversal_id = new_id()
+    store.insert(
+        c,
+        reversal_id,
+        [(new_id(), line) for line in store.reversed_lines(c, entry_id)],
+        entry_date=entry.entry_date,
         kind="REVERSAL",
-        lines=lines,
         description=entry.description,
+        actor=ctx.actor,
+        posted_at=now_utc(),
         reverses_entry_id=entry_id,
         reason=reason,
     )
-    p = schema.transaction_posting
-    c.execute(
-        p.update()
-        .where(p.c.journal_entry_id == entry_id, p.c.released_at.is_(None))
-        .values(released_at=now_utc())
-    )
+    store.release_postings(c, entry_id, now_utc())
     return reversal_id
-
-
-def _is_reversed(ctx: Context, entry_id: str) -> bool:
-    e = schema.journal_entry
-    return bool(
-        ctx.connection.execute(select(e.c.id).where(e.c.reverses_entry_id == entry_id)).first()
-    )
 
 
 def changeable(ctx: Context, entry_id: str) -> JournalEntry:
@@ -491,29 +422,17 @@ def changeable(ctx: Context, entry_id: str) -> JournalEntry:
 
 
 def link_documents(ctx: Context, entry_id: str, document_ids: Iterable[str]) -> None:
-    d, k = schema.document, schema.document_link
+    c = ctx.connection
     for document_id in dict.fromkeys(document_ids):
-        row = ctx.connection.execute(select(d).where(d.c.id == document_id)).one_or_none()
-        if row is None or row.voided_at or row.kind == "IMPORT_FILE":
+        if not store.is_linkable_document(c, document_id):
             raise unprocessable(
                 "document_not_usable",
                 "結び付けられない証憑があります",
                 [("/document_ids", "登録済みで、無効にしていない証憑を選んでください")],
             )
-        linked = select(k.c.id).where(
-            k.c.document_id == document_id,
-            k.c.journal_entry_id == entry_id,
-            k.c.unlinked_at.is_(None),
-        )
-        if not ctx.connection.execute(linked).first():
-            ctx.connection.execute(
-                k.insert().values(
-                    id=new_id(),
-                    document_id=document_id,
-                    journal_entry_id=entry_id,
-                    linked_at=now_utc(),
-                    linked_by=ctx.actor,
-                )
+        if not store.is_document_linked(c, entry_id, document_id):
+            store.insert_document_link(
+                c, new_id(), entry_id, document_id, linked_at=now_utc(), linked_by=ctx.actor
             )
 
 
@@ -529,76 +448,7 @@ def get_entry(ctx: Context, entry_id: str) -> JournalEntry:
 
 def load_entries(ctx: Context, ids: Sequence[str]) -> list[JournalEntry]:
     """ids の順に、関係するデータと一緒に読む。"""
-    if not ids:
-        return []
-    c = ctx.connection
-    e, x = schema.journal_entry, schema.journal_line
-    a, p, t = schema.account, schema.partner, schema.tax_category
-    entries = {r.id: r for r in c.execute(select(e).where(e.c.id.in_(ids), e.c.state == "POSTED"))}
-    lines: dict[str, list[JournalLine]] = defaultdict(list)
-    query = (
-        select(
-            x,
-            a.c.name.label("account_name"),
-            p.c.name.label("partner_name"),
-            t.c.name.label("tax_category_name"),
-            x.c.amount.label("gross_amount"),
-        )
-        .join(a, a.c.code == x.c.account_code)
-        .outerjoin(p, p.c.id == x.c.partner_id)
-        .outerjoin(t, t.c.code == x.c.tax_category_code)
-        .where(x.c.entry_id.in_(ids))
-        .order_by(x.c.entry_id, x.c.line_no)
-    )
-    for r in c.execute(query):
-        lines[r.entry_id].append(
-            JournalLine.model_validate({n: r._mapping[n] for n in JournalLine.model_fields})
-        )
-    for found in lines.values():
-        taxes = {n.tax_parent_line_no: n.amount for n in found if n.tax_parent_line_no}
-        for n in found:
-            n.gross_amount += taxes.get(n.line_no, 0)
-    related = {i for r in entries.values() for i in (r.reverses_entry_id, r.corrects_entry_id) if i}
-    refs = {
-        r.id: EntryRef(id=r.id, entry_no=r.entry_no)
-        for r in c.execute(select(e.c.id, e.c.entry_no).where(e.c.id.in_(related)))
-    }
-    pointing = c.execute(
-        select(e.c.id, e.c.entry_no, e.c.reverses_entry_id, e.c.corrects_entry_id).where(
-            or_(e.c.reverses_entry_id.in_(ids), e.c.corrects_entry_id.in_(ids))
-        )
-    ).all()
-    reversed_by = {r.reverses_entry_id: EntryRef(id=r.id, entry_no=r.entry_no) for r in pointing}
-    corrected_by = {r.corrects_entry_id: EntryRef(id=r.id, entry_no=r.entry_no) for r in pointing}
-    documents = _documents(ctx, ids)
-    transactions = _transactions(ctx, ids)
-    managers = _managers(ctx, entries)
-    return [
-        JournalEntry(
-            id=r.id,
-            year=r.year,
-            entry_no=r.entry_no,
-            entry_date=r.entry_date,
-            kind=r.kind,
-            adjustment_type=r.adjustment_type,
-            target_year=r.target_year,
-            description=r.description,
-            amount=sum(x.amount for x in lines[r.id] if x.side == "DEBIT"),
-            lines=lines[r.id],
-            reason=r.reason,
-            actor=r.actor,
-            posted_at=r.posted_at,
-            reverses=refs.get(r.reverses_entry_id),
-            reversed_by=reversed_by.get(r.id),
-            corrects=refs.get(r.corrects_entry_id),
-            corrected_by=corrected_by.get(r.id),
-            documents=documents[r.id],
-            transactions=transactions[r.id],
-            managed_by=managers.get(r.id),
-            is_changeable=r.kind != "REVERSAL" and r.id not in reversed_by and r.id not in managers,
-        )
-        for r in (entries[i] for i in ids if i in entries)
-    ]
+    return store.load(ctx.connection, ids)
 
 
 def gross_lines(entry: JournalEntry) -> list[JournalLine]:
@@ -610,143 +460,5 @@ def gross_lines(entry: JournalEntry) -> list[JournalLine]:
     ]
 
 
-def _managers(ctx: Context, entries: Mapping[str, Row[Any]]) -> dict[str, EntryManager]:
-    found = {
-        r.id: EntryManager(kind="OPENING", id=str(r.year))
-        for r in entries.values()
-        if r.kind == "OPENING"
-    }
-    for row in entries.values():
-        if row.adjustment_type in ("DEPRECIATION", "APPORTIONMENT"):
-            found[row.id] = EntryManager(kind=row.adjustment_type, id=str(row.target_year))
-    a, d, x = schema.fixed_asset, schema.fixed_asset_disposal, schema.fixed_asset_disposal_entry
-    v, s = schema.invoice, schema.settlement
-    ids = list(entries)
-    queries: tuple[tuple[ManagerKind, Any], ...] = (
-        ("INVOICE", select(v.c.journal_entry_id, v.c.id).where(v.c.journal_entry_id.in_(ids))),
-        ("SETTLEMENT", select(s.c.journal_entry_id, s.c.id).where(s.c.journal_entry_id.in_(ids))),
-        (
-            "ASSET",
-            select(a.c.acquisition_entry_id, a.c.id).where(
-                a.c.acquisition_entry_id.in_(ids), a.c.is_converted == 1
-            ),
-        ),
-        (
-            "DISPOSAL",
-            select(x.c.journal_entry_id, d.c.asset_id)
-            .join(d, d.c.id == x.c.disposal_id)
-            .where(x.c.journal_entry_id.in_(ids)),
-        ),
-    )
-    for kind, query in queries:
-        for entry_id, owner in ctx.connection.execute(query):
-            found[entry_id] = EntryManager(kind=kind, id=owner)
-    return found
-
-
-def _documents(ctx: Context, ids: Sequence[str]) -> Mapping[str, list[LinkedDocument]]:
-    d, k = schema.document, schema.document_link
-    found: dict[str, list[LinkedDocument]] = defaultdict(list)
-    for r in ctx.connection.execute(
-        select(k.c.journal_entry_id, d.c.id, d.c.file_name, d.c.media_type)
-        .join(d, d.c.id == k.c.document_id)
-        .where(k.c.journal_entry_id.in_(ids), k.c.unlinked_at.is_(None), d.c.voided_at.is_(None))
-        .order_by(k.c.linked_at, k.c.id)
-    ):
-        found[r.journal_entry_id].append(
-            LinkedDocument(id=r.id, file_name=r.file_name, media_type=r.media_type)
-        )
-    return found
-
-
-def _transactions(ctx: Context, ids: Sequence[str]) -> Mapping[str, list[LinkedTransaction]]:
-    g, k, s, i = (
-        schema.transaction_posting,
-        schema.transaction_link,
-        schema.source_line,
-        schema.import_source,
-    )
-    t = schema.transaction
-    found: dict[str, list[LinkedTransaction]] = defaultdict(list)
-    for r in ctx.connection.execute(
-        select(g.c.journal_entry_id, t.c.id, i.c.name, s.c.line_date, s.c.direction, s.c.amount)
-        .join(t, or_(t.c.id == g.c.transaction_id, t.c.merged_into_id == g.c.transaction_id))
-        .join(k, and_(k.c.transaction_id == t.c.id, k.c.unlinked_at.is_(None)))
-        .join(s, s.c.id == k.c.source_line_id)
-        .join(i, and_(i.c.id == s.c.source_id, i.c.nature == "LEDGER"))
-        .where(g.c.journal_entry_id.in_(ids), g.c.released_at.is_(None))
-        .order_by(s.c.line_date, s.c.id)
-    ):
-        found[r.journal_entry_id].append(
-            LinkedTransaction(
-                id=r.id,
-                source_name=r.name,
-                line_date=r.line_date,
-                signed_amount=r.amount if r.direction == "IN" else -r.amount,
-            )
-        )
-    return found
-
-
 def search_entries(ctx: Context, query: EntryQuery, cursor: str | None, limit: int) -> EntryPage:
-    c, e, x, a = ctx.connection, schema.journal_entry, schema.journal_line, schema.account
-    where: list[ColumnElement[bool]] = [e.c.state == "POSTED"]
-    if query.date_from:
-        where.append(e.c.entry_date >= query.date_from.isoformat())
-    if query.date_to:
-        where.append(e.c.entry_date <= query.date_to.isoformat())
-    # 入力日時は UTC で持つので、日本時間の日付の境目に直して比べる
-    if query.posted_from:
-        where.append(func.date(e.c.posted_at, "+9 hours") >= query.posted_from.isoformat())
-    if query.posted_to:
-        where.append(func.date(e.c.posted_at, "+9 hours") <= query.posted_to.isoformat())
-    if query.actor:
-        where.append(e.c.actor == query.actor)
-    if query.q:
-        where.append(e.c.description.contains(query.q, autoescape=True))
-    on_line: list[ColumnElement[bool]] = []
-    if query.min_amount is not None:
-        on_line.append(x.c.amount >= query.min_amount)
-    if query.max_amount is not None:
-        on_line.append(x.c.amount <= query.max_amount)
-    if query.partner_id:
-        on_line.append(x.c.partner_id == query.partner_id)
-    if query.account_code:
-        on_line.append(x.c.account_code == query.account_code)
-    if query.account_category:
-        on_line.append(a.c.category == query.account_category)
-    if on_line:
-        where.append(exists().where(x.c.entry_id == e.c.id, a.c.code == x.c.account_code, *on_line))
-    if query.has_document is not None:
-        k, d = schema.document_link, schema.document
-        linked = exists().where(
-            k.c.journal_entry_id == e.c.id,
-            k.c.unlinked_at.is_(None),
-            d.c.id == k.c.document_id,
-            d.c.voided_at.is_(None),
-        )
-        where.append(linked if query.has_document else ~linked)
-    if query.ids is not None:
-        where.append(e.c.id.in_(query.ids))
-    if query.effective_only:
-        other = e.alias()
-        where += [e.c.kind != "REVERSAL", ~exists().where(other.c.reverses_entry_id == e.c.id)]
-
-    total = c.execute(select(func.count()).select_from(e).where(*where)).scalar_one()
-    order = (e.c.entry_date, e.c.entry_no, e.c.id)
-    if (following := paging.after(cursor, order)) is not None:
-        where.append(following)
-    rows = c.execute(select(*order).where(*where).order_by(*order).limit(limit + 1)).all()
-    page = rows[:limit]
-    return EntryPage(
-        items=load_entries(ctx, [r.id for r in page]),
-        total=total,
-        next_cursor=paging.encode(tuple(page[-1])) if len(rows) > limit else None,
-    )
-
-
-def _by_key(ctx: Context, table: Any, key: str, values: set[str] | None) -> dict[str, Row[Any]]:
-    query = select(table)
-    if values is not None:
-        query = query.where(table.c[key].in_(values))
-    return {r._mapping[key]: r for r in ctx.connection.execute(query)}
+    return store.search(ctx.connection, query, cursor, limit)

@@ -9,7 +9,7 @@ from service_platform.problems import Problem, conflict, unprocessable
 
 from books.domain import depreciation as calc
 from books.domain.depreciation.periods import ratio_on
-from books.store import accounts
+from books.store import accounts as stored_accounts
 from books.store import assets as store
 from books.types.assets import (
     DisposalInput,
@@ -17,11 +17,12 @@ from books.types.assets import (
 )
 from books.types.journal import EntryContent, LineInput, Side
 from books.types.values import VoidInput
-from books.usecase import journal, masters
+from books.types.years import FiscalYear
+from books.usecase import accounts, journal
 from books.usecase.assets import BUSINESS_INCOME_TREATMENTS, editable_asset, get_asset
 from books.usecase.context import Context
 from books.usecase.depreciation import KIND, calculate_year, planned_entry, to_model
-from books.usecase.years import FiscalYear, get_year, year_closed
+from books.usecase.years import get_year, year_closed
 
 
 def dispose(ctx: Context, asset_id: str, data: DisposalInput) -> FixedAsset:
@@ -69,14 +70,14 @@ def _check_disposal(ctx: Context, asset: FixedAsset, data: DisposalInput, year: 
         )
 
     if data.cash_account_code:
-        account = masters.check_account_code(ctx, data.cash_account_code, "/cash_account_code")
+        account = accounts.check_account_code(ctx, data.cash_account_code, "/cash_account_code")
         if (
             account.category not in ("ASSET", "LIABILITY", "EQUITY")
             or account.system_role == "RECEIVABLE"
             or account.code == asset.account_code
         ):
             raise fail("cash_account_code", "預金や現金などの科目を選んでください")
-    if accounts.tax_side(ctx.connection, data.tax_category_code) != "SALE":
+    if _tax_side(ctx, data.tax_category_code) != "SALE":
         raise fail("tax_category_code", "売上の税区分を選んでください")
     starts = year.settings.taxable_from
     if (
@@ -88,6 +89,11 @@ def _check_disposal(ctx: Context, asset: FixedAsset, data: DisposalInput, year: 
     ):
         # 消費税では、その時の時価で譲渡したものとみなす
         raise fail("proceeds_amount", "課税事業者の年分では、転用した時の時価を入力してください")
+
+
+def _tax_side(ctx: Context, code: str) -> str | None:
+    found = stored_accounts.find_tax_category(ctx.connection, code)
+    return found.side if found else None
 
 
 def _depreciate_now(ctx: Context, asset: FixedAsset, year: int) -> int:
@@ -125,8 +131,8 @@ def _disposal_entries(
     ctx: Context, asset: FixedAsset, data: DisposalInput, book: int, ratio: Ratio
 ) -> list[tuple[str, list[LineInput]]]:
     """帳簿価額を除く仕訳、代金の仕訳、譲渡費用の仕訳。0 円のものは作らない。"""
-    draw = masters.role_account(ctx, "OWNER_DRAW").code
-    contribution = masters.role_account(ctx, "OWNER_CONTRIBUTION").code
+    draw = accounts.role_account(ctx, "OWNER_DRAW").code
+    contribution = accounts.role_account(ctx, "OWNER_CONTRIBUTION").code
 
     def line(side: Side, code: str, amount: int, tax: str | None = None) -> Any:
         return (

@@ -3,24 +3,39 @@ from typing import Any
 from fastapi import APIRouter
 
 from books.api.deps import CommandsDep, IdempotencyKey, ReadContext
-from books.usecase import imports, masters, sources
+from books.types.accounts import (
+    Account,
+    AccountInput,
+    AccountList,
+    AccountPatch,
+    ReportLineList,
+    TaxCategoryList,
+)
+from books.types.partners import Partner, PartnerInput, PartnerList, PartnerPatch
+from books.types.posting_rules import (
+    PostingRule,
+    PostingRuleInput,
+    PostingRuleList,
+    PostingRulePatch,
+)
+from books.usecase import accounts, imports, partners, posting_rules, sources
 
 router = APIRouter(tags=["マスタ"])
 
 
 @router.get("/report-lines", operation_id="listReportLines", summary="決算書の行の一覧")
-def report_lines() -> masters.ReportLineList:
-    return masters.list_report_lines()
+def report_lines() -> ReportLineList:
+    return accounts.list_report_lines()
 
 
 @router.get("/tax-categories", operation_id="listTaxCategories", summary="税区分の一覧")
-def tax_categories(ctx: ReadContext) -> masters.TaxCategoryList:
-    return masters.list_tax_categories(ctx)
+def tax_categories(ctx: ReadContext) -> TaxCategoryList:
+    return accounts.list_tax_categories(ctx)
 
 
 @router.get("/accounts", operation_id="listAccounts", summary="勘定科目の一覧")
-def list_accounts(ctx: ReadContext) -> masters.AccountList:
-    return masters.list_accounts(ctx)
+def list_accounts(ctx: ReadContext) -> AccountList:
+    return accounts.list_accounts(ctx)
 
 
 @router.post(
@@ -28,22 +43,22 @@ def list_accounts(ctx: ReadContext) -> masters.AccountList:
     operation_id="createAccount",
     summary="勘定科目の追加",
     status_code=201,
-    response_model=masters.Account,
+    response_model=Account,
 )
 def create_account(
-    body: masters.AccountInput, commands: CommandsDep, idempotency_key: IdempotencyKey
+    body: AccountInput, commands: CommandsDep, idempotency_key: IdempotencyKey
 ) -> Any:
-    return commands.post(idempotency_key, body, lambda ctx: masters.create_account(ctx, body))
+    return commands.post(idempotency_key, body, lambda ctx: accounts.create_account(ctx, body))
 
 
 @router.patch("/accounts/{code}", operation_id="updateAccount", summary="勘定科目の変更")
-def update_account(code: str, body: masters.AccountPatch, commands: CommandsDep) -> masters.Account:
-    return commands.write(lambda ctx: masters.update_account(ctx, code, body))
+def update_account(code: str, body: AccountPatch, commands: CommandsDep) -> Account:
+    return commands.write(lambda ctx: accounts.update_account(ctx, code, body))
 
 
 @router.get("/partners", operation_id="listPartners", summary="取引先の一覧")
-def list_partners(ctx: ReadContext) -> masters.PartnerList:
-    return masters.list_partners(ctx)
+def list_partners(ctx: ReadContext) -> PartnerList:
+    return partners.list_partners(ctx)
 
 
 @router.post(
@@ -51,24 +66,22 @@ def list_partners(ctx: ReadContext) -> masters.PartnerList:
     operation_id="createPartner",
     summary="取引先の追加",
     status_code=201,
-    response_model=masters.Partner,
+    response_model=Partner,
 )
 def create_partner(
-    body: masters.PartnerInput, commands: CommandsDep, idempotency_key: IdempotencyKey
+    body: PartnerInput, commands: CommandsDep, idempotency_key: IdempotencyKey
 ) -> Any:
-    return commands.post(idempotency_key, body, lambda ctx: masters.create_partner(ctx, body))
+    return commands.post(idempotency_key, body, lambda ctx: partners.create_partner(ctx, body))
 
 
 @router.patch("/partners/{partner_id}", operation_id="updatePartner", summary="取引先の変更")
-def update_partner(
-    partner_id: str, body: masters.PartnerPatch, commands: CommandsDep
-) -> masters.Partner:
-    return commands.write(lambda ctx: masters.update_partner(ctx, partner_id, body))
+def update_partner(partner_id: str, body: PartnerPatch, commands: CommandsDep) -> Partner:
+    return commands.write(lambda ctx: partners.update_partner(ctx, partner_id, body))
 
 
 @router.get("/posting-rules", operation_id="listPostingRules", summary="仕訳ルールの一覧")
-def list_rules(ctx: ReadContext) -> masters.PostingRuleList:
-    return masters.list_rules(ctx)
+def list_rules(ctx: ReadContext) -> PostingRuleList:
+    return posting_rules.list_rules(ctx)
 
 
 @router.post(
@@ -76,21 +89,19 @@ def list_rules(ctx: ReadContext) -> masters.PostingRuleList:
     operation_id="createPostingRule",
     summary="仕訳ルールの追加",
     status_code=201,
-    response_model=masters.PostingRule,
+    response_model=PostingRule,
 )
 def create_rule(
-    body: masters.PostingRuleInput, commands: CommandsDep, idempotency_key: IdempotencyKey
+    body: PostingRuleInput, commands: CommandsDep, idempotency_key: IdempotencyKey
 ) -> Any:
-    return commands.post(idempotency_key, body, lambda ctx: masters.create_rule(ctx, body))
+    return commands.post(idempotency_key, body, lambda ctx: posting_rules.create_rule(ctx, body))
 
 
 @router.patch(
     "/posting-rules/{rule_id}", operation_id="updatePostingRule", summary="仕訳ルールの変更"
 )
-def update_rule(
-    rule_id: str, body: masters.PostingRulePatch, commands: CommandsDep
-) -> masters.PostingRule:
-    return commands.write(lambda ctx: masters.update_rule(ctx, rule_id, body))
+def update_rule(rule_id: str, body: PostingRulePatch, commands: CommandsDep) -> PostingRule:
+    return commands.write(lambda ctx: posting_rules.update_rule(ctx, rule_id, body))
 
 
 @router.get("/import-sources", operation_id="listImportSources", summary="取込元の一覧")

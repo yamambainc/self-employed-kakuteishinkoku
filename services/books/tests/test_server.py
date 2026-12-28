@@ -14,7 +14,7 @@ START = """
 import uvicorn
 from books.app import create_app
 from books.settings import Settings
-from books.usecase import masters
+from books.usecase import partners as masters
 
 def broken(ctx, data):
     ctx.connection.exec_driver_sql("INSERT INTO partner (id, name) VALUES (?, ?)", ("x", data.name))

@@ -9,15 +9,15 @@ from collections.abc import Sequence
 from datetime import date
 
 from service_platform.problems import conflict
-from sqlalchemy import select
 
-from books.store import schema
-from books.types.adjustments import AdjustmentPlan as AdjustmentPlan
-from books.types.adjustments import ApplyInput as ApplyInput
-from books.types.adjustments import CalculationProblem as CalculationProblem
-from books.types.adjustments import PlannedEntry as PlannedEntry
-from books.types.adjustments import PlannedLine as PlannedLine
-from books.types.adjustments import Status as Status
+from books.store import journal as store
+from books.types.adjustments import (
+    AdjustmentPlan,
+    ApplyInput,
+    CalculationProblem,
+    PlannedEntry,
+    Status,
+)
 from books.types.journal import (
     AdjustmentType,
     EntryContent,
@@ -99,20 +99,7 @@ def check_hash(planned: AdjustmentPlan, data: ApplyInput) -> None:
 
 def active(ctx: Context, year: int, kind: AdjustmentType) -> list[JournalEntry]:
     """有効な、その年分のその種類の仕訳。"""
-    e = schema.journal_entry
-    r = e.alias()
-    ids = ctx.connection.execute(
-        select(e.c.id)
-        .outerjoin(r, r.c.reverses_entry_id == e.c.id)
-        .where(
-            e.c.target_year == year,
-            e.c.adjustment_type == kind,
-            e.c.state == "POSTED",
-            r.c.id.is_(None),
-        )
-        .order_by(e.c.entry_date, e.c.entry_no)
-    ).scalars()
-    return journal.load_entries(ctx, list(ids))
+    return journal.load_entries(ctx, store.active_adjustments(ctx.connection, year, kind))
 
 
 def _compare(

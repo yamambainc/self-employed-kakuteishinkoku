@@ -31,7 +31,7 @@ from books.types.assets import (
     YearDepreciation,
 )
 from books.types.journal import EntryRef
-from books.usecase import adjustments, balances, masters
+from books.usecase import accounts, adjustments, balances
 from books.usecase.asset_treatments import special_limit
 from books.usecase.context import Context
 from books.usecase.years import get_year, list_years
@@ -119,7 +119,7 @@ def planned_entry(ctx: Context, asset: FixedAsset, result: calc.YearResult) -> P
         ("OWNER_DRAW", result.private_amount),
     ):
         if amount:
-            account = masters.role_account(ctx, role)  # type: ignore[arg-type]
+            account = accounts.role_account(ctx, role)  # type: ignore[arg-type]
             lines.append(
                 PlannedLine(
                     side="DEBIT",

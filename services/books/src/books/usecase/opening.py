@@ -1,39 +1,17 @@
 """最初の年分の期首残高。"""
 
-from datetime import date
 from typing import Literal
 
-from pydantic import Field
-from service_platform.api import Input, Output
 from service_platform.problems import unprocessable
-from sqlalchemy import exists, select
 
-from books.store import schema
+from books.store import journal as store
 from books.types.journal import EntryContent, EntryRef, JournalEntry, LineInput
-from books.types.values import MAX_AMOUNT
-from books.usecase import journal, masters
+from books.types.opening import OpeningBalances, OpeningInput, OpeningLine
+from books.usecase import accounts, journal
 from books.usecase.context import Context
 from books.usecase.years import get_year, year_closed
 
 DEBIT_CATEGORIES = {"ASSET"}
-
-
-class OpeningLine(Input):
-    account_code: str
-    # 資産は借方、負債は貸方の残高を正とする
-    amount: int = Field(gt=0, le=MAX_AMOUNT)
-
-
-class OpeningInput(Input):
-    lines: list[OpeningLine] = Field(max_length=100)
-
-
-class OpeningBalances(Output):
-    book_start_date: date
-    lines: list[OpeningLine]
-    # 資産から負債を引いた元入金
-    capital_amount: int
-    entry: EntryRef | None
 
 
 def get_opening(ctx: Context, year: int) -> OpeningBalances:
@@ -42,7 +20,7 @@ def get_opening(ctx: Context, year: int) -> OpeningBalances:
     lines: list[OpeningLine] = []
     capital = 0
     if entry:
-        role = masters.role_account(ctx, "CAPITAL").code
+        role = accounts.role_account(ctx, "CAPITAL").code
         for x in entry.lines:
             if x.account_code == role:
                 capital += x.amount if x.side == "CREDIT" else -x.amount
@@ -89,7 +67,7 @@ def _lines(ctx: Context, data: OpeningInput) -> list[LineInput]:
     seen = set()
     net = 0
     for i, line in enumerate(data.lines):
-        account = masters.check_account_code(ctx, line.account_code, f"/lines/{i}/account_code")
+        account = accounts.check_account_code(ctx, line.account_code, f"/lines/{i}/account_code")
         if account.category not in ("ASSET", "LIABILITY"):
             errors.append((f"/lines/{i}/account_code", "資産か負債の科目を選んでください"))
         if line.account_code in seen:
@@ -103,7 +81,7 @@ def _lines(ctx: Context, data: OpeningInput) -> list[LineInput]:
     if errors:
         raise unprocessable("invalid_opening_balance", "期首残高の科目を確かめてください", errors)
     if net:
-        capital = masters.role_account(ctx, "CAPITAL").code
+        capital = accounts.role_account(ctx, "CAPITAL").code
         lines.append(_line("CREDIT" if net > 0 else "DEBIT", capital, abs(net)))
     return lines
 
@@ -113,14 +91,5 @@ def _line(side: Literal["DEBIT", "CREDIT"], account: str, amount: int) -> LineIn
 
 
 def _current(ctx: Context, year: int) -> JournalEntry | None:
-    e = schema.journal_entry
-    other = e.alias()
-    found = ctx.connection.execute(
-        select(e.c.id).where(
-            e.c.year == year,
-            e.c.kind == "OPENING",
-            e.c.state == "POSTED",
-            ~exists().where(other.c.reverses_entry_id == e.c.id),
-        )
-    ).scalar()
+    found = store.find_opening(ctx.connection, year)
     return journal.get_entry(ctx, found) if found else None
