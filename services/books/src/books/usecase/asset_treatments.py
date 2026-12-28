@@ -8,7 +8,6 @@ from taxrules import RuleMissingError
 
 from books.domain import depreciation as calc
 from books.store import assets as store
-from books.store.tax import DatabaseRules
 from books.types.assets import (
     AssetClassName,
     OptionList,
@@ -43,7 +42,7 @@ def options(
     """選べる処理。選べないものには、理由を付ける。"""
     years = {y.year: y for y in list_years(ctx).items}
     fiscal_year = years.get(service_started_on.year)
-    rules = DatabaseRules(ctx.connection)
+    rules = ctx.rules
     is_blue = fiscal_year is not None and fiscal_year.settings.return_type == "BLUE"
     try:
         available = calc.available_treatments(
@@ -123,7 +122,7 @@ def missing_rule(error: Exception) -> Problem:
 def special_limit(ctx: Context, year: FiscalYear) -> int:
     return calc.special_limit(
         year.year,
-        DatabaseRules(ctx.connection),
+        ctx.rules,
         opened_on=year.book_start_date if year.is_opening_year else None,
         closed_on=year.closed_business_on,
     )

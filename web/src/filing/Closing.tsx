@@ -155,7 +155,7 @@ function Message() {
     case 'UNKNOWN':
       return (
         <div className="note wa">
-          決算サービスに接続できないので、取り込んだ決算が最新かを確認できません。
+          決算サービスから応答が無かったので、取り込んだ決算が最新かを確認できません。
         </div>
       )
     case 'NOT_IMPORTED':

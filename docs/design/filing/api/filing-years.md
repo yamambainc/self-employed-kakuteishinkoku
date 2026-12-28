@@ -13,7 +13,7 @@
 ```
 
 - `status` は、`NOT_IMPORTED`、`UP_TO_DATE`、`UP_TO_DATE_SAME_CONTENT`、`NEWER_AVAILABLE`、`WITHDRAWN`、`NOT_FOUND`、`TRIAL_CURRENT`、`TRIAL_OUTDATED`、`FINAL_AVAILABLE`、`UNKNOWN` のどれかとする。
-- 決算サービスに接続できないときも 200 とし、`status` を `UNKNOWN` にする。
+- 決算サービスに接続できないときと、応答が遅いときも 200 とし、`status` を `UNKNOWN` にする。
 
 ## POST /filing-years/{year}/closing-imports
 
@@ -30,6 +30,7 @@
 | `snapshot_hash_mismatch` | 409 | 内容とハッシュが合わない |
 | `contract_unsupported` | 422 | 契約の版を変換できない |
 | `books_unavailable` | 503 | 決算サービスに接続できない |
+| `books_timeout` | 504 | 決算サービスの応答が、時間内に返らない |
 
 ## GET /filing-years/{year}/calculation
 
@@ -42,7 +43,7 @@
 ## POST /filing-years/{year}/finalize と unfinalize
 
 - 確定できない条件が残っていれば `finalization_blocked`（409）とし、`blockers` を返す。形は[締めの前の検査](../../books/api/fiscal-years.md#get-fiscal-yearsyearclosing-check)と同じとする。
-- 決算サービスに接続できなければ `books_unavailable`（503）とする。
+- 決算サービスに確かめられなければ、`books_unavailable`（503）か `books_timeout`（504）とする。
 - 前の年分の決算が古いなど、確認が要る条件は、`acknowledged` に `code` を入れて送らなければ `acknowledgement_required`（409）とする。
 - `unfinalize` は `reason` を必須とする。後の年分が確定していれば `later_year_finalized`（409）とする。
 

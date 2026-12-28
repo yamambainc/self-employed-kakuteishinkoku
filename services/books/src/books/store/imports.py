@@ -82,15 +82,21 @@ def insert(
     )
 
 
-def insert_origin(
-    connection: Connection, import_id: str, *, row_no: int, line_id: str, raw: Sequence[str]
+def insert_origins(
+    connection: Connection, import_id: str, origins: Sequence[tuple[int, str, Sequence[str]]]
 ) -> None:
-    """明細が、ファイルのどの行から来たか。"""
+    """明細が、ファイルのどの行から来たか。origins は、行の番号、明細の ID、行の内容の組。"""
+    if not origins:
+        return
     connection.execute(
-        schema.source_line_origin.insert().values(
-            import_file_id=import_id,
-            row_no=row_no,
-            source_line_id=line_id,
-            raw_json=json.dumps(list(raw), ensure_ascii=False),
-        )
+        schema.source_line_origin.insert(),
+        [
+            {
+                "import_file_id": import_id,
+                "row_no": row_no,
+                "source_line_id": line_id,
+                "raw_json": json.dumps(list(raw), ensure_ascii=False),
+            }
+            for row_no, line_id, raw in origins
+        ],
     )

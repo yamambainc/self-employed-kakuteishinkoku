@@ -6,7 +6,6 @@ from service_platform.problems import conflict
 
 from books.domain import consumption_tax as tax
 from books.store import tax_lines as store
-from books.store.tax import DatabaseRules
 from books.store.tax_lines import StoredTaxLine
 from books.types.accounts import ReadOnlyRole
 from books.types.adjustments import (
@@ -139,7 +138,7 @@ def _split_is_zero(ctx: Context, line: StoredTaxLine) -> bool:
     if line.invoice_status != "TRANSITIONAL":
         return False
     assert line.rate_kind is not None
-    rules, day = DatabaseRules(ctx.connection), line.tax_date
+    rules, day = ctx.rules, line.tax_date
     calculated = tax.split_line(line.gross_amount, line.rate_kind, day, rules).tax
     parts = tax.split_line(
         line.gross_amount,

@@ -1,11 +1,16 @@
 """仕訳の候補と、自動の確定。"""
 
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, replace
+from itertools import batched
+
 from arithmetic import Ratio
 from service_platform.problems import Problem
 
 from books.domain.names import normalize_or_none
 from books.store import documents as stored_documents
 from books.store import transactions as stored_transactions
+from books.types.apportionment import ApportionmentRule
 from books.types.journal import EntryContent, InvoiceStatus, LineInput, Side, gross_lines
 from books.types.liabilities import OpenLiability
 from books.types.posting_rules import PostingRule
@@ -16,6 +21,7 @@ from books.usecase import (
     apportionment,
     asset_candidates,
     journal,
+    liabilities,
     posting_rules,
     screening,
     settlements,
@@ -28,13 +34,15 @@ OUT_DOCUMENTS = ("RECEIPT", "INVOICE_RECEIVED")
 IN_DOCUMENTS = ("INVOICE_ISSUED",)
 REFUND_DAYS = 180
 REFUND_CANDIDATES = 5
+# 1 回に読む取引の数
+BATCH = 500
 
 
 def suggest(ctx: Context, transaction_id: str) -> SuggestionList:
     transaction = transactions.get(ctx, transaction_id)
     if transaction.entry:
         return SuggestionList(existing_entry_candidates=[], suggestions=[], payable_entry_ids=[])
-    existing = transactions.existing_entry_ids(ctx, transaction)
+    existing = transactions.existing_entry_ids(ctx, [transaction]).get(transaction.id, [])
     payables = screening.payables(screening.read_facts(ctx), transaction)
     return SuggestionList(
         payable_entry_ids=[
@@ -55,6 +63,20 @@ def suggest(ctx: Context, transaction_id: str) -> SuggestionList:
     )
 
 
+@dataclass(frozen=True)
+class Shares:
+    """事業と家事に分けるためのデータ。たくさんの仕訳を作るときは、1 回だけ読んで使い回す。"""
+
+    rules: Sequence[ApportionmentRule]
+    owner_draw: str
+
+
+def read_shares(ctx: Context) -> Shares:
+    return Shares(
+        apportionment.list_rules(ctx).items, accounts.role_account(ctx, "OWNER_DRAW").code
+    )
+
+
 def posting_lines(
     ctx: Context,
     transaction: Transaction,
@@ -64,17 +86,17 @@ def posting_lines(
     *,
     ratio: Ratio | None = None,
     invoice_status: InvoiceStatus | None = None,
+    shares: Shares | None = None,
 ) -> list[SuggestedLine]:
     """口座の行と、相手の科目の仕訳。支払いのときに按分する科目では、家事の分を分ける。
 
     ratio は事業の割合で、省くと、登録してある割合を使う。
     """
+    shares = shares or read_shares(ctx)
     base = transaction.ledger_lines[0]
     side: Side = "CREDIT" if base.direction == "IN" else "DEBIT"
     if ratio is None:
-        rule = apportionment.find(
-            apportionment.list_rules(ctx).items, "ENTRY", account_code, partner_id, base.line_date
-        )
+        rule = apportionment.find(shares.rules, "ENTRY", account_code, partner_id, base.line_date)
         ratio = Ratio(rule.business_num, rule.business_den) if rule else Ratio(1, 1)
     business = apportionment.business_part(base.amount, ratio)
     others = [
@@ -88,7 +110,7 @@ def posting_lines(
         ),
         SuggestedLine(
             side=side,
-            account_code=accounts.role_account(ctx, "OWNER_DRAW").code,
+            account_code=shares.owner_draw,
             amount=base.amount - business,
         ),
     ]
@@ -177,7 +199,9 @@ def _transfers(ctx: Context, transaction: Transaction) -> list[Suggestion]:
             reason_detail=f"{other.line_date} に、逆向きで同じ額の取引がある",
             other_transaction_id=other.id,
         )
-        for other in transactions.load(ctx, screening.transfer_ids(ctx, transaction))
+        for other in transactions.load(
+            ctx, screening.transfer_ids(ctx, [transaction]).get(transaction.id, [])
+        )
     ]
 
 
@@ -221,12 +245,13 @@ def names_of(transaction: Transaction) -> list[str]:
     return [n for n in map(normalize_or_none, raw) if n]
 
 
-def matching_rules(ctx: Context, transaction: Transaction) -> list[PostingRule]:
+def matching_rules(rules: Iterable[PostingRule], transaction: Transaction) -> list[PostingRule]:
+    """rules のうち、取引に合うもの。"""
     base = transaction.ledger_lines[0]
     names = names_of(transaction)
     return [
         r
-        for r in posting_rules.list_rules(ctx, active_only=True).items
+        for r in rules
         if (r.source_id is None or r.source_id == base.source_id)
         and (r.direction is None or r.direction == base.direction)
         and (r.kind_code is None or r.kind_code == base.kind_code)
@@ -234,6 +259,10 @@ def matching_rules(ctx: Context, transaction: Transaction) -> list[PostingRule]:
         and (r.max_amount is None or base.amount <= r.max_amount)
         and (r.counterparty_pattern is None or any(r.counterparty_pattern in n for n in names))
     ]
+
+
+def active_rules(ctx: Context) -> list[PostingRule]:
+    return posting_rules.list_rules(ctx, active_only=True).items
 
 
 def by_rule(ctx: Context, transaction: Transaction) -> list[Suggestion]:
@@ -249,7 +278,7 @@ def by_rule(ctx: Context, transaction: Transaction) -> list[Suggestion]:
                 ctx, transaction, r.account_code, r.partner_id, r.tax_category_code
             ),
         )
-        for r in matching_rules(ctx, transaction)
+        for r in matching_rules(active_rules(ctx), transaction)
         if r.account_code in names
     ]
 
@@ -346,24 +375,49 @@ def by_wording(ctx: Context, transaction: Transaction) -> list[Suggestion]:
 # 自動の確定
 
 
-def auto_post(ctx: Context, transaction_id: str) -> bool:
-    """条件をすべて満たす取引だけを確定する。確定したら True。"""
-    transaction = transactions.get(ctx, transaction_id)
-    if not names_of(transaction):
-        return False
-    rules = [r for r in matching_rules(ctx, transaction) if r.auto_post]
-    if len(rules) != 1:
-        return False
-    if screening.find_obstacle(ctx, screening.read_facts(ctx), transaction):
-        return False
-    rule = rules[0]
+def auto_post(ctx: Context, transaction_ids: Sequence[str]) -> int:
+    """同じ口座の取引のうち、条件をすべて満たすものだけを確定する。確定した数を返す。"""
     usable = {a.code for a in accounts.list_accounts(ctx).items if a.is_active}
-    if rule.account_code not in usable:
-        return False
+    rules = [r for r in active_rules(ctx) if r.auto_post]
+    if not rules:
+        return 0
+    count = 0
+    for ids in batched(transaction_ids, BATCH, strict=False):
+        chosen = [
+            (t, matched[0])
+            for t in transactions.load(ctx, ids)
+            if names_of(t) and len(matched := matching_rules(rules, t)) == 1
+        ]
+        count += _auto_post(ctx, [(t, r) for t, r in chosen if r.account_code in usable])
+    return count
+
+
+def _auto_post(ctx: Context, chosen: Sequence[tuple[Transaction, PostingRule]]) -> int:
+    if not chosen:
+        return 0
+    facts, basis, shares = screening.read_facts(ctx), journal.read_facts(ctx), read_shares(ctx)
+    obstacles = screening.find_obstacles(ctx, facts, [t for t, _ in chosen])
+    count = 0
+    for transaction, rule in chosen:
+        # 同じ口座の取引から作る仕訳は、ほかの取引の重複にも、移動の相手にもならない。
+        # 未払金だけは、ここで計上したものが、後の取引の支払いの相手になる
+        if transaction.id in obstacles or screening.payables(facts, transaction):
+            continue
+        if not _auto_post_one(ctx, transaction, rule, basis, shares):
+            continue
+        count += 1
+        if basis.accounts[rule.account_code].category == "LIABILITY":
+            facts = replace(facts, liabilities=liabilities.open_liabilities(ctx))
+    return count
+
+
+def _auto_post_one(
+    ctx: Context, transaction: Transaction, rule: PostingRule, basis: journal.Facts, shares: Shares
+) -> bool:
     # 年分の設定などで仕訳を作れない取引は、未仕訳のまま残す
     savepoint = ctx.connection.begin_nested()
     try:
-        entry_id = _post_by_rule(ctx, transaction, rule)
+        entry_id = _post_by_rule(ctx, transaction, rule, basis, shares)
     except Problem:
         savepoint.rollback()
         return False
@@ -372,20 +426,28 @@ def auto_post(ctx: Context, transaction_id: str) -> bool:
         savepoint.rollback()
         return False
     savepoint.commit()
-    transactions.attach(ctx, transaction_id, entry_id, created=True)
+    transactions.attach(ctx, transaction.id, entry_id, created=True)
     return True
 
 
-def _post_by_rule(ctx: Context, transaction: Transaction, rule: PostingRule) -> str:
+def _post_by_rule(
+    ctx: Context, transaction: Transaction, rule: PostingRule, basis: journal.Facts, shares: Shares
+) -> str:
     lines = posting_lines(
-        ctx, transaction, rule.account_code, rule.partner_id, rule.tax_category_code
+        ctx,
+        transaction,
+        rule.account_code,
+        rule.partner_id,
+        rule.tax_category_code,
+        shares=shares,
     )
     return journal.post(
-        Context(ctx.connection, f"rule:{rule.id}"),
+        ctx.acting_as(f"rule:{rule.id}"),
         EntryContent(
             entry_date=transaction.line_date,
             description=rule.description or transaction.counterparty or rule.name,
             lines=[LineInput(**x.model_dump()) for x in lines],
         ),
         kind="NORMAL",
+        facts=basis,
     )

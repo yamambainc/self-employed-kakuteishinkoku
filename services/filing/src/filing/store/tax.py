@@ -1,10 +1,8 @@
 """申告の計算に使う税マスタ。"""
 
-from dataclasses import dataclass
-
 import taxrules
 from sqlalchemy import Connection
-from taxrules import Basis, RuleCode, RuleSet, codes
+from taxrules import StoredRules, codes
 
 # このサービスが使う種類。ここに無い種類は取り込まない
 CODES = (
@@ -45,17 +43,8 @@ CODES = (
 )
 
 
-@dataclass(frozen=True)
-class DatabaseRules:
+class DatabaseRules(StoredRules):
     """計算に渡す、データベースの税マスタ。"""
-
-    connection: Connection
-
-    def find[B: Basis](self, code: RuleCode[B], on: B) -> RuleSet:
-        return taxrules.find(self.connection, code, on)
-
-    def find_optional[B: Basis](self, code: RuleCode[B], on: B) -> RuleSet | None:
-        return taxrules.find_optional(self.connection, code, on)
 
 
 def load(connection: Connection) -> None:

@@ -6,7 +6,6 @@ from datetime import date
 from taxrules import RuleMissingError, TaxYear, codes
 
 from books.domain import consumption_tax as tax
-from books.store.tax import DatabaseRules, special_codes
 from books.types.consumption_tax import (
     TaxOptions,
     TaxStatus,
@@ -54,9 +53,7 @@ def _past_sales(ctx: Context, start: date, end: date) -> int | None:
         # 仕訳していない売上があると、少なく出る
         return None
     lines = tax_lines(ctx, start, end, None)
-    return tax.taxable_sales(
-        lines, tax.Period(start, end), taxable_periods(ctx), DatabaseRules(ctx.connection)
-    )
+    return tax.taxable_sales(lines, tax.Period(start, end), taxable_periods(ctx), ctx.rules)
 
 
 def liability_input(year: FiscalYear, past: PastSales) -> tax.LiabilityInput:
@@ -92,7 +89,7 @@ class Judgement:
 
 
 def judge(ctx: Context, year: FiscalYear) -> Judgement:
-    rules, s = DatabaseRules(ctx.connection), year.settings
+    rules, s = ctx.rules, year.settings
     past = PastSales(s.base_period_sales_amount, s.specified_period_sales_amount)
     try:
         past = past_sales(ctx, year)
@@ -138,12 +135,12 @@ LIABILITY_REASONS = {
 
 
 def options(ctx: Context, year: int) -> TaxOptions:
-    return TaxOptions(special_codes=sorted(special_codes(ctx.connection, year)))
+    return TaxOptions(special_codes=sorted(ctx.rules.special_codes(year)))
 
 
 def status(ctx: Context, q: TaxStatusQuery) -> TaxStatus:
     """最初の年分の設定を選ぶための、納税義務の判定。"""
-    rules = DatabaseRules(ctx.connection)
+    rules = ctx.rules
     data = tax.LiabilityInput(
         year=q.year,
         is_registered=q.is_registered and tax.is_registered_in(q.year, q.registered_on),

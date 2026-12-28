@@ -4,7 +4,6 @@ from arithmetic import Step
 from service_platform.tax_rules import RuleUse
 
 from books.domain import consumption_tax as tax
-from books.store.tax import DatabaseRules
 from books.types.consumption_tax import (
     ConsumptionTax,
     MethodChoice,
@@ -69,7 +68,7 @@ def _choices(ctx: Context, year: FiscalYear, past: PastSales) -> list[MethodChoi
     found = tax.compare(
         tax_input(ctx, year, past),
         liability_input(year, past),
-        DatabaseRules(ctx.connection),
+        ctx.rules,
         # 簡易課税を選んでいる年分は、届出の効力がある
         has_simplified_notice=is_simplified,
     )
