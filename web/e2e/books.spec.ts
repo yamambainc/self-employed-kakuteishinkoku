@@ -617,6 +617,62 @@ test('毎月の自動のバックアップに失敗すると、どちらの画�
   await dialog.getByRole('button', { name: '閉じる' }).click()
 })
 
+test('書類とデータの全体を、ZIP でダウンロードする', async () => {
+  await page.getByRole('button', { name: 'バックアップ' }).click()
+  const zip = page.getByRole('region', { name: 'ZIP のダウンロード' })
+  await expect(zip).toContainText('暗号化されません')
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    zip.getByRole('button', { name: 'ZIP をダウンロード' }).click(),
+  ])
+  expect(file.suggestedFilename()).toMatch(/^kakuteishinkoku-\d{8}-\d{6}\.zip$/)
+  expect(await file.failure()).toBeNull()
+  // 目次の後ろにある、ZIP の終わりの印
+  expect(
+    readFileSync(await file.path())
+      .subarray(-22, -18)
+      .toString(),
+  ).toBe('PK\u0005\u0006')
+  await expect(zip.getByRole('status')).toContainText('ZIP を渡し終えました')
+  await expect(zip.getByRole('status')).toContainText('決算を締めていないので')
+
+  // 接続できないサービスと、読めない証憑は、確かめてから除く
+  const EXPORTS = '**/api/export/v1/exports'
+  const asked: unknown[] = []
+  await page.route(EXPORTS, async (route) => {
+    asked.push(route.request().postDataJSON())
+    const response = await route.fetch()
+    const made = (await response.json()) as object
+    if (asked.length > 1) return route.fulfill({ response })
+    const problem = {
+      service: 'books',
+      key: 'a',
+      label: '領収書',
+      reason: 'MISSING',
+      file_name: 'a.pdf',
+      transaction_date: '2026-04-01',
+      amount: 5500,
+      counterparty: '架空商店',
+    }
+    const changed = { state: 'NEEDS_CONFIRMATION', unavailable: ['filing'], problems: [problem] }
+    await page.route(`${EXPORTS}/*`, (status) => status.fulfill({ json: { ...made, ...changed } }))
+    return route.fulfill({ status: 201, json: { ...made, ...changed } })
+  })
+  await zip.getByRole('button', { name: 'ZIP をダウンロード' }).click()
+  await expect(zip.getByRole('alert')).toContainText('申告のサービスに接続できません')
+  await expect(zip.getByRole('alert')).toContainText('架空商店、5,500 円、a.pdf（保管場所に無い）')
+  await page.unroute(`${EXPORTS}/*`)
+  const [partial] = await Promise.all([
+    page.waitForEvent('download'),
+    zip.getByRole('button', { name: 'これらを除いて出力する' }).click(),
+  ])
+  expect(partial.suggestedFilename()).toContain('-books-only.zip')
+  expect(asked[1]).toEqual({ services: ['books'], allowed: [{ service: 'books', key: 'a' }] })
+  await expect(zip.getByRole('status')).toContainText('決算の分だけです')
+  await page.unroute(EXPORTS)
+  await page.getByRole('dialog').getByRole('button', { name: '閉じる' }).click()
+})
+
 test('ホームに残りの作業が出る', async () => {
   await menu(page, 'ホーム')
   await expect(row(page, '未仕訳の取引')).toContainText('3 件')

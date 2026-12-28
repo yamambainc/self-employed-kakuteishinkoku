@@ -6,3 +6,5 @@ test-results
 playwright-report
 src/api/filing.d.ts
 src/api/filing.openapi.json
+src/api/export.d.ts
+src/api/export.openapi.json

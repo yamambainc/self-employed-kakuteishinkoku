@@ -13,11 +13,11 @@ Role = Literal["DATABASE", "MONTHLY", "DOCUMENT"]
 Reason = Literal["MISSING", "DAMAGED"]
 
 
-class _Model(BaseModel):
+class Model(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 
 
-class File(_Model):
+class File(Model):
     """ZIP に入れるファイル 1 つ。"""
 
     # サービスの中で、同じファイルを指し続ける名前。証憑の ID か、バックアップの名前
@@ -45,19 +45,19 @@ class File(_Model):
     schema_revision: str | None = None
 
 
-class Excluded(_Model):
+class Excluded(Model):
     """壊れているか、保管場所に無いファイル。"""
 
     file: File
     reason: Reason
 
 
-class Request(_Model):
+class Request(Model):
     # 壊れていたら、除いて続けてよいファイルの key
     allowed: tuple[str, ...] = ()
 
 
-class Check(_Model):
+class Check(Model):
     """出力の前に分かること。壊れたファイルは、読むまで分からない。"""
 
     service: Service
@@ -66,7 +66,7 @@ class Check(_Model):
     problems: tuple[Excluded, ...]
 
 
-class Part(_Model):
+class Part(Model):
     """1 つのサービスの分の全体。"""
 
     service: Service
@@ -78,7 +78,7 @@ class Part(_Model):
     notes: tuple[str, ...]
 
 
-class Failure(_Model):
+class Failure(Model):
     # 利用者に見せる理由
     title: str
     problems: tuple[Excluded, ...] = ()

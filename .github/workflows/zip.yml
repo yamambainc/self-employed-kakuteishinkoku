@@ -1,0 +1,52 @@
+name: zip
+
+# ZIP を、Windows と macOS に付属の機能で展開できることを確かめる
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/zip.yml
+      - scripts/sample_zip.py
+      - packages/export_contract/**
+      - services/export/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  extract:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+        # 4 GB を超えると、ZIP の形式が変わる
+        megabytes: [0, 4400]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.14.0
+      - run: uv sync --locked
+      - run: uv run python scripts/sample_zip.py make sample.zip ${{ matrix.megabytes }}
+      - name: エクスプローラーと同じ部品で展開する
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory out | Out-Null
+          $shell = New-Object -ComObject Shell.Application
+          $source = $shell.NameSpace((Resolve-Path sample.zip).Path)
+          if ($null -eq $source) { throw "ZIP を開けません" }
+          # 4: 進み具合を出さない、16: 確認にすべて「はい」、1024: エラーの画面を出さない
+          $shell.NameSpace((Resolve-Path out).Path).CopyHere($source.Items(), 4 + 16 + 1024)
+      - name: Finder と同じ形式を扱う ditto で展開する
+        if: runner.os == 'macOS'
+        run: mkdir out && ditto -x -k sample.zip out
+      - run: uv run python scripts/sample_zip.py check sample.zip out

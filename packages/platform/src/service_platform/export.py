@@ -10,6 +10,7 @@ import sqlite3
 import tarfile
 from collections.abc import Callable, Collection, Iterable, Iterator
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import IO, Annotated, Any, Protocol
 
@@ -227,20 +228,21 @@ def _limited(chunks: Iterable[bytes], limit: int) -> bytes:
 
 
 def _member(file: File, content: Iterable[bytes]) -> Iterator[bytes]:
-    yield _header(file.path, file.byte_size)
+    yield _header(file.path, file.byte_size, file.created_at)
     yield from content
     yield b"\0" * (-file.byte_size % tarfile.BLOCKSIZE)
 
 
-def _header(name: str, size: int) -> bytes:
+def _header(name: str, size: int, created_at: str) -> bytes:
     info = tarfile.TarInfo(name)
     info.size = size
+    info.mtime = int(datetime.fromisoformat(created_at).timestamp())
     return info.tobuf(tarfile.PAX_FORMAT, "utf-8")
 
 
 def _last(name: str, body: BaseModel) -> Iterator[bytes]:
     content = body.model_dump_json().encode()
-    yield _header(name, len(content))
+    yield _header(name, len(content), now_utc())
     yield content
     yield b"\0" * (-len(content) % tarfile.BLOCKSIZE)
     yield b"\0" * tarfile.BLOCKSIZE * 2

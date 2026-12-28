@@ -18,4 +18,4 @@ RUN mkdir -m 0777 /data /backup /etax-schema
 ENV PATH=/venv/bin:$PATH PYTHONUNBUFFERED=1
 USER 1000:1000
 EXPOSE 8000
-CMD ["uvicorn", "filing.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log"]
+CMD ["uvicorn", "filing.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log", "--timeout-graceful-shutdown", "5"]

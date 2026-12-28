@@ -18,6 +18,7 @@ expect 200 "$base/api/books/v1/health"
 expect 200 "$base/books"
 expect 200 "$base/filing"
 expect 200 "$base/api/filing/v1/health"
+expect 200 "$base/api/export/v1/health"
 # データベースの全体を渡す API に、gateway から届かない
 expect 405 -X POST -H 'Content-Type: application/json' -d '{}' "$base/internal/export"
 expect 405 -X POST -H 'Content-Type: application/json' -d '{}' --path-as-is "$base/api/books/v1/../../../internal/export"
