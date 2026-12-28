@@ -6,10 +6,9 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any, Literal
+from typing import Any
 
 from service_platform import paging
-from service_platform.api import Output
 from service_platform.clock import now_utc
 from service_platform.files import Received
 from service_platform.ids import new_id
@@ -29,6 +28,7 @@ from books.domain.coverage import (
 from books.domain.names import normalize_or_none
 from books.domain.statement import LineKey, Statement, StatementLine, line_keys
 from books.store import schema
+from books.types.imports import ImportPage, ImportRecord, ImportResult
 from books.types.sources import ImportSource, ImportSourcePatch, Period
 from books.usecase import documents, sources, suggestions, transactions
 from books.usecase.context import Context
@@ -38,47 +38,6 @@ SETTLEMENT_DAYS = 60
 # 確定した日が、確定の前の日より早くなり得る日数
 EARLIER_DAYS = 3
 _NAMES = ("counterparty_raw", "counterparty_norm", "description")
-
-
-class ImportResult(Output):
-    """dry_run では import_id が空になる。"""
-
-    import_id: str | None
-    format: str
-    format_name: str
-    source_id: str
-    source_name: str
-    period: Period
-    checks: list[Literal["BALANCE", "COUNT", "TOTAL"]]
-    new_count: int
-    duplicate_count: int
-    # 取り込み済みの明細のうち、空だった店名や摘要を補ったもの
-    filled_count: int
-    auto_posted_count: int
-    # 承認番号で、支払いに自動で結び付けた利用明細
-    auto_linked_count: int
-    # 確定していない利用。確定した後のファイルを取り込むと、置き換わる
-    pending_count: int
-    # 新しい明細のうち、取引を作り始める日より前で、取引を作らないもの
-    before_booking_count: int
-    missing_periods: list[Period]
-
-
-class ImportRecord(Output):
-    id: str
-    imported_at: str
-    source_id: str
-    source_name: str
-    format: str
-    file_name: str
-    document_id: str
-    period: Period
-    new_count: int
-    duplicate_count: int
-
-
-class ImportPage(paging.Page):
-    items: list[ImportRecord]
 
 
 def read(content: bytes, format_name: str | None) -> tuple[Adapter, Statement]:

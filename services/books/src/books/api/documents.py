@@ -16,6 +16,16 @@ from books.api.deps import (
     ReadContext,
     ServicesDep,
 )
+from books.types.documents import (
+    Document,
+    DocumentFields,
+    DocumentLinkInput,
+    DocumentPage,
+    DocumentPatch,
+    DocumentQuery,
+    ReceivedAs,
+    UserKind,
+)
 from books.types.values import MAX_AMOUNT, VoidInput
 from books.usecase import documents
 
@@ -27,19 +37,19 @@ router = APIRouter(prefix="/documents", tags=["証憑"])
     operation_id="createDocument",
     summary="証憑の登録",
     status_code=201,
-    response_model=documents.Document,
+    response_model=Document,
 )
 def create(
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
     file: Annotated[UploadFile, File()],
-    kind: Annotated[documents.UserKind, Form()],
-    received_as: Annotated[documents.ReceivedAs, Form()],
+    kind: Annotated[UserKind, Form()],
+    received_as: Annotated[ReceivedAs, Form()],
     transaction_date: Annotated[date | None, Form()] = None,
     amount: Annotated[int | None, Form(ge=0, le=MAX_AMOUNT)] = None,
     partner_id: Annotated[str | None, Form()] = None,
 ) -> Any:
-    fields = documents.DocumentFields(
+    fields = DocumentFields(
         kind=kind,
         received_as=received_as,
         transaction_date=transaction_date,
@@ -70,8 +80,8 @@ def search(
     voided: bool = False,
     cursor: Cursor = None,
     limit: Limit = PAGE_LIMIT,
-) -> documents.DocumentPage:
-    query = documents.DocumentQuery(
+) -> DocumentPage:
+    query = DocumentQuery(
         date_from=date_from,
         date_to=date_to,
         min_amount=min_amount,
@@ -84,14 +94,12 @@ def search(
 
 
 @router.get("/{document_id}", operation_id="getDocument", summary="証憑の取得")
-def get(document_id: str, ctx: ReadContext) -> documents.Document:
+def get(document_id: str, ctx: ReadContext) -> Document:
     return documents.get(ctx, document_id)
 
 
 @router.patch("/{document_id}", operation_id="updateDocument", summary="検索項目の変更")
-def update(
-    document_id: str, body: documents.DocumentPatch, commands: CommandsDep
-) -> documents.Document:
+def update(document_id: str, body: DocumentPatch, commands: CommandsDep) -> Document:
     return commands.write(lambda ctx: documents.update(ctx, document_id, body))
 
 
@@ -111,11 +119,11 @@ def content(document_id: str, ctx: ReadContext, found: ServicesDep) -> Streaming
     operation_id="linkDocument",
     summary="仕訳への結び付け",
     status_code=201,
-    response_model=documents.Document,
+    response_model=Document,
 )
 def link(
     document_id: str,
-    body: documents.DocumentLinkInput,
+    body: DocumentLinkInput,
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
 ) -> Any:
@@ -125,7 +133,7 @@ def link(
 @router.delete(
     "/{document_id}/links/{link_id}", operation_id="unlinkDocument", summary="結び付けの取り消し"
 )
-def unlink(document_id: str, link_id: str, commands: CommandsDep) -> documents.Document:
+def unlink(document_id: str, link_id: str, commands: CommandsDep) -> Document:
     return commands.write(lambda ctx: documents.unlink(ctx, document_id, link_id))
 
 
@@ -133,7 +141,7 @@ def unlink(document_id: str, link_id: str, commands: CommandsDep) -> documents.D
     "/{document_id}/void",
     operation_id="voidDocument",
     summary="証憑を無効にする",
-    response_model=documents.Document,
+    response_model=Document,
 )
 def void(
     document_id: str,

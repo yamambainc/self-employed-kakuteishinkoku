@@ -13,6 +13,7 @@ from books.api.deps import (
     Limit,
     ReadContext,
 )
+from books.types.imports import ImportPage, ImportResult
 from books.types.sources import ExcludeInput, Nature, SourceLine, SourceLinePage, SourceLineQuery
 from books.types.transactions import LineLinkInput, LinkResult
 from books.usecase import imports, sources, transactions
@@ -26,7 +27,7 @@ router = APIRouter(tags=["取込"])
     operation_id="createImport",
     summary="ファイルの取込",
     status_code=201,
-    response_model=imports.ImportResult,
+    response_model=ImportResult,
 )
 def create_import(
     commands: CommandsDep,
@@ -39,7 +40,7 @@ def create_import(
     with receive(file.file, file.filename) as received:
         adapter, statement = imports.read(received.content(), format)
 
-        def operation(ctx: Context) -> imports.ImportResult:
+        def operation(ctx: Context) -> ImportResult:
             return imports.run(ctx, received, adapter, statement, source_id, dry_run=dry_run)
 
         if not dry_run:
@@ -58,9 +59,7 @@ def create_import(
 
 
 @router.get("/imports", operation_id="listImports", summary="取込の履歴")
-def list_imports(
-    ctx: ReadContext, cursor: Cursor = None, limit: Limit = PAGE_LIMIT
-) -> imports.ImportPage:
+def list_imports(ctx: ReadContext, cursor: Cursor = None, limit: Limit = PAGE_LIMIT) -> ImportPage:
     return imports.history(ctx, cursor, limit)
 
 

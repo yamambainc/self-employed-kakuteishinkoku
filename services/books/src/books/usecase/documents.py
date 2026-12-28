@@ -1,13 +1,10 @@
 """証憑の登録、検索、結び付け、無効化。"""
 
 from collections import defaultdict
-from datetime import date
-from typing import Any, Literal
+from typing import Any
 
-from pydantic import Field
 from service_platform import documents as stored
 from service_platform import paging
-from service_platform.api import Input, Output
 from service_platform.clock import now_utc
 from service_platform.files import INLINE_TYPES, Received
 from service_platform.problems import conflict, not_found, unprocessable
@@ -16,78 +13,19 @@ from sqlalchemy import ColumnElement, Row, exists, func, select
 
 from books.store import documents as store
 from books.store import schema
+from books.types.documents import (
+    Document,
+    DocumentFields,
+    DocumentLink,
+    DocumentLinkInput,
+    DocumentPage,
+    DocumentPatch,
+    DocumentQuery,
+)
 from books.types.journal import EntryRef
-from books.types.values import MAX_AMOUNT, VoidInput
+from books.types.values import VoidInput
 from books.usecase import journal
 from books.usecase.context import Context
-
-UserKind = Literal["RECEIPT", "INVOICE_ISSUED", "INVOICE_RECEIVED", "OTHER"]
-Kind = Literal[
-    "RECEIPT",
-    "INVOICE_ISSUED",
-    "INVOICE_RECEIVED",
-    "IMPORT_FILE",
-    "CERTIFICATE",
-    "GENERATED",
-    "OTHER",
-]
-ReceivedAs = Literal["ELECTRONIC", "PAPER_COPY"]
-
-
-class DocumentFields(Input):
-    kind: UserKind
-    received_as: ReceivedAs
-    transaction_date: date | None = Field(default=None, strict=False)
-    amount: int | None = Field(default=None, ge=0, le=MAX_AMOUNT)
-    partner_id: str | None = None
-
-
-class DocumentPatch(Input):
-    transaction_date: date | None = Field(default=None, strict=False)
-    amount: int | None = Field(default=None, ge=0, le=MAX_AMOUNT)
-    partner_id: str | None = None
-
-
-class DocumentLink(Output):
-    id: str
-    entry: EntryRef
-    entry_date: date
-    description: str
-
-
-class Document(Output):
-    id: str
-    kind: Kind
-    received_as: ReceivedAs
-    file_name: str
-    media_type: str
-    byte_size: int
-    transaction_date: date | None
-    amount: int | None
-    partner_id: str | None
-    partner_name: str | None
-    created_at: str
-    voided_at: str | None
-    void_reason: str | None
-    can_preview: bool
-    # 同じ内容のファイルを、ほかにも登録しているか
-    has_same_file: bool
-    # 打ち消されていない仕訳との結び付け
-    links: list[DocumentLink]
-
-
-class DocumentPage(paging.Page):
-    items: list[Document]
-
-
-class DocumentQuery(Input):
-    date_from: date | None = None
-    date_to: date | None = None
-    min_amount: int | None = None
-    max_amount: int | None = None
-    partner_id: str | None = None
-    linked: bool | None = None
-    voided: bool = False
 
 
 def insert_file(ctx: Context, received: Received, **values: Any) -> str:
@@ -275,10 +213,6 @@ def void(ctx: Context, document_id: str, data: VoidInput) -> Document:
     )
     ctx.audit("document", document_id, "VOID", None, {"void_reason": data.reason})
     return get(ctx, document_id)
-
-
-class DocumentLinkInput(Input):
-    journal_entry_id: str
 
 
 def link(ctx: Context, document_id: str, data: DocumentLinkInput) -> Document:
