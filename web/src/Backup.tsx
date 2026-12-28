@@ -1,6 +1,7 @@
 import { toApiError } from './api/client'
 import { useBackups, useCommand, useMonthlyBackup, type Service } from './api/hooks'
 import { takeBackup } from './components/BackupNotice'
+import { RepairFile } from './components/BrokenDocuments'
 import { Dialog, Loading } from './components/ui'
 import { dateTime } from './format'
 import { ZipExport } from './ZipExport'
@@ -13,12 +14,15 @@ interface Backup {
   created_at: string
   has_objects: boolean
   byte_size: number
+  excluded_count: number
 }
 
 const SERVICES = [
   ['books', '決算'],
   ['filing', '申告'],
 ] as const
+
+const excluded = (x: Backup | undefined) => x?.excluded_count ?? 0
 
 type Result = { name: string; hasProblem: boolean } | { error: unknown }
 
@@ -88,6 +92,16 @@ export function BackupDialog({ onClose }: { onClose: () => void }) {
             </div>
           ),
       )}
+      {SERVICES.map(
+        ([service, label]) =>
+          excluded(lists[service].data?.find((x) => x.has_objects)) > 0 && (
+            <div key={service} className="note wa">
+              {label}
+              の最後のバックアップに、入っていない証憑があります。元のファイルが見つかれば、選ぶと戻せます。
+              <RepairFile service={service} />
+            </div>
+          ),
+      )}
       {isLoading && <Loading />}
       {!isLoading && rows.length === 0 && !SERVICES.some(([x]) => lists[x].error) && (
         <p className="sub">まだありません</p>
@@ -111,6 +125,8 @@ export function BackupDialog({ onClose }: { onClose: () => void }) {
                   <td>
                     {[books && '決算', filing && '申告'].filter(Boolean).join('と')}
                     {!(books ?? filing)?.has_objects && '（証憑なし）'}
+                    {excluded(books) + excluded(filing) > 0 &&
+                      `（証憑 ${excluded(books) + excluded(filing)} 件を除く）`}
                   </td>
                   <td className="n">{size((books?.byte_size ?? 0) + (filing?.byte_size ?? 0))}</td>
                 </tr>
@@ -153,6 +169,7 @@ function MonthlyState({ service, label }: { service: Service; label: string }) {
   return (
     <div className="sm">
       {label}の {Number(data.month.slice(5))}月の分：{MONTHLY_STATES[data.state]}
+      {data.excluded_count > 0 && `（証憑 ${data.excluded_count} 件を除く）`}
     </div>
   )
 }

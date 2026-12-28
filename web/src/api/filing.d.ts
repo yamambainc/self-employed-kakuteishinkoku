@@ -503,6 +503,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/filing/v1/backups/broken-documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 最後のバックアップに入れられなかった証憑 */
+        get: operations["listBrokenDocuments"];
+        put?: never;
+        /**
+         * 壊れた証憑のファイルの入れ直し
+         * @description 証憑の行は増やさない。登録したときと同じ内容のファイルだけを受け付ける。
+         */
+        post: operations["repairDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/filing/v1/backups/broken-documents/{document_id}/lost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 証憑の元のファイルも無いことを確かめた記録
+         * @description 知らせと検査から外す。証憑の行と、結び付けは変えない。
+         */
+        post: operations["recordLostDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -531,6 +572,8 @@ export interface components {
             has_objects: boolean;
             /** Byte Size */
             byte_size: number;
+            /** Excluded Count */
+            excluded_count: number;
         };
         /** BackupInput */
         BackupInput: {
@@ -552,6 +595,8 @@ export interface components {
             has_objects: boolean;
             /** Byte Size */
             byte_size: number;
+            /** Excluded Count */
+            excluded_count: number;
             /** Problems */
             problems: components["schemas"]["IntegrityProblem"][];
         };
@@ -577,6 +622,44 @@ export interface components {
             filing_input_id?: string | null;
             /** Loss Carryover Id */
             loss_carryover_id?: string | null;
+        };
+        /** Body_repairDocument */
+        Body_repairDocument: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
+        /**
+         * BrokenDocument
+         * @description 最後のバックアップに入れられず、元のファイルも無いとは確かめていない証憑。
+         */
+        BrokenDocument: {
+            /** Document Id */
+            document_id: string;
+            /** Label */
+            label: string;
+            /** File Name */
+            file_name: string | null;
+            /** Transaction Date */
+            transaction_date: string | null;
+            /** Amount */
+            amount: number | null;
+            /** Counterparty */
+            counterparty: string | null;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "MISSING" | "DAMAGED";
+            /** Is Repaired */
+            is_repaired: boolean;
+        };
+        /** BrokenDocuments */
+        BrokenDocuments: {
+            /** Items */
+            items: components["schemas"]["BrokenDocument"][];
         };
         /** BusinessInput */
         BusinessInput: {
@@ -864,6 +947,8 @@ export interface components {
             file_name: string;
             /** Can Preview */
             can_preview: boolean;
+            /** File Lost At */
+            file_lost_at: string | null;
             /**
              * Kind
              * @enum {string}
@@ -907,6 +992,8 @@ export interface components {
             file_name: string;
             /** Can Preview */
             can_preview: boolean;
+            /** File Lost At */
+            file_lost_at: string | null;
         };
         /** EtaxCheck */
         EtaxCheck: {
@@ -1232,6 +1319,8 @@ export interface components {
             state: "DONE" | "RUNNING" | "WAITING" | "FAILED";
             /** Reason */
             reason: string | null;
+            /** Excluded Count */
+            excluded_count: number;
         };
         /** NotMade */
         NotMade: {
@@ -3372,6 +3461,128 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MonthlyStatus"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    listBrokenDocuments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrokenDocuments"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    repairDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_repairDocument"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrokenDocuments"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    recordLostDocument: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrokenDocuments"];
                 };
             };
             /** @description 要る接続先が止まっている */

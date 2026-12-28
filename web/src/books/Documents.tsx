@@ -6,7 +6,17 @@ import { useCommand, useDocuments, useTransactions } from '../api/hooks'
 import { DocumentForm } from '../components/DocumentForm'
 import { PartnerSelect } from '../components/selects'
 import { DateRange, Dialog, ErrorNote, Field, Loading } from '../components/ui'
-import { addDays, DOCUMENT_KINDS, parseYen, readable, RECEIVED_AS, signed, yen } from '../format'
+import { RepairFile } from '../components/BrokenDocuments'
+import {
+  addDays,
+  dateTime,
+  DOCUMENT_KINDS,
+  parseYen,
+  readable,
+  RECEIVED_AS,
+  signed,
+  yen,
+} from '../format'
 
 type Document = Schemas['Document']
 
@@ -130,7 +140,8 @@ export function DocumentsPage() {
                     </td>
                     <td>
                       {d.partner_name ?? d.file_name}{' '}
-                      {d.has_same_file && <span className="tag wa">同じ内容あり</span>}
+                      {d.has_same_file && <span className="tag wa">同じ内容あり</span>}{' '}
+                      {d.file_lost_at && <span className="tag bad">ファイルなし</span>}
                     </td>
                     <td className="n">{d.amount === null ? '' : yen(d.amount)}</td>
                     <td>{DOCUMENT_KINDS[d.kind]}</td>
@@ -199,7 +210,14 @@ function Preview({ document: d }: { document: Document }) {
           ダウンロード
         </a>
       </div>
-      {d.can_preview ? (
+      {d.file_lost_at ? (
+        <div className="note wa">
+          <b>ファイルがありません。</b>
+          {dateTime(d.file_lost_at)}{' '}
+          に、元のファイルも無いことを確かめています。見つかれば、ここで選ぶと戻ります。
+          <RepairFile service="books" />
+        </div>
+      ) : d.can_preview ? (
         d.media_type === 'application/pdf' ? (
           <iframe className="preview" title={d.file_name} src={url} />
         ) : (

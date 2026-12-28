@@ -3,6 +3,7 @@ import { NavLink } from 'react-router'
 
 import { BackupDialog } from './Backup'
 import { MonthlyBackupNotice } from './components/BackupNotice'
+import { BrokenDocumentsNotice } from './components/BrokenDocuments'
 
 /** 決算と申告の切替、年分、バックアップと、その失敗の知らせ。どちらの画面にも出す。 */
 export function TopBar({
@@ -41,6 +42,8 @@ export function TopBar({
       </header>
       <MonthlyBackupNotice service="books" />
       <MonthlyBackupNotice service="filing" />
+      <BrokenDocumentsNotice service="books" />
+      <BrokenDocumentsNotice service="filing" />
     </>
   )
 }

@@ -25,7 +25,9 @@ from service_platform.backup import (
     BackupDirectory,
     BackupError,
     MonthlyDatabase,
+    Repairer,
     inspect,
+    reason_of,
     vacuum_into,
 )
 from service_platform.clock import now_utc
@@ -64,6 +66,8 @@ class Exportable(Protocol):
     store: ObjectStore
     backups: BackupDirectory
 
+    def finish_repair(self, object_keys: Collection[str]) -> None: ...
+
 
 @dataclass(frozen=True)
 class Prepared:
@@ -85,21 +89,27 @@ def remove_copies(database: Path) -> None:
 
 
 def check(found: Exportable, service: Service, listing: Callable[[Connection], Listing]) -> Check:
-    """写す前に、無いことが分かるファイルを見つける。"""
+    """写す前に、無いことが分かるファイルを見つける。バックアップにあれば、先に直す。"""
     with found.database.read() as connection:
         documents = listing(connection).documents
     keys = found.store.keys() if documents else set()
     monthly = found.backups.monthly()
     snapshots = _snapshots(service, monthly)
     missing = [f for f, m in zip(snapshots, monthly, strict=True) if not m.path.is_file()]
-    missing += [f for f in documents if f.object_key not in keys]
+    repairer = Repairer(found.backups, found.store)
+    missing += [
+        f
+        for f in documents
+        if f.object_key and f.object_key not in keys and not repairer.repair(f.object_key, f.sha256)
+    ]
+    found.finish_repair(repairer.repaired)
     files = [*snapshots, *documents]
     return Check(
         service=service,
         # 出力した時点のデータベースも数える
         file_count=len(files) + 1,
         byte_size=sum(f.byte_size for f in files) + found.database.path.stat().st_size,
-        problems=tuple(Excluded(file=f, reason="MISSING") for f in missing),
+        problems=tuple(Excluded(file=f, reason="MISSING") for f in missing if not f.lost_at),
     )
 
 
@@ -192,11 +202,23 @@ def _copy_failure(error: OSError | sqlite3.Error) -> str:
     return "データベースを写せません"
 
 
-def stream(prepared: Prepared, store: ObjectStore, allowed: Collection[str]) -> Iterator[bytes]:
-    """tar の内容。allowed にある、壊れたファイルは除く。
+def stream(prepared: Prepared, found: Exportable, allowed: Collection[str]) -> Iterator[bytes]:
+    """tar の内容。壊れた証憑は、バックアップの正しいファイルで直してから入れる。
 
-    ほかに壊れたファイルがあれば、残りも確かめて、まとめて知らせて終わる。
+    直せないもののうち、allowed にあるものと、元のファイルも無いと確かめたものは除く。
+    ほかにもあれば、残りも確かめて、まとめて知らせて終わる。
     """
+    repairer = Repairer(found.backups, found.store)
+    try:
+        yield from _stream(prepared, found.store, repairer, allowed)
+    finally:
+        # 途中で切れても、直したことは残す
+        found.finish_repair(repairer.repaired)
+
+
+def _stream(
+    prepared: Prepared, store: ObjectStore, repairer: Repairer, allowed: Collection[str]
+) -> Iterator[bytes]:
     sent: list[File] = [prepared.database]
     excluded: list[Excluded] = []
     problems: list[Excluded] = []
@@ -205,10 +227,10 @@ def stream(prepared: Prepared, store: ObjectStore, allowed: Collection[str]) -> 
         yield from _member(prepared.database, iter(lambda: copy.read(CHUNK), b""))
     try:
         for file in prepared.files:
-            content = _read(file, prepared, store)
+            content = _read(file, prepared, store, repairer)
             if not isinstance(content, bytes):
                 found = Excluded(file=file, reason=content)
-                (excluded if file.key in allowed else problems).append(found)
+                (excluded if file.lost_at or file.key in allowed else problems).append(found)
             elif not problems:
                 yield from _member(file, [content])
                 sent.append(file)
@@ -229,32 +251,26 @@ def stream(prepared: Prepared, store: ObjectStore, allowed: Collection[str]) -> 
     yield from _last(PART, part)
 
 
-def _read(file: File, prepared: Prepared, store: ObjectStore) -> bytes | Reason:
+def _read(file: File, prepared: Prepared, store: ObjectStore, repairer: Repairer) -> bytes | Reason:
     """渡す前に、記録したハッシュと合うことを確かめる。どれも、メモリに収まる大きさ。"""
     if file.role == "TABLE":
         return prepared.tables[file.key]
     try:
         if file.role == "MONTHLY":
             content = prepared.monthly[file.key].read_bytes()
-        else:
-            assert file.object_key is not None
-            content = _limited(store.read(file.object_key), file.byte_size)
+            is_same = hashlib.sha256(content).hexdigest() == file.sha256
+            return content if is_same else "DAMAGED"
     except FileNotFoundError:
         return "MISSING"
-    except OSError, ObjectDamaged:
+    except OSError:
         return "DAMAGED"
-    is_same = len(content) == file.byte_size and hashlib.sha256(content).hexdigest() == file.sha256
-    return content if is_same else "DAMAGED"
-
-
-def _limited(chunks: Iterable[bytes], limit: int) -> bytes:
-    """記録より大きいものを、読み切らずに止める。"""
-    content = bytearray()
-    for chunk in chunks:
-        content += chunk
-        if len(content) > limit:
-            break
-    return bytes(content)
+    assert file.object_key is not None
+    try:
+        return store.load(file.object_key, file.sha256)
+    except (FileNotFoundError, ObjectDamaged) as error:
+        if repairer.repair(file.object_key, file.sha256):
+            return store.load(file.object_key, file.sha256)
+        return reason_of(error)
 
 
 def _member(file: File, content: Iterable[bytes]) -> Iterator[bytes]:
@@ -293,7 +309,7 @@ def create_router(
     def export(body: ExportRequest, found: Found) -> StreamingResponse:
         prepared = prepare(found, service, listing)
         return StreamingResponse(
-            stream(prepared, found.store, set(body.allowed)), media_type="application/x-tar"
+            stream(prepared, found, set(body.allowed)), media_type="application/x-tar"
         )
 
     return router

@@ -18,7 +18,7 @@ from typing import IO, BinaryIO
 from export_contract import MANIFEST, READABLE_FORMATS, Excluded, File, Manifest, Part
 from pydantic import ValidationError
 
-from service_platform.backup import NEWER, BackupDirectory, BackupError, Content
+from service_platform.backup import NEWER, BackupDirectory, BackupError, Content, ExcludedObject
 from service_platform.clock import JST
 
 OBJECT_KEY = re.compile(r"documents/([0-9a-f]{2})/(\1[0-9a-f]{62})")
@@ -114,11 +114,22 @@ def load(path: Path, backups: BackupDirectory, known_revisions: Iterable[str]) -
         objects = {_object_key(f): f for f in part.files if f.role == "DOCUMENT"}
         created_at = datetime.fromisoformat(manifest.created_at).astimezone(JST)
         name = f"{created_at:%Y%m%d-%H%M%S}-{SUFFIX}"
-        backups.load(name, _content(archive, database, objects), part.created_at)
+        backups.load(name, _content(archive, database, objects, _excluded(part)), part.created_at)
         for file in part.files:
             if file.role == "MONTHLY" and not backups.has(file.key):
                 backups.load(file.key, _content(archive, file, None), file.created_at)
     return name, part
+
+
+def _excluded(part: Part) -> tuple[ExcludedObject, ...]:
+    """ZIP から除いた証憑を、バックアップの記録に引き継ぐ。"""
+    found: dict[str, ExcludedObject] = {}
+    for item in part.excluded:
+        if item.file.role == "DOCUMENT":
+            key = _object_key(item.file)
+            ids = found[key].document_ids if key in found else ()
+            found[key] = ExcludedObject(key, item.reason, (*ids, item.file.key))
+    return tuple(found.values())
 
 
 def _object_key(file: File) -> str:
@@ -129,7 +140,12 @@ def _object_key(file: File) -> str:
     return found[0]
 
 
-def _content(archive: zipfile.ZipFile, database: File, objects: dict[str, File] | None) -> Content:
+def _content(
+    archive: zipfile.ZipFile,
+    database: File,
+    objects: dict[str, File] | None,
+    excluded: tuple[ExcludedObject, ...] = (),
+) -> Content:
     def writer(file: File) -> Callable[[BinaryIO], None]:
         return lambda target: _copy(archive, file.path, file.sha256, file.byte_size, target)
 
@@ -139,6 +155,7 @@ def _content(archive: zipfile.ZipFile, database: File, objects: dict[str, File] 
         objects=None
         if objects is None
         else {key: (f.sha256, f.byte_size, writer(f)) for key, f in objects.items()},
+        excluded=excluded,
     )
 
 

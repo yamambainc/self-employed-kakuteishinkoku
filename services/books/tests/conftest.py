@@ -71,10 +71,10 @@ class MemoryStore(ObjectStore):
         if self.is_down:
             raise ObjectStoreUnavailable
 
-    def put(self, key: str, body: IO[bytes]) -> None:
+    def _write(self, key: str, body: IO[bytes]) -> None:
         self._check()
         body.seek(0)
-        self.objects.setdefault(key, body.read())
+        self.objects[key] = body.read()
 
     def exists(self, key: str) -> bool:
         self._check()

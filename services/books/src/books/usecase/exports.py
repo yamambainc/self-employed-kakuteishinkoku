@@ -70,6 +70,7 @@ def listing(ctx: Context) -> Listing:
             counterparty=d.partner_name,
             is_paper_copy=d.is_paper_copy,
             void_reason=d.void_reason,
+            lost_at=d.lost_at,
             links=tuple(_entry(e) for e in entries.get(d.id, ())),
         )
         for d in store.documents(ctx.connection)

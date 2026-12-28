@@ -1,13 +1,18 @@
 """S3 互換のオブジェクトストレージ。"""
 
-from collections.abc import Iterator
+import hashlib
+import logging
+from collections.abc import Iterable, Iterator
 from typing import IO, Any
 
 import boto3
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError, FlexibleChecksumError
 
+from service_platform.files import MAX_BYTES
 from service_platform.problems import Problem
+
+logger = logging.getLogger(__name__)
 
 
 class ObjectStoreUnavailable(Problem):
@@ -20,7 +25,7 @@ class ObjectStoreUnavailable(Problem):
 
 
 class ObjectDamaged(Exception):
-    """保管場所のチェックサムと、読んだ内容が合わない。"""
+    """保管したときと、内容が違う。"""
 
 
 class ObjectStore:
@@ -42,10 +47,42 @@ class ObjectStore:
         )
 
     def put(self, key: str, body: IO[bytes]) -> None:
-        """同じ内容は同じ名前になるので、すでにあれば書かない。"""
-        self._ensure_bucket()
-        if self.exists(key):
+        """同じ内容は同じ名前になるので、正しいものがすでにあれば書かない。壊れていれば書き直す。
+
+        名前の最後は、内容の SHA-256 とする。
+        """
+        if not self.exists(key):
+            self._write(key, body)
             return
+        sha256 = key.rsplit("/", 1)[-1]
+        try:
+            self.load(key, sha256)
+        except FileNotFoundError, ObjectDamaged:
+            body.seek(0)
+            if hashlib.sha256(body.read()).hexdigest() != sha256:
+                raise ValueError("the content does not match the key") from None
+            self._write(key, body)
+            logger.warning("repaired a document file: %s", key)
+
+    def load(self, key: str, sha256: str) -> bytes:
+        """内容の全体。保管したときと同じことを確かめる。
+
+        無ければ FileNotFoundError、違えば ObjectDamaged、読めなければ ObjectStoreUnavailable。
+        """
+        content = _limited(self.read(key), MAX_BYTES)
+        if hashlib.sha256(content).hexdigest() != sha256:
+            raise ObjectDamaged
+        return content
+
+    def is_intact(self, key: str, sha256: str) -> bool:
+        try:
+            self.load(key, sha256)
+        except FileNotFoundError, ObjectDamaged:
+            return False
+        return True
+
+    def _write(self, key: str, body: IO[bytes]) -> None:
+        self._ensure_bucket()
         body.seek(0)
         with _translate():
             self._client.put_object(Bucket=self._bucket, Key=key, Body=body)
@@ -108,6 +145,16 @@ class _translate:  # noqa: N801
     def __exit__(self, _type: object, error: BaseException | None, _trace: object) -> None:
         if isinstance(error, (ClientError, BotoCoreError)):
             raise ObjectStoreUnavailable from error
+
+
+def _limited(chunks: Iterable[bytes], limit: int) -> bytes:
+    """証憑の上限より大きいものを、読み切らずに止める。"""
+    content = bytearray()
+    for chunk in chunks:
+        content += chunk
+        if len(content) > limit:
+            break
+    return bytes(content)
 
 
 def _chunks(body: Any) -> Iterator[bytes]:

@@ -863,7 +863,12 @@ test('バックアップを保存する', async () => {
 test('毎月の自動のバックアップに失敗すると、どちらの画面にも知らせ、取り直せる', async () => {
   const MONTHLY = '**/api/books/v1/backups/monthly'
   const FAILED = /決算の、12月の自動のバックアップに失敗しました。/
-  const failed = { month: '2026-12', state: 'FAILED', reason: '証憑の保管場所に接続できません' }
+  const failed = {
+    month: '2026-12',
+    state: 'FAILED',
+    reason: '証憑の保管場所に接続できません',
+    excluded_count: 0,
+  }
   await page.route(MONTHLY, (route) =>
     route.request().method() === 'GET' ? route.fulfill({ json: failed }) : route.fallback(),
   )
@@ -881,6 +886,53 @@ test('毎月の自動のバックアップに失敗すると、どちらの画�
   await expect(dialog.getByText(/決算の \d+月の分：保存済み/)).toBeVisible()
   await expect(dialog.getByRole('cell', { name: /-monthly$/ })).toHaveCount(1)
   await dialog.getByRole('button', { name: '閉じる' }).click()
+})
+
+test('バックアップに入れられなかった証憑を示し、直すか、無いことを記録する', async () => {
+  const BROKEN = '**/api/books/v1/backups/broken-documents'
+  const item = {
+    document_id: 'a',
+    label: '領収書',
+    file_name: 'a.pdf',
+    transaction_date: '2026-04-01',
+    amount: 5500,
+    counterparty: '架空商店',
+    reason: 'DAMAGED',
+    is_repaired: false,
+  }
+  const other = { ...item, document_id: 'b', file_name: 'b.pdf', reason: 'MISSING' }
+  let items = [item, other]
+  await page.route(BROKEN, (route) => {
+    if (route.request().method() === 'POST') items = [{ ...item, is_repaired: true }, other]
+    return route.fulfill({ json: { items } })
+  })
+  const recorded: string[] = []
+  await page.route(`${BROKEN}/*/lost`, (route) => {
+    recorded.push(route.request().url())
+    items = [{ ...item, is_repaired: true }]
+    return route.fulfill({ json: { items } })
+  })
+  await page.reload()
+  const notice = page.getByRole('region', { name: '決算の、バックアップに入っていない証憑' })
+  await expect(notice).toContainText('証憑 2 件が入っていません')
+  await expect(notice).toContainText('架空商店、5,500 円、a.pdf：壊れている')
+  await notice.getByLabel('同じファイルを選ぶ').setInputFiles({
+    name: 'a.pdf',
+    mimeType: 'application/pdf',
+    buffer: PDF,
+  })
+  await expect(notice).toContainText('直りました。バックアップを取り直してください。')
+  await notice.getByRole('button', { name: '元のファイルが無いことを確かめた' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('b.pdf')
+  await dialog.getByRole('button', { name: '記録する' }).click()
+  await expect(notice).toContainText('証憑 1 件が入っていません')
+  expect(recorded[0]).toContain('/broken-documents/b/lost')
+  items = []
+  await notice.getByRole('button', { name: '決算のバックアップを取り直す' }).click()
+  await expect(notice).toHaveCount(0)
+  await page.unroute(BROKEN)
+  await page.unroute(`${BROKEN}/*/lost`)
 })
 
 test('書類とデータの全体を、ZIP でダウンロードする', async () => {

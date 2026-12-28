@@ -234,7 +234,12 @@ def test_file_damaged_in_the_real_store_is_told_apart(
         assert {p.reason for p in failed.problems} == {"DAMAGED"}
         _, part = _part(api, *ids)
         assert len(part.excluded) == 2
-        assert api.post("/backups", {}, 409)["code"] == "backup_failed"
+        assert api.post("/backups", {})["excluded_count"] == 2
+        # 同じファイルを登録し直すと、保管場所の実物も直る
+        for text in "abc":
+            api.document(_pdf(text), kind="OTHER")
+        _, part = _part(api)
+        assert part.excluded == ()
 
 
 def test_expenses_without_a_file_are_listed(api: Api) -> None:

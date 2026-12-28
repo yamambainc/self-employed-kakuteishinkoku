@@ -58,6 +58,8 @@ class Document(Output):
     created_at: str
     voided_at: str | None
     void_reason: str | None
+    # 元のファイルも無いことを確かめた日時
+    file_lost_at: str | None
     can_preview: bool
     # 同じ内容のファイルを、ほかにも登録しているか
     has_same_file: bool

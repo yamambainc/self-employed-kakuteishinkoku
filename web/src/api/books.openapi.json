@@ -10383,6 +10383,166 @@
           }
         }
       }
+    },
+    "/api/books/v1/backups/broken-documents": {
+      "get": {
+        "tags": [
+          "システム"
+        ],
+        "summary": "最後のバックアップに入れられなかった証憑",
+        "operationId": "listBrokenDocuments",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrokenDocuments"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "システム"
+        ],
+        "summary": "壊れた証憑のファイルの入れ直し",
+        "description": "証憑の行は増やさない。登録したときと同じ内容のファイルだけを受け付ける。",
+        "operationId": "repairDocument",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_repairDocument"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrokenDocuments"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/backups/broken-documents/{document_id}/lost": {
+      "post": {
+        "tags": [
+          "システム"
+        ],
+        "summary": "証憑の元のファイルも無いことを確かめた記録",
+        "description": "知らせと検査から外す。証憑の行と、結び付けは変えない。",
+        "operationId": "recordLostDocument",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrokenDocuments"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -11574,6 +11734,10 @@
           "byte_size": {
             "type": "integer",
             "title": "Byte Size"
+          },
+          "excluded_count": {
+            "type": "integer",
+            "title": "Excluded Count"
           }
         },
         "additionalProperties": false,
@@ -11582,7 +11746,8 @@
           "name",
           "created_at",
           "has_objects",
-          "byte_size"
+          "byte_size",
+          "excluded_count"
         ],
         "title": "Backup"
       },
@@ -11640,6 +11805,10 @@
             "type": "integer",
             "title": "Byte Size"
           },
+          "excluded_count": {
+            "type": "integer",
+            "title": "Excluded Count"
+          },
           "problems": {
             "items": {
               "$ref": "#/components/schemas/IntegrityProblem"
@@ -11655,6 +11824,7 @@
           "created_at",
           "has_objects",
           "byte_size",
+          "excluded_count",
           "problems"
         ],
         "title": "BackupResult"
@@ -11911,6 +12081,120 @@
           "file"
         ],
         "title": "Body_createImport"
+      },
+      "Body_repairDocument": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_repairDocument"
+      },
+      "BrokenDocument": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "file_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Name"
+          },
+          "transaction_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Date"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "counterparty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counterparty"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "MISSING",
+              "DAMAGED"
+            ],
+            "title": "Reason"
+          },
+          "is_repaired": {
+            "type": "boolean",
+            "title": "Is Repaired"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "document_id",
+          "label",
+          "file_name",
+          "transaction_date",
+          "amount",
+          "counterparty",
+          "reason",
+          "is_repaired"
+        ],
+        "title": "BrokenDocument",
+        "description": "最後のバックアップに入れられず、元のファイルも無いとは確かめていない証憑。"
+      },
+      "BrokenDocuments": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BrokenDocument"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "BrokenDocuments"
       },
       "BulkEntry": {
         "properties": {
@@ -13305,6 +13589,17 @@
             ],
             "title": "Void Reason"
           },
+          "file_lost_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Lost At"
+          },
           "can_preview": {
             "type": "boolean",
             "title": "Can Preview"
@@ -13337,6 +13632,7 @@
           "created_at",
           "voided_at",
           "void_reason",
+          "file_lost_at",
           "can_preview",
           "has_same_file",
           "links"
@@ -16434,6 +16730,10 @@
               }
             ],
             "title": "Reason"
+          },
+          "excluded_count": {
+            "type": "integer",
+            "title": "Excluded Count"
           }
         },
         "additionalProperties": false,
@@ -16441,7 +16741,8 @@
         "required": [
           "month",
           "state",
-          "reason"
+          "reason",
+          "excluded_count"
         ],
         "title": "MonthlyStatus",
         "description": "今月の、自動のバックアップ。WAITING は、次の確認を待っているか、年分がまだ無い。"

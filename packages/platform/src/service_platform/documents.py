@@ -7,6 +7,7 @@ from urllib.parse import quote
 from fastapi.responses import StreamingResponse
 from sqlalchemy import Connection, Table
 
+from service_platform import losses
 from service_platform.clock import now_utc
 from service_platform.files import INLINE_TYPES, Received
 from service_platform.ids import new_id
@@ -42,6 +43,8 @@ def insert(
             **values,
         )
     )
+    # 同じファイルを保管し直したので、無いと確かめたものも、また開ける
+    losses.close(connection, table.metadata, received.object_key)
     return document_id
 
 

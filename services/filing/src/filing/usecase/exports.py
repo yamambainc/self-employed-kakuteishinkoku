@@ -38,6 +38,7 @@ def listing(ctx: Context) -> Listing:
             file_name=d.file_name,
             is_paper_copy=d.is_paper_copy,
             void_reason=d.void_reason,
+            lost_at=d.lost_at,
             links=tuple(_target(t) for t in targets.get(d.id, ())),
         )
         for d in store.documents(ctx.connection)

@@ -67,10 +67,20 @@ def test_books_without_a_year_are_not_taken(empty: Api) -> None:
 def test_next_month_takes_another(api: Api, monkeypatch: pytest.MonkeyPatch) -> None:
     now = "20270131-235959"
     monkeypatch.setattr(backup, "new_name", lambda suffix="": f"{now}-{suffix}".rstrip("-"))
-    assert api.post(MONTHLY) == {"month": "2027-01", "state": "DONE", "reason": None}
+    assert api.post(MONTHLY) == {
+        "month": "2027-01",
+        "state": "DONE",
+        "reason": None,
+        "excluded_count": 0,
+    }
     now = "20270401-000000"
     # 止まっていた 2 月と 3 月の分は取らない
-    assert api.get(MONTHLY) == {"month": "2027-04", "state": "WAITING", "reason": None}
+    assert api.get(MONTHLY) == {
+        "month": "2027-04",
+        "state": "WAITING",
+        "reason": None,
+        "excluded_count": 0,
+    }
     api.post(MONTHLY)
     assert _names(api) == ["20270401-000000-monthly", "20270131-235959-monthly"]
 

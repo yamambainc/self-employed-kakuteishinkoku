@@ -142,7 +142,9 @@ def test_certificate_is_attached_and_kept_after_deleting(api: Any) -> None:
     made = api.post(INPUTS, PENSION)["items"][0]
     document = attach(api, {"filing_input_id": made["id"]})
     listed = api.get(INPUTS)["items"][0]["documents"]
-    assert listed == [{"id": document["id"], "file_name": "nenkin.pdf", "can_preview": True}]
+    assert listed == [
+        {"id": document["id"], "file_name": "nenkin.pdf", "can_preview": True, "file_lost_at": None}
+    ]
     content = api.client.get(f"{api.prefix}/documents/{document['id']}/content")
     assert content.content == b"%PDF-1.7 x"
     void = f"/documents/{document['id']}/void"

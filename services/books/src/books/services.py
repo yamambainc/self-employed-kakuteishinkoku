@@ -1,18 +1,21 @@
 """起動の処理と、API が使う道具の組。"""
 
 import logging
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from service_platform import export, migration
-from service_platform.backup import BackupDirectory
+from export_contract import File
+from service_platform import export, losses, migration
+from service_platform.backup import Backup, BackupDirectory
 from service_platform.database import Database
 from service_platform.monthly import MonthlyBackup
 from service_platform.objectstore import ObjectStore, ObjectStoreUnavailable
+from sqlalchemy import MetaData
 
 from books.settings import Settings
-from books.store import integrity, tax, years
-from books.usecase import accounts
+from books.store import integrity, schema, tax, years
+from books.usecase import accounts, exports
 from books.usecase.context import Context
 
 logger = logging.getLogger(__name__)
@@ -28,9 +31,11 @@ class Services:
     backups: BackupDirectory
     # 起動時の検査で見つかった誤りと件数
     problems: dict[str, int] = field(default_factory=dict)
+    metadata: MetaData = schema.metadata
     monthly: MonthlyBackup = field(init=False)
 
     def __post_init__(self) -> None:
+        self.backups.after = self._after_backup
         self.monthly = MonthlyBackup(self.backups, self._has_years, self._back_up)
 
     @staticmethod
@@ -70,13 +75,29 @@ class Services:
                     problems["missing_document_file"] = missing
         return problems
 
+    def documents(self) -> list[File]:
+        """無効にしたものも含む、すべての証憑。"""
+        with self.database.read() as connection:
+            return exports.listing(Context(connection, "system")).documents
+
     def _has_years(self) -> bool:
         with self.database.read() as connection:
             return years.exists(connection)
 
     def _back_up(self, name: str) -> None:
+        # 手動や締めのときより時間がかかるが、利用者を待たせないので、保管場所も全部確かめる
+        self.backups.create(self.database.path, self.store, name, is_thorough=True)
+
+    def _after_backup(self, made: Backup) -> None:
+        if made.repaired:
+            losses.finish_repair(self.database, self.metadata, made.repaired)
         self.problems = self.inspect()
-        self.backups.create(self.database.path, self.store, name)
+
+    def finish_repair(self, object_keys: Collection[str]) -> None:
+        """保管場所のファイルを直した後の処理。検査の誤りも、次の検査を待たずに消す。"""
+        if object_keys:
+            losses.finish_repair(self.database, self.metadata, object_keys)
+            self.problems = self.inspect()
 
     def stop(self) -> None:
         self.monthly.stop()

@@ -80,8 +80,6 @@ def test_unchanged_files_are_hard_links(api: Api) -> None:
 
 def test_failed_backup_leaves_nothing(api: Api, store: MemoryStore) -> None:
     api.document(PDF, kind="OTHER")
-    store.objects.clear()
-    assert api.post("/backups", {}, 409)["code"] == "backup_failed"
     store.is_down = True
     assert api.post("/backups", {}, 503)["code"] == "object_store_unavailable"
     assert list(api.settings.backup_dir.iterdir()) == []
@@ -120,7 +118,7 @@ def test_unknown_format_is_rejected(api: Api) -> None:
     path = api.settings.backup_dir / name / "books" / "manifest.json"
     manifest = json.loads(path.read_text())
     assert manifest["format"] == 1
-    path.write_text(json.dumps({"format": 2, "service": "books"}))
+    path.write_text(json.dumps({"format": 3, "service": "books"}))
     # 項目が違っても、一覧は読める
     assert api.get("/backups")["items"] == []
     with pytest.raises(BackupError, match="新しい版"):

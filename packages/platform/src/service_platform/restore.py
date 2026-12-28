@@ -47,7 +47,8 @@ def run(arguments: list[str], create: Callable[[], Restorable], migrations: Path
     revisions = known_revisions(migrations)
     try:
         if command == "check":
-            services.backups.verify(name, revisions)
+            manifest = services.backups.verify(name, revisions)
+            _warn(services.backups.excluded_lines(name, manifest))
             return 0
         saved = services.backups.restore(
             name, services.database.path, services.store, known_revisions=revisions
@@ -78,13 +79,14 @@ def _read_zip(command: str, path: Path, backups: BackupDirectory, migrations: Pa
     except BackupError as error:
         print(f"今のデータは変えていません: {error}", file=sys.stderr)
         return 1
-    if part.excluded:
-        print(f"次の {len(part.excluded)} 件は ZIP に入っていないので、戻りません", file=sys.stderr)
-        for line in zip_import.describe(part.excluded):
-            print(f"  {line}", file=sys.stderr)
-        if any(x.file.role == "DOCUMENT" for x in part.excluded):
-            print(
-                "戻した後は、これらの証憑と同じファイルを登録し直すまで、バックアップが失敗します",
-                file=sys.stderr,
-            )
+    # 証憑は、展開したバックアップの check で示す
+    shown = [x for x in part.excluded if command == "zip-check" or x.file.role != "DOCUMENT"]
+    _warn([*zip_import.describe(shown)])
     return 0
+
+
+def _warn(lines: list[str]) -> None:
+    if lines:
+        print(f"次の {len(lines)} 件は入っていないので、戻りません", file=sys.stderr)
+    for line in lines:
+        print(f"  {line}", file=sys.stderr)

@@ -120,4 +120,5 @@
 | `GET /fiscal-years/{year}/ledgers/{帳簿}?format=` | [帳簿](../output/ledgers.md)。`format` は `pdf` か `csv` |
 | `POST /backups`、`GET /backups` | バックアップ |
 | `GET /backups/monthly`、`POST` 同じ | [毎月の自動のバックアップ](../../system/backup.md#毎月の自動のバックアップ)の状態、やり直し |
+| `GET /backups/broken-documents`、`POST` 同じ、`POST` 同じ`/{id}/lost` | [壊れた証憑](../../system/backup.md#壊れた証憑)の一覧、ファイルの入れ直し、元のファイルが無いことの記録 |
 | `GET /health` | 起動の確認 |
