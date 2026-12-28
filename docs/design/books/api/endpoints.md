@@ -119,4 +119,5 @@
 | `GET /tax-status?year=` | 登録、届出、過去の売上の答えから求めた納税義務と、それに合う設定 |
 | `GET /fiscal-years/{year}/ledgers/{帳簿}?format=` | [帳簿](../output/ledgers.md)。`format` は `pdf` か `csv` |
 | `POST /backups`、`GET /backups` | バックアップ |
+| `GET /backups/monthly`、`POST` 同じ | [毎月の自動のバックアップ](../../system/backup.md#毎月の自動のバックアップ)の状態、やり直し |
 | `GET /health` | 起動の確認 |

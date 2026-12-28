@@ -66,7 +66,8 @@ def standard_detail(totaled: Totaled, rounding: RuleSet, trace: Trace) -> Standa
             inventory_tax=_reduced_tax(group.inventory, rate, rounding),
         )
         purchases[rate] = column
-        if column.total != tax or tax < 0:
+        # 足す額が 0 でも、経過措置の行を最後にすると、それが控除の額に見える
+        if group.transitional or column.inventory_tax or tax < 0:
             trace.step(
                 f"控除対象仕入税額（{name}） = 合計（負の額は、控除過大調整税額として売上税額に足す）",
                 {

@@ -9,7 +9,15 @@ from books.types.journal import InvoiceStatus, JournalEntry, Side
 from books.types.withholding import WithholdingGuess
 
 Reason = Literal[
-    "REFUND", "TRANSFER", "SETTLEMENT", "PAYMENT", "RULE", "DOCUMENT", "HISTORY", "WORDING"
+    "REFUND",
+    "TRANSFER",
+    "SETTLEMENT",
+    "PAYMENT",
+    "RULE",
+    "DOCUMENT",
+    "PARTNER",
+    "HISTORY",
+    "WORDING",
 ]
 
 

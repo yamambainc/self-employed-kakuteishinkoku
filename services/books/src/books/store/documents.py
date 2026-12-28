@@ -32,14 +32,12 @@ def has_link() -> ColumnElement[bool]:
 
 @dataclass(frozen=True)
 class DocumentMatch:
-    """取引と合いそうな証憑と、取引先の既定の科目。"""
+    """取引と合いそうな証憑。"""
 
     id: str
     file_name: str
     partner_id: str | None
     partner_name: str | None
-    account_code: str | None
-    account_name: str | None
 
 
 def unlinked_near(
@@ -47,13 +45,12 @@ def unlinked_near(
 ) -> list[DocumentMatch]:
     """金額が同じで、日付が day の前後 within_days 日の、仕訳に結び付いていない証憑。
 
-    無効にした証憑を除く。使わない科目は、既定の科目として返さない。
+    無効にした証憑を除く。
     """
-    d, p, a = schema.document, schema.partner, schema.account
+    d, p = schema.document, schema.partner
     rows = connection.execute(
-        select(d, p.c.name.label("partner_name"), a.c.code, a.c.name.label("account_name"))
+        select(d, p.c.name.label("partner_name"))
         .outerjoin(p, p.c.id == d.c.counterparty)
-        .outerjoin(a, (a.c.code == p.c.default_account_code) & (a.c.is_active == 1))
         .where(
             d.c.kind.in_(list(kinds)),
             d.c.voided_at.is_(None),
@@ -64,10 +61,7 @@ def unlinked_near(
         )
         .order_by(d.c.transaction_date, d.c.id)
     )
-    return [
-        DocumentMatch(r.id, r.file_name, r.counterparty, r.partner_name, r.code, r.account_name)
-        for r in rows
-    ]
+    return [DocumentMatch(r.id, r.file_name, r.counterparty, r.partner_name) for r in rows]
 
 
 # 参照

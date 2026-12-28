@@ -1699,6 +1699,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books/v1/backups/monthly": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 今月の自動のバックアップの状態 */
+        get: operations["getMonthlyBackup"];
+        put?: never;
+        /**
+         * 今月の自動のバックアップのやり直し
+         * @description 今月の分が無ければ取る。取れなかったことは、state と reason で返す。
+         */
+        post: operations["retryMonthlyBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3677,6 +3698,21 @@ export interface components {
             is_current: boolean;
         };
         /**
+         * MonthlyStatus
+         * @description 今月の、自動のバックアップ。WAITING は、次の確認を待っているか、年分がまだ無い。
+         */
+        MonthlyStatus: {
+            /** Month */
+            month: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "DONE" | "RUNNING" | "WAITING" | "FAILED";
+            /** Reason */
+            reason: string | null;
+        };
+        /**
          * Obstacle
          * @description 1 件ずつ確かめて仕訳する理由。
          */
@@ -4569,7 +4605,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "REFUND" | "TRANSFER" | "SETTLEMENT" | "PAYMENT" | "RULE" | "DOCUMENT" | "HISTORY" | "WORDING";
+            reason: "REFUND" | "TRANSFER" | "SETTLEMENT" | "PAYMENT" | "RULE" | "DOCUMENT" | "PARTNER" | "HISTORY" | "WORDING";
             /** Title */
             title: string;
             /** Reason Detail */
@@ -10473,6 +10509,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BackupResult"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    getMonthlyBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthlyStatus"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    retryMonthlyBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthlyStatus"];
                 };
             };
             /** @description 要る接続先が止まっている */

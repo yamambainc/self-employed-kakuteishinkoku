@@ -70,8 +70,18 @@ test('源泉徴収された入金から、請求の登録と消込に進む', as
   await page.getByRole('link', { name: '請求を登録する' }).click()
   await expect(page.getByLabel('請求の額')).toHaveValue('330,000')
   await expect(page.getByLabel('源泉徴収の見込み')).toHaveValue('30,630')
-  await page.getByLabel('新しい取引先の名前').fill('架空商事')
-  await page.getByRole('button', { name: 'この名前で追加' }).click()
+  await page.getByRole('button', { name: '取引先を追加' }).click()
+  const partner = page.getByRole('dialog', { name: '取引先を追加' })
+  // 次の入金から、この取引先と分かるように、明細での名前を残す
+  const name = (await partner.getByLabel('明細での名前').inputValue()).trim()
+  expect(name).not.toBe('')
+  await expect(partner.getByLabel('名前', { exact: true })).toHaveValue(name)
+  await expect(partner.getByLabel('既定の科目')).toHaveValue('')
+  await partner.getByLabel('名前', { exact: true }).fill('架空商事')
+  await partner.getByRole('button', { name: '保存する' }).click()
+  await expect(partner).toBeHidden()
+  // 請求のフォームは送信されず、入力も残る
+  await expect(page.getByLabel('請求の額')).toHaveValue('330,000')
   await expect(page.getByLabel('取引先', { exact: true }).locator('option:checked')).toHaveText(
     '架空商事',
   )

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 /** 架空の明細。中身は scripts/make-synthetic.py にある。 */
 const statement = (name: string) => join(import.meta.dirname, '../../testdata/synthetic', name)
@@ -31,6 +31,33 @@ const row = (page: Page, text: string | RegExp) => page.getByRole('row').filter(
 async function pick(page: Page, text: string) {
   await row(page, text).click()
   await expect(row(page, text)).toHaveAttribute('aria-current', 'true')
+}
+/** 入力の途中で取引先を登録する。重なったダイアログは、上の 1 枚だけが閉じる。 */
+async function addPartner(within: Page | Locator, name: string) {
+  const opener = within.getByRole('button', { name: '取引先を追加' }).first()
+  const dialog = page.getByRole('dialog', { name: '取引先を追加' })
+  const others = page.getByRole('dialog')
+  const below = await others.count()
+  const close = [
+    () => page.keyboard.press('Escape'),
+    () => dialog.getByRole('button', { name: 'やめる' }).click(),
+  ]
+  for (const act of close) {
+    await opener.click()
+    await expect(dialog.getByLabel('既定の科目')).toHaveValue('')
+    await dialog.getByLabel('名前', { exact: true }).fill('やめる名前')
+    await act()
+    await expect(dialog).toBeHidden()
+    await expect(others).toHaveCount(below)
+    await expect(opener).toBeFocused()
+  }
+  await opener.click()
+  await expect(dialog.getByLabel('名前', { exact: true })).toHaveValue('')
+  await dialog.getByLabel('名前', { exact: true }).fill(name)
+  await dialog.getByRole('button', { name: '保存する' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(others).toHaveCount(below)
+  await expect(opener).toBeFocused()
 }
 const unposted = (page: Page) => page.locator('.state').getByText(/未仕訳/)
 
@@ -127,14 +154,14 @@ test('証憑を登録し、候補から仕訳する', async () => {
   await page
     .getByTestId('document-files')
     .setInputFiles({ name: 'receipt.pdf', mimeType: 'application/pdf', buffer: PDF })
-  const dialog = page.getByRole('dialog')
+  const dialog = page.getByRole('dialog', { name: '証憑を登録' })
   await dialog.getByRole('button', { name: '登録する' }).click()
   await expect(dialog.getByText('取引日を入力してください')).toBeVisible()
   await dialog.getByLabel('取引日').fill('2026-04-09')
   await dialog.getByLabel('金額').fill('5500')
-  await dialog.getByRole('button', { name: '取引先を追加' }).click()
-  await dialog.getByLabel('新しい取引先の名前').fill('架空通信')
-  await dialog.getByRole('button', { name: 'この名前で追加' }).click()
+  await addPartner(dialog, '架空通信')
+  await expect(dialog.getByLabel('取引日')).toHaveValue('2026-04-09')
+  await expect(dialog.getByLabel('金額')).toHaveValue('5500')
   await expect(dialog.getByLabel('取引先').locator('option:checked')).toHaveText('架空通信')
   await dialog.getByRole('button', { name: '登録する' }).click()
   await expect(dialog).toBeHidden()
@@ -574,6 +601,231 @@ test('同じ店の未仕訳を、まとめて私的な支出にする', async ()
   await expect(row(page, '私用の本')).toContainText('事業主貸')
 })
 
+test('取引の仕訳の途中で、取引先を登録する', async () => {
+  await menu(page, '取引の仕訳')
+  await pick(page, '60,000')
+  const before = (await unposted(page).textContent()) ?? ''
+  const history = page.getByRole('radio', { name: /過去の仕訳/ })
+  await history.check()
+  await expect(page.getByLabel('借方の科目')).toHaveValue('rent')
+  await page.getByLabel('摘要').fill('事務所')
+  await expect(page.getByRole('button', { name: '確定する' })).toBeEnabled()
+  const opener = page.getByRole('button', { name: '取引先を追加' })
+  const dialog = page.getByRole('dialog', { name: '取引先を追加' })
+  const kept = async () => {
+    await expect(dialog).toBeHidden()
+    await expect(opener).toBeFocused()
+    await expect(page.getByLabel('借方の科目')).toHaveValue('rent')
+    await expect(page.getByLabel('摘要')).toHaveValue('事務所')
+  }
+
+  await opener.press('Enter')
+  await expect(dialog.getByLabel('名前', { exact: true })).toHaveValue('カクウフドウサン(ユ')
+  await expect(dialog.getByLabel('明細での名前')).toHaveValue('カクウフドウサン(ユ')
+  await expect(dialog.getByLabel('既定の科目')).toHaveValue('rent')
+  // 入力欄の外の Enter でも、後ろの仕訳は確定しない
+  const posted: string[] = []
+  page.on('request', (q) => {
+    if (q.method() === 'POST') posted.push(q.url())
+  })
+  await dialog.getByRole('heading').click()
+  await page.keyboard.press('Enter')
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  })
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(300)
+  expect(posted).toEqual([])
+  await expect(dialog).toBeVisible()
+  await expect(unposted(page)).toHaveText(before)
+  await page.keyboard.press('Escape')
+  await kept()
+  await expect(page.getByLabel('借方の取引先')).toHaveValue('')
+
+  await opener.press('Enter')
+  await dialog.getByLabel('名前', { exact: true }).fill('架空不動産')
+  await dialog.getByLabel('名前', { exact: true }).press('Enter')
+  await kept()
+  const partner = page.getByLabel('借方の取引先')
+  await expect(partner.locator('option:checked')).toHaveText('架空不動産')
+  await expect(unposted(page)).toHaveText(before)
+  // 候補も新しくなり、選んであった候補はそのまま残る
+  await expect(history).toBeChecked()
+  await expect(page.getByRole('radio', { name: /「架空不動産」の既定の科目/ })).toBeVisible()
+
+  // 手で選んだときも、空の科目にだけ入る
+  await partner.selectOption('')
+  await page.getByLabel('借方の科目').selectOption('supplies')
+  await partner.selectOption({ label: '架空不動産' })
+  await expect(page.getByLabel('借方の科目')).toHaveValue('supplies')
+  await partner.selectOption('')
+  await page.getByLabel('借方の科目').selectOption('')
+  await partner.selectOption({ label: '架空不動産' })
+  await expect(page.getByLabel('借方の科目')).toHaveValue('rent')
+})
+
+test('まとめて仕訳の途中で、取引先を登録する', async () => {
+  await menu(page, '取引の仕訳')
+  await page.getByRole('tab', { name: 'まとめて仕訳' }).click()
+  await page.getByRole('button', { name: 'カ)カクウシヨウジ' }).click()
+  const account = page.getByLabel('科目', { exact: true })
+  await account.selectOption('sales')
+  await page.getByRole('button', { name: '作られる仕訳を確かめる' }).click()
+  const checked = page.getByRole('table', { name: '作られる仕訳の合計' })
+  await expect(checked).toBeVisible()
+
+  // ダイアログの中の入力では、確かめた結果を消さない
+  await page.getByRole('button', { name: '取引先を追加' }).click()
+  const dialog = page.getByRole('dialog', { name: '取引先を追加' })
+  const name = dialog.getByLabel('名前', { exact: true })
+  await expect(name).toHaveValue('カ)カクウシヨウジ')
+  await expect(dialog.getByLabel('既定の科目')).toHaveValue('sales')
+  await name.fill('架空商事')
+  await dialog.getByRole('button', { name: 'やめる' }).click()
+  await expect(checked).toBeVisible()
+
+  // 登録した取引先を選ぶと、確かめ直す。空の科目には、既定の科目が入る
+  await page.getByRole('button', { name: '取引先を追加' }).click()
+  await name.fill('架空商事')
+  await dialog.getByRole('button', { name: '保存する' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(checked).toBeHidden()
+  const partner = page.getByLabel('取引先', { exact: true })
+  await expect(partner.locator('option:checked')).toHaveText('架空商事')
+  await partner.selectOption('')
+  await account.selectOption('')
+  await partner.selectOption({ label: '架空商事' })
+  await expect(account).toHaveValue('sales')
+})
+
+test('仕訳帳の登録の途中で取引先を登録し、マスタで変更する', async () => {
+  await menu(page, '仕訳帳')
+  await page.getByRole('button', { name: '仕訳を登録' }).click()
+  await page.getByLabel('取引日').fill('2026-06-21')
+  await page.getByLabel('借方の金額').fill('700')
+  await page.getByRole('button', { name: '取引先を追加' }).first().click()
+  const dialog = page.getByRole('dialog', { name: '取引先を追加' })
+  const name = dialog.getByLabel('名前', { exact: true })
+  await expect(name).toHaveValue('')
+  await expect(dialog.getByLabel('明細での名前')).toHaveValue('')
+  await name.fill('架空書店')
+  await dialog.getByLabel('明細での名前').fill('カクウフドウサン(ユ')
+  await dialog.getByLabel('既定の科目').selectOption('books')
+  await dialog.getByRole('button', { name: '保存する' }).click()
+  // 誤りはダイアログの中に出し、入力を残す
+  await expect(dialog.getByRole('alert')).toContainText('登録')
+  await expect(name).toHaveValue('架空書店')
+  await dialog.getByLabel('明細での名前').fill('')
+  await dialog.getByRole('button', { name: '保存する' }).click()
+  await expect(dialog).toBeHidden()
+
+  // 後ろのフォームは送信されず、入力も残る
+  await expect(page.getByRole('heading', { name: '仕訳を登録' })).toBeVisible()
+  await expect(page.getByLabel('取引日')).toHaveValue('2026-06-21')
+  await expect(page.getByLabel('借方の金額')).toHaveValue('700')
+  await expect(page.getByLabel('借方の科目')).toHaveValue('books')
+  await expect(page.getByLabel('借方の取引先').locator('option:checked')).toHaveText('架空書店')
+  // 貸方には、経費の科目を入れない
+  await page.getByLabel('貸方の取引先').selectOption({ label: '架空書店' })
+  await expect(page.getByLabel('貸方の科目')).toHaveValue('')
+  await page.getByRole('button', { name: 'やめる' }).click()
+
+  await menu(page, 'マスタ')
+  await page.getByRole('tab', { name: '取引先' }).click()
+  await expect(row(page, '架空書店')).toContainText('新聞図書費')
+  await row(page, '架空書店').getByRole('button', { name: '変更' }).click()
+  const change = page.getByRole('dialog', { name: '取引先を変更' })
+  await expect(change.getByLabel('名前', { exact: true })).toHaveValue('架空書店')
+  await change.getByLabel('既定の科目').selectOption('supplies')
+  await change.getByRole('button', { name: '保存する' }).click()
+  await expect(change).toBeHidden()
+  await expect(row(page, '架空書店')).toContainText('消耗品費')
+  await page.getByRole('button', { name: '取引先を追加' }).click()
+  await name.fill('架空運送')
+  await dialog.getByRole('button', { name: '保存する' }).click()
+  await expect(row(page, '架空運送')).toBeVisible()
+})
+
+test('取引先の保存の途中では閉じず、失敗したら閉じられる', async () => {
+  await menu(page, '仕訳帳')
+  await page.getByRole('button', { name: '仕訳を登録' }).click()
+  await page.getByRole('button', { name: '取引先を追加' }).first().click()
+  const dialog = page.getByRole('dialog', { name: '取引先を追加' })
+  const cancel = dialog.getByRole('button', { name: 'やめる' })
+  let answer = () => {}
+  await page.route('**/api/books/v1/partners', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    await new Promise<void>((resolve) => (answer = resolve))
+    await route.fallback()
+  })
+  const press = async () => {
+    await expect(cancel).toBeDisabled()
+    // ブラウザは、2 回目の Esc を止めさせない
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Escape')
+    await expect(dialog).toBeVisible()
+    answer()
+  }
+  await dialog.getByLabel('名前', { exact: true }).fill('架空通信')
+  await dialog.getByRole('button', { name: '保存する' }).click()
+  await press()
+  // 同じ名前があるので失敗する
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  await expect(cancel).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+
+  await page.getByRole('button', { name: '取引先を追加' }).first().click()
+  await dialog.getByLabel('名前', { exact: true }).fill('架空郵便')
+  await dialog.getByRole('button', { name: '保存する' }).click()
+  await press()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByLabel('借方の取引先').locator('option:checked')).toHaveText('架空郵便')
+  await page.unroute('**/api/books/v1/partners')
+  await page.getByRole('button', { name: 'やめる' }).click()
+})
+
+test('請求、内訳、仕訳に付ける証憑の途中でも、同じダイアログで取引先を登録する', async () => {
+  await menu(page, '売掛金')
+  await page.getByRole('button', { name: '請求を登録' }).click()
+  await page.getByLabel('請求書の番号').fill('B-001')
+  await addPartner(page, '架空広告')
+  await expect(page.getByLabel('取引先').locator('option:checked')).toHaveText('架空広告')
+  await expect(page.getByLabel('請求書の番号')).toHaveValue('B-001')
+  await page.getByRole('button', { name: 'やめる' }).click()
+
+  await menu(page, '年分の決算')
+  await page.getByRole('tab', { name: '3 内訳' }).click()
+  const rent = page.getByRole('region', { name: '地代家賃' })
+  await rent
+    .getByRole('button', { name: /追加|入力する/ })
+    .last()
+    .click()
+  const detail = page.getByRole('dialog', { name: '地代家賃の内訳' })
+  await detail.getByLabel('借りている物件').fill('倉庫')
+  await addPartner(detail, '架空倉庫')
+  await expect(detail.getByLabel('支払先').locator('option:checked')).toHaveText('架空倉庫')
+  await expect(detail.getByLabel('借りている物件')).toHaveValue('倉庫')
+  await page.keyboard.press('Escape')
+  await expect(detail).toBeHidden()
+
+  await menu(page, '仕訳帳')
+  await page.getByRole('button', { name: '仕訳を登録' }).click()
+  await page.getByLabel('摘要', { exact: true }).fill('チラシ')
+  await page.getByRole('button', { name: '証憑を追加' }).click()
+  await page
+    .getByTestId('picker-file')
+    .setInputFiles({ name: 'flyer.pdf', mimeType: 'application/pdf', buffer: PDF })
+  const picker = page.getByRole('dialog', { name: '証憑を追加' })
+  await picker.getByLabel('金額').fill('700')
+  await addPartner(picker, '架空印刷')
+  await expect(picker.getByLabel('取引先').locator('option:checked')).toHaveText('架空印刷')
+  await expect(picker.getByLabel('金額')).toHaveValue('700')
+  await page.keyboard.press('Escape')
+  await expect(picker).toBeHidden()
+  await expect(page.getByLabel('摘要', { exact: true })).toHaveValue('チラシ')
+  await page.getByRole('button', { name: 'やめる' }).click()
+})
+
 test('決算に使う税マスタの値と出典を見る', async () => {
   await menu(page, 'マスタ')
   await page.getByRole('tab', { name: '税マスタ' }).click()
@@ -591,6 +843,29 @@ test('バックアップを保存する', async () => {
   await expect(dialog.getByText('決算の分を保存しました')).toBeVisible()
   await expect(dialog.getByText('申告の分を保存しました')).toBeVisible()
   await expect(dialog.getByRole('cell', { name: '決算と申告' })).toBeVisible()
+  await dialog.getByRole('button', { name: '閉じる' }).click()
+})
+
+test('毎月の自動のバックアップに失敗すると、どちらの画面にも知らせ、取り直せる', async () => {
+  const MONTHLY = '**/api/books/v1/backups/monthly'
+  const FAILED = /決算の、12月の自動のバックアップに失敗しました。/
+  const failed = { month: '2026-12', state: 'FAILED', reason: '証憑の保管場所に接続できません' }
+  await page.route(MONTHLY, (route) =>
+    route.request().method() === 'GET' ? route.fulfill({ json: failed }) : route.fallback(),
+  )
+  await page.reload()
+  await expect(page.getByRole('alert')).toContainText(FAILED)
+  await expect(page.getByRole('alert')).toContainText('証憑の保管場所に接続できません')
+  await page.getByRole('link', { name: '申告', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText(FAILED)
+  await page.unroute(MONTHLY)
+  await page.getByRole('button', { name: 'もう一度取る' }).click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await page.getByRole('link', { name: '決算', exact: true }).click()
+  await page.getByRole('button', { name: 'バックアップ' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText(/決算の \d+月の分：保存済み/)).toBeVisible()
+  await expect(dialog.getByRole('cell', { name: /-monthly$/ })).toHaveCount(1)
   await dialog.getByRole('button', { name: '閉じる' }).click()
 })
 

@@ -13,7 +13,7 @@ import {
   useWithholdings,
 } from '../api/hooks'
 import { DocumentPicker } from '../components/DocumentPicker'
-import { PartnerCreator } from '../components/PartnerCreator'
+import { AddPartner } from '../components/PartnerDialog'
 import { ReasonDialog } from '../components/Reason'
 import { AccountSelect, PartnerSelect, TaxCategorySelect } from '../components/selects'
 import { ErrorNote, Loading, Tabs } from '../components/ui'
@@ -462,7 +462,6 @@ function InvoiceForm({
   const { year } = useYear()
   const source = invoice ?? copied
   const [partner, setPartner] = useState(source?.partner_id ?? receipt?.partner ?? '')
-  const [adding, setAdding] = useState(receipt?.partner === '')
   const [no, setNo] = useState(invoice?.invoice_no ?? '')
   const [day, setDay] = useState(
     copied ? nextMonth(copied.accrual_date) : (invoice?.accrual_date ?? ''),
@@ -551,23 +550,12 @@ function InvoiceForm({
               />
             </fieldset>
             {!isFixed && (
-              <button type="button" className="link sm" onClick={() => setAdding(!adding)}>
-                取引先を追加
-              </button>
+              <AddPartner
+                name={readable(receipt?.name ?? null) ?? ''}
+                onSaved={(saved) => setPartner(saved.id)}
+              />
             )}
           </span>
-          {adding && (
-            <>
-              <span />
-              <PartnerCreator
-                statementName={receipt?.name ?? null}
-                onDone={(created) => {
-                  setPartner(created.id)
-                  setAdding(false)
-                }}
-              />
-            </>
-          )}
           <label htmlFor="invoice-no">請求書の番号</label>
           <span>
             <input
