@@ -16,8 +16,8 @@ from books.api.deps import (
     ReadContext,
     ServicesDep,
 )
+from books.types.values import MAX_AMOUNT, VoidInput
 from books.usecase import documents
-from books.usecase.values import MAX_AMOUNT, VoidInput
 
 router = APIRouter(prefix="/documents", tags=["証憑"])
 

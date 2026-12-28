@@ -13,6 +13,15 @@ from books.api.deps import (
     Limit,
     ReadContext,
 )
+from books.types.journal import (
+    CorrectionInput,
+    CorrectionResult,
+    EntryInput,
+    EntryPage,
+    EntryQuery,
+    JournalEntry,
+    ReversalInput,
+)
 from books.usecase import closing, journal, transactions
 
 router = APIRouter(prefix="/journal-entries", tags=["仕訳"])
@@ -39,8 +48,8 @@ def search(
     ] = None,
     cursor: Cursor = None,
     limit: Limit = PAGE_LIMIT,
-) -> journal.EntryPage:
-    query = journal.EntryQuery(
+) -> EntryPage:
+    query = EntryQuery(
         date_from=date_from,
         date_to=date_to,
         min_amount=min_amount,
@@ -66,10 +75,10 @@ def search(
     operation_id="createJournalEntry",
     summary="仕訳の登録",
     status_code=201,
-    response_model=journal.JournalEntry,
+    response_model=JournalEntry,
 )
 def create(
-    body: journal.EntryInput,
+    body: EntryInput,
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
     dry_run: DryRun = False,
@@ -80,7 +89,7 @@ def create(
 
 
 @router.get("/{entry_id}", operation_id="getJournalEntry", summary="仕訳の取得")
-def get(entry_id: str, ctx: ReadContext) -> journal.JournalEntry:
+def get(entry_id: str, ctx: ReadContext) -> JournalEntry:
     return journal.get_entry(ctx, entry_id)
 
 
@@ -89,11 +98,11 @@ def get(entry_id: str, ctx: ReadContext) -> journal.JournalEntry:
     operation_id="correctJournalEntry",
     summary="仕訳の訂正",
     status_code=201,
-    response_model=journal.CorrectionResult,
+    response_model=CorrectionResult,
 )
 def correct(
     entry_id: str,
-    body: journal.CorrectionInput,
+    body: CorrectionInput,
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
     dry_run: DryRun = False,
@@ -111,11 +120,11 @@ def correct(
     operation_id="reverseJournalEntry",
     summary="仕訳の取り消し",
     status_code=201,
-    response_model=journal.JournalEntry,
+    response_model=JournalEntry,
 )
 def reverse(
     entry_id: str,
-    body: journal.ReversalInput,
+    body: ReversalInput,
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
     dry_run: DryRun = False,

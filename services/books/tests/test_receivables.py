@@ -5,9 +5,9 @@ import io
 from typing import Any
 
 import pytest
+from books.types.values import VoidInput
 from books.usecase import integrity, receivables, settlements
 from books.usecase.context import Context
-from books.usecase.values import VoidInput
 from conftest import Api
 from hypothesis import given
 from hypothesis import strategies as st

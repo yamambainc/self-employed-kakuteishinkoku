@@ -13,7 +13,7 @@ from books.store import schema
 from books.usecase.context import Context
 
 if TYPE_CHECKING:
-    from books.usecase.journal import EntryContent
+    from books.types.journal import EntryContent
 
 # 支払いで減らす負債の行。前受金は売上に、貸倒引当金は戻し入れに振り替えるので、除く
 PAYABLE_LINES = (

@@ -21,9 +21,10 @@ from books.domain import depreciation as calc
 from books.domain.depreciation.periods import ratio_on
 from books.store import schema
 from books.store.tax import DatabaseRules
+from books.types.journal import EntryContent, EntryRef, JournalEntry, LineInput, Side
+from books.types.values import MAX_AMOUNT, VoidInput
 from books.usecase import adjustments, balances, journal, masters
 from books.usecase.context import Context
-from books.usecase.values import MAX_AMOUNT, VoidInput
 from books.usecase.years import FiscalYear, first_book_day, get_year, list_years, year_closed
 
 KIND: Literal["DEPRECIATION"] = "DEPRECIATION"
@@ -171,7 +172,7 @@ class YearDepreciation(Output):
     expense_amount: int
     closing_book_amount: int
     steps: list[CalculationStep]
-    entry: journal.EntryRef | None
+    entry: EntryRef | None
 
 
 class Disposal(Output):
@@ -180,14 +181,14 @@ class Disposal(Output):
     proceeds_amount: int
     insurance_amount: int
     expense_amount: int
-    entries: list[journal.EntryRef]
+    entries: list[EntryRef]
 
 
 class FixedAsset(AssetFields):
     id: str
     account_name: str
     private_use_reduction_amount: int
-    acquisition_entry: journal.EntryRef | None
+    acquisition_entry: EntryRef | None
     # 計上済みの償却
     history: list[YearDepreciation]
     disposal: Disposal | None
@@ -247,7 +248,7 @@ class DepreciationReport(Output):
 class UnregisteredEntry(Output):
     """固定資産の科目を増やしたのに、台帳に無い取得。"""
 
-    entry: journal.JournalEntry
+    entry: JournalEntry
     account_code: str
     account_name: str
     amount: int
@@ -322,7 +323,7 @@ def _load(ctx: Context, *where: ColumnElement[bool]) -> list[FixedAsset]:
             entry_ids.add(r.journal_entry_id)
     e = schema.journal_entry
     refs = {
-        r.id: journal.EntryRef(id=r.id, entry_no=r.entry_no)
+        r.id: EntryRef(id=r.id, entry_no=r.entry_no)
         for r in c.execute(select(e.c.id, e.c.entry_no).where(e.c.id.in_(list(entry_ids))))
     }
 
@@ -479,7 +480,7 @@ def _steps(steps: Sequence[Step]) -> list[CalculationStep]:
     ]
 
 
-def _year_output(result: calc.YearResult, entry: journal.EntryRef | None) -> YearDepreciation:
+def _year_output(result: calc.YearResult, entry: EntryRef | None) -> YearDepreciation:
     return YearDepreciation(
         year=result.year,
         opening_book_amount=result.opening_book,
@@ -1042,18 +1043,18 @@ def _post_conversion(ctx: Context, data: AssetFields, reduction: int) -> str:
     amount = data.acquisition_amount - reduction
     return journal.post(
         ctx,
-        journal.EntryContent(
+        EntryContent(
             entry_date=data.service_started_on,
             description=f"家事用からの転用 {data.name}"[:200],
             lines=[
                 # 家事用の資産を移すだけで、仕入ではない
-                journal.LineInput(
+                LineInput(
                     side="DEBIT",
                     account_code=data.account_code,
                     amount=amount,
                     tax_category_code="purchase_out_of_scope",
                 ),
-                journal.LineInput(side="CREDIT", account_code=contribution, amount=amount),
+                LineInput(side="CREDIT", account_code=contribution, amount=amount),
             ],
         ),
         kind="NORMAL",
@@ -1224,7 +1225,7 @@ def dispose(ctx: Context, asset_id: str, data: DisposalInput) -> FixedAsset:
     for title, lines in _disposal_entries(ctx, asset, data, book, ratio):
         entry_id = journal.post(
             ctx,
-            journal.EntryContent(
+            EntryContent(
                 entry_date=data.disposed_on, description=f"{title} {asset.name}"[:200], lines=lines
             ),
             kind="NORMAL",
@@ -1289,10 +1290,10 @@ def _depreciate_now(ctx: Context, asset: FixedAsset, year: int) -> int:
     if planned:
         entry_id = journal.post(
             ctx,
-            journal.EntryContent(
+            EntryContent(
                 entry_date=planned.entry_date,
                 description=planned.description,
-                lines=[journal.LineInput(**x.model_dump()) for x in planned.lines],
+                lines=[LineInput(**x.model_dump()) for x in planned.lines],
             ),
             kind="ADJUSTMENT",
             adjustment_type=KIND,
@@ -1307,14 +1308,14 @@ def _depreciate_now(ctx: Context, asset: FixedAsset, year: int) -> int:
 
 def _disposal_entries(
     ctx: Context, asset: FixedAsset, data: DisposalInput, book: int, ratio: Ratio
-) -> list[tuple[str, list[journal.LineInput]]]:
+) -> list[tuple[str, list[LineInput]]]:
     """帳簿価額を除く仕訳、代金の仕訳、譲渡費用の仕訳。0 円のものは作らない。"""
     draw = masters.role_account(ctx, "OWNER_DRAW").code
     contribution = masters.role_account(ctx, "OWNER_CONTRIBUTION").code
 
-    def line(side: journal.Side, code: str, amount: int, tax: str | None = None) -> Any:
+    def line(side: Side, code: str, amount: int, tax: str | None = None) -> Any:
         return (
-            journal.LineInput(side=side, account_code=code, amount=amount, tax_category_code=tax)
+            LineInput(side=side, account_code=code, amount=amount, tax_category_code=tax)
             if amount
             else None
         )

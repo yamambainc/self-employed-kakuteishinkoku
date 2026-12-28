@@ -15,6 +15,14 @@ from sqlalchemy import ColumnElement, Row, and_, exists, func, or_, select
 
 from books.domain.statement import Direction, KindCode
 from books.store import schema
+from books.types.journal import (
+    CorrectionInput,
+    CorrectionResult,
+    EntryContent,
+    EntryRef,
+    JournalEntry,
+    ReversalInput,
+)
 from books.usecase import asset_candidates, journal, liabilities, sources
 from books.usecase.context import Context
 
@@ -48,7 +56,7 @@ class RelatedTransaction(Output):
     line_date: date
     amount: int
     counterparty: str | None
-    entry: journal.EntryRef | None
+    entry: EntryRef | None
 
 
 class Transaction(Output):
@@ -60,7 +68,7 @@ class Transaction(Output):
     counterparty: str | None
     description: str | None
     status: Literal["unposted", "posted"]
-    entry: journal.EntryRef | None
+    entry: EntryRef | None
     entry_accounts: list[str]
     ledger_lines: list[LedgerLine]
     detail_lines: list[sources.SourceLine]
@@ -274,12 +282,12 @@ def _related(ctx: Context, ids: Sequence[str]) -> dict[str, RelatedTransaction]:
     }
 
 
-def _entries(ctx: Context, ids: Sequence[str]) -> dict[str, tuple[journal.EntryRef, list[str]]]:
+def _entries(ctx: Context, ids: Sequence[str]) -> dict[str, tuple[EntryRef, list[str]]]:
     """取引ごとの有効な仕訳と、口座のほかの科目の名前。"""
     g, e = schema.transaction_posting, schema.journal_entry
     x, a, i = schema.journal_line, schema.account, schema.import_source
     ledger_accounts = select(i.c.ledger_account_code).where(i.c.nature == "LEDGER")
-    found: dict[str, tuple[journal.EntryRef, list[str]]] = {}
+    found: dict[str, tuple[EntryRef, list[str]]] = {}
     for r in ctx.connection.execute(
         select(
             g.c.transaction_id,
@@ -295,9 +303,7 @@ def _entries(ctx: Context, ids: Sequence[str]) -> dict[str, tuple[journal.EntryR
         .where(g.c.transaction_id.in_(ids), g.c.released_at.is_(None))
         .order_by(x.c.line_no)
     ):
-        _, names = found.setdefault(
-            r.transaction_id, (journal.EntryRef(id=r.id, entry_no=r.entry_no), [])
-        )
+        _, names = found.setdefault(r.transaction_id, (EntryRef(id=r.id, entry_no=r.entry_no), []))
         if not r.is_ledger and r.name not in names:
             names.append(r.name)
     return found
@@ -316,7 +322,7 @@ def get(ctx: Context, transaction_id: str) -> Transaction:
 class PostingInput(Input):
     """entry か existing_entry_id の、どちらか 1 つを送る。"""
 
-    entry: journal.EntryContent | None = None
+    entry: EntryContent | None = None
     existing_entry_id: str | None = None
     acknowledged_entry_ids: list[str] = Field(default=[], max_length=50)
     # 返金のとき、元の支払いの取引
@@ -333,7 +339,7 @@ class PostingInput(Input):
 
 class PostingResult(Output):
     transaction: Transaction
-    entry: journal.JournalEntry
+    entry: JournalEntry
 
 
 def post(ctx: Context, transaction_id: str, data: PostingInput) -> PostingResult:
@@ -417,7 +423,7 @@ def check_duplicates(ctx: Context, transaction: Transaction, acknowledged: Seque
 
 
 def _check_payables(
-    ctx: Context, transaction: Transaction, entry: journal.EntryContent, acknowledged: Sequence[str]
+    ctx: Context, transaction: Transaction, entry: EntryContent, acknowledged: Sequence[str]
 ) -> None:
     """計上済みの未払金と同じ額の支払いを、もう一度経費にしていないこと。"""
     if transaction.direction != "OUT" or any(x.settles_line_id for x in entry.lines):
@@ -551,14 +557,12 @@ def release(ctx: Context, transaction_id: str) -> Transaction:
 # 仕訳の訂正と取り消し
 
 
-def reverse_entry(ctx: Context, entry_id: str, data: journal.ReversalInput) -> journal.JournalEntry:
+def reverse_entry(ctx: Context, entry_id: str, data: ReversalInput) -> JournalEntry:
     journal.changeable(ctx, entry_id)
     return journal.get_entry(ctx, journal.reverse(ctx, entry_id, data.reason))
 
 
-def correct_entry(
-    ctx: Context, entry_id: str, data: journal.CorrectionInput
-) -> journal.CorrectionResult:
+def correct_entry(ctx: Context, entry_id: str, data: CorrectionInput) -> CorrectionResult:
     """反対仕訳と正しい仕訳を追加し、取引との対応と証憑を新しい仕訳に移す。"""
     before = journal.changeable(ctx, entry_id)
     g = schema.transaction_posting
@@ -586,7 +590,7 @@ def correct_entry(
     asset_candidates.keep(ctx, entry_id, new_entry_id)
     if posting:
         attach(ctx, posting.transaction_id, new_entry_id, created=bool(posting.is_entry_created))
-    return journal.CorrectionResult(
+    return CorrectionResult(
         reversal=journal.get_entry(ctx, reversal_id), entry=journal.get_entry(ctx, new_entry_id)
     )
 

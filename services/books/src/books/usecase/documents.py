@@ -15,9 +15,10 @@ from service_platform.tables import SEARCHABLE_KINDS
 from sqlalchemy import ColumnElement, Row, exists, func, select
 
 from books.store import schema
+from books.types.journal import EntryRef
+from books.types.values import MAX_AMOUNT, VoidInput
 from books.usecase import journal
 from books.usecase.context import Context
-from books.usecase.values import MAX_AMOUNT, VoidInput
 
 UserKind = Literal["RECEIPT", "INVOICE_ISSUED", "INVOICE_RECEIVED", "OTHER"]
 Kind = Literal[
@@ -48,7 +49,7 @@ class DocumentPatch(Input):
 
 class DocumentLink(Output):
     id: str
-    entry: journal.EntryRef
+    entry: EntryRef
     entry_date: date
     description: str
 
@@ -177,7 +178,7 @@ def load(ctx: Context, ids: list[str]) -> list[Document]:
         links[r.document_id].append(
             DocumentLink(
                 id=r.link_id,
-                entry=journal.EntryRef(id=r.id, entry_no=r.entry_no),
+                entry=EntryRef(id=r.id, entry_no=r.entry_no),
                 entry_date=r.entry_date,
                 description=r.description,
             )

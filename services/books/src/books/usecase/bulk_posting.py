@@ -14,6 +14,7 @@ from sqlalchemy import Row
 
 from books.domain.names import normalize_or_none
 from books.domain.statement import Direction
+from books.types.journal import EntryContent, EntryRef, InvoiceStatus, LineInput, Side
 from books.usecase import (
     apportionment,
     asset_candidates,
@@ -99,7 +100,7 @@ class BulkPostingInput(Input):
     partner_id: str | None = None
     # 省くと、科目の既定の税区分を使う
     tax_category_code: str | None = None
-    invoice_status: journal.InvoiceStatus | None = None
+    invoice_status: InvoiceStatus | None = None
     # 省くと、取引ごとの相手の名前を使う
     description: str | None = Field(default=None, max_length=200)
     # 事業で使う割合。省くと、登録してある割合を使う
@@ -128,16 +129,16 @@ class BulkPostingInput(Input):
 
 
 class BulkLine(Output):
-    side: journal.Side
+    side: Side
     account_name: str
     amount: int
     tax_category_name: str | None
-    invoice_status: journal.InvoiceStatus | None
+    invoice_status: InvoiceStatus | None
 
 
 class BulkEntry(Output):
     transaction_id: str
-    entry: journal.EntryRef
+    entry: EntryRef
     entry_date: date
     description: str
     lines: list[BulkLine]
@@ -272,7 +273,7 @@ def post(ctx: Context, data: BulkPostingInput) -> BulkPostingResult:
         items=[
             BulkEntry(
                 transaction_id=t.id,
-                entry=journal.EntryRef(id=e.id, entry_no=e.entry_no),
+                entry=EntryRef(id=e.id, entry_no=e.entry_no),
                 entry_date=e.entry_date,
                 description=e.description,
                 lines=[
@@ -388,10 +389,10 @@ def _post_one(ctx: Context, data: BulkPostingInput, transaction: transactions.Tr
         )
         entry_id = journal.post(
             ctx,
-            journal.EntryContent(
+            EntryContent(
                 entry_date=transaction.line_date,
                 description=data.description or _title(transaction)[:200],
-                lines=[journal.LineInput(**x.model_dump()) for x in lines],
+                lines=[LineInput(**x.model_dump()) for x in lines],
             ),
             kind="NORMAL",
         )

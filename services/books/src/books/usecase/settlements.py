@@ -16,9 +16,10 @@ from sqlalchemy import select
 
 from books.domain.names import normalize_or_none
 from books.store import schema
+from books.types.journal import EntryContent, InvoiceStatus, JournalEntry, LineInput
+from books.types.values import MAX_AMOUNT, VoidInput
 from books.usecase import journal, masters, receivables, transactions
 from books.usecase.context import Context
-from books.usecase.values import MAX_AMOUNT, VoidInput
 
 # 振込手数料とみなす差額の上限。一般的な振込手数料を含み、請求の誤りを見逃しにくい額とする
 MAX_FEE = 1000
@@ -75,7 +76,7 @@ class SettlementInput(Input):
     # 差し引かれた振込手数料を、支払手数料でなく、売上の値引きとして扱う
     fee_is_discount: bool = False
     # 支払手数料にするときの、控除の根拠。省くと、適格請求書は無いものとする
-    fee_invoice_status: journal.InvoiceStatus | None = None
+    fee_invoice_status: InvoiceStatus | None = None
     # 帳簿の開始より前の請求を貸倒れにするときの、税区分
     bad_debt_tax_category_code: str | None = None
     # この入金と同じ動きを表さないと確認した、登録済みの仕訳
@@ -104,7 +105,7 @@ class Settlement(Output):
 
 class SettlementResult(Output):
     settlement: Settlement
-    entry: journal.JournalEntry
+    entry: JournalEntry
     invoices: list[receivables.Invoice]
 
 
@@ -162,7 +163,7 @@ def settle(ctx: Context, data: SettlementInput) -> SettlementResult:
     is_loss_only = account is None
     entry_id = journal.post(
         ctx,
-        journal.EntryContent(
+        EntryContent(
             entry_date=data.settled_on,
             description=f"{'、'.join(names)} {'貸倒れ' if is_loss_only else '売掛金の入金'}"[:200],
             lines=lines,
@@ -273,17 +274,17 @@ def _lines(
     invoices: Sequence[receivables.Invoice],
     account: str | None,
     received: int,
-) -> list[journal.LineInput]:
+) -> list[LineInput]:
     receivable = masters.role_account(ctx, "RECEIVABLE").code
     withholding = masters.role_account(ctx, "OWNER_DRAW_WITHHOLDING").code
     debits = []
     credits = []
     if account and received:
-        debits.append(journal.LineInput(side="DEBIT", account_code=account, amount=received))
+        debits.append(LineInput(side="DEBIT", account_code=account, amount=received))
     for a, invoice in zip(data.allocations, invoices, strict=True):
         if a.withholding_amount:
             debits.append(
-                journal.LineInput(
+                LineInput(
                     side="DEBIT",
                     account_code=withholding,
                     amount=a.withholding_amount,
@@ -295,7 +296,7 @@ def _lines(
         if a.bad_debt_amount:
             debits += _bad_debt_lines(ctx, data, a.bad_debt_amount, invoice)
         credits.append(
-            journal.LineInput(
+            LineInput(
                 side="CREDIT",
                 account_code=receivable,
                 amount=a.total,
@@ -303,13 +304,13 @@ def _lines(
                 memo=invoice.invoice_no,
             )
         )
-    credits += [journal.LineInput(side="CREDIT", **x.model_dump()) for x in data.extra_lines]
+    credits += [LineInput(side="CREDIT", **x.model_dump()) for x in data.extra_lines]
     return [*debits, *credits]
 
 
 def _fee_lines(
     ctx: Context, data: SettlementInput, amount: int, invoice: receivables.Invoice
-) -> list[journal.LineInput]:
+) -> list[LineInput]:
     if not data.fee_is_discount:
         # 請求先に立て替えてもらった手数料なので、請求先からの仕入になる
         status = data.fee_invoice_status or journal.default_invoice_status(
@@ -319,7 +320,7 @@ def _fee_lines(
             # 登録番号があるだけでは、請求先の適格請求書を受け取ったことにならない
             status = "NONE"
         return [
-            journal.LineInput(
+            LineInput(
                 side="DEBIT",
                 account_code="fees",
                 amount=amount,
@@ -339,7 +340,7 @@ def _fee_lines(
         tax = sale.tax_category_code or ""
         is_taxable = tax.startswith("sale_taxable_")
         lines.append(
-            journal.LineInput(
+            LineInput(
                 side="DEBIT",
                 account_code=sale.account_code,
                 amount=part,
@@ -367,7 +368,7 @@ def _split(invoice: receivables.Invoice, amount: int) -> list[tuple[receivables.
 
 def _bad_debt_lines(
     ctx: Context, data: SettlementInput, amount: int, invoice: receivables.Invoice
-) -> list[journal.LineInput]:
+) -> list[LineInput]:
     """売上の税区分ごとに分けた、貸倒れの行。"""
     parts: dict[str, int] = defaultdict(int)
     if invoice.is_opening:
@@ -389,7 +390,7 @@ def _bad_debt_lines(
             parts[_bad_debt_category(sale.tax_category_code)] += part
     bad_debts = _bad_debt_account(ctx)
     return [
-        journal.LineInput(
+        LineInput(
             side="DEBIT",
             account_code=bad_debts,
             amount=part,

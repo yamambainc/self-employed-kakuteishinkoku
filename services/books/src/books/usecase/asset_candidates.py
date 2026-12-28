@@ -20,6 +20,7 @@ from taxrules import AcquisitionDate, codes
 from books.domain.chart import ACCOUNTS
 from books.store import schema
 from books.store.tax import DatabaseRules
+from books.types.journal import EntryRef
 from books.usecase import journal
 from books.usecase.context import Context
 
@@ -36,7 +37,7 @@ class AssetReviewInput(Input):
 
 
 class AssetCandidate(Output):
-    entry: journal.EntryRef
+    entry: EntryRef
     entry_date: date
     description: str
     account_code: str
@@ -111,7 +112,7 @@ def _find(ctx: Context, target: _Filter) -> list[AssetCandidate]:
         if amount >= limit:
             found.append(
                 AssetCandidate(
-                    entry=journal.EntryRef(id=r.entry_id, entry_no=r.entry_no),
+                    entry=EntryRef(id=r.entry_id, entry_no=r.entry_no),
                     entry_date=day,
                     description=r.description,
                     account_code=r.account_code,

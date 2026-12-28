@@ -15,6 +15,14 @@ from service_platform.problems import conflict
 from sqlalchemy import select
 
 from books.store import schema
+from books.types.journal import (
+    AdjustmentType,
+    EntryContent,
+    InvoiceStatus,
+    JournalEntry,
+    LineInput,
+    Side,
+)
 from books.usecase import journal
 from books.usecase.context import Context
 from books.usecase.years import get_year, year_closed
@@ -23,13 +31,13 @@ Status = Literal["NONE", "MISSING", "STALE", "CURRENT"]
 
 
 class PlannedLine(Output):
-    side: journal.Side
+    side: Side
     account_code: str
     amount: int
     partner_id: str | None = None
     tax_category_code: str | None = None
     tax_date: date | None = None
-    invoice_status: journal.InvoiceStatus | None = None
+    invoice_status: InvoiceStatus | None = None
 
 
 class PlannedEntry(Output):
@@ -71,7 +79,7 @@ class AdjustmentPlan(Output):
     # 登録するときに送る値。確かめた内容と違う仕訳が登録されることを防ぐ
     input_hash: str
     entries: list[PlannedEntry]
-    registered: list[journal.JournalEntry]
+    registered: list[JournalEntry]
     problems: list[CalculationProblem]
     # 家事按分だけ
     shares: list[PrivateShare] = []
@@ -84,7 +92,7 @@ class ApplyInput(Input):
 def plan(
     ctx: Context,
     year: int,
-    kind: journal.AdjustmentType,
+    kind: AdjustmentType,
     entries: Sequence[PlannedEntry],
     problems: Sequence[CalculationProblem] = (),
     basis: object = None,
@@ -112,7 +120,7 @@ def plan(
     )
 
 
-def apply(ctx: Context, planned: AdjustmentPlan, kind: journal.AdjustmentType) -> dict[str, str]:
+def apply(ctx: Context, planned: AdjustmentPlan, kind: AdjustmentType) -> dict[str, str]:
     """計算と違う仕訳だけを置き換え、key ごとの仕訳の ID を返す。"""
     if get_year(ctx, planned.year).state == "CLOSED":
         raise year_closed(planned.year)
@@ -129,10 +137,10 @@ def apply(ctx: Context, planned: AdjustmentPlan, kind: journal.AdjustmentType) -
     for new in missing:
         ids[new.key] = journal.post(
             ctx,
-            journal.EntryContent(
+            EntryContent(
                 entry_date=new.entry_date,
                 description=new.description,
-                lines=[journal.LineInput(**x.model_dump()) for x in new.lines],
+                lines=[LineInput(**x.model_dump()) for x in new.lines],
             ),
             kind="ADJUSTMENT",
             adjustment_type=kind,
@@ -147,7 +155,7 @@ def check_hash(planned: AdjustmentPlan, data: ApplyInput) -> None:
         )
 
 
-def active(ctx: Context, year: int, kind: journal.AdjustmentType) -> list[journal.JournalEntry]:
+def active(ctx: Context, year: int, kind: AdjustmentType) -> list[JournalEntry]:
     """有効な、その年分のその種類の仕訳。"""
     e = schema.journal_entry
     r = e.alias()
@@ -166,11 +174,11 @@ def active(ctx: Context, year: int, kind: journal.AdjustmentType) -> list[journa
 
 
 def _compare(
-    entries: Sequence[PlannedEntry], registered: Sequence[journal.JournalEntry]
-) -> tuple[dict[str, journal.JournalEntry], list[journal.JournalEntry], list[PlannedEntry]]:
+    entries: Sequence[PlannedEntry], registered: Sequence[JournalEntry]
+) -> tuple[dict[str, JournalEntry], list[JournalEntry], list[PlannedEntry]]:
     """そのまま使える仕訳、打ち消す仕訳、新しく作る仕訳。"""
     rest = list(registered)
-    kept: dict[str, journal.JournalEntry] = {}
+    kept: dict[str, JournalEntry] = {}
     missing = []
     for planned in entries:
         same = next((x for x in rest if _content(x) == _planned(planned)), None)
@@ -204,7 +212,7 @@ def _planned(entry: PlannedEntry) -> _Content:
     )
 
 
-def _content(entry: journal.JournalEntry) -> _Content:
+def _content(entry: JournalEntry) -> _Content:
     return (
         entry.entry_date,
         entry.description,

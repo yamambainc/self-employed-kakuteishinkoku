@@ -11,6 +11,7 @@ from books.adapters import ADAPTERS
 from books.domain.coverage import Coverage, missing_periods
 from books.domain.names import normalize
 from books.domain.statement import Statement, StatementLine
+from books.types.journal import CorrectionInput, EntryContent, LineInput, ReversalInput
 from books.usecase import imports, integrity, journal, sources, transactions
 from books.usecase.context import Context
 from conftest import Api
@@ -121,13 +122,13 @@ actions = st.lists(
 )
 
 
-def _content(amount: int) -> journal.EntryContent:
-    return journal.EntryContent(
+def _content(amount: int) -> EntryContent:
+    return EntryContent(
         entry_date=date(2026, 4, 10),
         lines=[
-            journal.LineInput(side="DEBIT", account_code="supplies", amount=amount * 110),
-            journal.LineInput(side="DEBIT", account_code="owner_draw", amount=amount),
-            journal.LineInput(side="CREDIT", account_code="cash", amount=amount * 111),
+            LineInput(side="DEBIT", account_code="supplies", amount=amount * 110),
+            LineInput(side="DEBIT", account_code="owner_draw", amount=amount),
+            LineInput(side="CREDIT", account_code="cash", amount=amount * 111),
         ],
     )
 
@@ -146,9 +147,9 @@ def test_books_stay_balanced_through_any_changes(api: Api, steps: list[Any]) -> 
             entry_id = ids[target % len(ids)]
             del current[entry_id]
             if action == "reverse":
-                transactions.reverse_entry(ctx, entry_id, journal.ReversalInput(reason="x"))
+                transactions.reverse_entry(ctx, entry_id, ReversalInput(reason="x"))
             else:
-                change = journal.CorrectionInput(reason="x", entry=_content(amount))
+                change = CorrectionInput(reason="x", entry=_content(amount))
                 current[transactions.correct_entry(ctx, entry_id, change).entry.id] = amount
 
         def rows(sql: str) -> list[Any]:

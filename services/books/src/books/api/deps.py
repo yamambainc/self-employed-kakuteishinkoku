@@ -9,8 +9,8 @@ from service_platform.paging import DEFAULT_LIMIT, MAX_LIMIT
 
 from books.services import Services
 from books.store import schema
+from books.types.values import MAX_AMOUNT
 from books.usecase.context import Context
-from books.usecase.values import MAX_AMOUNT
 
 
 def services(request: Request) -> Services:
