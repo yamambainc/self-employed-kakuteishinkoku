@@ -6,14 +6,23 @@ from typing import Any
 
 import pytest
 from books.app import create_app as create_books_app
+from books.services import Services as BooksServices
 from books.settings import Settings as BooksSettings
-from conftest import SETTINGS, MemoryStore
+from conftest import SETTINGS, MemoryStore, reuse_first_start
 from conftest import Api as BooksApi
 from fastapi.testclient import TestClient
 from filing.app import create_app
 from filing.books_client import PREFIX, BooksClient, BooksUnavailable, Reply
+from filing.services import Services
 from filing.settings import Settings
 from filing.usecase.context import Context
+
+
+@pytest.fixture(scope="session", autouse=True)
+def first_start(tmp_path_factory: pytest.TempPathFactory) -> None:
+    root = tmp_path_factory.mktemp("first-start")
+    for services in (BooksServices, Services):
+        reuse_first_start(services, root)
 
 
 class FakeTransport:

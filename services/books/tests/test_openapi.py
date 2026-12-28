@@ -9,7 +9,7 @@ import pytest
 import schemathesis
 from books.app import create_app
 from books.settings import Settings
-from conftest import SETTINGS, Api, MemoryStore
+from conftest import SETTINGS, Api, MemoryStore, examples
 from fastapi.testclient import TestClient
 from hypothesis import settings
 from schemathesis.checks import not_a_server_error
@@ -44,7 +44,7 @@ schema = schemathesis.pytest.from_fixture("books_schema")
 
 
 @schema.parametrize()
-@settings(max_examples=30, deadline=None)
+@settings(max_examples=examples(30), deadline=None)
 def test_responses_match_the_definition(case: schemathesis.Case) -> None:
     case.call_and_validate(checks=CHECKS)
 

@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 import schemathesis
-from conftest import Api, MemoryStore
+from conftest import Api, MemoryStore, examples
 from fastapi.testclient import TestClient
 from filing.app import PREFIX, create_app
 from filing.settings import Settings
@@ -52,7 +52,7 @@ schema = schemathesis.pytest.from_fixture("filing_schema")
 
 
 @schema.parametrize()
-@settings(max_examples=30, deadline=None)
+@settings(max_examples=examples(30), deadline=None)
 def test_responses_match_the_definition(case: schemathesis.Case) -> None:
     case.call_and_validate(checks=CHECKS)
 

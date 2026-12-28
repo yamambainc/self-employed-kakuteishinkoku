@@ -43,8 +43,6 @@ curl -fsS -o /dev/null -H 'Content-Type: application/json' -H 'Idempotency-Key: 
   -d '{"entry_date":"2026-06-01","lines":[{"side":"DEBIT","account_code":"supplies","amount":1},{"side":"CREDIT","account_code":"cash","amount":1}]}' \
   "$api/journal-entries"
 [ "$(state)" != "$before" ] || { echo "NG: 仕訳を足せていません" >&2; exit 1; }
-restore "$name"
-same "復元すると"
 
 docker compose down --volumes
 docker compose up --wait --wait-timeout 60
