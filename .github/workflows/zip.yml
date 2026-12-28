@@ -38,13 +38,14 @@ jobs:
       - run: uv run python scripts/sample_zip.py make sample.zip ${{ matrix.megabytes }}
       - name: エクスプローラーと同じ部品で展開する
         if: runner.os == 'Windows'
+        # この版の PowerShell は、日本語の入ったスクリプトを読み違える。
+        # CopyHere の 4 は進み具合を出さない、16 は確認にすべて「はい」、1024 はエラーの画面を出さない
         shell: powershell
         run: |
           New-Item -ItemType Directory out | Out-Null
           $shell = New-Object -ComObject Shell.Application
           $source = $shell.NameSpace((Resolve-Path sample.zip).Path)
-          if ($null -eq $source) { throw "ZIP を開けません" }
-          # 4: 進み具合を出さない、16: 確認にすべて「はい」、1024: エラーの画面を出さない
+          if ($null -eq $source) { throw "cannot open the ZIP" }
           $shell.NameSpace((Resolve-Path out).Path).CopyHere($source.Items(), 4 + 16 + 1024)
       - name: Finder と同じ形式を扱う ditto で展開する
         if: runner.os == 'macOS'

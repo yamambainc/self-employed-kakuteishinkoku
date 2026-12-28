@@ -4,7 +4,7 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_PROJECT
 WORKDIR /src
 COPY pyproject.toml uv.lock ./
 COPY packages ./packages
-COPY services/export ./services/books
+COPY services/export ./services/export
 # ロックファイルとの一致の確認に、ワークスペースの全員の定義が要る
 COPY services/books/pyproject.toml ./services/books/
 COPY services/filing/pyproject.toml ./services/filing/
