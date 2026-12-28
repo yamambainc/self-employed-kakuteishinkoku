@@ -25,7 +25,7 @@ from books.types.closing import (
 )
 from books.types.details import DetailInput, DetailList
 from books.types.sources import StatementGapList
-from books.usecase import closing, details, integrity, ledger_files
+from books.usecase import closing, details, integrity, ledger_files, snapshots
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["締め"])
@@ -127,7 +127,7 @@ def close(
     dry_run: DryRun = False,
 ) -> Any:
     response = commands.post(
-        idempotency_key, body, lambda ctx: closing.close(ctx, year), dry_run=dry_run
+        idempotency_key, body, lambda ctx: snapshots.close(ctx, year), dry_run=dry_run
     )
     if not dry_run:
         _save(commands, year)
@@ -165,7 +165,7 @@ def save_files(year: Year, commands: CommandsDep) -> SnapshotList:
     services = commands.services
     ledger_files.save(services.database, services.store, commands.actor, year)
     with commands.services.database.read() as connection:
-        return closing.list_snapshots(commands.context(connection), year)
+        return snapshots.list_snapshots(commands.context(connection), year)
 
 
 @router.post(
@@ -184,7 +184,7 @@ def reopen(
     return commands.post(
         idempotency_key,
         body,
-        lambda ctx: closing.reopen(ctx, year, body),
+        lambda ctx: snapshots.reopen(ctx, year, body),
         status=200,
         dry_run=dry_run,
     )
@@ -199,7 +199,7 @@ def reopen(
     summary="確定した決算の版の一覧",
 )
 def list_snapshots(year: Year, ctx: ReadContext) -> SnapshotList:
-    return closing.list_snapshots(ctx, year)
+    return snapshots.list_snapshots(ctx, year)
 
 
 @router.get(
@@ -208,7 +208,7 @@ def list_snapshots(year: Year, ctx: ReadContext) -> SnapshotList:
     summary="現在の版",
 )
 def current_snapshot(year: Year, ctx: ReadContext) -> SnapshotInfo:
-    return closing.current_snapshot(ctx, year)
+    return snapshots.current_snapshot(ctx, year)
 
 
 @router.get(
@@ -217,7 +217,7 @@ def current_snapshot(year: Year, ctx: ReadContext) -> SnapshotInfo:
     summary="今の帳簿から作った試算",
 )
 def trial_snapshot(year: Year, commands: CommandsDep) -> TrialSnapshot:
-    return commands.rehearse(lambda ctx: closing.trial(ctx, year))[0]
+    return commands.rehearse(lambda ctx: snapshots.trial(ctx, year))[0]
 
 
 _CONTENT: dict[int | str, dict[str, Any]] = {
@@ -239,13 +239,13 @@ _CONTENT: dict[int | str, dict[str, Any]] = {
     responses=_CONTENT,
 )
 def trial_content(year: Year, commands: CommandsDep) -> Response:
-    info, raw = commands.rehearse(lambda ctx: closing.trial(ctx, year))
+    info, raw = commands.rehearse(lambda ctx: snapshots.trial(ctx, year))
     return _raw(raw, info.content_sha256)
 
 
 @router.get("/snapshots/{snapshot_id}", operation_id="getSnapshot", summary="指定した版の情報")
 def snapshot(snapshot_id: str, ctx: ReadContext) -> SnapshotInfo:
-    return closing.get_snapshot(ctx, snapshot_id)
+    return snapshots.get_snapshot(ctx, snapshot_id)
 
 
 @router.get(
@@ -256,8 +256,8 @@ def snapshot(snapshot_id: str, ctx: ReadContext) -> SnapshotInfo:
     responses=_CONTENT,
 )
 def snapshot_content(snapshot_id: str, ctx: ReadContext) -> Response:
-    info = closing.get_snapshot(ctx, snapshot_id)
-    return _raw(closing.get_content(ctx, snapshot_id), info.content_sha256)
+    info = snapshots.get_snapshot(ctx, snapshot_id)
+    return _raw(snapshots.get_content(ctx, snapshot_id), info.content_sha256)
 
 
 def _raw(raw: bytes, digest: str) -> Response:

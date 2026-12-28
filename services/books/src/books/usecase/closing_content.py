@@ -31,6 +31,7 @@ from books.usecase import (
     details,
     receivables,
     reports,
+    tax_liability,
 )
 from books.usecase.context import Context
 from books.usecase.years import get_year
@@ -433,7 +434,7 @@ def _without_tax(ctx: Context, entry_ids: list[str], side: str, amount: int) -> 
 
 def _consumption_tax(ctx: Context, year: FiscalYear) -> tuple[m.ConsumptionTax, Sequence[Step]]:
     s = year.settings
-    judged = consumption_tax.judge(ctx, year)
+    judged = tax_liability.judge(ctx, year)
     outcome = consumption_tax.calculate(ctx, year)
     result = outcome.result if outcome else None
     if outcome is None:
@@ -458,7 +459,7 @@ def _consumption_tax(ctx: Context, year: FiscalYear) -> tuple[m.ConsumptionTax, 
 
 
 def _unchecked_reason(
-    ctx: Context, year: FiscalYear, judged: consumption_tax.Judgement
+    ctx: Context, year: FiscalYear, judged: tax_liability.Judgement
 ) -> str | None:
     """免税でよいかを、判定できていない理由。"""
     other = confirmations.answer(ctx, year.year, "OTHER_TAXABLE_SALES")

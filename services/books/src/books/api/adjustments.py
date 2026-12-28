@@ -18,7 +18,14 @@ from books.types.consumption_tax import (
     TaxStatus,
     TaxStatusQuery,
 )
-from books.usecase import apportionment, consumption_tax, depreciation
+from books.usecase import (
+    apportionment,
+    consumption_tax_report,
+    consumption_tax_settlement,
+    depreciation,
+    inventory,
+    tax_liability,
+)
 
 router = APIRouter(tags=["決算の仕訳"])
 
@@ -26,12 +33,12 @@ Kind = Literal["depreciation", "apportionment", "consumption-tax"]
 _PLANS = {
     "depreciation": depreciation.plan,
     "apportionment": apportionment.plan,
-    "consumption-tax": consumption_tax.plan,
+    "consumption-tax": consumption_tax_settlement.plan,
 }
 _APPLY = {
     "depreciation": depreciation.apply,
     "apportionment": apportionment.apply,
-    "consumption-tax": consumption_tax.apply,
+    "consumption-tax": consumption_tax_settlement.apply,
 }
 
 
@@ -102,7 +109,7 @@ def apply(
 
 @router.get("/tax-options", operation_id="getTaxOptions", summary="その年分に選べる、消費税の特例")
 def get_tax_options(ctx: ReadContext, year: Annotated[int, Query(ge=2000, le=2100)]) -> TaxOptions:
-    return consumption_tax.options(ctx, year)
+    return tax_liability.options(ctx, year)
 
 
 @router.get(
@@ -111,7 +118,7 @@ def get_tax_options(ctx: ReadContext, year: Annotated[int, Query(ge=2000, le=210
     summary="答えから求めた納税義務と、それに合う設定",
 )
 def get_tax_status(ctx: ReadContext, query: Annotated[TaxStatusQuery, Query()]) -> TaxStatus:
-    return consumption_tax.status(ctx, query)
+    return tax_liability.status(ctx, query)
 
 
 @router.get(
@@ -120,7 +127,7 @@ def get_tax_status(ctx: ReadContext, query: Annotated[TaxStatusQuery, Query()]) 
     summary="消費税の計算結果、根拠、方法の比較",
 )
 def get_consumption_tax(year: Year, ctx: ReadContext) -> ConsumptionTax:
-    return consumption_tax.report(ctx, year)
+    return consumption_tax_report.report(ctx, year)
 
 
 @router.get(
@@ -129,7 +136,7 @@ def get_consumption_tax(year: Year, ctx: ReadContext) -> ConsumptionTax:
     summary="棚卸資産の調整の一覧",
 )
 def list_inventory(year: Year, ctx: ReadContext) -> InventoryList:
-    return consumption_tax.list_inventory(ctx, year)
+    return inventory.list_items(ctx, year)
 
 
 @router.post(
@@ -145,9 +152,7 @@ def create_inventory(
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
 ) -> Any:
-    return commands.post(
-        idempotency_key, body, lambda ctx: consumption_tax.create_inventory(ctx, year, body)
-    )
+    return commands.post(idempotency_key, body, lambda ctx: inventory.create(ctx, year, body))
 
 
 @router.delete(
@@ -156,4 +161,4 @@ def create_inventory(
     summary="棚卸資産の調整の削除",
 )
 def delete_inventory(year: Year, item_id: str, commands: CommandsDep) -> InventoryList:
-    return commands.write(lambda ctx: consumption_tax.delete_inventory(ctx, year, item_id))
+    return commands.write(lambda ctx: inventory.delete(ctx, year, item_id))
