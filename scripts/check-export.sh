@@ -6,6 +6,9 @@ cd "$(dirname "$0")/.."
 [ "${CI:-}" = true ] || { echo "証憑を壊すので、CI だけで実行してください" >&2; exit 1; }
 api=http://127.0.0.1:8080/api/export/v1/exports
 work=$(mktemp -d)
+# 名指しにすると、別の名前の環境で動かしたときに、本物の証憑を壊す
+volume=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/objects"}}{{.Name}}{{end}}{{end}}' "$(docker compose ps -q objectstore)")
+[ -n "$volume" ] || { echo "証憑の保管場所がありません" >&2; exit 1; }
 
 expect() { [ "$2" = "$3" ] || { echo "NG: $1 は $2 でした（期待は $3）" >&2; exit 1; }; echo "OK: $1 は $2"; }
 create() { curl -fsS -H 'Content-Type: application/json' -d "$1" "$api"; }
@@ -37,7 +40,7 @@ import json, sys, zipfile
 m = json.loads(zipfile.ZipFile(sys.argv[1]).read("manifest.json"))
 print(next(f["object_key"] for p in m["parts"] for f in p["files"] if f["path"].startswith("receipt/")))
 ' "$work/whole.zip")
-docker run --rm -v kakuteishinkoku_objects:/objects alpine:3 sh -c "
+docker run --rm -v "$volume:/objects" alpine:3 sh -c "
   f=/objects/books/$key; size=\$(stat -c %s \$f); head -c \$size /dev/zero | dd of=\$f conv=notrunc 2>/dev/null"
 made=$(create '{}')
 id=$(echo "$made" | jq -r .id)
