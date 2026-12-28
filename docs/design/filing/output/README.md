@@ -3,6 +3,7 @@
 計算の結果から、e-Tax のデータ、申告の控え、転記の一覧を出力する方式です。
 
 - [様式の定義](forms.md)：欄と値の割り当て
+- [消費税の欄の割り当て](consumption-tax-fields.md)：決算の計算の結果と、申告書と付表の欄
 - [e-Tax データの出力](etax-data.md)：`.xtx` の作り方
 - [e-Tax のスキーマ](etax-schema.md)：使う版と、取得の方法
 
@@ -30,8 +31,7 @@
 | 消費税申告書（一般用）と付表 | `consumption_tax_method` が `STANDARD` |
 | 消費税申告書（簡易課税用）と付表 | `consumption_tax_method` が `SIMPLIFIED` |
 
-- 消費税の付表の選び方は[消費税の申告書](../../../tax/forms/consumption-tax-return.md)に従う。
-- 特例を選んだ年分は、同じ申告書に特例の付表を添える。
+- 消費税の付表は、[申告書と付表の選び方](consumption-tax-fields.md#申告書と付表の選び方)に従う。
 
 次の書類は出力しない。該当する年分では、書類の名前と、このツールでは作らないことを示す。
 

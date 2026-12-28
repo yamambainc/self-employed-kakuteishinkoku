@@ -26,29 +26,7 @@
 
 ## 消費税
 
-`consumption_tax` に、消費税の申告書と付表の全欄の値を持つ。欄の一覧は[消費税の申告書](../../../tax/forms/consumption-tax-return.md)に従う。
-
-| 項目 | 内容 |
-|---|---|
-| `status` | 計算の状態。下の表 |
-| `form` | 使う申告書。`GENERAL`（一般用）、`SIMPLIFIED`（簡易課税用） |
-| `special_code` | 適用した特例 |
-| `annual_amount`、`balance_amount` | 中間納付を引く前の年税額と、引いた後の納付額。国税と地方消費税の合計で、還付は負 |
-| `values` | 第一表、第二表、付表の欄ごとの値。帳票の ID とページ（`SHA010-1` など）ごとに、項目コードと値を持つ |
-| `base_period_sales_amount` | 基準期間の課税売上高 |
-| `interim_national_amount`、`interim_local_amount` | 中間納付の額 |
-
-| `status` | 意味 |
-|---|---|
-| `EXEMPT` | 免税の年分。値を持たない |
-| `CALCULATED` | 計算した値を持つ |
-| `NOT_CALCULATED` | 計算を止めた。理由を `reason` に入れ、値を持たない |
-
-- 計算を止める条件は[消費税](../calculation/consumption-tax.md#計算を止める条件)に従う。
-- 様式の欄が定まっていない年分では、`CALCULATED` でも `values` を空にする。
-- 割賦基準、延払基準、工事進行基準、現金主義、積上げ計算の欄は、すべて「無」とする。どれにも対応しないため。
-- 控除税額の計算方法は、本則課税では「全額控除」とする。ほかの方法では計算を止めるため。
-- `EXEMPT` でも、納税義務を判定できていないときと、課税事業者になる条件に当たるときは、`liability_checked` を偽とし、理由を `reason` に入れる。
+`consumption_tax` の項目は[消費税の項目](consumption-tax.md)に書く。
 
 ## 事業の税に関する事項
 

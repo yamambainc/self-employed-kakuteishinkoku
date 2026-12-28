@@ -79,11 +79,12 @@ def test_tax_included_year(api: Api) -> None:
 
     content = _content(api)
     tax = content.consumption_tax
-    assert (tax.status, tax.form, tax.liability_checked) == ("CALCULATED", "GENERAL", True)
+    assert (tax.status, tax.method, tax.liability_checked) == ("CALCULATED", "STANDARD", True)
     # 1,100,000 × 7.8% - 15,600 = 70,200、地方消費税は 19,800
     assert (tax.annual_amount, tax.balance_amount) == (90_000, 90_000)
-    assert set(tax.values) == {"SHA010-1", "SHA010-2", "SHB017", "SHB033"}
-    assert (tax.values["SHA010-1"]["G09"], tax.values["SHA010-1"]["G26"]) == (70_200, 90_000)
+    assert tax.result is not None
+    assert tax.result.totals.national_amount == 70_200
+    assert (tax.result.standard is not None, tax.result.simplified) == (True, None)
     assert [t.kind for t in content.traces] == ["CONSUMPTION_TAX"]
     assert content.income_statement.income_before_deductions_amount == 1_210_000 - 220_000 - 90_000
 
@@ -149,7 +150,7 @@ def test_stopped_calculation_needs_an_entry_by_hand(api: Api) -> None:
         target_year=2026,
     )
     tax = _content(api).consumption_tax
-    assert (tax.status, tax.annual_amount, tax.values) == ("NOT_CALCULATED", None, {})
+    assert (tax.status, tax.annual_amount, tax.result) == ("NOT_CALCULATED", None, None)
     assert tax.reason
 
 
@@ -159,8 +160,10 @@ def test_simplified_method_uses_the_category_of_the_year(api: Api) -> None:
     assert api.get(f"{YEAR}/consumption-tax")["totals"]["annual_amount"] == 50_000
     api.adjust("consumption-tax")
     tax = _content(api).consumption_tax
-    assert tax.form == "SIMPLIFIED"
-    assert "SHB067-1" in tax.values
+    assert tax.method == "SIMPLIFIED"
+    assert tax.result is not None
+    assert tax.result.simplified is not None
+    assert [x.category for x in tax.result.simplified.categories] == [5]
 
 
 def test_changing_the_accounting_method_leaves_wrong_entries(api: Api) -> None:
@@ -227,7 +230,7 @@ def test_exempt_year_has_no_consumption_tax(api: Api) -> None:
     assert _codes(api, "BLOCKER") == set()
     content = _content(api)
     tax = content.consumption_tax
-    assert (tax.status, tax.form, tax.annual_amount, tax.values) == ("EXEMPT", None, None, {})
+    assert (tax.status, tax.method, tax.annual_amount, tax.result) == ("EXEMPT", None, None, None)
     assert content.traces == []
     assert content.income_statement.income_before_deductions_amount == 1_100_000
 

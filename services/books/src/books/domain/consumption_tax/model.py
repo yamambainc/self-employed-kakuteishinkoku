@@ -108,7 +108,7 @@ class TaxInput:
     """前の年分までに課税事業者だった期間。返品や貸倒れの、元の取引の判定に使う。"""
     other_taxable_sales: Answer | None = Answer.NONE
     base_period_sales: int | None = None
-    """基準期間の課税売上高。申告書に書く。"""
+    """基準期間の課税売上高。"""
     inventory: tuple[InventoryAdjustment, ...] = ()
     interim_national: int = 0
     interim_local: int = 0
@@ -129,7 +129,7 @@ class Rate:
 
 @dataclass(frozen=True)
 class RateColumn:
-    """税率ごとの額。付表の 1 列にあたる。"""
+    """税率ごとの額。"""
 
     consideration: int  # 課税資産の譲渡等の対価の額（税抜）
     base: int  # 課税標準額
@@ -217,43 +217,44 @@ class SpecialDetail:
 
 @dataclass(frozen=True)
 class Totals:
-    """合計と、納付または還付の額。項目の後の数字は、申告書の第一表の欄を指す。"""
+    """合計と、納付または還付の額。"""
 
-    base: int  # 1
-    tax: int  # 2
-    excess: int  # 3
-    credit: int  # 4
-    returns: int  # 5
-    bad_debt: int  # 6
-    national_refund: int  # 8
-    national: int  # 9
-    interim_national: int  # 10
-    local_refund: int  # 19
-    local: int  # 20
-    interim_local: int  # 21
+    base: int
+    tax: int
+    excess: int
+    credit: int
+    returns: int
+    bad_debt: int
+    national_refund: int
+    national: int
+    interim_national: int
+    local_refund: int
+    local: int
+    interim_local: int
 
     @property
-    def deduction(self) -> int:  # 7
+    def deduction(self) -> int:
         return self.credit + self.returns + self.bad_debt
 
     @property
-    def national_payable(self) -> int:  # 11
+    def national_payable(self) -> int:
         return max(0, self.national - self.interim_national)
 
     @property
-    def interim_national_refund(self) -> int:  # 12
+    def interim_national_refund(self) -> int:
         return max(0, self.interim_national - self.national)
 
     @property
-    def local_payable(self) -> int:  # 22
+    def local_payable(self) -> int:
         return max(0, self.local - self.interim_local)
 
     @property
-    def interim_local_refund(self) -> int:  # 23
+    def interim_local_refund(self) -> int:
         return max(0, self.interim_local - self.local)
 
     @property
-    def balance(self) -> int:  # 26。還付は負
+    def balance(self) -> int:
+        """中間納付を引いた後の納付額。還付は負。"""
         return (
             self.national_payable
             + self.local_payable

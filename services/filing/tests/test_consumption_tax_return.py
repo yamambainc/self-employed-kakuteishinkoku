@@ -1,15 +1,10 @@
 """消費税の申告書と付表の、控えと転記の一覧。"""
 
 import io
-from datetime import date
 from typing import Any
 
-import pytest
-from books.domain import consumption_tax as tax
 from conftest import SETTINGS
-from filing.forms.definition import load
 from pypdf import PdfReader
-from taxrules import RuleBook, read_rules
 
 YEAR = "/filing-years/2026"
 REPORT = "consumption-tax-return"
@@ -162,82 +157,6 @@ def test_refund_shows_the_statement_and_the_account(api: Any, books: Any) -> Non
     assert found["⑧ 控除不足還付税額"] == "239672"
     assert found["㉖ 消費税及び地方消費税の合計（納付又は還付）税額"] == "-307271"
     assert "架空銀行" in found["還付される税金の受取口座"]
-
-
-# 決算の欄と、様式の定義の対応
-
-
-def _line(side: Any, gross: int, kind: Any = "STANDARD", **changes: Any) -> tax.TaxLine:
-    day = date(2026, 5, 1)
-    is_taxable = changes.get("treatment", "TAXABLE") == "TAXABLE"
-    return tax.TaxLine(
-        **{
-            "side": side,
-            "treatment": "TAXABLE",
-            "entry_date": day,
-            "tax_date": day,
-            "gross": gross,
-            "rate_kind": kind if is_taxable else None,
-            "invoice_status": "QUALIFIED" if side == "PURCHASE" and is_taxable else None,
-            **changes,
-        }
-    )
-
-
-def _all_lines(categories: tuple[int, ...]) -> tuple[tax.TaxLine, ...]:
-    """どの種類の行もある年分。"""
-    found = []
-    for kind in ("STANDARD", "REDUCED_FOOD"):
-        for i, category in enumerate(categories, start=1):
-            found.append(_line("SALE", 3_300_000 * i, kind, simplified_category=category))
-        found += [
-            _line("SALE_RETURN", 110_000, kind, simplified_category=categories[0]),
-            _line("PURCHASE", 1_100_000, kind),
-            _line("PURCHASE", 220_000, kind, invoice_status="TRANSITIONAL", partner_key="a"),
-            _line("BAD_DEBT", 55_000, kind),
-            _line("BAD_DEBT_RECOVERY", 33_000, kind),
-        ]
-    found += [
-        _line("SALE", 500_000, treatment="EXPORT", simplified_category=None),
-        _line("SALE", 10_000, treatment="EXEMPT", simplified_category=None),
-    ]
-    return tuple(found)
-
-
-@pytest.mark.parametrize(
-    ("method", "uses_special", "categories"),
-    [
-        (tax.Method.STANDARD, False, (5,)),
-        (tax.Method.STANDARD, True, (5,)),
-        (tax.Method.SIMPLIFIED, False, (5,)),
-        (tax.Method.SIMPLIFIED, True, (5,)),
-        (tax.Method.SIMPLIFIED, False, (1, 2)),
-        (tax.Method.SIMPLIFIED, False, (1, 2, 3, 4, 5, 6)),
-    ],
-)
-def test_every_value_of_the_closing_has_a_field(
-    method: tax.Method, uses_special: bool, categories: tuple[int, ...]
-) -> None:
-    """決算が渡す値のうち、様式の定義に欄の無いものが残らないこと。"""
-    data = tax.TaxInput(
-        year=2026,
-        method=method,
-        taxable_from=date(2026, 1, 1),
-        lines=_all_lines(categories),
-        uses_special=uses_special,
-        base_period_sales=9_000_000,
-        inventory=(tax.InventoryAdjustment(110_000, "STANDARD", date(2025, 12, 1)),)
-        if method is tax.Method.STANDARD and not uses_special
-        else (),
-        interim_national=10_000,
-        interim_local=2_800,
-    )
-    result = tax.calculate(data, RuleBook(read_rules()))
-    assert isinstance(result, tax.TaxResult)
-    placed = {c.value for f in load() if f.report == REPORT for c in f.cells()}
-    for sheet, cells in tax.sheets(result).items():
-        for code in cells:
-            assert f"sheets.{sheet}.{code}" in placed
 
 
 def test_period_is_the_calendar_year_even_when_registered_midway(api: Any, books: Any) -> None:
