@@ -32,6 +32,7 @@ from books.types.years import FiscalYear
 from books.usecase import liabilities
 from books.usecase.context import Context
 from books.usecase.tax_periods import covers, taxable_periods
+from books.usecase.tax_rates import consumption_rate
 from books.usecase.years import get_year, list_years, year_closed
 
 OPPOSITE: Mapping[str, Side] = {"DEBIT": "CREDIT", "CREDIT": "DEBIT"}
@@ -346,7 +347,7 @@ def _tax(
         values["simplified_category"] = line.simplified_category
     # 課税の税区分には、必ず税率の種類がある
     assert category.rate_kind is not None
-    rate = tax.consumption_rate(ctx.connection, tax_date, category.rate_kind)
+    rate = consumption_rate(ctx, tax_date, category.rate_kind)
     if line.tax_amount is not None and line.tax_amount > line.amount:
         raise unprocessable(
             "tax_amount_too_large",

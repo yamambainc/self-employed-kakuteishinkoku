@@ -4,16 +4,16 @@ from collections import defaultdict
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import date
-from typing import Any, Literal, Self
+from typing import Literal, Self
 
 from arithmetic import Ratio
 from pydantic import Field, model_validator
 from service_platform.api import Input, Output
 from service_platform.problems import Problem, conflict, unprocessable
-from sqlalchemy import Row
 
 from books.domain.names import normalize_or_none
 from books.domain.statement import Direction
+from books.types.accounts import Account
 from books.types.journal import EntryContent, EntryRef, InvoiceStatus, LineInput, Side
 from books.types.posting_rules import PostingRule, PostingRuleInput
 from books.usecase import (
@@ -352,7 +352,7 @@ def _check_assets(
 def _check_ratio(
     ctx: Context,
     data: BulkPostingInput,
-    account: Row[Any],
+    account: Account,
     found: Sequence[transactions.Transaction],
 ) -> None:
     if data.ratio is None:
