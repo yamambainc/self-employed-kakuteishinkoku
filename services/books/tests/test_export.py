@@ -260,18 +260,20 @@ def test_expenses_without_a_file_are_listed(api: Api) -> None:
     files, part = _part(api)
     raw = files["expenses-without-files/2026.csv"]
     rows = list(csv.reader(io.StringIO(raw.decode("utf-8-sig"))))
-    assert [r[1:8] for r in rows[1:]] == [
+    assert [r[1:9] for r in rows[1:]] == [
         [
             "2026-04-01",
+            "115",
             "110",
             "'=架空商店",
             "消耗品費、水道光熱費",
             "100 の買い物",
-            "決まっていない",
+            "扱いが決まっていない",
             "",
         ],
         [
             "2026-04-02",
+            "215",
             "210",
             "'=架空商店",
             "消耗品費、水道光熱費",
@@ -281,6 +283,7 @@ def test_expenses_without_a_file_are_listed(api: Api) -> None:
         ],
         [
             "2026-04-03",
+            "315",
             "310",
             "'=架空商店",
             "消耗品費、水道光熱費",
@@ -289,4 +292,17 @@ def test_expenses_without_a_file_are_listed(api: Api) -> None:
             "",
         ],
     ]
-    assert any("経費が 1 件あります" in note for note in part.notes)
+    assert rows[0][2:4] == ["仕訳の合計", "経費の金額"]
+    [note] = [n for n in part.notes if "領収書" in n]
+    assert (
+        "経費が 3 件あります（紙で保管している 1 件、領収書は無い 1 件、扱いが決まっていない 1 件）"
+        in note
+    )
+
+
+def test_expense_on_paper_is_told_even_when_everything_is_decided(api: Api) -> None:
+    entry = api.entry("supplies", "cash", 11000, "2026-04-01")["id"]
+    body = {"entry_ids": [entry], "handling": "PAPER", "reason": None}
+    api.post("/journal-entries/document-handling", body)
+    _, part = _part(api)
+    assert any("1 件あります（紙で保管している 1 件）" in note for note in part.notes)

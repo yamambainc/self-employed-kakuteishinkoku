@@ -33,7 +33,8 @@ EXPENSES: Final = "ファイルの無い経費の一覧"
 EXPENSE_COLUMNS: Final = (
     "仕訳の番号",
     "日付",
-    "金額",
+    "仕訳の合計",
+    "経費の金額",
     "取引先",
     "科目",
     "摘要",
@@ -44,7 +45,7 @@ EXPENSE_COLUMNS: Final = (
 HANDLINGS: Final = {
     "PAPER": "紙で保管している",
     "NONE": "領収書は無い",
-    None: "決まっていない",
+    None: "扱いが決まっていない",
 }
 # 締めた年分に保存する帳簿の数。4 つの帳簿の、PDF と CSV
 LEDGER_COUNT: Final = 8
@@ -74,7 +75,7 @@ def listing(ctx: Context) -> Listing:
         for d in store.documents(ctx.connection)
     ]
     expenses = store.expenses_without_file(ctx.connection)
-    return Listing(files, [*_notes(ctx), *_undecided(expenses)], _tables(expenses))
+    return Listing(files, [*_notes(ctx), *_without_file(expenses)], _tables(expenses))
 
 
 def _path(d: ExportedDocument, paths: Paths) -> str:
@@ -119,7 +120,8 @@ def _expense(e: ExpenseWithoutFile) -> list[str | int | None]:
     return [
         e.entry_no,
         e.entry_date,
-        e.amount,
+        e.total_amount,
+        e.expense_amount,
         "、".join(e.partners),
         "、".join(e.accounts),
         e.description,
@@ -129,13 +131,19 @@ def _expense(e: ExpenseWithoutFile) -> list[str | int | None]:
     ]
 
 
-def _undecided(expenses: list[ExpenseWithoutFile]) -> list[str]:
-    counts = Counter(e.year for e in expenses if e.handling is None)
-    return [
-        f"{year} 年分に、領収書のファイルも、紙で保管しているかの答えも無い経費が {count} 件あります。"
-        f"expenses-without-files/{year}.csv に示します。"
-        for year, count in sorted(counts.items())
-    ]
+def _without_file(expenses: list[ExpenseWithoutFile]) -> list[str]:
+    """ZIP に領収書が無い経費があることを、扱いごとの件数で示す。"""
+    counts: dict[int, Counter[str]] = {}
+    for e in expenses:
+        counts.setdefault(e.year, Counter())[HANDLINGS[e.handling]] += 1
+    found = []
+    for year, count in sorted(counts.items()):
+        parts = "、".join(f"{x} {count[x]} 件" for x in HANDLINGS.values() if count[x])
+        found.append(
+            f"{year} 年分に、領収書のファイルが無い経費が {count.total()} 件あります（{parts}）。"
+            f"expenses-without-files/{year}.csv に示します。"
+        )
+    return found
 
 
 def _notes(ctx: Context) -> list[str]:

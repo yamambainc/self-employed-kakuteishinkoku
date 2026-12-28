@@ -123,7 +123,9 @@ class ExpenseWithoutFile:
     entry_date: str
     description: str
     # 経費の行の合計。経費を減らす行は引く
-    amount: int
+    expense_amount: int
+    # 借方の合計。画面の仕訳の金額と同じ
+    total_amount: int
     accounts: tuple[str, ...]
     partners: tuple[str, ...]
     # 決まっていなければ None
@@ -169,7 +171,8 @@ def expenses_without_file(connection: Connection) -> list[ExpenseWithoutFile]:
                 entry_no=first.entry_no,
                 entry_date=first.entry_date,
                 description=first.description,
-                amount=sum(r.amount if r.side == "DEBIT" else -r.amount for r in expenses),
+                expense_amount=sum(r.amount if r.side == "DEBIT" else -r.amount for r in expenses),
+                total_amount=sum(r.amount for r in lines if r.side == "DEBIT"),
                 accounts=tuple(dict.fromkeys(r.account_name for r in expenses)),
                 partners=tuple(dict.fromkeys(r.partner_name for r in lines if r.partner_name)),
                 handling=first.handling,
