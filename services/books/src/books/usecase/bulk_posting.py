@@ -17,10 +17,11 @@ from books.domain.statement import Direction
 from books.types.journal import EntryContent, EntryRef, InvoiceStatus, LineInput, Side
 from books.types.posting_rules import PostingRule, PostingRuleInput
 from books.usecase import (
+    accounts,
     apportionment,
     asset_candidates,
     journal,
-    masters,
+    posting_rules,
     screening,
     settlements,
     suggestions,
@@ -264,7 +265,7 @@ def _template(ctx: Context, transaction: transactions.Transaction) -> GroupTempl
 def post(ctx: Context, data: BulkPostingInput) -> BulkPostingResult:
     """すべてを仕訳にする。1 件でも通らなければ、何も登録しない。"""
     found = _targets(ctx, data)
-    account = masters.check_account_code(ctx, data.account_code, "/account_code")
+    account = accounts.check_account_code(ctx, data.account_code, "/account_code")
     _check_ratio(ctx, data, account, found)
     entry_ids = [_post_one(ctx, data, t) for t in found]
     _check_assets(ctx, data, found, entry_ids)
@@ -462,7 +463,7 @@ def _create_rule(
     )
     # 同じルールがあれば、増やさない。名前と順番の違いは、内容の違いとしない
     ignored = {"id", "name", "priority"}
-    for rule in masters.list_rules(ctx, active_only=True).items:
+    for rule in posting_rules.list_rules(ctx, active_only=True).items:
         if rule.model_dump(exclude=ignored) == wanted.model_dump(exclude=ignored):
             return rule
-    return masters.create_rule(ctx, wanted)
+    return posting_rules.create_rule(ctx, wanted)

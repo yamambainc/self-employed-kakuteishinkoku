@@ -8,7 +8,7 @@ from sqlalchemy import exists, select
 from books.store import schema
 from books.types.journal import EntryContent, EntryRef, JournalEntry, LineInput
 from books.types.opening import OpeningBalances, OpeningInput, OpeningLine
-from books.usecase import journal, masters
+from books.usecase import accounts, journal
 from books.usecase.context import Context
 from books.usecase.years import get_year, year_closed
 
@@ -21,7 +21,7 @@ def get_opening(ctx: Context, year: int) -> OpeningBalances:
     lines: list[OpeningLine] = []
     capital = 0
     if entry:
-        role = masters.role_account(ctx, "CAPITAL").code
+        role = accounts.role_account(ctx, "CAPITAL").code
         for x in entry.lines:
             if x.account_code == role:
                 capital += x.amount if x.side == "CREDIT" else -x.amount
@@ -68,7 +68,7 @@ def _lines(ctx: Context, data: OpeningInput) -> list[LineInput]:
     seen = set()
     net = 0
     for i, line in enumerate(data.lines):
-        account = masters.check_account_code(ctx, line.account_code, f"/lines/{i}/account_code")
+        account = accounts.check_account_code(ctx, line.account_code, f"/lines/{i}/account_code")
         if account.category not in ("ASSET", "LIABILITY"):
             errors.append((f"/lines/{i}/account_code", "資産か負債の科目を選んでください"))
         if line.account_code in seen:
@@ -82,7 +82,7 @@ def _lines(ctx: Context, data: OpeningInput) -> list[LineInput]:
     if errors:
         raise unprocessable("invalid_opening_balance", "期首残高の科目を確かめてください", errors)
     if net:
-        capital = masters.role_account(ctx, "CAPITAL").code
+        capital = accounts.role_account(ctx, "CAPITAL").code
         lines.append(_line("CREDIT" if net > 0 else "DEBIT", capital, abs(net)))
     return lines
 

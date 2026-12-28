@@ -1,25 +1,19 @@
 """年分と設定、最初の年分の期首残高。"""
 
 from datetime import date
-from typing import Any
 
 from service_platform.problems import Problem, conflict, not_found, unprocessable
-from sqlalchemy import Row, func, select
 
-from books.store import schema, tax
+from books.store import tax
+from books.store import years as store
 from books.types.years import FiscalYear as FiscalYear
 from books.types.years import FiscalYearList, YearInput, YearPatch
 from books.types.years import Settings as Settings
 from books.usecase.context import Context
 
-_FLAGS = ("has_taxable_election", "is_exemption_restricted")
-
 
 def list_years(ctx: Context) -> FiscalYearList:
-    y, s = schema.fiscal_year, schema.fiscal_year_setting
-    rows = ctx.connection.execute(select(y, s).join(s, s.c.year == y.c.year).order_by(y.c.year))
-    items = [_year(row, is_first=i == 0) for i, row in enumerate(rows)]
-    return FiscalYearList(items=items)
+    return FiscalYearList(items=store.registered(ctx.connection))
 
 
 def get_year(ctx: Context, year: int) -> FiscalYear:
@@ -30,31 +24,14 @@ def get_year(ctx: Context, year: int) -> FiscalYear:
 
 
 def first_book_day(ctx: Context) -> date:
-    y = schema.fiscal_year
-    found = ctx.connection.execute(select(func.min(y.c.book_start_date))).scalar()
+    found = store.first_book_day(ctx.connection)
     if found is None:
         raise unprocessable("year_not_found", "先に、最初の年分を作成してください")
-    return date.fromisoformat(found)
-
-
-def _year(row: Row[tuple[object, ...]], *, is_first: bool) -> FiscalYear:
-    values = row._mapping
-    settings = {name: values[name] for name in Settings.model_fields}
-    settings |= {name: bool(values[name]) for name in _FLAGS}
-    return FiscalYear(
-        year=values[schema.fiscal_year.c.year],
-        state=values["state"],
-        book_start_date=values["book_start_date"],
-        is_opening_year=bool(values["is_opening_year"]),
-        closed_business_on=values["closed_business_on"],
-        is_first=is_first,
-        settings=Settings.model_validate(settings),
-    )
+    return found
 
 
 def create_year(ctx: Context, data: YearInput) -> FiscalYear:
-    c, t = ctx.connection, schema.fiscal_year
-    last = c.execute(select(func.max(t.c.year))).scalar()
+    last = store.last_year(ctx.connection)
     if last is None:
         if data.settings is None or data.book_start_date is None:
             raise unprocessable(
@@ -81,15 +58,13 @@ def create_year(ctx: Context, data: YearInput) -> FiscalYear:
         )
         settings, start = data.settings or _next_year(ctx, copied, data.year), date(data.year, 1, 1)
     _check_settings(ctx, settings, data.year)
-    c.execute(
-        t.insert().values(
-            year=data.year,
-            state="OPEN",
-            book_start_date=start.isoformat(),
-            is_opening_year=int(data.is_opening_year and last is None),
-        )
+    store.insert(
+        ctx.connection,
+        data.year,
+        settings,
+        book_start_date=start,
+        is_opening_year=data.is_opening_year and last is None,
     )
-    c.execute(schema.fiscal_year_setting.insert().values(year=data.year, **_values(settings)))
     return get_year(ctx, data.year)
 
 
@@ -116,16 +91,14 @@ def update_year(ctx: Context, year: int, patch: YearPatch) -> FiscalYear:
         )
     if day and any(y.year > year for y in list_years(ctx).items):
         raise conflict("later_year_exists", "後の年分を作成しています")
-    t = schema.fiscal_year
-    values = {"closed_business_on": day.isoformat() if day else None}
-    ctx.connection.execute(t.update().where(t.c.year == year).values(**values))
+    store.update_closed_business(ctx.connection, year, day)
     old = before.closed_business_on
     ctx.audit(
         "fiscal_year",
         str(year),
         "UPDATE",
         {"closed_business_on": old.isoformat() if old else None},
-        values,
+        {"closed_business_on": day.isoformat() if day else None},
     )
     return get_year(ctx, year)
 
@@ -135,19 +108,15 @@ def update_settings(ctx: Context, year: int, settings: Settings) -> FiscalYear:
     if before.state == "CLOSED":
         raise year_closed(year)
     _check_settings(ctx, settings, year)
-    values = _values(settings)
-    t = schema.fiscal_year_setting
-    ctx.connection.execute(t.update().where(t.c.year == year).values(**values))
+    store.update_settings(ctx.connection, year, settings)
     ctx.audit(
-        "fiscal_year_setting", str(year), "UPDATE", before.settings.model_dump(mode="json"), values
+        "fiscal_year_setting",
+        str(year),
+        "UPDATE",
+        before.settings.model_dump(mode="json"),
+        store.setting_columns(settings),
     )
     return get_year(ctx, year)
-
-
-def _values(settings: Settings) -> dict[str, Any]:
-    values = settings.model_dump(mode="json")
-    values |= {name: int(values[name]) for name in _FLAGS}
-    return values
 
 
 def _check_settings(ctx: Context, settings: Settings, year: int) -> None:

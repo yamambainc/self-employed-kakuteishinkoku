@@ -27,7 +27,7 @@ from books.domain.names import normalize
 from books.domain.statement import Direction, KindCode
 from books.store import schema
 from books.types.values import MAX_AMOUNT
-from books.usecase import masters
+from books.usecase import accounts
 from books.usecase.context import Context
 from books.usecase.years import first_book_day
 
@@ -458,7 +458,7 @@ def create_source(ctx: Context, data: ImportSourceInput) -> ImportSource:
     c, s = ctx.connection, schema.import_source
     start: date | None = None
     if data.ledger_account_code:
-        account = masters.check_account_code(ctx, data.ledger_account_code, "/ledger_account_code")
+        account = accounts.check_account_code(ctx, data.ledger_account_code, "/ledger_account_code")
         if account.category not in ("ASSET", "LIABILITY"):
             raise unprocessable(
                 "invalid_import_source",
@@ -516,7 +516,7 @@ def _check_new_start(ctx: Context, source: ImportSource, chosen: date | None) ->
             "取引を作り始める日が正しくありません",
             [("/booking_started_on", "カードに、日付を指定してください")],
         )
-    account = masters.check_account_code(ctx, source.ledger_account_code, "/booking_started_on")
+    account = accounts.check_account_code(ctx, source.ledger_account_code, "/booking_started_on")
     _booking_start(ctx, account.category, chosen)
     if source.has_imports and source.booking_started_on and chosen > source.booking_started_on:
         raise conflict(

@@ -14,11 +14,12 @@ from books.types.journal import EntryContent, InvoiceStatus, JournalEntry, LineI
 from books.types.liabilities import OpenLiability
 from books.types.posting_rules import PostingRule
 from books.usecase import (
+    accounts,
     apportionment,
     asset_candidates,
     documents,
     journal,
-    masters,
+    posting_rules,
     screening,
     settlements,
     transactions,
@@ -131,7 +132,7 @@ def posting_lines(
         ),
         SuggestedLine(
             side=side,
-            account_code=masters.role_account(ctx, "OWNER_DRAW").code,
+            account_code=accounts.role_account(ctx, "OWNER_DRAW").code,
             amount=base.amount - business,
         ),
     ]
@@ -298,7 +299,7 @@ def matching_rules(ctx: Context, transaction: transactions.Transaction) -> list[
     names = names_of(transaction)
     return [
         r
-        for r in masters.list_rules(ctx, active_only=True).items
+        for r in posting_rules.list_rules(ctx, active_only=True).items
         if (r.source_id is None or r.source_id == base.source_id)
         and (r.direction is None or r.direction == base.direction)
         and (r.kind_code is None or r.kind_code == base.kind_code)
@@ -309,11 +310,11 @@ def matching_rules(ctx: Context, transaction: transactions.Transaction) -> list[
 
 
 def by_rule(ctx: Context, transaction: transactions.Transaction) -> list[Suggestion]:
-    accounts = {a.code: a.name for a in masters.list_accounts(ctx).items if a.is_active}
+    names = {a.code: a.name for a in accounts.list_accounts(ctx).items if a.is_active}
     return [
         Suggestion(
             reason="RULE",
-            title=accounts[r.account_code],
+            title=names[r.account_code],
             reason_detail=f"ルール「{r.name}」に一致",
             description=r.description,
             partner_id=r.partner_id,
@@ -322,7 +323,7 @@ def by_rule(ctx: Context, transaction: transactions.Transaction) -> list[Suggest
             ),
         )
         for r in matching_rules(ctx, transaction)
-        if r.account_code in accounts
+        if r.account_code in names
     ]
 
 
@@ -385,7 +386,7 @@ def by_history(ctx: Context, transaction: transactions.Transaction) -> list[Sugg
     entry = journal.get_entry(ctx, entry_id)
     side = "CREDIT" if base.direction == "IN" else "DEBIT"
     line = next((n for n in entry.lines if n.side == side), None)
-    active = {a.code for a in masters.list_accounts(ctx).items if a.is_active}
+    active = {a.code for a in accounts.list_accounts(ctx).items if a.is_active}
     if line is None or line.account_code not in active:
         return []
     return [
@@ -409,19 +410,19 @@ def by_wording(ctx: Context, transaction: transactions.Transaction) -> list[Sugg
     if transaction.counterparty or transaction.is_merged:
         return []
     if transaction.direction == "IN" and text.endswith("利息"):
-        code = masters.role_account(ctx, "OWNER_CONTRIBUTION").code
+        code = accounts.role_account(ctx, "OWNER_CONTRIBUTION").code
         detail = "預金の利息は、税金が引かれて入金されるので、事業の売上や収入にしません"
     elif transaction.direction == "OUT" and text.endswith("振込手数料"):
         code, detail = "fees", "摘要が「振込手数料」"
     else:
         return []
-    accounts = {a.code: a.name for a in masters.list_accounts(ctx).items if a.is_active}
-    if code not in accounts:
+    names = {a.code: a.name for a in accounts.list_accounts(ctx).items if a.is_active}
+    if code not in names:
         return []
     return [
         Suggestion(
             reason="WORDING",
-            title=accounts[code],
+            title=names[code],
             reason_detail=detail,
             description=text,
             lines=posting_lines(ctx, transaction, code),
@@ -443,8 +444,8 @@ def auto_post(ctx: Context, transaction_id: str) -> bool:
     if screening.find_obstacle(ctx, screening.read_facts(ctx), transaction):
         return False
     rule = rules[0]
-    accounts = {a.code for a in masters.list_accounts(ctx).items if a.is_active}
-    if rule.account_code not in accounts:
+    usable = {a.code for a in accounts.list_accounts(ctx).items if a.is_active}
+    if rule.account_code not in usable:
         return False
     # 年分の設定などで仕訳を作れない取引は、未仕訳のまま残す
     savepoint = ctx.connection.begin_nested()

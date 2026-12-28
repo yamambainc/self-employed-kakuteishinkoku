@@ -11,7 +11,7 @@ from service_platform.objectstore import ObjectStore, ObjectStoreUnavailable
 
 from books.settings import Settings
 from books.store import tax
-from books.usecase import integrity, masters
+from books.usecase import accounts, integrity
 from books.usecase.context import Context
 
 logger = logging.getLogger(__name__)
@@ -46,7 +46,7 @@ class Services:
         migration.upgrade(self.database, MIGRATIONS, self.backups)
         with self.database.write() as connection:
             tax.load(connection)
-            masters.load_initial_chart(Context(connection, "system"))
+            accounts.load_initial_chart(Context(connection, "system"))
         self.problems = self.inspect()
         if self.problems:
             logger.error("integrity problems: %s", self.problems)

@@ -18,7 +18,7 @@ from books.domain.names import normalize_or_none
 from books.store import schema
 from books.types.journal import EntryContent, InvoiceStatus, JournalEntry, LineInput
 from books.types.values import MAX_AMOUNT, VoidInput
-from books.usecase import journal, masters, receivables, transactions
+from books.usecase import accounts, journal, receivables, transactions
 from books.usecase.context import Context
 
 # 振込手数料とみなす差額の上限。一般的な振込手数料を含み、請求の誤りを見逃しにくい額とする
@@ -140,7 +140,7 @@ class CandidateList(Output):
 
 
 def settle(ctx: Context, data: SettlementInput) -> SettlementResult:
-    receivable = masters.role_account(ctx, "RECEIVABLE").code
+    receivable = accounts.role_account(ctx, "RECEIVABLE").code
     for i, line in enumerate(data.extra_lines):
         if line.account_code == receivable:
             raise unprocessable(
@@ -244,7 +244,7 @@ def _received(ctx: Context, data: SettlementInput) -> tuple[str | None, int | No
 
 
 def _check_cash_account(ctx: Context, code: str) -> None:
-    account = masters.check_account_code(ctx, code, "/cash_account_code")
+    account = accounts.check_account_code(ctx, code, "/cash_account_code")
     i = schema.import_source
     is_ledger = ctx.connection.execute(
         select(i.c.id).where(i.c.ledger_account_code == code)
@@ -275,8 +275,8 @@ def _lines(
     account: str | None,
     received: int,
 ) -> list[LineInput]:
-    receivable = masters.role_account(ctx, "RECEIVABLE").code
-    withholding = masters.role_account(ctx, "OWNER_DRAW_WITHHOLDING").code
+    receivable = accounts.role_account(ctx, "RECEIVABLE").code
+    withholding = accounts.role_account(ctx, "OWNER_DRAW_WITHHOLDING").code
     debits = []
     credits = []
     if account and received:
