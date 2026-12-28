@@ -1,28 +1,16 @@
 """利用者だけが判断できる条件への答え。"""
 
-from typing import Final, Literal
+from typing import Final
 
-from service_platform.api import Input, Output
 from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import unprocessable
-from sqlalchemy import exists, func, select
 
-from filing.store import schema
+from filing.store import confirmations as store
+from filing.store import inputs, losses
+from filing.types.confirmations import Code, Confirmation, ConfirmationInput, ConfirmationList
 from filing.usecase.context import Context
-from filing.usecase.years import get_year, open_year
-
-Code = Literal[
-    "COPIED_SETTINGS",
-    "UNSUPPORTED_INCOME",
-    "UNSUPPORTED_TAX_CREDIT",
-    "UNSUPPORTED_DEDUCTION",
-    "UNSUPPORTED_LOSS",
-    "ELECTRONIC_BOOKS_KEPT",
-    "ELECTRONIC_BOOKS_NOTICE",
-    "UNPAID_WITHHOLDING",
-]
-Answer = Literal["YES", "NO", "NONE", "EXISTS"]
+from filing.usecase.years import get_year, list_years, open_year
 
 QUESTIONS: Final[dict[Code, str]] = {
     "COPIED_SETTINGS": "前の年分から写した設定と申告情報を確かめましたか",
@@ -41,36 +29,13 @@ QUESTIONS: Final[dict[Code, str]] = {
 }
 
 
-class Confirmation(Output):
-    code: Code
-    question: str
-    answer: Answer | None
-    # この答えだと、所得税の書類を出力できない
-    is_blocking: bool
-
-
-class ConfirmationList(Output):
-    items: list[Confirmation]
-
-
-class ConfirmationInput(Input):
-    code: Code
-    answer: Answer
-
-
 def is_unsupported(code: Code) -> bool:
     return code.startswith("UNSUPPORTED")
 
 
 def list_confirmations(ctx: Context, year: int, *, has_new_loss: bool = False) -> ConfirmationList:
     """has_new_loss は、その年分の計算で、翌年に繰り越す損失が生じたか。"""
-    t = schema.filing_year_confirmation
-    found = {
-        r.code: r.answer
-        for r in ctx.connection.execute(
-            select(t.c.code, t.c.answer).where(t.c.year == year, t.c.invalidated_at.is_(None))
-        )
-    }
+    found = store.answers(ctx.connection, year)
     return ConfirmationList(
         items=[
             Confirmation(
@@ -87,30 +52,19 @@ def list_confirmations(ctx: Context, year: int, *, has_new_loss: bool = False) -
 def _asked(ctx: Context, year: int, *, has_new_loss: bool) -> list[Code]:
     """その年分で確かめること。"""
     settings = get_year(ctx, year).settings
-    c, y, i, x = (
-        ctx.connection,
-        schema.filing_year,
-        schema.filing_input,
-        schema.loss_carryover,
-    )
-
-    def has_input(kind: str) -> bool:
-        return bool(c.execute(select(exists().where(i.c.year == year, i.c.type == kind))).scalar())
-
+    types = {x.type for x in inputs.registered(ctx.connection, year)}
+    has_loss = any(x.origin_year < year for x in losses.registered(ctx.connection))
     asked: list[Code] = []
-    if c.execute(select(func.min(y.c.year))).scalar() != year:
+    if any(y.year < year for y in list_years(ctx).items):
         asked.append("COPIED_SETTINGS")
     asked += ["UNSUPPORTED_INCOME", "UNSUPPORTED_TAX_CREDIT"]
-    if has_input("FAMILY"):
+    if "FAMILY" in types:
         asked.append("UNSUPPORTED_DEDUCTION")
-    has_loss = c.execute(
-        select(exists().where(x.c.voided_at.is_(None), x.c.origin_year < year))
-    ).scalar()
     if has_loss or has_new_loss:
         asked.append("UNSUPPORTED_LOSS")
     if settings.electronic_books != "NONE":
         asked += ["ELECTRONIC_BOOKS_KEPT", "ELECTRONIC_BOOKS_NOTICE"]
-    if has_input("UNPAID_WITHHOLDING"):
+    if "UNPAID_WITHHOLDING" in types:
         asked.append("UNPAID_WITHHOLDING")
     return asked
 
@@ -125,22 +79,17 @@ def confirm(ctx: Context, year: int, data: ConfirmationInput) -> None:
             [("/answer", f"{'、'.join(allowed)} のどちらかにしてください")],
         )
     invalidate(ctx, year, {data.code})
-    ctx.connection.execute(
-        schema.filing_year_confirmation.insert().values(
-            id=new_id(),
-            year=year,
-            code=data.code,
-            answer=data.answer,
-            confirmed_at=now_utc(),
-            actor=ctx.actor,
-        )
+    store.insert(
+        ctx.connection,
+        new_id(),
+        year,
+        data.code,
+        data.answer,
+        confirmed_at=now_utc(),
+        actor=ctx.actor,
     )
 
 
-def invalidate(ctx: Context, year: int, codes: set[Code]) -> list[str]:
+def invalidate(ctx: Context, year: int, codes: set[Code]) -> list[Code]:
     """答えを未回答に戻し、戻したものを返す。"""
-    t = schema.filing_year_confirmation
-    where = (t.c.year == year, t.c.code.in_(codes), t.c.invalidated_at.is_(None))
-    found = list(ctx.connection.execute(select(t.c.code).where(*where)).scalars())
-    ctx.connection.execute(t.update().where(*where).values(invalidated_at=now_utc()))
-    return sorted(found)
+    return sorted(store.invalidate(ctx.connection, year, codes, invalidated_at=now_utc()))

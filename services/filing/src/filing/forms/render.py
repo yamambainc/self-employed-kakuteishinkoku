@@ -6,27 +6,8 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from service_platform.api import Output
-
 from filing.forms.definition import Cell, Form, Page, Rows
-
-
-class Line(Output):
-    """書類の 1 つの欄。"""
-
-    code: str
-    label: str
-    # 表示する文字。空の欄は、空の文字列
-    text: str
-    # e-Tax ソフトなどに写すための、区切りの無い文字
-    copy_text: str
-    is_amount: bool
-    is_total: bool
-
-
-class RenderedPage(Output):
-    title: str
-    lines: list[Line]
+from filing.types.reports import Line, RenderedPage
 
 
 @dataclass(frozen=True)

@@ -11,8 +11,8 @@ from service_platform.objectstore import ObjectStore, ObjectStoreUnavailable
 
 from filing.books_client import BooksClient, HttpTransport
 from filing.settings import Settings
-from filing.store import tax
-from filing.usecase import integrity
+from filing.store import integrity, tax
+from filing.usecase.resources import Resources
 
 logger = logging.getLogger(__name__)
 
@@ -21,13 +21,7 @@ SERVICE = "filing"
 
 
 @dataclass
-class Services:
-    database: Database
-    store: ObjectStore
-    backups: BackupDirectory
-    books: BooksClient
-    # 取り込んだ e-Tax のスキーマの置き場
-    schema_dir: Path
+class Services(Resources):
     # 起動時の検査で見つかった誤りと件数
     problems: dict[str, int] = field(default_factory=dict)
 

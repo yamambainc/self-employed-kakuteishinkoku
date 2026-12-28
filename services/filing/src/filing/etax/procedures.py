@@ -4,15 +4,15 @@ import hashlib
 from datetime import date
 from functools import cache
 from pathlib import Path
-from typing import Annotated, Final, Literal
+from typing import Annotated, Final
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
+from filing.types.etax import ClosingForm, Kind
+
 DIRECTORY: Final = Path(__file__).parent / "procedures"
 
-type Kind = Literal["income-tax", "consumption-tax"]
-type ClosingForm = Literal["GENERAL", "SIMPLIFIED"]
 KINDS: Final[tuple[Kind, ...]] = ("income-tax", "consumption-tax")
 
 

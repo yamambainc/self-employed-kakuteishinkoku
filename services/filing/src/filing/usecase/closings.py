@@ -1,144 +1,65 @@
 """決算スナップショットの取込と、決算サービスとの照合。"""
 
-import json
 from dataclasses import dataclass
-from typing import Literal, Self
 
 import closing_contract as contract
-from pydantic import model_validator
-from service_platform.api import Input, Output
 from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import Problem, conflict, unprocessable
-from sqlalchemy import Row, select
 
 from filing.books_client import BooksClient, BooksUnavailable, Snapshot
-from filing.store import schema
+from filing.store import closings as store
+from filing.store import years
+from filing.store.closings import StoredClosing
+from filing.types.closings import (
+    Available,
+    ClosingFigures,
+    ClosingStatus,
+    ImportedClosing,
+    ImportInput,
+    ImportResult,
+    Kind,
+    Status,
+)
+from filing.types.confirmations import Code
 from filing.usecase import confirmations
 from filing.usecase.context import Context
 from filing.usecase.years import get_year, open_year
 
-Kind = Literal["FINAL", "TRIAL"]
-Status = Literal[
-    "NOT_IMPORTED",
-    "UP_TO_DATE",
-    "UP_TO_DATE_SAME_CONTENT",
-    "NEWER_AVAILABLE",
-    "WITHDRAWN",
-    "NOT_FOUND",
-    "TRIAL_CURRENT",
-    "TRIAL_OUTDATED",
-    "FINAL_AVAILABLE",
-    "UNKNOWN",
-]
 # 「最新」と同じに扱う結果
 LATEST = ("UP_TO_DATE", "UP_TO_DATE_SAME_CONTENT")
-
-
-class ClosingFigures(Output):
-    """取り込む前に比べる金額。"""
-
-    revenue_amount: int
-    expense_amount: int
-    income_before_deductions_amount: int
-    withheld_amount: int
-
-
-class ImportedClosing(Output):
-    id: str
-    year: int
-    kind: Kind
-    snapshot_id: str | None
-    revision: int | None
-    # 決算を締めた日時。試算では空
-    snapshot_created_at: str | None
-    imported_at: str
-    content_sha256: str
-    return_type: contract.ReturnType
-    consumption_tax_method: Literal["EXEMPT", "SIMPLIFIED", "STANDARD"]
-    tax_accounting: Literal["INCLUDED", "EXCLUDED"]
-    figures: ClosingFigures
-    # 試算で、登録したものとみなした仕訳と、残っている作業
-    trial_notes: list[str]
-
-
-class Available(Output):
-    kind: Kind
-    snapshot_id: str | None
-    revision: int | None
-    created_at: str | None
-
-
-class ClosingStatus(Output):
-    imported: ImportedClosing | None
-    status: Status
-    # 決算サービスの現在の版。締めていないか、接続できなければ空
-    available: Available | None
-
-
-class ImportInput(Input):
-    kind: Kind
-    snapshot_id: str | None = None
-
-    @model_validator(mode="after")
-    def _version(self) -> Self:
-        if (self.kind == "FINAL") != (self.snapshot_id is not None):
-            raise ValueError("確定した決算では、取り込む版を指定してください")
-        return self
-
-
-class ImportResult(Output):
-    """取り込んだ（dry_run では、取り込む）決算と、今の決算。"""
-
-    closing: ImportedClosing
-    before: ImportedClosing | None
-    # やり直しが要る確認
-    invalidated: list[str]
 
 
 # 参照
 
 
-def active_row(ctx: Context, year: int) -> Row[tuple[object, ...]] | None:
-    i, y = schema.closing_import, schema.filing_year
-    return ctx.connection.execute(
-        select(i).join(y, y.c.active_import_id == i.c.id).where(y.c.year == year)
-    ).one_or_none()
-
-
 def active(ctx: Context, year: int) -> tuple[ImportedClosing, contract.ClosingContent] | None:
     """計算に使う決算と、その内容。"""
-    row = active_row(ctx, year)
-    return None if row is None else read(row)
+    found = store.active(ctx.connection, year)
+    return None if found is None else _read(found)
 
 
-def by_id(ctx: Context, import_id: str) -> tuple[ImportedClosing, contract.ClosingContent]:
-    i = schema.closing_import
-    return read(ctx.connection.execute(select(i).where(i.c.id == import_id)).one())
-
-
-def read(row: Row[tuple[object, ...]]) -> tuple[ImportedClosing, contract.ClosingContent]:
-    v = row._mapping
+def _read(found: StoredClosing) -> tuple[ImportedClosing, contract.ClosingContent]:
     try:
-        content = contract.decode(v["content"])
+        content = contract.decode(found.content)
     except contract.UnsupportedVersionError as error:
         raise _unsupported(error) from error
     settings = content.settings
     return (
         ImportedClosing(
-            id=v["id"],
-            year=v["year"],
-            kind=v["kind"],
-            snapshot_id=v["snapshot_id"],
-            revision=v["revision"],
-            snapshot_created_at=v["snapshot_created_at"],
-            imported_at=v["imported_at"],
-            content_sha256=v["content_sha256"],
+            id=found.id,
+            year=found.year,
+            kind=found.kind,
+            snapshot_id=found.snapshot_id,
+            revision=found.revision,
+            snapshot_created_at=found.snapshot_created_at,
+            imported_at=found.imported_at,
+            content_sha256=found.content_sha256,
             return_type=settings.return_type,
             consumption_tax_method=settings.consumption_tax_method,
             tax_accounting=settings.tax_accounting,
             figures=figures(content),
-            trial_notes=json.loads(v["trial_notes_json"]) if v["trial_notes_json"] else [],
+            trial_notes=found.trial_notes,
         ),
         content,
     )
@@ -295,28 +216,26 @@ def save(ctx: Context, year: int, fetched: Fetched) -> ImportResult:
     open_year(ctx, year)
     before = active(ctx, year)
     import_id = new_id()
-    c, i, y = ctx.connection, schema.closing_import, schema.filing_year
-    c.execute(
-        i.insert().values(
-            id=import_id,
-            year=year,
-            kind=fetched.kind,
-            snapshot_id=fetched.snapshot_id,
-            revision=fetched.revision,
-            snapshot_created_at=fetched.created_at,
-            contract_version=fetched.contract_version,
-            content=fetched.content,
-            content_sha256=fetched.content_sha256,
-            trial_notes_json=json.dumps(fetched.trial_notes, ensure_ascii=False)
-            if fetched.trial_notes is not None
-            else None,
-            imported_at=now_utc(),
-            actor=ctx.actor,
-        )
+    store.insert(
+        ctx.connection,
+        import_id,
+        year,
+        kind=fetched.kind,
+        snapshot_id=fetched.snapshot_id,
+        revision=fetched.revision,
+        snapshot_created_at=fetched.created_at,
+        contract_version=fetched.contract_version,
+        content=fetched.content,
+        content_sha256=fetched.content_sha256,
+        trial_notes=fetched.trial_notes,
+        imported_at=now_utc(),
+        actor=ctx.actor,
     )
-    c.execute(y.update().where(y.c.year == year).values(active_import_id=import_id))
-    closing, content = by_id(ctx, import_id)
-    invalidated: set[confirmations.Code] = set()
+    years.update_active_import(ctx.connection, year, import_id)
+    after = active(ctx, year)
+    assert after is not None
+    closing, content = after
+    invalidated: set[Code] = set()
     if before and before[0].return_type != closing.return_type:
         invalidated |= {"ELECTRONIC_BOOKS_KEPT", "ELECTRONIC_BOOKS_NOTICE"}
     if before and before[1].withholdings != content.withholdings:

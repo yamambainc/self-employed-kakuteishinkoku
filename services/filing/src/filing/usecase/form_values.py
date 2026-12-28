@@ -15,8 +15,8 @@ from closing_contract import model as m
 
 from filing.domain import income_tax as tax
 from filing.domain.income_tax.ages import age_at_year_end
+from filing.types.inputs import DeductionInput, FamilyInput, RefundAccount
 from filing.usecase.calculation import Calculated, Inputs
-from filing.usecase.input_types import DeductionInput, FamilyInput, RefundAccount
 
 type Value = int | str | date | Decimal | None
 

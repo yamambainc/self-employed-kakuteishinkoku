@@ -66,32 +66,6 @@ ALLOWED = {
     ("usecase/context.py", "store.schema"),
 }
 
-# まだ層に分けていないファイル。直したら消す。増やさない
-PENDING: dict[str, set[str]] = {
-    "books": set(),
-    "filing": {
-        "api/finalization.py",
-        "usecase/calculation.py",
-        "usecase/closings.py",
-        "usecase/confirmations.py",
-        "usecase/documents.py",
-        "usecase/etax.py",
-        "usecase/finalization.py",
-        "usecase/inputs.py",
-        "usecase/integrity.py",
-        "usecase/losses.py",
-        "usecase/reports.py",
-        "usecase/year_settings.py",
-        "usecase/years.py",
-    },
-}
-
-# 型などを移した後も、前の場所から使えるようにしている名前。使う側を直したら消す
-REEXPORTED: dict[str, set[str]] = {
-    "books": set(),
-    "filing": set(),
-}
-
 
 @dataclass
 class Module:
@@ -192,10 +166,7 @@ def _problems(module: Module) -> Iterator[str]:
 @pytest.mark.parametrize("service", SERVICES)
 def test_dependencies_go_down(service: str) -> None:
     found = {m.path: problems for m in _modules(service) if (problems := list(_problems(m)))}
-    unexpected = {k: v for k, v in found.items() if k not in PENDING[service]}
-    assert unexpected == {}
-    done = PENDING[service] - found.keys()
-    assert done == set(), "層に分けたファイルは、PENDING から消してください"
+    assert found == {}
 
 
 @pytest.mark.parametrize("service", SERVICES)
@@ -210,10 +181,9 @@ def test_modules_have_no_cycle(service: str) -> None:
 
 
 @pytest.mark.parametrize("service", SERVICES)
-def test_old_places_are_temporary(service: str) -> None:
-    """`from a import X as X` は、前の場所から使えるようにしているもの。"""
-    found = {name for m in _modules(service) for name in m.reexported}
-    assert found == REEXPORTED[service]
+def test_names_have_one_place(service: str) -> None:
+    """`from a import X as X` で、ほかの場所の名前を見せない。"""
+    assert {name for m in _modules(service) for name in m.reexported} == set()
 
 
 def test_services_do_not_import_each_other() -> None:

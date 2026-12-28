@@ -7,11 +7,12 @@ from datetime import date
 from typing import Annotated, Literal, Self
 
 from pydantic import AfterValidator, Field, model_validator
-from service_platform.api import Input
+from service_platform.api import Input, Output
 from service_platform.problems import text_pattern
 
-from filing.usecase.values import PersonalInput, Yen
-from filing.usecase.years import IncomeKind
+from filing.types.documents import DocumentRef
+from filing.types.values import PersonalInput, Yen
+from filing.types.years import IncomeKind
 
 Text = Annotated[str, Field(max_length=100)]
 Name = Annotated[str, Field(min_length=1, max_length=50)]
@@ -284,3 +285,35 @@ FilingInput = Annotated[
     | UnpaidWithholdingInput,
     Field(discriminator="type"),
 ]
+
+
+class RegisteredInput(Output):
+    id: str
+    input: FilingInput
+    documents: list[DocumentRef]
+
+
+class DisposalSuggestion(Output):
+    """決算の固定資産の売却から作る、譲渡所得の案。"""
+
+    input: OtherIncomeInput
+    # 登録した後に、決算の売却が変わったか、無くなった
+    changed_input_id: str | None
+
+
+class ClosingWithholding(Output):
+    """決算の、源泉徴収された支払者ごとの額。"""
+
+    partner_ref: str
+    partner_name: str
+    revenue_amount: int
+    withheld_amount: int
+    unpaid_amount: int
+
+
+class InputList(Output):
+    items: list[RegisteredInput]
+    suggestions: list[DisposalSuggestion]
+    # 元の売却が、今の決算に無い譲渡所得
+    outdated_input_ids: list[str]
+    withholdings: list[ClosingWithholding]

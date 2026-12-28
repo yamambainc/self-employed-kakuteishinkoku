@@ -4,22 +4,27 @@ import hashlib
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any
 
 import closing_contract as contract
 from arithmetic import Step
-from service_platform.api import Output
 from service_platform.problems import Problem, conflict, unprocessable
 from service_platform.tax_rules import RuleUse
-from sqlalchemy import func, select
 from taxrules import RuleMissingError
 
 from filing.domain import income_tax as tax
-from filing.store import schema
 from filing.store.tax import DatabaseRules
-from filing.usecase import closings, confirmations, inputs, losses
-from filing.usecase.context import Context
-from filing.usecase.input_types import (
+from filing.types.calculation import (
+    Calculation,
+    CalculationRow,
+    CalculationStep,
+    FilingNotice,
+    LossLeft,
+    Premise,
+)
+from filing.types.closings import ImportedClosing
+from filing.types.confirmations import ConfirmationList
+from filing.types.inputs import (
     BusinessInput,
     DeductionInput,
     FamilyInput,
@@ -29,7 +34,10 @@ from filing.usecase.input_types import (
     TaxpayerInput,
     UnpaidWithholdingInput,
 )
-from filing.usecase.years import YearSettings, get_year, list_years
+from filing.types.years import YearSettings
+from filing.usecase import closings, confirmations, inputs, losses
+from filing.usecase.context import Context
+from filing.usecase.years import get_year, list_years
 
 _SALES_LINES = ("SALES", "HOME_CONSUMPTION", "OTHER_INCOME")
 
@@ -72,7 +80,7 @@ class Calculated:
 
     year: int
     settings: YearSettings
-    closing: closings.ImportedClosing
+    closing: ImportedClosing
     content: contract.ClosingContent
     inputs: Inputs
     losses: list[losses.Loss]
@@ -276,13 +284,14 @@ def _carryovers(ctx: Context, year: int) -> list[losses.Loss]:
 
     前の年分が確定していなければ、その計算の結果から残りを求める。
     """
-    y = schema.filing_year
-    last = ctx.connection.execute(select(func.max(y.c.year)).where(y.c.year < year)).scalar()
-    if last is None or get_year(ctx, last).state == "FINALIZED":
+    last = max(
+        (y for y in list_years(ctx).items if y.year < year), key=lambda y: y.year, default=None
+    )
+    if last is None or last.state == "FINALIZED":
         return losses.registered(ctx, year)
-    if closings.active_row(ctx, last) is None:
-        return _merge(_carryovers(ctx, last), losses.registered(ctx, year, last))
-    before = run(ctx, last)
+    if last.active_import_id is None:
+        return _merge(_carryovers(ctx, last.year), losses.registered(ctx, year, last.year))
+    before = run(ctx, last.year)
     left = [
         losses.Loss(
             source.row_id,
@@ -298,7 +307,7 @@ def _carryovers(ctx: Context, year: int) -> list[losses.Loss]:
     ]
     made = [losses.Loss(None, x) for x in before.result.new_losses]
     # 前の年分の損失は計算で決まるので、その年分について登録した額は使わない
-    return _merge([*left, *made], losses.registered(ctx, year, last + 1))
+    return _merge([*left, *made], losses.registered(ctx, year, last.year + 1))
 
 
 def _merge(first: list[losses.Loss], second: list[losses.Loss]) -> list[losses.Loss]:
@@ -308,59 +317,6 @@ def _merge(first: list[losses.Loss], second: list[losses.Loss]) -> list[losses.L
 
 
 # 画面に示す形
-
-
-class CalculationStep(Output):
-    formula: str
-    inputs: dict[str, int | str]
-    result: int
-    rules: list[RuleUse]
-
-
-class CalculationRow(Output):
-    code: str
-    name: str
-    # 引く額は負にする
-    amount: int
-    is_total: bool
-    # 内訳の行か。合計の行の前に置く
-    is_detail: bool
-    steps: list[CalculationStep]
-
-
-class Premise(Output):
-    """青色申告特別控除の上限額の条件。"""
-
-    name: str
-    status: Literal["MET", "MISSING", "PREMISE"]
-    # 足りない条件をすべて満たしたときの上限額
-    limit_amount: int | None
-
-
-class LossLeft(Output):
-    origin_year: int
-    kind: losses.Kind
-    amount: int
-
-
-class FilingNotice(Output):
-    code: str
-    message: str
-
-
-class Calculation(Output):
-    closing: closings.ImportedClosing
-    input_hash: str
-    rows: list[CalculationRow]
-    # 納める税金は正、還付される税金は負
-    balance_amount: int
-    blue_deduction_conditions: list[Premise]
-    # 翌年に繰り越す損失
-    losses_carried_forward: list[LossLeft]
-    # 所得税の書類を出力できない理由。金額は計算できている
-    filing_blocked: list[FilingNotice]
-    # 計算は止めないが、確かめてもらうこと
-    confirmations: list[FilingNotice]
 
 
 _INCOMES = (
@@ -416,7 +372,7 @@ def calculate(ctx: Context, year: int) -> Calculation:
     )
 
 
-def confirmations_of(ctx: Context, year: int) -> confirmations.ConfirmationList:
+def confirmations_of(ctx: Context, year: int) -> ConfirmationList:
     """その年分で答える確認。その年に損失が生じたかは、計算できるときだけ分かる。"""
     try:
         has_new_loss = bool(run(ctx, year).result.new_losses)

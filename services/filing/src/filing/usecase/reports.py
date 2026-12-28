@@ -3,26 +3,38 @@
 import io
 from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Any, Final, Literal
+from typing import Final
 
 import closing_contract as contract
-from service_platform import documents as stored
-from service_platform.api import Output
 from service_platform.clock import now_utc, today_jst
+from service_platform.documents import StoredFile
 from service_platform.files import receive
 from service_platform.ids import new_id
 from service_platform.problems import Problem, conflict, unprocessable
 from service_platform.sheets import Column, Section, Sheet, to_pdf
-from sqlalchemy import Connection, Row, func, select
 
 from filing.etax import procedures
-from filing.etax.procedures import Kind
-from filing.forms.definition import Form, Report, find
-from filing.forms.render import Rendered, RenderedPage, render
-from filing.services import Services
-from filing.store import schema
+from filing.forms.definition import Form, find
+from filing.forms.render import Rendered, render
+from filing.store import documents, finalizations, inputs
+from filing.store import reports as store
+from filing.store.reports import SavedEtax
+from filing.types.calculation import FilingNotice
+from filing.types.closings import Status
+from filing.types.etax import Kind
+from filing.types.reports import (
+    ConsumptionTaxReport,
+    EtaxStatus,
+    NotMade,
+    Report,
+    ReportList,
+    SavedReport,
+    State,
+    Transcription,
+)
 from filing.usecase import calculation, closings, consumption_tax, form_values
 from filing.usecase.context import Context
+from filing.usecase.resources import Resources
 from filing.usecase.years import get_year
 
 NAMES: Final[dict[Report, str]] = {
@@ -34,63 +46,6 @@ NAMES: Final[dict[Report, str]] = {
 FOOTER = "申告の控え（提出には使えません）"
 # 保存したものを示すとき、利用者が確かめる必要の無い照合の結果
 _PASSABLE = (*closings.LATEST, "UNKNOWN")
-
-State = Literal["PREVIEW", "FINAL"]
-
-
-class SavedReport(Output):
-    report: Report
-    name: str
-    # 確定したときに保存した控え。確定の前と、保存に失敗したときは空
-    document_id: str | None
-
-
-class EtaxStatus(Output):
-    """保存したデータ。"""
-
-    document_id: str | None
-    procedure_version: str | None
-    # 今日受け付けている版と、今の申告情報で作ったものか
-    is_current: bool
-
-
-class NotMade(Output):
-    name: str
-    reason: str
-
-
-class ConsumptionTaxReport(Output):
-    """消費税の申告書と付表。所得税の書類とは別に、出力できるかを決める。"""
-
-    name: str
-    # 申告を確定したときに保存した控え
-    document_id: str | None
-    etax: EtaxStatus
-    # 作れない理由
-    blocked: list[calculation.FilingNotice]
-    not_made: list[NotMade]
-
-
-class ReportList(Output):
-    state: State
-    finalized_at: str | None
-    reports: list[SavedReport]
-    # 所得税の e-Tax のデータ。確定の前は空
-    etax: EtaxStatus | None
-    # 書類を出力できない理由
-    blocked: list[calculation.FilingNotice]
-    # この年分で要るが、このツールでは作らない書類。計算できないうちは空
-    not_made: list[NotMade]
-    # 免税の年分では空
-    consumption_tax: ConsumptionTaxReport | None
-
-
-class Transcription(Output):
-    report: Report
-    title: str
-    year: int
-    state: State
-    pages: list[RenderedPage]
 
 
 @dataclass(frozen=True)
@@ -166,8 +121,8 @@ def list_reports(ctx: Context, year: int) -> ReportList:
     found = closings.active(ctx, year)
     if found is None:
         raise conflict("closing_not_imported", "決算を取り込んでいません")
-    event = latest_event(ctx.connection, year) if is_final else None
-    saved = _saved(ctx.connection, event.calculation_run_id) if event else {}
+    event = finalizations.latest_event(ctx.connection, year) if is_final else None
+    saved = store.saved_pdfs(ctx.connection, event.calculation_run_id) if event else {}
     missing: list[NotMade] = []
     try:
         calculated = calculation.run(ctx, year)
@@ -175,7 +130,7 @@ def list_reports(ctx: Context, year: int) -> ReportList:
         blocked = calculation.blocked(ctx, calculated)
     except Problem as error:
         blocked = [
-            calculation.FilingNotice(code=error.code, message=detail)
+            FilingNotice(code=error.code, message=detail)
             for detail in ([d for _, d in error.errors] or [error.title])
         ]
     settings = found[0]
@@ -194,7 +149,7 @@ def list_reports(ctx: Context, year: int) -> ReportList:
 
 
 def _consumption_tax(
-    ctx: Context, year: int, content: contract.ClosingContent, saved: dict[str, str]
+    ctx: Context, year: int, content: contract.ClosingContent, saved: dict[Report, str]
 ) -> ConsumptionTaxReport | None:
     if content.consumption_tax.status == "EXEMPT":
         return None
@@ -203,31 +158,11 @@ def _consumption_tax(
         name=NAMES[consumption_tax.REPORT],
         document_id=saved.get(consumption_tax.REPORT),
         etax=etax_status(ctx, year, "consumption-tax"),
-        blocked=[calculation.FilingNotice(code=problem.code, message=problem.title)]
-        if problem
-        else [],
+        blocked=[FilingNotice(code=problem.code, message=problem.title)] if problem else [],
         not_made=[
             NotMade(name=name, reason=reason) for name, reason in consumption_tax.not_made(content)
         ],
     )
-
-
-def latest_event(connection: Connection, year: int) -> Row[tuple[object, ...]] | None:
-    """その年分の、最後の確定か解除の記録。"""
-    e = schema.filing_year_event
-    return connection.execute(
-        select(e).where(e.c.year == year).order_by(e.c.occurred_at.desc(), e.c.id.desc()).limit(1)
-    ).one_or_none()
-
-
-def _saved(connection: Connection, run_id: str) -> dict[str, str]:
-    g = schema.generated_report
-    return {
-        r.report: r.document_id
-        for r in connection.execute(
-            select(g).where(g.c.calculation_run_id == run_id, g.c.format == "PDF")
-        )
-    }
 
 
 @dataclass(frozen=True)
@@ -240,34 +175,25 @@ class EtaxOrigin:
 
 
 def etax_origin(ctx: Context, year: int, kind: Kind) -> EtaxOrigin | None:
-    event = latest_event(ctx.connection, year)
+    event = finalizations.latest_event(ctx.connection, year)
     if event is not None and event.kind == "FINALIZE":
         return EtaxOrigin(event.closing_import_id, event.calculation_run_id)
-    active = closings.active_row(ctx, year)
+    active = get_year(ctx, year).active_import_id
     if kind == "income-tax" or active is None:
         return None
-    return EtaxOrigin(active.id, None)
+    return EtaxOrigin(active, None)
 
 
-def saved_etax(ctx: Context, year: int, kind: Kind) -> Row[Any] | None:
+def saved_etax(ctx: Context, year: int, kind: Kind) -> SavedEtax | None:
     """今の決算か計算から保存した、最後の e-Tax のデータ。"""
     origin = etax_origin(ctx, year, kind)
     if origin is None:
         return None
-    g, d = schema.generated_report, schema.document
     # 消費税は決算と見出しだけで決まるので、確定の前に作ったものも、そのまま使える
-    source = (
-        g.c.calculation_run_id == origin.calculation_run_id
-        if kind == "income-tax"
-        else g.c.closing_import_id == origin.closing_import_id
-    )
-    return ctx.connection.execute(
-        select(d, g.c.procedure_version, g.c.created_at.label("made_at"))
-        .join(g, g.c.document_id == d.c.id)
-        .where(source, g.c.report == kind, g.c.format == "XTX")
-        .order_by(g.c.created_at.desc(), g.c.id.desc())
-        .limit(1)
-    ).one_or_none()
+    if kind == "consumption-tax":
+        return store.etax_of_closing(ctx.connection, origin.closing_import_id, kind)
+    assert origin.calculation_run_id is not None
+    return store.etax_of_run(ctx.connection, origin.calculation_run_id, kind)
 
 
 def etax_status(ctx: Context, year: int, kind: Kind) -> EtaxStatus:
@@ -280,32 +206,14 @@ def etax_status(ctx: Context, year: int, kind: Kind) -> EtaxStatus:
     )
     procedure = procedures.find(kind, year, today_jst(), form)
     return EtaxStatus(
-        document_id=saved.id if saved else None,
+        document_id=saved.document_id if saved else None,
         procedure_version=saved.procedure_version if saved else None,
         is_current=bool(
             saved
             and procedure
             and saved.procedure_version == procedure.version
-            and not _heading_changed(ctx, saved.made_at)
+            and not inputs.is_heading_changed(ctx.connection, saved.created_at)
         ),
-    )
-
-
-def _heading_changed(ctx: Context, since: str) -> bool:
-    """氏名などの見出しに使う申告情報を、その後に変えたか。"""
-    a = schema.audit_log
-    kind = func.json_extract(func.coalesce(a.c.after_json, a.c.before_json), "$.type")
-    return (
-        ctx.connection.execute(
-            select(a.c.id)
-            .where(
-                a.c.table_name == "filing_input",
-                a.c.occurred_at > since,
-                kind.in_(("TAXPAYER", "BUSINESS")),
-            )
-            .limit(1)
-        ).first()
-        is not None
     )
 
 
@@ -325,9 +233,7 @@ def checked(ctx: Context, year: int) -> tuple[calculation.Calculated, State]:
     return calculated, state
 
 
-def prepare(
-    ctx: Context, year: int, report: Report, status: closings.Status | None = None
-) -> Prepared:
+def prepare(ctx: Context, year: int, report: Report, status: Status | None = None) -> Prepared:
     """書類の欄の値を求める。status は、決算サービスとの照合の結果。"""
     if report == consumption_tax.REPORT:
         return _prepare_consumption_tax(ctx, year, status)
@@ -354,7 +260,7 @@ def build(calculated: calculation.Calculated, report: Report, state: State) -> P
     )
 
 
-def _prepare_consumption_tax(ctx: Context, year: int, status: closings.Status | None) -> Prepared:
+def _prepare_consumption_tax(ctx: Context, year: int, status: Status | None) -> Prepared:
     """確定した決算と見出しだけで決まるので、申告の確定を待たずに確定版にする。"""
     found = consumption_tax.load(ctx, year)
     is_final = is_finalized(ctx, year) or (not found.is_trial and status in closings.LATEST)
@@ -372,11 +278,8 @@ def _prepare_consumption_tax(ctx: Context, year: int, status: closings.Status | 
 
 def check_unchanged(ctx: Context, calculated: calculation.Calculated) -> None:
     """確定したときに固定した計算と、同じ結果になること。ツールの更新で変わることがある。"""
-    event = latest_event(ctx.connection, calculated.year)
-    r = schema.calculation_run
-    saved = ctx.connection.execute(
-        select(r.c.input_hash).where(r.c.id == (event.calculation_run_id if event else None))
-    ).scalar()
+    event = finalizations.latest_event(ctx.connection, calculated.year)
+    saved = finalizations.run_hash(ctx.connection, event.calculation_run_id) if event else None
     if saved != calculated.input_hash:
         raise conflict(
             "calculation_changed",
@@ -385,9 +288,7 @@ def check_unchanged(ctx: Context, calculated: calculation.Calculated) -> None:
         )
 
 
-def transcription(
-    ctx: Context, year: int, report: Report, status: closings.Status
-) -> Transcription:
+def transcription(ctx: Context, year: int, report: Report, status: Status) -> Transcription:
     found = prepare(ctx, year, report, status)
     return Transcription(
         report=report,
@@ -401,7 +302,7 @@ def transcription(
 # 控えの PDF
 
 
-def preview(ctx: Context, year: int, report: Report, status: closings.Status) -> tuple[bytes, str]:
+def preview(ctx: Context, year: int, report: Report, status: Status) -> tuple[bytes, str]:
     """申告を確定する前の控えと、ファイルの名前。保存しない。"""
     found = prepare(ctx, year, report, status)
     return pdf(found), file_name(year, report, is_final=found.state == "FINAL")
@@ -446,31 +347,22 @@ def file_name(year: int, report: Report, *, is_final: bool) -> str:
     return f"{year}年分_{NAMES[report]}_{'控え' if is_final else '確認用'}.pdf"
 
 
-def saved_document(ctx: Context, year: int, report: Report) -> Row[tuple[object, ...]] | None:
+def saved_document(ctx: Context, year: int, report: Report) -> StoredFile | None:
     """確定したときに保存した控え。"""
-    event = latest_event(ctx.connection, year)
+    event = finalizations.latest_event(ctx.connection, year)
     if event is None or event.kind != "FINALIZE":
         return None
-    g, d = schema.generated_report, schema.document
-    return ctx.connection.execute(
-        select(d)
-        .join(g, g.c.document_id == d.c.id)
-        .where(
-            g.c.calculation_run_id == event.calculation_run_id,
-            g.c.report == report,
-            g.c.format == "PDF",
-        )
-    ).one_or_none()
+    return store.pdf_file(ctx.connection, event.calculation_run_id, report)
 
 
-def save(services: Services, actor: str, year: int) -> None:
+def save(resources: Resources, actor: str, year: int) -> None:
     """確定した年分の、まだ保存していない控えを保存する。"""
-    with services.database.read() as connection:
+    with resources.database.read() as connection:
         ctx = Context(connection, actor)
-        event = latest_event(connection, year)
+        event = finalizations.latest_event(connection, year)
         if event is None or event.kind != "FINALIZE":
             raise conflict("filing_not_finalized", f"{year} 年分の申告は確定していません")
-        saved = _saved(connection, event.calculation_run_id)
+        saved = store.saved_pdfs(connection, event.calculation_run_id)
         closing = closings.active(ctx, year)
         assert closing is not None
         files = [
@@ -480,33 +372,26 @@ def save(services: Services, actor: str, year: int) -> None:
         ]
     for name, raw in files:
         with receive(io.BytesIO(raw), file_name(year, name, is_final=True)) as received:
-            services.store.put(received.object_key, received.body)
-            with services.database.write() as connection:
+            resources.store.put(received.object_key, received.body)
+            with resources.database.write() as connection:
                 # 保存の間に確定を解除したら、書類を付けない
-                now = latest_event(connection, year)
+                now = finalizations.latest_event(connection, year)
                 if now is None or now.id != event.id:
                     return
-                if name in _saved(connection, event.calculation_run_id):
+                if name in store.saved_pdfs(connection, event.calculation_run_id):
                     continue
-                document_id = stored.insert(
-                    connection,
-                    schema.document,
-                    received,
-                    actor,
-                    kind="GENERATED",
-                    received_as="ELECTRONIC",
+                document_id = documents.insert_file(
+                    connection, received, actor, kind="GENERATED", received_as="ELECTRONIC"
                 )
-                connection.execute(
-                    schema.generated_report.insert().values(
-                        id=new_id(),
-                        year=year,
-                        document_id=document_id,
-                        report=name,
-                        format="PDF",
-                        closing_import_id=event.closing_import_id,
-                        calculation_run_id=event.calculation_run_id,
-                        created_at=now_utc(),
-                    )
+                store.insert_pdf(
+                    connection,
+                    new_id(),
+                    year,
+                    name,
+                    document_id=document_id,
+                    import_id=event.closing_import_id,
+                    run_id=event.calculation_run_id,
+                    created_at=now_utc(),
                 )
 
 
@@ -521,7 +406,7 @@ def _to_save(ctx: Context, year: int, content: contract.ClosingContent) -> Itera
         yield consumption_tax.REPORT
 
 
-def check_status(status: closings.Status, acknowledged: str | None) -> None:
+def check_status(status: Status, acknowledged: str | None) -> None:
     """確定した書類を渡す前に、もとの決算が今も最新かを確かめてもらう。"""
     if status not in _PASSABLE and acknowledged != status:
         raise conflict(
