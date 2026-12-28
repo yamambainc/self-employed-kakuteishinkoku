@@ -358,3 +358,11 @@ def test_only_filing_knows_the_forms() -> None:
     for folder in ("services/books/src", "packages/closing_contract/src"):
         for path in (root / folder).rglob("*.py"):
             assert not re.search(r"SH[AB]0\d\d", path.read_text(encoding="utf8")), path
+
+
+def test_forms_are_in_order_and_complete() -> None:
+    found = fields.find_forms(["SHB017", "SHB033", "SHA010-2", "SHA010-1"], 2026)
+    assert [f.form for f in found] == ["SHA010", "SHB017", "SHB033"]
+    # 1 つでも様式が無ければ、作れない
+    assert fields.find_forms(["SHA010-1", "SHX999"], 2026) == ()
+    assert fields.find_forms([], 2026) == ()
