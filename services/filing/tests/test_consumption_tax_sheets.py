@@ -58,6 +58,10 @@ def closed(source: TaxInput) -> m.ConsumptionTax:
 RETURNS_OVER_SALES = {f"varied-{n}" for n in (5, 27, 34, 50, 60, 68, 75, 76)}
 
 
+# 事業区分が 1 つの入力。保存した値は、切り捨てを 2 回していたので、控除が 1 円少ない
+ROUNDED_TWICE = {"varied-57"}
+
+
 def run_contract(source: TaxInput) -> m.ConsumptionTaxResult:
     return to_contract(run(source))
 
@@ -87,6 +91,13 @@ def _saved_inputs() -> dict[str, TaxInput]:
 @pytest.mark.parametrize(("name", "source"), _saved_inputs().items(), ids=_saved_inputs())
 def test_sheets_are_the_same_as_before(name: str, source: TaxInput) -> None:
     found = sheets(source)
+    if name in ROUNDED_TWICE:
+        after, before = found["SHB067-1"], SAVED[name]["SHB067-1"]
+        # ⑤ = ④ × みなし仕入率。1 円未満は 1 回だけ切り捨てる
+        ratio = {1: 90, 2: 80, 3: 70, 4: 60, 5: 50, 6: 40}[after["G13"]]
+        assert after["G15"] == after["G08"] * ratio // 100 == before["G15"] + 1
+        assert after | {"G15": 0, "G16": 0} == before | {"G15": 0, "G16": 0}
+        return
     if name not in RETURNS_OVER_SALES:
         assert found == SAVED[name]
         return

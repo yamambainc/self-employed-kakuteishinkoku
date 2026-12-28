@@ -183,12 +183,13 @@ def _net_by_category(totaled: Totaled, rule: RuleSet) -> dict[tuple[Rate, int], 
 
     区分していない売上は最も低い率、区分していない返品は最も高い率の事業とみなす。
     """
+    # 訂正などで差し引き 0 円になった区分は、行っている事業に数えない
     known = {
         category
         for group in totaled.groups.values()
         for part in (group.sales, group.returns)
-        for category in part
-        if category is not None
+        for category, gross in part.items()
+        if category is not None and gross
     }
     sold = any(any(g.sales.values()) or any(g.returns.values()) for g in totaled.groups.values())
     if sold and not known:
@@ -202,6 +203,8 @@ def _net_by_category(totaled: Totaled, rule: RuleSet) -> dict[tuple[Rate, int], 
     for rate, group in totaled.groups.items():
         for part, sign, default in ((group.sales, 1, 0), (group.returns, -1, -1)):
             for category, gross in part.items():
+                if not gross:
+                    continue
                 key = (rate, ordered[default] if category is None else category)
                 net[key] = net.get(key, 0) + sign * gross
     return net
@@ -220,15 +223,15 @@ def _deemed_credit(
     """only は、その年分に 1 つだけの事業区分。"""
     if group.fully_credited:
         return column.basis
-    own = {c: tax for (r, c), tax in taxes.items() if r == rate}
-    if len(chosen) == 1:
-        ratio = rule.ratio(f"TYPE_{chosen[0]}")
+    single = chosen[0] if len(chosen) == 1 else only
+    if single is not None:
+        ratio = rule.ratio(f"TYPE_{single}")
         return rounding.round(column.basis * ratio.num, ratio.den)
+    own = {c: tax for (r, c), tax in taxes.items() if r == rate}
     total = sum(own.values())
     if total == 0:
-        # 貸倒れの回収だけがある税率。区分が 2 つ以上なら、使う率が決まらない
-        ratio = rule.ratio(f"TYPE_{only}") if only is not None else Ratio(0, 1)
-        return rounding.round(column.basis * ratio.num, ratio.den)
+        # 貸倒れの回収だけがある税率。区分が 2 つ以上あるので、使う率が決まらない
+        return 0
     if len(chosen) == 2:
         # 2 つのうち高い方の率をその事業に、低い方の率を残りの全部に使う
         high, low = sorted(chosen, key=lambda c: rule.ratio(f"TYPE_{c}").num, reverse=True)

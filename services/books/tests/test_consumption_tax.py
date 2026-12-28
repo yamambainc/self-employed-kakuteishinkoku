@@ -554,6 +554,60 @@ def test_recovery_without_sales_is_undecided_for_two_categories() -> None:
     assert "貸倒れの回収だけがある税率（8%）" in notice
 
 
+def test_only_category_is_rounded_once() -> None:
+    """付表5-3 の⑤は、④ × みなし仕入率。加重平均の式を通すと、切り捨てが 2 回になる。"""
+    result = run(simplified((5, 1_100_027)))
+    assert (result.columns[STANDARD].basis, result.totals.credit) == (78_000, 39_000)
+    assert last_credit(simplified((5, 1_100_027))) == 39_000
+
+
+@given(st.integers(1, 6), st.integers(1, 50_000_000), st.integers(0, 60_000_000))
+def test_only_category_credit_is_the_basis_times_the_ratio(
+    category: int, gross: int, back: int
+) -> None:
+    source = simplified((category, gross))
+    source = replace(source, lines=(*source.lines, returned(category, back), recovery(54_321)))
+    ratio = {1: 90, 2: 80, 3: 70, 4: 60, 5: 50, 6: 40}[category]
+    for column in run(source).columns.values():
+        assert column.credit == column.basis * ratio // 100
+    assert notices(source) == []
+
+
+def test_only_category_with_returns_over_the_sales_has_no_notice() -> None:
+    """1 つだけなら、事業区分ごとの欄を書かないので、確かめる点が無い。"""
+    food: dict[str, Any] = {"rate_kind": "REDUCED_FOOD"}
+    source = simplified((5, 1_100_000))
+    lines = (sale(108_000, simplified_category=5, **food), returned(5, 216_000, **food))
+    assert notices(replace(source, lines=(*source.lines, *lines))) == []
+
+
+def test_cancelled_category_is_not_counted() -> None:
+    """取り消した売上だけの第 1 種は数えない。売上と同じ額を返品された第 1 種は数える。"""
+    source = simplified((1, 1_100_000), (5, 1_100_000))
+    cancelled = replace(source, lines=(*source.lines, sale(-1_100_000, simplified_category=1)))
+    cancelled = replace(cancelled, lines=(*cancelled.lines, recovery(108_000)))
+    assert run(cancelled).columns[REDUCED].credit == 3_120
+    assert set(detail_of(cancelled).tax_by_category) == {(STANDARD, 5)}
+    assert notices(cancelled) == []
+
+    back = replace(source, lines=(*source.lines, returned(1, 1_100_000), recovery(108_000)))
+    assert set(detail_of(back).tax_by_category) == {(STANDARD, 1), (STANDARD, 5)}
+    assert len(notices(back)) == 1
+
+    nothing = simplified((1, 1_100_000))
+    nothing = replace(nothing, lines=(*nothing.lines, sale(-1_100_000, simplified_category=1)))
+    assert run(nothing).totals.balance == 0
+
+
+def test_two_types_formula_does_not_credit_recovery_without_sales() -> None:
+    source = simplified((1, 5_500_000), (2, 3_300_000), (5, 2_200_000))
+    source = replace(source, lines=(*source.lines, recovery(108_000)))
+    credits = {f.categories: f.credits[REDUCED] for f in detail_of(source).formulas}
+    assert credits[()] == credits[1, 2] == 0
+    [notice] = notices(source)
+    assert "2 種類の事業で 75% 以上" in notice
+
+
 def test_ordinary_years_have_no_notice() -> None:
     assert notices(SIMPLIFIED) == notices(GENERAL) == notices(SPECIAL) == []
     source = simplified((1, 5_500_000), (3, 330_000))
