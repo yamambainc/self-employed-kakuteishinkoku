@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Browser, type Page } from '@playwright/test'
 
 /**
  * 架空の 1 年分を、取込から締めまで通す。
@@ -41,6 +41,29 @@ const entry = (
     { side: 'CREDIT', account_code: credit, amount },
   ],
 })
+
+/** 年末より前に締めても、開いたときの額が、締めた決算と一致する。 */
+async function checkClosedFigures(browser: Browser) {
+  const context = await browser.newContext()
+  const early = await context.newPage()
+  await early.clock.setFixedTime('2026-12-28T03:00:00Z')
+  await early.goto('/books')
+  await expect(early.getByText('12 月 31 日まで。決算の仕訳を含む')).toBeVisible()
+  const status = early.locator('.figures')
+  await expect(status).toContainText('経費1,650,000')
+  await expect(status).toContainText('所得3,150,000')
+  await menu(early, '帳票')
+  await expect(early.getByLabel('日付')).toHaveValue('2026-12-31')
+  await expect(row(early, '所得（青色申告特別控除の前）')).toContainText('3,150,000')
+  await early.getByRole('tab', { name: '損益計算書' }).click()
+  await expect(early.getByLabel('期間の終わり')).toHaveValue('2026-12-31')
+  await expect(row(early, '控除前の所得金額')).toContainText('3,150,000')
+  await early.getByRole('tab', { name: '資産推移' }).click()
+  await expect(early.getByLabel('決算の仕訳を含める')).toBeChecked()
+  await menu(early, '売掛金')
+  await expect(early.getByLabel('残高を見る日')).toHaveValue('2026-12-31')
+  await context.close()
+}
 
 test.describe.configure({ mode: 'serial' })
 let page: Page
@@ -292,7 +315,7 @@ test('決算の仕訳と、内訳と、確認を済ませる', async () => {
   await expect(questions).not.toContainText('未回答')
 })
 
-test('決算を締め、解除して直し、締め直す', async () => {
+test('決算を締め、解除して直し、締め直す', async ({ browser }) => {
   await page.getByRole('tab', { name: '4 締め' }).click()
   const figures = page.locator('.figures')
   await expect(figures).toContainText('売上4,800,000')
@@ -316,6 +339,8 @@ test('決算を締め、解除して直し、締め直す', async () => {
   // 次は申告に進むことを、ホームにも示す
   await menu(page, 'ホーム')
   await expect(page.getByRole('link', { name: '申告へ進む' })).toBeVisible()
+
+  await checkClosedFigures(browser)
 
   // 締めた年分は、直せない
   await menu(page, '仕訳帳')

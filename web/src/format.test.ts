@@ -9,6 +9,7 @@ import {
   parseRatio,
   parseYen,
   percent,
+  reportDay,
   yen,
 } from './format'
 
@@ -43,6 +44,12 @@ test('帳票の日付は、その年の中にする', () => {
   const now = new Date('2026-12-31T15:30:00Z')
   expect(dayInYear(2026, now)).toBe('2026-12-31')
   expect(dayInYear(2027, now)).toBe('2027-01-01')
+})
+
+test('帳票の初めの日付は、締めた年分では年末にする', () => {
+  const now = new Date('2026-12-28T03:00:00Z')
+  expect(reportDay({ year: 2026, state: 'OPEN' }, now)).toBe('2026-12-28')
+  expect(reportDay({ year: 2026, state: 'CLOSED' }, now)).toBe('2026-12-31')
 })
 
 test.each([

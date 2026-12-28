@@ -17,7 +17,7 @@ import { PartnerCreator } from '../components/PartnerCreator'
 import { ReasonDialog } from '../components/Reason'
 import { AccountSelect, PartnerSelect, TaxCategorySelect } from '../components/selects'
 import { ErrorNote, Loading, Tabs } from '../components/ui'
-import { dayInYear, nextMonth, parseYen, readable, yen } from '../format'
+import { nextMonth, parseYen, readable, reportDay, yen } from '../format'
 import { useYear } from '../year'
 import { LedgerFiles } from './Reports'
 
@@ -33,7 +33,7 @@ export function InvoicesPage() {
   const { year } = useYear()
   const [params, setParams] = useSearchParams()
   const [partner, setPartner] = useState('')
-  const [day, setDay] = useState(dayInYear(year.year))
+  const [day, setDay] = useState(reportDay(year))
   // 新しい請求か、写す元の請求
   const [adding, setAdding] = useState<Invoice | 'new' | null>(null)
   // 消し込んだ後に移ってきたときの案内

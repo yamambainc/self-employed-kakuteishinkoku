@@ -13,7 +13,7 @@ import {
 } from '../api/hooks'
 import { TrendChart } from '../components/TrendChart'
 import { ErrorNote, Loading } from '../components/ui'
-import { dayInYear, yen } from '../format'
+import { reportDay, yen } from '../format'
 import { useYear } from '../year'
 import { NextStep } from './NextStep'
 import { trendSeries } from './Reports'
@@ -99,18 +99,18 @@ export function HomePage() {
   )
 }
 
-/** その時点の仕訳から計算した金額。 */
+/** その時点の仕訳から計算した金額。締めた年分では、締めた決算の額とする。 */
 function Status() {
-  const { year } = useYear()
-  const day = dayInYear(year.year)
+  const { year, isOpen } = useYear()
+  const day = reportDay(year)
   const start = `${year.year}-01-01`
-  const query = { from: start, to: day, include_adjustments: false }
+  const query = { from: start, to: day, include_adjustments: !isOpen }
   const statement = useIncomeStatement(query)
   const sheet = useBalanceSheet(day)
   const trend = useAssetTrend({
     from: start.slice(0, 7),
     to: day.slice(0, 7),
-    include_adjustments: false,
+    include_adjustments: !isOpen,
   })
   const receivable = sheet.data?.debits
     .filter((a) => a.report_line === 'ACCOUNTS_RECEIVABLE')
@@ -126,7 +126,8 @@ function Status() {
       <div className="row" style={{ marginTop: 26, alignItems: 'baseline' }}>
         <h2 style={{ margin: 0 }}>{year.year} 年の状況</h2>
         <span className="sub sm">
-          {Number(day.slice(5, 7))} 月 {Number(day.slice(8))} 日まで。決算の仕訳は含まない
+          {Number(day.slice(5, 7))} 月 {Number(day.slice(8))} 日まで。決算の仕訳
+          {isOpen ? 'は含まない' : 'を含む'}
         </span>
       </div>
       <ErrorNote error={statement.error ?? sheet.error ?? trend.error} />
