@@ -17,6 +17,7 @@ from filing.etax.sources import Source
 from filing.forms import income_tax as income_tax_fields
 from filing.forms.heading import missing_refund_account
 from filing.forms.render import fill
+from filing.forms.reports import income_tax_reports
 from filing.store import documents
 from filing.store import reports as store
 from filing.types.calculation import Calculated
@@ -65,7 +66,7 @@ def ready(
 def income_tax(calculated: Calculated) -> Source:
     prepared = [
         reports.build(calculated, name, "FINAL")
-        for name in reports.names(calculated.closing.return_type)
+        for name in income_tax_reports(calculated.closing.return_type)
     ]
     given = calculated.inputs
     is_refund = bool(calculated.result.settlement.refundable)
