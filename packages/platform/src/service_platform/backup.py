@@ -11,6 +11,7 @@ import shutil
 import sqlite3
 import time
 from collections.abc import Iterable
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -81,7 +82,11 @@ class BackupDirectory:
         found = []
         for path in sorted(self._root.glob(f"{names}/{self._service}/{MANIFEST}"), reverse=True):
             name = path.parent.parent.name
-            manifest = json.loads(path.read_text())
+            try:
+                manifest = json.loads(path.read_text())
+            except OSError, ValueError:
+                # 壊れたものは、無いものとして扱う
+                continue
             # 新しい版のツールで取ったものは、項目が違うことがあるので出さない
             if NAME.fullmatch(name) and manifest.get("format") in READABLE_FORMATS:
                 found.append(_describe(name, manifest))
@@ -99,7 +104,13 @@ class BackupDirectory:
         created_at = now_utc()
         try:
             copy = partial / DATABASE
-            _vacuum_into(database, copy)
+            try:
+                _vacuum_into(database, copy)
+            except sqlite3.OperationalError as error:
+                # 容量の不足。元のデータベースのロック待ちなどは含めない
+                if error.sqlite_errorcode == sqlite3.SQLITE_FULL:
+                    raise BackupError(UNWRITABLE) from error
+                raise
             revision, objects = _inspect(copy)
             files = {DATABASE: _sha256(copy)}
             if store is not None:
@@ -257,5 +268,6 @@ def _sync_directory(path: Path) -> None:
 
 
 def _remove_if_empty(path: Path) -> None:
-    if path.is_dir() and not any(path.iterdir()):
+    # 空でないときと、もう片方のサービスが先に消したとき
+    with suppress(OSError):
         path.rmdir()

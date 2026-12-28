@@ -2,6 +2,7 @@
 
 import json
 import shutil
+import sqlite3
 import time
 from pathlib import Path
 from typing import Any
@@ -114,8 +115,20 @@ def test_startup_failure_is_retried(
         _wait(started, "DONE")
 
 
+def _sqlite_error(code: int) -> sqlite3.OperationalError:
+    error = sqlite3.OperationalError("5500")
+    error.sqlite_errorcode = code
+    return error
+
+
 @pytest.mark.parametrize(
-    ("error", "reason"), [(PermissionError(), "空き容量と権限"), (ValueError("5500"), "予期しない")]
+    ("error", "reason"),
+    [
+        (PermissionError(), "空き容量と権限"),
+        (_sqlite_error(sqlite3.SQLITE_FULL), "空き容量と権限"),
+        (_sqlite_error(sqlite3.SQLITE_BUSY), "予期しない"),
+        (ValueError("5500"), "予期しない"),
+    ],
 )
 def test_failure_reason_does_not_show_values(
     api: Api, monkeypatch: pytest.MonkeyPatch, error: Exception, reason: str
@@ -127,6 +140,15 @@ def test_failure_reason_does_not_show_values(
     shown = api.post(MONTHLY)["reason"]
     assert reason in shown
     assert "5500" not in shown
+
+
+def test_damaged_one_is_taken_again(api: Api) -> None:
+    api.post(MONTHLY)
+    [name] = _names(api)
+    (api.settings.backup_dir / name / "books" / "manifest.json").write_text("")
+    assert api.get(MONTHLY)["state"] == "WAITING"
+    assert _names(api) == []
+    assert api.post(MONTHLY)["state"] == "DONE"
 
 
 def test_startup_removes_unfinished_copies(
