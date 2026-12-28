@@ -1,5 +1,6 @@
 """申告情報、証明書のファイル、前年までの損失。"""
 
+import json
 from typing import Any
 
 import pytest
@@ -61,22 +62,25 @@ def test_items_must_fit_the_kind(api: Any, body: Any) -> None:
 
 
 @pytest.mark.parametrize(
-    "body",
+    ("body", "number"),
     [
-        {**CHILD, "name": "架空 花子 1234 5678 9012"},
-        {**CHILD, "address": "123456789012"},
-        {**PENSION, "payee_name": "１２３４５６７８９０１２"},
-        {"type": "BUSINESS", "special_circumstances": "番号 1234-5678-9012"},
+        ({**CHILD, "name": "架空 花子 1234 5678 9012"}, "5678 9012"),
+        ({**CHILD, "address": "123456789012"}, "56789012"),
+        ({**PENSION, "payee_name": "１２３４５６７８９０１２"}, "５６７８９０１２"),
+        ({"type": "BUSINESS", "special_circumstances": "番号 1234-5678-9012"}, "5678-9012"),
     ],
 )
-def test_my_number_is_not_saved(api: Any, body: Any) -> None:
+def test_my_number_is_not_saved(api: Any, body: Any, number: str) -> None:
     problem = api.post(INPUTS, body, 400)
     assert "マイナンバー" in problem["errors"][0]["detail"]
     assert "Value error" not in problem["errors"][0]["detail"]
     database = api.settings.database_path
     files = [database, database.with_name(database.name + "-wal")]
     saved = b"".join(f.read_bytes() for f in files if f.exists())
-    assert b"9012" not in saved
+    # 4 桁だけで探すと、ID の乱数に偶然に一致することがある
+    for text in (number, "56789012"):
+        assert text.encode() not in saved
+        assert json.dumps(text).strip('"').encode() not in saved
 
 
 def test_single_items_cannot_be_registered_twice(api: Any) -> None:
