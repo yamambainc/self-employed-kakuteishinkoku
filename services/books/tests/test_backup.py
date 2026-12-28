@@ -100,6 +100,19 @@ def test_newer_backup_is_rejected(api: Api) -> None:
         _restore(api, name, api.store)
 
 
+def test_unknown_format_is_rejected(api: Api) -> None:
+    name = api.post("/backups", {})["name"]
+    path = api.settings.backup_dir / name / "books" / "manifest.json"
+    manifest = json.loads(path.read_text())
+    assert manifest["format"] == 1
+    path.write_text(json.dumps({**manifest, "format": 2}))
+    with pytest.raises(BackupError, match="新しい版"):
+        _restore(api, name, api.store)
+    path.write_text(json.dumps({**manifest, "service": "filing"}))
+    with pytest.raises(BackupError, match="このサービスの"):
+        _restore(api, name, api.store)
+
+
 def test_startup_reports_broken_data(settings: Settings, store: MemoryStore, api: Api) -> None:
     assert api.get("/health")["problems"] == []
     api.client.__exit__()

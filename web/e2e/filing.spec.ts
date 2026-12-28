@@ -207,9 +207,50 @@ test('申告を確定し、控えと転記の一覧を開く', async () => {
   await expect(etax).toContainText('python -m filing.schemas install')
   await expect(etax.getByRole('button', { name: '.xtx を作る' })).toBeDisabled()
 
-  // 申告と決算のバックアップが、同じ名前で取れている
+  // 確定では、申告の分だけを自動で取る
+  await expect(page.getByText('バックアップがありません')).toHaveCount(0)
   await button('バックアップ').click()
-  await expect(dialog().getByRole('row', { name: /決算と申告/ })).toHaveCount(1)
+  await expect(dialog().getByRole('row', { name: /申告/ })).toHaveCount(1)
+  await expect(dialog().getByRole('row', { name: /決算と申告/ })).toHaveCount(0)
+  await dialog().getByRole('button', { name: '閉じる' }).click()
+})
+
+test('確定の後のバックアップが無いと、開き直しても知らせ、取り直せる', async () => {
+  const LIST = '**/api/filing/v1/backups'
+  await page.route(LIST, (route) =>
+    route.request().method() === 'GET' ? route.fulfill({ json: { items: [] } }) : route.fallback(),
+  )
+  await page.reload()
+  await expect(page.getByText('確定した後の、申告のバックアップがありません。')).toBeVisible()
+  await expect(page.getByText(/確定は有効です。自動のバックアップに失敗したか/)).toBeVisible()
+  await page.unroute(LIST)
+  await button('申告のバックアップを取る').click()
+  await expect(page.getByText('バックアップがありません')).toHaveCount(0)
+})
+
+test('片方のバックアップに失敗しても、結果を別々に示す', async () => {
+  const TAKE = '**/api/books/v1/backups'
+  await page.route(TAKE, (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({
+          status: 409,
+          contentType: 'application/problem+json',
+          json: {
+            type: '/problems/backup-failed',
+            title: '証憑のファイルが、保管場所にありません',
+            status: 409,
+            code: 'backup_failed',
+            errors: [],
+          },
+        })
+      : route.fallback(),
+  )
+  await button('バックアップ').click()
+  await dialog().getByRole('button', { name: '今の内容を保存する' }).click()
+  await expect(dialog().getByRole('alert')).toContainText('決算の分は、保存できませんでした。')
+  await expect(dialog().getByRole('alert')).toContainText('保管場所にありません')
+  await expect(dialog().getByRole('status')).toContainText('申告の分を保存しました')
+  await page.unroute(TAKE)
   await dialog().getByRole('button', { name: '閉じる' }).click()
 })
 

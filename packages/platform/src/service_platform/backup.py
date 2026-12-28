@@ -22,7 +22,10 @@ from service_platform.objectstore import ObjectStore
 NAME = re.compile(r"[0-9]{8}-[0-9]{6}(?:-[a-z][a-z-]*)?")
 DATABASE = "database.sqlite"
 MANIFEST = "manifest.json"
+# 書式を変えたら番号を上げ、前の番号も読めるままにする
 FORMAT = 1
+READABLE_FORMATS = (1,)
+NEWER = "新しい版のツールで作ったバックアップです。ツールを更新してください"
 
 
 class BackupError(Exception):
@@ -55,11 +58,8 @@ class BackupDirectory:
         return self._root / name / self._service
 
     def unused_name(self, suffix: str = "") -> str:
-        """自動で取るバックアップの名前。同じ秒に取ったものがあれば、次の秒を待つ。
-
-        同じ名前のバックアップは、2 つのサービスの組とみなすため。
-        """
-        while (self._root / (name := new_name(suffix))).exists():
+        """自動で取るバックアップの名前。このサービスが同じ秒に取ったものがあれば、次の秒を待つ。"""
+        while self._path(name := new_name(suffix)).exists():
             time.sleep(0.1)
         return name
 
@@ -114,10 +114,6 @@ class BackupDirectory:
                 return self._path(backup.name) / "objects"
         return None
 
-    def database(self, name: str) -> Path:
-        """バックアップの中の、データベースの写し。"""
-        return self._path(name) / DATABASE
-
     def verify(self, name: str, known_revisions: Iterable[str]) -> dict[str, Any]:
         """何も変えずに、復元できるバックアップであることを確かめる。"""
         source = self._path(name)
@@ -125,11 +121,13 @@ class BackupDirectory:
             manifest: dict[str, Any] = json.loads((source / MANIFEST).read_text())
         except (OSError, ValueError) as error:
             raise BackupError("バックアップがありません") from error
-        if manifest.get("format") != FORMAT or manifest.get("service") != self._service:
+        if manifest.get("service") != self._service:
             raise BackupError("このサービスのバックアップではありません")
+        if manifest.get("format") not in READABLE_FORMATS:
+            raise BackupError(NEWER)
         _verify(source, manifest)
         if manifest["schema_revision"] not in set(known_revisions):
-            raise BackupError("新しい版のツールで作ったバックアップです。ツールを更新してください")
+            raise BackupError(NEWER)
         return manifest
 
     def restore(

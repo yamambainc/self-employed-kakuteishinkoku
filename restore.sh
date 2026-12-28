@@ -1,7 +1,7 @@
 #!/bin/sh
-# バックアップから復元する。使い方: ./restore.sh <バックアップの名前>
+# バックアップから復元する。使い方: ./restore.sh <バックアップの名前> [books|filing]
 #
-# バックアップにあるサービスだけを戻す。すべての検査に通るまで、今のデータは変えない。
+# サービスを省くと、そのバックアップにあるサービスをすべて戻す。すべての検査に通るまで、今のデータは変えない。
 set -eu
 cd "$(dirname "$0")"
 
@@ -12,16 +12,14 @@ run() {
   docker compose run --rm --no-deps -T "$service" python -m "$service.restore" "$@" < /dev/null
 }
 
-confirm() {
-  printf '%s [y/N] ' "$1"
-  read -r answer
-  [ "$answer" = y ] || { echo "中止しました。今のデータは変えていません"; exit 1; }
+label() {
+  case $1 in books) echo "決算（books）" ;; filing) echo "申告（filing）" ;; esac
 }
 
-if [ $# -ne 1 ]; then
-  echo "使い方: ./restore.sh <バックアップの名前>" >&2
+if [ $# -lt 1 ] || [ $# -gt 2 ]; then
+  echo "使い方: ./restore.sh <バックアップの名前> [books|filing]" >&2
   for service in books filing; do
-    echo "$service のバックアップ" >&2
+    echo "$(label $service)のバックアップ" >&2
     run "$service" list >&2
   done
   exit 2
@@ -29,9 +27,13 @@ fi
 case $1 in
   *[!0-9a-z-]* | "") echo "バックアップの名前が正しくありません" >&2; exit 2 ;;
 esac
+case ${2:-} in
+  "" | books | filing) ;;
+  *) echo "サービスは、books か filing にしてください" >&2; exit 2 ;;
+esac
 
 services=
-for service in books filing; do
+for service in ${2:-books filing}; do
   [ -d "backup/$1/$service" ] && services="$services $service"
 done
 [ -n "$services" ] || { echo "バックアップがありません" >&2; exit 1; }
@@ -40,33 +42,21 @@ for service in $services; do
   run "$service" check "$1"
 done
 
-case $services in
-  " books filing")
-    status=0
-    run filing check-pair "$1" || status=$?
-    case $status in
-      0) ;;
-      3) confirm "決算と申告の組が合っていません。それでも続けますか" ;;
-      *) exit "$status" ;;
-    esac
-    ;;
-  *)
-    echo "このバックアップには、$services の分だけがあります。もう片方は今のまま残るので、決算と申告の組がずれます"
-    ;;
-esac
-confirm "今のデータを $1 の内容に置き換えます。続けますか"
+echo "次のデータを、$1 の内容に置き換えます"
+for service in $services; do
+  echo "  $(label "$service")"
+done
+echo "決算と申告が合わなくなったときは、申告の画面の「1 決算」で、照合の結果と直し方が分かります"
+printf '続けますか [y/N] '
+read -r answer
+[ "$answer" = y ] || { echo "中止しました。今のデータは変えていません"; exit 1; }
 
 docker compose up -d objectstore
-# shellcheck disable=SC2086
-docker compose stop $services
+# サービスは独立しているので、1 つずつ戻す。片方に失敗しても、もう片方は戻す
 status=0
-restored=
 for service in $services; do
-  run "$service" restore "$1" && restored="$restored $service" || { status=$?; break; }
+  docker compose stop "$service"
+  run "$service" restore "$1" || { status=$?; echo "$(label "$service")は、戻せませんでした" >&2; }
+  docker compose up -d "$service"
 done
-# shellcheck disable=SC2086
-docker compose up -d $services
-if [ "$status" != 0 ] && [ -n "$restored" ]; then
-  echo "$restored は、もう $1 の内容に戻しています。復元の前の内容は、名前に before-restore の付いたバックアップにあります" >&2
-fi
 exit "$status"

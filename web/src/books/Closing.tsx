@@ -9,6 +9,7 @@ import {
   useSnapshots,
   useStatementGaps,
 } from '../api/hooks'
+import { BackupNotice } from '../components/BackupNotice'
 import { ReasonDialog } from '../components/Reason'
 import { ErrorNote, Loading } from '../components/ui'
 import { dateOf, dayInYear, yen } from '../format'
@@ -220,10 +221,14 @@ function Closed() {
           なりました。申告に反映するには、締めを解除して、締め直してください。
         </div>
       )}
+      {current?.created_at && (
+        <BackupNotice service="books" after={current.created_at} event="締めた" />
+      )}
       <h2>帳簿</h2>
       {current && !isSaved && (
         <div className="note wa">
-          帳簿のファイルを、まだすべて保存していません。{' '}
+          <b>帳簿のファイルを、すべては保存できていません。</b>
+          締めは有効です。保存し直してください。{' '}
           <button
             type="button"
             className="btn s"
