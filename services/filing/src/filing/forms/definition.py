@@ -6,16 +6,16 @@
 from collections.abc import Iterator
 from functools import cache
 from pathlib import Path
-from typing import Final, Literal, Self
+from typing import Final, Self
 
 import closing_contract as contract
 import yaml
 from pydantic import BaseModel, ConfigDict, model_validator
 
+from filing.types.forms import Format
 from filing.types.reports import Report
 
 DIRECTORY = Path(__file__).parent / "definitions"
-Format = Literal["AMOUNT", "TEXT", "CODE", "NUMBER", "RATE", "DATE", "YEAR", "MONTH", "DAY"]
 
 
 class Part(BaseModel):
@@ -29,7 +29,7 @@ class Cell(Part):
     tag: str
     code: str = ""
     format: Format = "AMOUNT"
-    # 値の名前。usecase/form_values.py が作る
+    # 値の名前。所得税は income_tax.py、消費税は consumption_tax.py が作る
     value: str | None = None
     # 損益の report_line。2 つ以上なら合計する
     lines: tuple[str, ...] = ()

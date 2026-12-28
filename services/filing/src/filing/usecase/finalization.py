@@ -8,8 +8,10 @@ from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import Problem, conflict
 
+from filing.forms.heading import missing_refund_account
 from filing.store import finalizations as store
 from filing.store import losses, years
+from filing.types.calculation import Calculated
 from filing.types.closings import Status
 from filing.types.finalization import (
     FinalizationCheck,
@@ -18,7 +20,7 @@ from filing.types.finalization import (
     Statuses,
     UnfinalizeInput,
 )
-from filing.usecase import calculation, closings, form_values, inputs, reports
+from filing.usecase import calculation, closings, inputs, reports
 from filing.usecase.context import Context
 from filing.usecase.years import finalized, get_year, list_years
 
@@ -154,7 +156,7 @@ def _calculation(ctx: Context, year: int, found: Checks, link: str) -> None:
             unavailable.append(error.title)
     balance = calculated.content.consumption_tax.balance_amount
     is_refund = bool(calculated.result.settlement.refundable) or (balance or 0) < 0
-    missing += form_values.missing_refund_account(calculated.inputs, is_refund=is_refund)
+    missing += missing_refund_account(calculated.inputs, is_refund=is_refund)
     found.add(
         "required_fields_missing",
         "書類の必須の欄",
@@ -168,7 +170,7 @@ def _calculation(ctx: Context, year: int, found: Checks, link: str) -> None:
         found.add(code, name, 1, message, f"{link}?tab={place}", is_notice=True)
 
 
-def _notices(ctx: Context, found: calculation.Calculated) -> Iterator[tuple[str, str, str, str]]:
+def _notices(ctx: Context, found: Calculated) -> Iterator[tuple[str, str, str, str]]:
     """示すだけで、確定を妨げないこと。code、名前、文、直す段階。"""
     content, settings = found.content, found.settings
     is_white = content.settings.return_type == "WHITE"
@@ -296,7 +298,7 @@ def finalize(ctx: Context, year: int, data: FinalizeInput, statuses: Statuses) -
     return FinalizeResult(filing_year=get_year(ctx, year))
 
 
-def _record_losses(ctx: Context, found: calculation.Calculated, run_id: str, now: str) -> None:
+def _record_losses(ctx: Context, found: Calculated, run_id: str, now: str) -> None:
     """差し引いた額と、翌年に繰り越す損失を残す。"""
     c = ctx.connection
     uses = found.result.after_carryover.uses

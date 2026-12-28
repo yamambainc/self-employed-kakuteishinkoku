@@ -1,22 +1,20 @@
-"""消費税の申告書と付表。取り込んだ決算の計算の結果を欄に割り当て、見出しと合わせて書類にする。"""
+"""消費税の申告書と付表。書類を作れる年分かを確かめ、欄の値をそろえる。"""
 
-from collections import defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import date
 from typing import Any, Final
 
 import closing_contract as contract
-from closing_contract import model as m
 from service_platform.problems import Problem, conflict, unprocessable
 
 from filing.forms import consumption_tax as fields
 from filing.forms.definition import Form, find
+from filing.forms.heading import missing_refund_account
 from filing.forms.render import Rendered, render
 from filing.types.etax import ClosingForm
+from filing.types.inputs import Inputs
 from filing.types.reports import RenderedPage, Report
-from filing.usecase import closings, form_values, inputs
-from filing.usecase.calculation import Inputs
+from filing.usecase import closings, inputs
 from filing.usecase.context import Context
 
 REPORT: Final[Report] = "consumption-tax-return"
@@ -68,7 +66,7 @@ def load(ctx: Context, year: int) -> Return:
             f"{year} 年分の消費税の申告書の様式に、まだ対応していません",
         )
     given = Inputs.of(inputs.load(ctx, year))
-    values = _values(content, sheets, given)
+    values = fields.build(content, sheets, given)
     # 申告書を先に、付表を後に並べる
     forms = tuple(sorted(forms, key=lambda f: f.form))
     pages: list[RenderedPage] = []
@@ -77,27 +75,20 @@ def load(ctx: Context, year: int) -> Return:
         rendered = render(form, values)
         pages += rendered.pages
         missing += rendered.missing
-    is_refund = _is_refund(tax)
-    missing += form_values.missing_refund_account(given, is_refund=is_refund)
+    is_refund = fields.is_refund(tax)
+    missing += missing_refund_account(given, is_refund=is_refund)
     return Return(
         year=year,
         is_trial=content.kind == "TRIAL",
         title=forms[0].title,
         forms=forms,
         rendered=Rendered(pages, missing),
-        closing_form=closing_form(tax),
+        closing_form=fields.closing_form(tax),
         values=values,
         given=given,
         is_refund=is_refund,
         not_made=tuple(not_made(content)),
     )
-
-
-def closing_form(tax: m.ConsumptionTax) -> ClosingForm | None:
-    """計算の方法で決まる、申告書の種類。特例を使う年分でも変わらない。"""
-    if tax.method is None:
-        return None
-    return "GENERAL" if tax.method == "STANDARD" else "SIMPLIFIED"
 
 
 def _sheets(content: contract.ClosingContent) -> dict[str, fields.Sheet]:
@@ -111,10 +102,6 @@ def _sheets(content: contract.ClosingContent) -> dict[str, fields.Sheet]:
 def _is_outdated(content: contract.ClosingContent) -> bool:
     """様式に対応している年分なのに、決算が計算の結果を持たないか。"""
     return content.consumption_tax.result is None and content.year <= fields.LAST_YEAR
-
-
-def _is_refund(tax: m.ConsumptionTax) -> bool:
-    return (tax.balance_amount or 0) < 0
 
 
 def _form_id(sheet: str) -> str:
@@ -134,23 +121,6 @@ def check_complete(found: Return) -> None:
             "書類の必須の欄に値がありません。申告情報を入力してください",
             [(f"/{name}", "値がありません") for name in found.rendered.missing],
         )
-
-
-def _values(
-    content: contract.ClosingContent, found: dict[str, fields.Sheet], given: Inputs
-) -> dict[str, Any]:
-    year = content.year
-    head = form_values.heading(given, is_refund=_is_refund(content.consumption_tax))
-    # 値の無い欄は、割り当てに入っていない
-    sheets: dict[str, dict[str, int | str | None]] = defaultdict(lambda: defaultdict(lambda: None))
-    for name, cells in found.items():
-        sheets[name].update(cells)
-    return {
-        **head,
-        # 年の途中で課税事業者になった年分でも、個人事業者は暦年を書く
-        "period": {"start": date(year, 1, 1), "end": date(year, 12, 31)},
-        "sheets": sheets,
-    }
 
 
 def not_made(content: contract.ClosingContent) -> Iterator[tuple[str, str]]:
