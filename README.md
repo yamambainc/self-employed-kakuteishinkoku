@@ -53,13 +53,30 @@ docker compose up --build -d
 | 新しい版への更新 | `git pull`、`docker compose up --build -d` |
 | バックアップの一覧 | `./restore.sh` |
 | バックアップから戻す | `./restore.sh <バックアップの名前>`。片方だけなら、後ろに `books`（決算）か `filing`（申告）を付ける |
+| ダウンロードした ZIP から戻す | `./restore.sh <ZIP>` |
+| ダウンロードした ZIP が壊れていないか確かめる | `./restore.sh --check <ZIP>` |
 | e-Tax のスキーマの取込 | `docker compose run --rm filing python -m filing.schemas install` |
 
 - 帳簿と証憑は Docker のボリュームにあり、停止や更新では消えない。`docker compose down -v` だけは、すべて消す。
 - バックアップは画面の「バックアップ」で取り、`./backup` に置かれる。更新の前に取っておく。決算を締めたときと、申告を確定したときは、そのサービスの分を自動で取る。どちらも、起動していれば月に 1 回も自動で取る。失敗すると、画面の上に出る。
+- 画面の「バックアップ」の「ZIP をダウンロード」で、領収書、請求書、帳簿、申告書の控え、データベースを、フォルダに分けた 1 つの ZIP にできる。ZIP は暗号化されないので、保管場所に注意し、このパソコンとは別の場所に置く。
 - 決算と申告は、別々に戻せる。片方が古くなって合わなくなったときは、申告の画面の「1 決算」に、照合の結果と直し方が出る。
 - e-Tax のスキーマは、e-Tax ソフトに組み込むファイル（`.xtx`）を作るときだけ要る。国税庁のサイトから約 126 MB をダウンロードする。1 回だけ実行すればよい。
 - 決算だけを使うときは、`docker compose up -d gateway books` で起動できる。
+
+### 新しいパソコンに移す、壊れたパソコンから戻す
+
+ダウンロードした ZIP が 1 つあれば、帳簿、申告、証憑を戻せます。新しいパソコンで、次を実行します。
+
+```sh
+git clone https://github.com/yamambainc/self-employed-kakuteishinkoku.git
+cd self-employed-kakuteishinkoku
+./setup.sh
+./restore.sh <ZIP のパス>
+docker compose up --build -d
+```
+
+`.xtx` を作るときは、「e-Tax のスキーマの取込」をもう一度実行します。
 
 ## 開発
 
@@ -72,6 +89,7 @@ docker compose up --build -d
 | 画面の検査 | `npm --prefix web run lint`、`npm --prefix web run typecheck`、`npm --prefix web test` |
 | 画面からの一連の操作 | 帳簿が空の環境を起動して、`npm --prefix web run e2e -- books.spec.ts`。1 年分は、空の環境で `closing.spec.ts`、`filing.spec.ts` の順に実行する。`tax.spec.ts`（課税事業者の年分）と `first-use.spec.ts`（初めて使う人が間違えやすい所）も、それぞれ空の環境で実行する |
 | API の型の作り直し | `scripts/generate-api.sh` |
+| ZIP の展開の確認 | ZIP を作るコードを変えたら、`uv run python scripts/sample_zip.py make sample.zip 4400` で 4 GB を超える架空の ZIP を作り、Windows か macOS で展開して、`sample_zip.py check sample.zip <展開した場所>` で名前と内容を比べる |
 | CI に入れていない長い検査 | `scripts/check-full.sh`。約 15 分かかる。復元、マイグレーション、API の入出力を変えたときに、ツールを止めてから実行する。今の帳簿には触らない |
 
 - 取り込める明細の形式を増やすには、[明細の形式の足し方](services/books/src/books/adapters/README.md)に従う。

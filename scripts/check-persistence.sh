@@ -1,9 +1,9 @@
 #!/bin/sh
 # 起動し直しても、復元しても、帳簿と証憑が同じであることを確かめる。
-# 画面のテスト（npm --prefix web run e2e）の後に実行する。帳簿を消すので、CI だけで使う。
+# 画面のテスト（npm --prefix web run e2e）の後に実行する。帳簿を消すので、CI か check-full.sh で使う。
 set -eu
 cd "$(dirname "$0")/.."
-[ "${CI:-}" = true ] || { echo "帳簿を消すので、CI だけで実行してください" >&2; exit 1; }
+. scripts/disposable.sh
 api=http://127.0.0.1:8080/api/books/v1
 
 fetch() { curl -fsS "$api/$1"; }

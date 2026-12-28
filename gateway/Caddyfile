@@ -50,6 +50,10 @@ http://:{$GATEWAY_PORT:8080} {
 			reverse_proxy {$FILING_UPSTREAM:filing:8000}
 		}
 
+		handle /api/export/* {
+			reverse_proxy {$EXPORT_UPSTREAM:export:8000}
+		}
+
 		handle /api/* {
 			import problem 404 not_found not-found "見つかりません"
 		}

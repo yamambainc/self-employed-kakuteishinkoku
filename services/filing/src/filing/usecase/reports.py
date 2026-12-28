@@ -316,7 +316,7 @@ def save(resources: Resources, actor: str, year: int) -> None:
         assert closing is not None
         files = [
             (name, pdf(prepare(ctx, year, name)))
-            for name in _to_save(ctx, year, closing[1])
+            for name in to_save(ctx, year, closing[1])
             if name not in saved
         ]
     for name, raw in files:
@@ -349,7 +349,8 @@ def has_consumption_tax(ctx: Context, year: int) -> bool:
     return consumption_tax.problem(ctx, year) is None
 
 
-def _to_save(ctx: Context, year: int, content: contract.ClosingContent) -> Iterator[Report]:
+def to_save(ctx: Context, year: int, content: contract.ClosingContent) -> Iterator[Report]:
+    """確定したときに、控えを保存する書類。"""
     yield from income_tax_reports(content.settings.return_type)
     if has_consumption_tax(ctx, year):
         yield CONSUMPTION_TAX

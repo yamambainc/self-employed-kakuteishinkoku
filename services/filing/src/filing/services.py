@@ -4,7 +4,7 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from service_platform import migration
+from service_platform import export, migration
 from service_platform.backup import BackupDirectory
 from service_platform.database import Database
 from service_platform.monthly import MonthlyBackup
@@ -50,6 +50,7 @@ class Services(Resources):
 
     def start(self) -> None:
         self.backups.remove_partial()
+        export.remove_copies(self.database.path)
         migration.upgrade(self.database, MIGRATIONS, self.backups)
         with self.database.write() as connection:
             tax.load(connection)

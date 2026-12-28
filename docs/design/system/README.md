@@ -1,6 +1,6 @@
 # 全体の構成
 
-利用者のマシンの Docker 上で動く、2 つのサービスと、入口と保管のコンテナの構成です。
+利用者のマシンの Docker 上で動く、2 つのサービスと、入口、保管、ZIP の出力のコンテナの構成です。
 
 ```mermaid
 flowchart LR
@@ -10,6 +10,9 @@ flowchart LR
     Gateway[gateway] --> Books[books]
     Gateway --> Filing[filing]
     Filing --> Books
+    Gateway --> Export[export]
+    Export --> Books
+    Export --> Filing
     Books --> BooksDB[(books の SQLite)]
     Filing --> FilingDB[(filing の SQLite)]
     Books --> Store[objectstore]
@@ -20,6 +23,7 @@ flowchart LR
 - [配置と接続の制限](deployment.md)
 - [技術の選定](technology.md)
 - [バックアップと復元](backup.md)
+- [ZIP の出力](export.md)
 
 ## サービスの境界
 
@@ -33,6 +37,7 @@ flowchart LR
 - 税務署に出す書類は、決算書と消費税の申告書も含めて `filing` が作る。
   - 国税庁の様式とスキーマの管理を 1 か所にし、`.xtx` に決算書と申告書を一緒に入れるため。
 - どちらも、自分のデータベース、API、マイグレーションを持つ。相手のデータベースを読まない。
+- `export` は、両方の[出力](export.md)を 1 つの ZIP にまとめるだけで、データを持たない。
 
 ## 依存の向き
 
@@ -48,7 +53,8 @@ flowchart LR
 |---|---|
 | `filing` が止まっている | `books` のすべての機能が使える |
 | `books` が止まっている | `filing` は、取込済みの決算での計算、申告情報の入力、確定した書類の出力（[最新か確認できないことを示す](../filing/output/README.md#決算との照合)）ができる。決算の取込と申告の確定はできない |
-| `objectstore` が止まっている | 次の操作だけがエラーになる。証憑の登録とファイルの取得、明細の取込、確定版の `.xtx` と控えの出力、保存した帳簿と書類の取得、バックアップ |
+| `export` が止まっている | ZIP のダウンロードだけができない |
+| `objectstore` が止まっている | 次の操作だけがエラーになる。証憑の登録とファイルの取得、明細の取込、確定版の `.xtx` と控えの出力、保存した帳簿と書類の取得、バックアップ、ZIP のダウンロード |
 
 - 明細の取込がエラーになるのは、元のファイルも保存するため。`dry_run` は使える。
 - `objectstore` が止まっていても、決算の締めと申告の確定はできる。帳簿と書類の保存とバックアップは、[後からやり直す](../books/flows/closing.md#締めの処理)。
@@ -60,10 +66,12 @@ flowchart LR
 | ディレクトリ | 内容 |
 |---|---|
 | `services/books`、`services/filing` | 各サービス。互いのコードを import しない |
+| `services/export` | [ZIP の出力](export.md)。各サービスのコードを import しない。import 名は `exporter` とする |
 | `packages/taxrules` | 税マスタの YAML、テーブルの定義、期間で引く処理 |
 | `packages/arithmetic` | 金額、率、端数処理 |
 | `packages/platform` | データベースの接続、API の規約、証憑の保存、変更の履歴 |
 | `packages/closing_contract` | 決算スナップショットの型と、版の変換 |
+| `packages/export_contract` | [ZIP の材料](export.md)の型と、パスの決め方 |
 | `web` | 画面 |
 
 - 共有ライブラリは、サービスのコードを import しない。

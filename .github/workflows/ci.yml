@@ -95,6 +95,8 @@ jobs:
         run: npm --prefix web run e2e -- closing.spec.ts
       - name: 架空の 1 年分の申告を、決算の取込から控えまで通す
         run: npm --prefix web run e2e -- filing.spec.ts
+      - name: イメージも無い新しい環境に、ダウンロードした ZIP だけから戻す
+        run: scripts/check-zip-restore.sh
       - name: 帳簿が空の状態に戻す
         run: |
           docker compose down --volumes
@@ -104,23 +106,25 @@ jobs:
         run: npm --prefix web run e2e -- books.spec.ts
       - name: 作り直しと復元の後に、内容が同じことを確かめる
         run: scripts/check-persistence.sh
+      - name: ZIP を受け取り、壊れた証憑と止まったサービスを示すことを確かめる
+        run: scripts/check-export.sh
       - name: 帳簿をもう一度空にし、課税事業者の年分を締めまで通す
         run: |
-          docker compose logs --no-color books filing gateway > /tmp/before.log
+          docker compose logs --no-color books filing export gateway > /tmp/before.log
           docker compose down --volumes
           rm -rf backup/2*
           docker compose up --wait --wait-timeout 120
           npm --prefix web run e2e -- tax.spec.ts
       - name: 帳簿をもう一度空にし、初めて使う人が間違えやすい所を通す
         run: |
-          docker compose logs --no-color books filing gateway >> /tmp/before.log
+          docker compose logs --no-color books filing export gateway >> /tmp/before.log
           docker compose down --volumes
           rm -rf backup/2*
           docker compose up --wait --wait-timeout 120
           npm --prefix web run e2e -- first-use.spec.ts
       - name: ログに帳簿の値が無いことを確かめる
         run: |
-          ! { cat /tmp/before.log; docker compose logs --no-color books filing gateway; } | grep -E "架空|ｶｸｳ|receipt|5500|60000|3150000"
+          ! { cat /tmp/before.log; docker compose logs --no-color books filing export gateway; } | grep -E "架空|ｶｸｳ|receipt|5500|60000|3150000"
       - if: failure()
         run: docker compose logs --no-color
       # 記録に入るのは、testdata/synthetic の架空のデータだけ

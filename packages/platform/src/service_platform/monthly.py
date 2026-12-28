@@ -6,12 +6,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 
-from service_platform.backup import UNWRITABLE, BackupDirectory, BackupError, this_month
+from service_platform.backup import MONTHLY, UNWRITABLE, BackupDirectory, BackupError, this_month
 from service_platform.problems import Problem
 
 logger = logging.getLogger(__name__)
 
-SUFFIX = "monthly"
 INTERVAL_SECONDS = 60 * 60
 # 失敗した後の、最初の間隔。続けて失敗したら倍にする
 RETRY_SECONDS = 60
@@ -88,7 +87,7 @@ class MonthlyBackup:
             try:
                 # 使い始める前の空のデータベースを、その月の分にしない
                 if not self._is_done(month) and self._has_data():
-                    self._take(self._backups.unused_name(SUFFIX))
+                    self._take(self._backups.unused_name(MONTHLY))
             except Exception as error:
                 logger.warning("monthly backup is not saved: %s", type(error).__name__)
                 self._failure = month, _reason(error)
@@ -97,7 +96,7 @@ class MonthlyBackup:
 
     def _is_done(self, month: str) -> bool:
         # 証憑の無いものは、ZIP から戻したデータベースだけの写しなので、数えない
-        return any(b.has_objects for b in self._backups.list(f"{month}*-{SUFFIX}"))
+        return any(b.has_objects for b in self._backups.list(f"{month}*-{MONTHLY}"))
 
 
 def _reason(error: Exception) -> str:

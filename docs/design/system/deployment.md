@@ -9,21 +9,25 @@
 | `gateway` | Caddy に画面の静的ファイルを足したもの | `127.0.0.1:8080` | なし |
 | `books` | `services/books` の Dockerfile | なし | `books-db`、`./backup` |
 | `filing` | `services/filing` の Dockerfile | なし | `filing-db`、`etax-schema`、`./backup` |
+| `export` | `services/export` の Dockerfile | なし | なし |
 | `objectstore` | `versity/versitygw`（版を固定） | なし | `objects` |
 
 - `books` と `filing` のプロセスは、それぞれ 1 つにする。SQLite の書き込みを 1 つのプロセスに集めるため。
+- 止めるときは、処理中の要求を 5 秒まで待ってから切る。`docker compose stop` の強制終了（10 秒）より先に、後片付けを済ませるため。
+  - 書き込みの途中で切れても、SQLite のトランザクションで、登録の全部が残るか、何も残らないかのどちらかになる。
 - `filing` の起動は `books` の起動を待たない。`books` だけの起動もできる。
 - `objectstore` には `--fsync` を付ける。
   - 保存の応答を受けた証憑が、電源断で失われないようにするため。
 
 ## 入口
 
-`gateway` が、画面と 2 つの API を同じオリジンで見せる。CORS の設定が要らず、接続の制限も 1 か所で済むため。
+`gateway` が、画面と API を同じオリジンで見せる。CORS の設定が要らず、接続の制限も 1 か所で済むため。
 
 | パス | 転送先 |
 |---|---|
 | `/api/books/` | `books` |
 | `/api/filing/` | `filing` |
+| `/api/export/` | `export` |
 | そのほか | 画面の静的ファイル |
 
 - 開発時は、Vite の開発サーバが同じパスを各サービスに転送する。
@@ -40,7 +44,7 @@
 
 サービスの間に認証は置かない。
 
-- `books`、`filing`、`objectstore` はホストにポートを公開せず、compose のネットワークの中だけで接続できる。
+- `books`、`filing`、`export`、`objectstore` はホストにポートを公開せず、compose のネットワークの中だけで接続できる。
 - どのコンテナも同じ利用者の同じマシンにあり、守る相手が増えないため。
 
 ## データの置き場

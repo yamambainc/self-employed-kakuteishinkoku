@@ -78,7 +78,7 @@ backup/
       database.sqlite
 ```
 
-- `<名前>` は、日本時間の `YYYYMMDD-HHMMSS` とする。復元の直前の分には `-before-restore`、マイグレーションの直前の分には `-before-migration`、毎月の分には `-monthly` を付ける。
+- `<名前>` は、日本時間の `YYYYMMDD-HHMMSS` とする。復元の直前の分には `-before-restore`、マイグレーションの直前の分には `-before-migration`、毎月の分には `-monthly`、[ZIP から展開した分](export.md#zip-からの復元)には `-from-zip` を付ける。
 - 2 つのサービスの分が同じ `<名前>` に並んでも、一覧で 1 行に示すだけで、関係は持たない。
 - `database.sqlite` は、データベースの全体を写した、SQLite の 1 つのファイルとする。
 - `objects/` は、`document` テーブルの行が指すファイルとする。`object_key` の列の値を、そのままパスにする。
@@ -128,6 +128,8 @@ backup/
 - 古いバックアップは自動で消さない。
 
 ## 復元
+
+[ダウンロードした ZIP](export.md#zip-からの復元) も、このコマンドで戻せる。
 
 `./restore.sh <名前> [books|filing]` で復元する。サービスを省くと、そのバックアップにあるサービスをすべて戻す。
 

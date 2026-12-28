@@ -6,6 +6,7 @@ import shutil
 import socket
 import sqlite3
 import subprocess
+import tarfile
 import time
 from collections.abc import Callable, Iterator
 from contextlib import closing
@@ -18,6 +19,7 @@ from alembic.runtime.migration import MigrationContext
 from books.app import create_app
 from books.services import Services as BooksServices
 from books.settings import Settings
+from export_contract import FAILURE, PART, Failure, Part
 from fastapi.testclient import TestClient
 from service_platform.objectstore import ObjectStore, ObjectStoreUnavailable
 from sqlalchemy import MetaData, create_engine, text
@@ -183,6 +185,17 @@ class Api:
         path = f"/fiscal-years/{year}/adjustments/{kind}"
         return self.post(path, {"expected_input_hash": self.get(path)["input_hash"]})
 
+    def export(self, *allowed: str) -> tuple[dict[str, bytes], Part | Failure]:
+        """ZIP の材料の、パスごとの内容と、最後に付く一覧か失敗の理由。"""
+        response = self.client.post("/internal/export", json={"allowed": allowed})
+        assert response.status_code == 200, response.text
+        with tarfile.open(fileobj=io.BytesIO(response.content), mode="r|") as tar:
+            members = [(m.name, tar.extractfile(m).read()) for m in tar]  # type: ignore[union-attr]
+        *files, (last, body) = members
+        assert last in (PART, FAILURE)
+        assert len({name for name, _ in files}) == len(files)
+        return dict(files), (Part if last == PART else Failure).model_validate_json(body)
+
     def close(self, year: int = 2026, expect: int | None = None) -> Any:
         """締められるはずのときは、残っている経費の証憑を、紙で保管していることにする。"""
         if expect is None:
@@ -297,17 +310,22 @@ def edit() -> Callable[[bytes, Callable[[list[list[str]]], None]], bytes]:
 
 
 @pytest.fixture(scope="session")
-def gateway(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
+def gateway_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """versitygw が、ファイルを置く場所。"""
+    return tmp_path_factory.mktemp("objects")
+
+
+@pytest.fixture(scope="session")
+def gateway(gateway_root: Path) -> Iterator[str]:
     """versitygw の実物を起動し、URL を返す。"""
     binary = os.environ.get("VERSITYGW")
     if not binary:
         pytest.skip("VERSITYGW が設定されていない")
-    root = tmp_path_factory.mktemp("objects")
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     process = subprocess.Popen(
-        [binary, "--port", f"127.0.0.1:{port}", "--quiet", "posix", "--fsync", str(root)],
+        [binary, "--port", f"127.0.0.1:{port}", "--quiet", "posix", "--fsync", str(gateway_root)],
         env={"ROOT_ACCESS_KEY": "test-access", "ROOT_SECRET_KEY": "test-secret"},
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
