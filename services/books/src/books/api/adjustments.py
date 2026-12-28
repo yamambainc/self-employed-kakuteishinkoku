@@ -3,7 +3,8 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Query
 
 from books.api.deps import CommandsDep, DryRun, IdempotencyKey, ReadContext, Year
-from books.usecase import adjustments, apportionment, assets, consumption_tax
+from books.types.adjustments import AdjustmentPlan, ApplyInput
+from books.usecase import apportionment, assets, consumption_tax
 
 router = APIRouter(tags=["決算の仕訳"])
 
@@ -58,7 +59,7 @@ def update_rule(
     operation_id="getAdjustment",
     summary="決算の仕訳の計算と、登録の状態",
 )
-def get_plan(year: Year, kind: Kind, ctx: ReadContext) -> adjustments.AdjustmentPlan:
+def get_plan(year: Year, kind: Kind, ctx: ReadContext) -> AdjustmentPlan:
     return _PLANS[kind](ctx, year)
 
 
@@ -67,12 +68,12 @@ def get_plan(year: Year, kind: Kind, ctx: ReadContext) -> adjustments.Adjustment
     operation_id="applyAdjustment",
     summary="決算の仕訳の登録と作り直し",
     status_code=201,
-    response_model=adjustments.AdjustmentPlan,
+    response_model=AdjustmentPlan,
 )
 def apply(
     year: Year,
     kind: Kind,
-    body: adjustments.ApplyInput,
+    body: ApplyInput,
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
     dry_run: DryRun = False,

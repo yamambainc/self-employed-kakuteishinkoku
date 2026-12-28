@@ -4,13 +4,10 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
-from typing import Any, Literal, Self
+from typing import Any, Literal
 
 from arithmetic import Ratio, Rounding, Step, multiply
-from pydantic import Field, model_validator
-from service_platform.api import Input, Output
 from service_platform.clock import now_utc
-from service_platform.columns import OPEN_END
 from service_platform.ids import new_id
 from service_platform.problems import Problem, conflict, not_found, unprocessable
 from service_platform.tax_rules import RuleUse
@@ -21,33 +18,42 @@ from books.domain import depreciation as calc
 from books.domain.depreciation.periods import ratio_on
 from books.store import schema
 from books.store.tax import DatabaseRules
-from books.types.journal import EntryContent, EntryRef, JournalEntry, LineInput, Side
-from books.types.values import MAX_AMOUNT, VoidInput
+from books.types.adjustments import (
+    AdjustmentPlan,
+    ApplyInput,
+    CalculationProblem,
+    PlannedEntry,
+    PlannedLine,
+    Status,
+)
+from books.types.assets import (
+    AccountCheck,
+    AssetClassName,
+    AssetFields,
+    AssetInput,
+    AssetList,
+    CalculationStep,
+    DepreciationItem,
+    DepreciationReport,
+    Disposal,
+    DisposalInput,
+    FixedAsset,
+    OptionalAmount,
+    OptionList,
+    Schedule,
+    TreatmentOption,
+    UnregisteredEntry,
+    UnregisteredList,
+    UsagePeriod,
+    YearDepreciation,
+)
+from books.types.journal import EntryContent, EntryRef, LineInput, Side
+from books.types.values import VoidInput
 from books.usecase import adjustments, balances, journal, masters
 from books.usecase.context import Context
 from books.usecase.years import FiscalYear, first_book_day, get_year, list_years, year_closed
 
 KIND: Literal["DEPRECIATION"] = "DEPRECIATION"
-AssetClassName = Literal[
-    "BUILDING",
-    "BUILDING_FIXTURES",
-    "STRUCTURE",
-    "MACHINERY",
-    "VEHICLE",
-    "TOOLS",
-    "INTANGIBLE",
-    "DEFERRED",
-]
-TreatmentName = Literal[
-    "EXPENSE",
-    "LUMP_SUM_3Y",
-    "SMALL_ASSET_SPECIAL",
-    "STRAIGHT_LINE",
-    "DECLINING_BALANCE",
-    "DEFERRED_EQUAL",
-    "DEFERRED_OPTIONAL",
-]
-DisposalKind = Literal["RETIRED", "SOLD", "PRIVATE_USE"]
 # 償却する資産を計上する、決算書の行
 ASSET_LINES = (
     "BUILDINGS",
@@ -69,193 +75,6 @@ TREATMENT_NAMES: dict[str, str] = {
     "DEFERRED_EQUAL": "60 か月の均等償却",
     "DEFERRED_OPTIONAL": "任意償却",
 }
-
-
-class UsagePeriod(Input):
-    business_num: int = Field(ge=0, le=1_000_000)
-    business_den: int = Field(gt=0, le=1_000_000)
-    valid_from: date = Field(strict=False)
-    valid_to: date = Field(default=date.fromisoformat(OPEN_END), strict=False)
-
-    @model_validator(mode="after")
-    def _consistent(self) -> Self:
-        if self.business_num > self.business_den:
-            raise ValueError("事業で使う割合は、100% までにしてください")
-        if self.valid_from > self.valid_to:
-            raise ValueError("適用期間の終わりが、始まりより前です")
-        return self
-
-
-class OptionalAmount(Input):
-    """開業費の、利用者が決めた年分ごとの償却の額。"""
-
-    year: int = Field(ge=1900, le=9999)
-    amount: int = Field(ge=0, le=MAX_AMOUNT)
-
-
-class AssetFields(Input):
-    name: str = Field(min_length=1, max_length=100)
-    quantity: int = Field(default=1, gt=0, le=1_000_000)
-    account_code: str
-    asset_class: AssetClassName
-    acquired_on: date = Field(strict=False)
-    service_started_on: date = Field(strict=False)
-    acquisition_amount: int = Field(gt=0, le=MAX_AMOUNT)
-    treatment: TreatmentName
-    useful_life_years: int | None = Field(default=None, ge=2, le=100)
-    useful_life_note: str | None = Field(default=None, max_length=400)
-    # 主要な業務でない貸付け用か、使用可能期間が 1 年未満か。少額の資産の処理の判定に使う
-    is_rental: bool = False
-    is_short_lived: bool = False
-    acquisition_entry_id: str | None = None
-    # 家事用から転用した資産。転用日までの減価の額を計算し、取得の仕訳を作る
-    is_converted: bool = False
-    opening_year: int | None = Field(default=None, ge=1900, le=9999)
-    opening_book_amount: int | None = Field(default=None, ge=0, le=MAX_AMOUNT)
-    opening_revised_cost_amount: int | None = Field(default=None, gt=0, le=MAX_AMOUNT)
-    # 省くと、使い始めた日から 100% とする
-    usages: list[UsagePeriod] = Field(default=[], max_length=50)
-    optional_amounts: list[OptionalAmount] = Field(default=[], max_length=50)
-
-
-class AssetInput(AssetFields):
-    pass
-
-
-class DisposalInput(Input):
-    kind: DisposalKind
-    disposed_on: date = Field(strict=False)
-    # 売却の額。除却では廃材などを売った額、家事への転用では、その時の時価
-    proceeds_amount: int = Field(default=0, ge=0, le=MAX_AMOUNT)
-    # 除却で受け取った保険金。消費税の対象にならない
-    insurance_amount: int = Field(default=0, ge=0, le=MAX_AMOUNT)
-    # 譲渡にかかった費用
-    expense_amount: int = Field(default=0, ge=0, le=MAX_AMOUNT)
-    # 代金を受け取り、費用を払った科目
-    cash_account_code: str | None = None
-    # 売却の額の、事業の分の税区分
-    tax_category_code: str = "sale_taxable_standard"
-
-    @model_validator(mode="after")
-    def _consistent(self) -> Self:
-        if self.kind != "RETIRED" and self.insurance_amount:
-            raise ValueError("保険金は、除却のときだけ入力できます")
-        if self.kind == "PRIVATE_USE":
-            if self.expense_amount:
-                raise ValueError("家事への転用には、費用がありません")
-            return self
-        if self.kind == "RETIRED" and self.expense_amount:
-            raise ValueError("除却の費用は、経費の仕訳で登録してください")
-        received = self.proceeds_amount or self.insurance_amount
-        if (received or self.expense_amount) and not self.cash_account_code:
-            raise ValueError("代金を受け取った科目を選んでください")
-        return self
-
-
-class CalculationStep(Output):
-    """計算の 1 つの段階の、式、入力、結果、根拠の税マスタ。"""
-
-    formula: str
-    inputs: dict[str, int | str]
-    result: int
-    target: str
-    rules: list[RuleUse]
-
-
-class YearDepreciation(Output):
-    year: int
-    opening_book_amount: int
-    months: int
-    depreciation_amount: int
-    business_num: int
-    business_den: int
-    expense_amount: int
-    closing_book_amount: int
-    steps: list[CalculationStep]
-    entry: EntryRef | None
-
-
-class Disposal(Output):
-    kind: DisposalKind
-    disposed_on: date
-    proceeds_amount: int
-    insurance_amount: int
-    expense_amount: int
-    entries: list[EntryRef]
-
-
-class FixedAsset(AssetFields):
-    id: str
-    account_name: str
-    private_use_reduction_amount: int
-    acquisition_entry: EntryRef | None
-    # 計上済みの償却
-    history: list[YearDepreciation]
-    disposal: Disposal | None
-    # 締めた年分で償却を計上していて、計算に使う値を変えられない
-    is_fixed: bool
-    voided_at: str | None
-
-
-class Schedule(Output):
-    """登録する前に示す、償却の予定。"""
-
-    asset: FixedAsset
-    years: list[YearDepreciation]
-
-
-class AssetList(Output):
-    items: list[FixedAsset]
-
-
-class TreatmentOption(Output):
-    treatment: TreatmentName
-    name: str
-    is_available: bool
-    # 選べない理由か、選ぶときの注意
-    note: str | None
-
-
-class OptionList(Output):
-    items: list[TreatmentOption]
-    # 使い始めた年分の、特例の限度額と、使った額
-    special_limit_amount: int
-    special_used_amount: int
-
-
-class DepreciationItem(Output):
-    asset: FixedAsset
-    result: YearDepreciation
-
-
-class AccountCheck(Output):
-    """台帳の期末の未償却残高と、科目の残高の比べ。"""
-
-    account_code: str
-    account_name: str
-    register_amount: int
-    ledger_amount: int
-
-
-class DepreciationReport(Output):
-    plan: adjustments.AdjustmentPlan
-    items: list[DepreciationItem]
-    accounts: list[AccountCheck]
-    special_limit_amount: int
-    special_used_amount: int
-
-
-class UnregisteredEntry(Output):
-    """固定資産の科目を増やしたのに、台帳に無い取得。"""
-
-    entry: JournalEntry
-    account_code: str
-    account_name: str
-    amount: int
-
-
-class UnregisteredList(Output):
-    items: list[UnregisteredEntry]
 
 
 # 参照
@@ -495,9 +314,7 @@ def _year_output(result: calc.YearResult, entry: EntryRef | None) -> YearDepreci
     )
 
 
-def _planned(
-    ctx: Context, asset: FixedAsset, result: calc.YearResult
-) -> adjustments.PlannedEntry | None:
+def _planned(ctx: Context, asset: FixedAsset, result: calc.YearResult) -> PlannedEntry | None:
     if result.depreciation == 0:
         return None
     lines = []
@@ -508,7 +325,7 @@ def _planned(
         if amount:
             account = masters.role_account(ctx, role)  # type: ignore[arg-type]
             lines.append(
-                adjustments.PlannedLine(
+                PlannedLine(
                     side="DEBIT",
                     account_code=account.code,
                     amount=amount,
@@ -519,11 +336,9 @@ def _planned(
                 )
             )
     lines.append(
-        adjustments.PlannedLine(
-            side="CREDIT", account_code=asset.account_code, amount=result.depreciation
-        )
+        PlannedLine(side="CREDIT", account_code=asset.account_code, amount=result.depreciation)
     )
-    return adjustments.PlannedEntry(
+    return PlannedEntry(
         key=asset.id,
         entry_date=_entry_date(asset, result.year),
         description=f"減価償却 {asset.name}",
@@ -546,9 +361,7 @@ class _Computed:
     result: calc.YearResult
 
 
-def _compute(
-    ctx: Context, year: int
-) -> tuple[list[_Computed], list[adjustments.CalculationProblem]]:
+def _compute(ctx: Context, year: int) -> tuple[list[_Computed], list[CalculationProblem]]:
     computed = []
     problems = []
     for asset in list_assets(ctx).items:
@@ -556,7 +369,7 @@ def _compute(
             result = _calculate(ctx, asset, year)
         except (calc.DepreciationInputError, RuleMissingError) as error:
             problems.append(
-                adjustments.CalculationProblem(
+                CalculationProblem(
                     code=getattr(error, "code", "tax_rule_missing"),
                     message=f"{asset.name}：{error}",
                     target_id=asset.id,
@@ -572,8 +385,8 @@ def _plan(
     ctx: Context,
     year: int,
     computed: Sequence[_Computed],
-    problems: Sequence[adjustments.CalculationProblem],
-) -> adjustments.AdjustmentPlan:
+    problems: Sequence[CalculationProblem],
+) -> AdjustmentPlan:
     entries = [e for x in computed if (e := _planned(ctx, x.asset, x.result))]
     found = adjustments.plan(
         ctx,
@@ -585,7 +398,7 @@ def _plan(
     )
     if found.status in ("NONE", "CURRENT") and not _is_saved(ctx, year, computed):
         # 仕訳が無いか同じでも、保存した計算の結果が違えば、登録し直す
-        status: adjustments.Status = "STALE" if _saved(ctx, year) else "MISSING"
+        status: Status = "STALE" if _saved(ctx, year) else "MISSING"
         return found.model_copy(update={"status": status})
     if found.status == "NONE" and computed:
         # 償却の額が 0 円でも、計算した結果は登録してある
@@ -603,7 +416,7 @@ def ratio_at_disposal(ctx: Context, asset: FixedAsset) -> Ratio:
     return ratio_on(_model(ctx, asset).usages, asset.disposal.disposed_on)
 
 
-def plan(ctx: Context, year: int) -> adjustments.AdjustmentPlan:
+def plan(ctx: Context, year: int) -> AdjustmentPlan:
     get_year(ctx, year)
     return _plan(ctx, year, *_compute(ctx, year))
 
@@ -629,7 +442,7 @@ def report(ctx: Context, year: int) -> DepreciationReport:
     )
 
 
-def apply(ctx: Context, year: int, data: adjustments.ApplyInput) -> adjustments.AdjustmentPlan:
+def apply(ctx: Context, year: int, data: ApplyInput) -> AdjustmentPlan:
     computed, problems = _compute(ctx, year)
     planned = _plan(ctx, year, computed, problems)
     adjustments.check_hash(planned, data)
@@ -638,7 +451,7 @@ def apply(ctx: Context, year: int, data: adjustments.ApplyInput) -> adjustments.
 
 
 def _register(
-    ctx: Context, year: int, computed: Sequence[_Computed], planned: adjustments.AdjustmentPlan
+    ctx: Context, year: int, computed: Sequence[_Computed], planned: AdjustmentPlan
 ) -> None:
     ids = adjustments.apply(ctx, planned, KIND)
     p = schema.depreciation

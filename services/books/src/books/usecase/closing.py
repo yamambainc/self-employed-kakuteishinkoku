@@ -15,8 +15,8 @@ from sqlalchemy import Row, exists, func, select
 from taxrules import RuleMissingError
 
 from books.store import schema
+from books.types.adjustments import ApplyInput
 from books.usecase import (
-    adjustments,
     apportionment,
     asset_candidates,
     assets,
@@ -836,7 +836,7 @@ def trial(ctx: Context, year: int) -> tuple[TrialSnapshot, bytes]:
                 reasons=[p.message for p in planned.problems],
             )
         if planned.status in ("MISSING", "STALE"):
-            apply(ctx, year, adjustments.ApplyInput(expected_input_hash=planned.input_hash))
+            apply(ctx, year, ApplyInput(expected_input_hash=planned.input_hash))
             notes.append(f"{name}の仕訳を、計算どおりに登録したものとして含めた")
     notes += [f"{x.name}：{x.message}" for x in before.items if x.status == "BLOCKER"]
     try:
