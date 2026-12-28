@@ -6,6 +6,14 @@ from service_platform.clock import today_jst
 
 from books.api.deps import CommandsDep, DryRun, IdempotencyKey, ReadContext, Year
 from books.types.liabilities import OpenLiabilityList
+from books.types.receivables import (
+    Invoice,
+    InvoiceInput,
+    InvoiceList,
+    InvoicePatch,
+    WithholdingList,
+)
+from books.types.settlements import CandidateList, ReceiptList, SettlementInput, SettlementResult
 from books.types.values import VoidInput
 from books.usecase import liabilities, receivables, settlements
 
@@ -18,7 +26,7 @@ def list_invoices(
     as_of: Annotated[date | None, Query(description="残高を見る日。省くと今日")] = None,
     partner_id: str | None = None,
     open_only: bool = False,
-) -> receivables.InvoiceList:
+) -> InvoiceList:
     return receivables.list_invoices(
         ctx, as_of or today_jst(), partner_id=partner_id, open_only=open_only
     )
@@ -29,10 +37,10 @@ def list_invoices(
     operation_id="createInvoice",
     summary="請求の登録",
     status_code=201,
-    response_model=receivables.Invoice,
+    response_model=Invoice,
 )
 def create_invoice(
-    body: receivables.InvoiceInput,
+    body: InvoiceInput,
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
     dry_run: DryRun = False,
@@ -43,14 +51,12 @@ def create_invoice(
 
 
 @router.get("/invoices/{invoice_id}", operation_id="getInvoice", summary="請求の取得")
-def get_invoice(invoice_id: str, ctx: ReadContext) -> receivables.Invoice:
+def get_invoice(invoice_id: str, ctx: ReadContext) -> Invoice:
     return receivables.get_invoice(ctx, invoice_id)
 
 
 @router.patch("/invoices/{invoice_id}", operation_id="updateInvoice", summary="請求の変更")
-def update_invoice(
-    invoice_id: str, body: receivables.InvoicePatch, commands: CommandsDep
-) -> receivables.Invoice:
+def update_invoice(invoice_id: str, body: InvoicePatch, commands: CommandsDep) -> Invoice:
     return commands.write(lambda ctx: receivables.update_invoice(ctx, invoice_id, body))
 
 
@@ -58,7 +64,7 @@ def update_invoice(
     "/invoices/{invoice_id}/void",
     operation_id="voidInvoice",
     summary="請求の取り消し",
-    response_model=receivables.Invoice,
+    response_model=Invoice,
 )
 def void_invoice(
     invoice_id: str,
@@ -81,7 +87,7 @@ def void_invoice(
     operation_id="suggestSettlements",
     summary="消込の候補",
 )
-def suggest(transaction_id: str, ctx: ReadContext) -> settlements.CandidateList:
+def suggest(transaction_id: str, ctx: ReadContext) -> CandidateList:
     return settlements.suggest(ctx, transaction_id)
 
 
@@ -90,7 +96,7 @@ def suggest(transaction_id: str, ctx: ReadContext) -> settlements.CandidateList:
     operation_id="listSettlementReceipts",
     summary="請求への入金と思われる、未仕訳の入金",
 )
-def receipts(ctx: ReadContext) -> settlements.ReceiptList:
+def receipts(ctx: ReadContext) -> ReceiptList:
     return settlements.receipts(ctx)
 
 
@@ -99,10 +105,10 @@ def receipts(ctx: ReadContext) -> settlements.ReceiptList:
     operation_id="createSettlement",
     summary="消込",
     status_code=201,
-    response_model=settlements.SettlementResult,
+    response_model=SettlementResult,
 )
 def settle(
-    body: settlements.SettlementInput,
+    body: SettlementInput,
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
     dry_run: DryRun = False,
@@ -116,7 +122,7 @@ def settle(
     "/settlements/{settlement_id}/void",
     operation_id="voidSettlement",
     summary="消込の取り消し",
-    response_model=settlements.SettlementResult,
+    response_model=SettlementResult,
 )
 def void_settlement(
     settlement_id: str,
@@ -139,7 +145,7 @@ def void_settlement(
     operation_id="listWithholdings",
     summary="源泉徴収税額の集計",
 )
-def withholdings(year: Year, ctx: ReadContext) -> receivables.WithholdingList:
+def withholdings(year: Year, ctx: ReadContext) -> WithholdingList:
     return receivables.withholdings(ctx, year)
 
 

@@ -1,18 +1,16 @@
 """仕訳の候補と、自動の確定。"""
 
-from datetime import date
-from typing import Literal
-
 from arithmetic import Ratio
-from service_platform.api import Output
 from service_platform.problems import Problem
 from sqlalchemy import ColumnElement, func, select
 
 from books.domain.names import normalize_or_none
 from books.store import schema
-from books.types.journal import EntryContent, InvoiceStatus, JournalEntry, LineInput, Side
+from books.types.journal import EntryContent, InvoiceStatus, LineInput, Side
 from books.types.liabilities import OpenLiability
 from books.types.posting_rules import PostingRule
+from books.types.suggestions import SuggestedLine, Suggestion, SuggestionList
+from books.types.transactions import Transaction
 from books.usecase import (
     accounts,
     apportionment,
@@ -25,53 +23,12 @@ from books.usecase import (
     transactions,
 )
 from books.usecase.context import Context
-from books.usecase.withholding import WithholdingGuess, guess_withholding
+from books.usecase.withholding import guess_withholding
 
-Reason = Literal[
-    "REFUND", "TRANSFER", "SETTLEMENT", "PAYMENT", "RULE", "DOCUMENT", "HISTORY", "WORDING"
-]
 OUT_DOCUMENTS = ("RECEIPT", "INVOICE_RECEIVED")
 IN_DOCUMENTS = ("INVOICE_ISSUED",)
 REFUND_DAYS = 180
 REFUND_CANDIDATES = 5
-
-
-class SuggestedLine(Output):
-    side: Side
-    account_code: str
-    amount: int
-    partner_id: str | None = None
-    tax_category_code: str | None = None
-    settles_line_id: str | None = None
-    tax_date: date | None = None
-    invoice_status: InvoiceStatus | None = None
-
-
-class Suggestion(Output):
-    reason: Reason
-    title: str
-    reason_detail: str
-    description: str | None = None
-    partner_id: str | None = None
-    # 科目を決められない候補では空
-    lines: list[SuggestedLine] = []
-    document_ids: list[str] = []
-    # 口座間の移動の、もう一方の取引
-    other_transaction_id: str | None = None
-    # 未払金などを計上した仕訳
-    accrual_entry_id: str | None = None
-    # 返金の、元の支払いの取引
-    related_transaction_id: str | None = None
-
-
-class SuggestionList(Output):
-    # 計上済みの未払金などのうち、額が一致するもの。経費にするには、確認が要る
-    payable_entry_ids: list[str]
-    # 登録済みで、この取引と同じ動きを表す可能性がある仕訳
-    existing_entry_candidates: list[JournalEntry]
-    suggestions: list[Suggestion]
-    # 源泉徴収された後の報酬の額になりうるとき、もとの請求の額
-    withholding: WithholdingGuess | None = None
 
 
 def suggest(ctx: Context, transaction_id: str) -> SuggestionList:
@@ -101,7 +58,7 @@ def suggest(ctx: Context, transaction_id: str) -> SuggestionList:
 
 def posting_lines(
     ctx: Context,
-    transaction: transactions.Transaction,
+    transaction: Transaction,
     account_code: str,
     partner_id: str | None = None,
     tax_category_code: str | None = None,
@@ -143,7 +100,7 @@ def posting_lines(
     return [*others, ledger] if side == "DEBIT" else [ledger, *others]
 
 
-def _refunds(ctx: Context, transaction: transactions.Transaction) -> list[Suggestion]:
+def _refunds(ctx: Context, transaction: Transaction) -> list[Suggestion]:
     """カードの取消や返金の、元の支払い。承認番号が同じものを先に、額と日付の近い順に並べる。"""
     if not transaction.is_card_refund:
         return []
@@ -205,7 +162,7 @@ def _refunds(ctx: Context, transaction: transactions.Transaction) -> list[Sugges
 
 
 def _refund_lines(
-    ctx: Context, transaction: transactions.Transaction, original: transactions.Transaction
+    ctx: Context, transaction: Transaction, original: Transaction
 ) -> list[SuggestedLine]:
     """元の支払いの仕訳を、返金の額だけ戻す仕訳。元の支払いが未仕訳なら空。"""
     if original.entry is None:
@@ -240,7 +197,7 @@ def _refund_lines(
     return lines
 
 
-def _transfers(ctx: Context, transaction: transactions.Transaction) -> list[Suggestion]:
+def _transfers(ctx: Context, transaction: Transaction) -> list[Suggestion]:
     return [
         Suggestion(
             reason="TRANSFER",
@@ -252,7 +209,7 @@ def _transfers(ctx: Context, transaction: transactions.Transaction) -> list[Sugg
     ]
 
 
-def _settlements(ctx: Context, transaction: transactions.Transaction) -> list[Suggestion]:
+def _settlements(ctx: Context, transaction: Transaction) -> list[Suggestion]:
     """残高のある請求への入金。割り当ては、消込の画面で決める。"""
     return [
         Suggestion(
@@ -268,9 +225,7 @@ def _settlements(ctx: Context, transaction: transactions.Transaction) -> list[Su
     ]
 
 
-def _payment(
-    ctx: Context, transaction: transactions.Transaction, payable: OpenLiability
-) -> Suggestion:
+def _payment(ctx: Context, transaction: Transaction, payable: OpenLiability) -> Suggestion:
     lines = posting_lines(ctx, transaction, payable.account_code, payable.partner_id)
     return Suggestion(
         reason="PAYMENT",
@@ -287,14 +242,14 @@ def _payment(
     )
 
 
-def names_of(transaction: transactions.Transaction) -> list[str]:
+def names_of(transaction: Transaction) -> list[str]:
     """照合に使う、正規化した相手の名前と摘要。"""
     raw = [n for x in transaction.ledger_lines for n in (x.counterparty, x.description)]
     raw += [n for d in transaction.detail_lines for n in (d.counterparty, d.description)]
     return [n for n in map(normalize_or_none, raw) if n]
 
 
-def matching_rules(ctx: Context, transaction: transactions.Transaction) -> list[PostingRule]:
+def matching_rules(ctx: Context, transaction: Transaction) -> list[PostingRule]:
     base = transaction.ledger_lines[0]
     names = names_of(transaction)
     return [
@@ -309,7 +264,7 @@ def matching_rules(ctx: Context, transaction: transactions.Transaction) -> list[
     ]
 
 
-def by_rule(ctx: Context, transaction: transactions.Transaction) -> list[Suggestion]:
+def by_rule(ctx: Context, transaction: Transaction) -> list[Suggestion]:
     names = {a.code: a.name for a in accounts.list_accounts(ctx).items if a.is_active}
     return [
         Suggestion(
@@ -327,7 +282,7 @@ def by_rule(ctx: Context, transaction: transactions.Transaction) -> list[Suggest
     ]
 
 
-def _documents(ctx: Context, transaction: transactions.Transaction) -> list[Suggestion]:
+def _documents(ctx: Context, transaction: Transaction) -> list[Suggestion]:
     """金額が一致し、日付が近く、まだ仕訳に結び付いていない証憑。"""
     base = transaction.ledger_lines[0]
     d, p, a = schema.document, schema.partner, schema.account
@@ -360,7 +315,7 @@ def _documents(ctx: Context, transaction: transactions.Transaction) -> list[Sugg
     ]
 
 
-def by_history(ctx: Context, transaction: transactions.Transaction) -> list[Suggestion]:
+def by_history(ctx: Context, transaction: Transaction) -> list[Suggestion]:
     """同じ相手の、最後に確定した仕訳の科目。"""
     base = transaction.ledger_lines[0]
     g, e = schema.transaction_posting, schema.journal_entry
@@ -404,7 +359,7 @@ def by_history(ctx: Context, transaction: transactions.Transaction) -> list[Sugg
     ]
 
 
-def by_wording(ctx: Context, transaction: transactions.Transaction) -> list[Suggestion]:
+def by_wording(ctx: Context, transaction: Transaction) -> list[Suggestion]:
     """相手の名前が無く、摘要だけで内容の分かる明細。"""
     text = transaction.description or ""
     if transaction.counterparty or transaction.is_merged:
@@ -463,7 +418,7 @@ def auto_post(ctx: Context, transaction_id: str) -> bool:
     return True
 
 
-def _post_by_rule(ctx: Context, transaction: transactions.Transaction, rule: PostingRule) -> str:
+def _post_by_rule(ctx: Context, transaction: Transaction, rule: PostingRule) -> str:
     lines = posting_lines(
         ctx, transaction, rule.account_code, rule.partner_id, rule.tax_category_code
     )

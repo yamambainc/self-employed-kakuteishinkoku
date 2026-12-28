@@ -2553,6 +2553,11 @@ export interface components {
             /** Description */
             description: string;
         };
+        /** DocumentLinkInput */
+        DocumentLinkInput: {
+            /** Journal Entry Id */
+            journal_entry_id: string;
+        };
         /** DocumentPage */
         DocumentPage: {
             /** Total */
@@ -3418,6 +3423,11 @@ export interface components {
             settles_line_id?: string | null;
             /** Memo */
             memo?: string | null;
+        };
+        /** LineLinkInput */
+        LineLinkInput: {
+            /** Transaction Id */
+            transaction_id: string;
         };
         /**
          * LineOrigin
@@ -4871,16 +4881,6 @@ export interface components {
             /** Closed Business On */
             closed_business_on: string | null;
         };
-        /** LinkInput */
-        books__usecase__documents__LinkInput: {
-            /** Journal Entry Id */
-            journal_entry_id: string;
-        };
-        /** LinkInput */
-        books__usecase__transactions__LinkInput: {
-            /** Transaction Id */
-            transaction_id: string;
-        };
         /** ProblemItem */
         ProblemItem: {
             /** Pointer */
@@ -6159,7 +6159,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["books__usecase__transactions__LinkInput"];
+                "application/json": components["schemas"]["LineLinkInput"];
             };
         };
         responses: {
@@ -7718,7 +7718,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["books__usecase__documents__LinkInput"];
+                "application/json": components["schemas"]["DocumentLinkInput"];
             };
         };
         responses: {

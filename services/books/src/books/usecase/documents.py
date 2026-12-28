@@ -289,11 +289,11 @@ def void(ctx: Context, document_id: str, data: VoidInput) -> Document:
     return get(ctx, document_id)
 
 
-class LinkInput(Input):
+class DocumentLinkInput(Input):
     journal_entry_id: str
 
 
-def link(ctx: Context, document_id: str, data: LinkInput) -> Document:
+def link(ctx: Context, document_id: str, data: DocumentLinkInput) -> Document:
     _editable(ctx, document_id)
     entry = journal.get_entry(ctx, data.journal_entry_id)
     if entry.kind == "REVERSAL" or entry.reversed_by:

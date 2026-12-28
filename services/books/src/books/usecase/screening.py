@@ -3,36 +3,18 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
-from typing import Any, Literal
+from typing import Any
 
-from service_platform.api import Output
 from sqlalchemy import Row, exists, func, select
 
 from books.store import schema
 from books.types.liabilities import OpenLiability
+from books.types.screening import Obstacle
+from books.types.transactions import Transaction
 from books.usecase import liabilities, settlements, transactions
 from books.usecase.context import Context
 
 TRANSFER_DAYS = 3
-
-ObstacleCode = Literal[
-    "ALREADY_POSTED",
-    "MERGED",
-    "REFUND",
-    "CORRECTION",
-    "YEAR_NOT_OPEN",
-    "EXISTING_ENTRY",
-    "TRANSFER",
-    "PAYABLE",
-    "RECEIVABLE",
-]
-
-
-class Obstacle(Output):
-    """1 件ずつ確かめて仕訳する理由。"""
-
-    code: ObstacleCode
-    message: str
 
 
 @dataclass(frozen=True)
@@ -53,9 +35,7 @@ def read_facts(ctx: Context) -> Facts:
     )
 
 
-def find_obstacle(
-    ctx: Context, facts: Facts, transaction: transactions.Transaction
-) -> Obstacle | None:
+def find_obstacle(ctx: Context, facts: Facts, transaction: Transaction) -> Obstacle | None:
     if transaction.entry:
         return Obstacle(
             code="ALREADY_POSTED", message=f"仕訳 {transaction.entry.entry_no} があります"
@@ -96,7 +76,7 @@ def _year_problem(facts: Facts, day: date) -> str | None:
     return None
 
 
-def transfer_ids(ctx: Context, transaction: transactions.Transaction) -> list[str]:
+def transfer_ids(ctx: Context, transaction: Transaction) -> list[str]:
     """別の口座の、逆向きで同じ額の、日付が近い取引。"""
     if transaction.is_merged:
         return []
@@ -127,7 +107,7 @@ def transfer_ids(ctx: Context, transaction: transactions.Transaction) -> list[st
     )
 
 
-def payables(facts: Facts, transaction: transactions.Transaction) -> list[OpenLiability]:
+def payables(facts: Facts, transaction: Transaction) -> list[OpenLiability]:
     """額が一致するか、取引先が同じ、支払いの残っている計上。"""
     if transaction.direction != "OUT" or transaction.is_merged:
         return []

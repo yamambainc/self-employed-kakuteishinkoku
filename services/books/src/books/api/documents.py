@@ -115,7 +115,7 @@ def content(document_id: str, ctx: ReadContext, found: ServicesDep) -> Streaming
 )
 def link(
     document_id: str,
-    body: documents.LinkInput,
+    body: documents.DocumentLinkInput,
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
 ) -> Any:

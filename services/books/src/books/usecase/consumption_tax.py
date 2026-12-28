@@ -27,6 +27,7 @@ from books.types.adjustments import (
     Status,
 )
 from books.types.journal import AdjustmentType
+from books.types.transactions import TransactionQuery
 from books.types.values import MAX_AMOUNT
 from books.types.years import FiscalYear, Settings
 from books.usecase import (
@@ -124,7 +125,7 @@ def _past_sales(ctx: Context, start: date, end: date) -> int | None:
         return None
     if confirmations.answer(ctx, start.year, "OTHER_TAXABLE_SALES") != "NONE":
         return None
-    unposted = transactions.TransactionQuery(status="unposted", date_from=start, date_to=end)
+    unposted = TransactionQuery(status="unposted", date_from=start, date_to=end)
     if transactions.search(ctx, unposted, None, 1).total:
         # 仕訳していない売上があると、少なく出る
         return None

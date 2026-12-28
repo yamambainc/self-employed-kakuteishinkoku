@@ -3,12 +3,9 @@
 from collections import defaultdict
 from collections.abc import Sequence
 from datetime import date, timedelta
-from typing import Any, Literal, Self
+from typing import Any, Literal
 
 from arithmetic import Ratio, Rounding, multiply
-from pydantic import Field, model_validator
-from service_platform.api import Input, Output
-from service_platform.columns import OPEN_END
 from service_platform.ids import new_id
 from service_platform.problems import conflict, not_found, unprocessable
 from sqlalchemy import select
@@ -22,52 +19,18 @@ from books.types.adjustments import (
     PlannedLine,
     PrivateShare,
 )
+from books.types.apportionment import (
+    ApportionmentRule,
+    ApportionmentRuleInput,
+    ApportionmentRuleList,
+    ApportionmentRulePatch,
+    Timing,
+)
 from books.usecase import accounts, adjustments
 from books.usecase.context import Context
 from books.usecase.years import get_year
 
-Timing = Literal["ENTRY", "YEAR_END"]
 KIND: Literal["APPORTIONMENT"] = "APPORTIONMENT"
-
-
-class ApportionmentRuleInput(Input):
-    account_code: str
-    # 空なら、科目のすべての支払いに当てはめる
-    partner_id: str | None = None
-    # 事業で使う割合
-    business_num: int = Field(ge=0, le=1_000_000)
-    business_den: int = Field(gt=0, le=1_000_000)
-    timing: Timing
-    basis_note: str = Field(min_length=1, max_length=400)
-    valid_from: date = Field(strict=False)
-    valid_to: date = Field(default=date.fromisoformat(OPEN_END), strict=False)
-
-    @model_validator(mode="after")
-    def _consistent(self) -> Self:
-        if self.business_num > self.business_den:
-            raise ValueError("事業で使う割合は、100% までにしてください")
-        if self.valid_from > self.valid_to:
-            raise ValueError("適用期間の終わりが、始まりより前です")
-        return self
-
-
-class ApportionmentRulePatch(Input):
-    business_num: int | None = Field(default=None, ge=0, le=1_000_000)
-    business_den: int | None = Field(default=None, gt=0, le=1_000_000)
-    timing: Timing | None = None
-    basis_note: str | None = Field(default=None, min_length=1, max_length=400)
-    valid_from: date | None = Field(default=None, strict=False)
-    valid_to: date | None = Field(default=None, strict=False)
-
-
-class ApportionmentRule(ApportionmentRuleInput):
-    id: str
-    account_name: str
-    partner_name: str | None
-
-
-class ApportionmentRuleList(Output):
-    items: list[ApportionmentRule]
 
 
 def list_rules(ctx: Context) -> ApportionmentRuleList:

@@ -9,8 +9,6 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Final
 
-from pydantic import Field
-from service_platform.api import Input, Output
 from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import conflict
@@ -20,6 +18,7 @@ from taxrules import AcquisitionDate, codes
 from books.domain.chart import ACCOUNTS
 from books.store import schema
 from books.store.tax import DatabaseRules
+from books.types.asset_candidates import AssetCandidate, AssetCandidateList, AssetReviewInput
 from books.types.journal import EntryRef
 from books.usecase import journal
 from books.usecase.context import Context
@@ -28,28 +27,6 @@ from books.usecase.context import Context
 REPORT_LINES: Final = ("SUPPLIES", "REPAIRS", "MISCELLANEOUS", "COMMUNICATION")
 CODE: Final = "possible_fixed_asset"
 TITLE: Final = "固定資産かもしれない、額の大きい経費です"
-
-
-class AssetReviewInput(Input):
-    """固定資産でないと確かめた記録。"""
-
-    reason: str = Field(min_length=1, max_length=200)
-
-
-class AssetCandidate(Output):
-    entry: EntryRef
-    entry_date: date
-    description: str
-    account_code: str
-    account_name: str
-    # 境界額と比べた額。税抜経理では、仮払消費税を除く
-    amount: int
-    # この額以上なら、固定資産かを確かめる
-    limit_amount: int
-
-
-class AssetCandidateList(Output):
-    items: list[AssetCandidate]
 
 
 @dataclass(frozen=True)

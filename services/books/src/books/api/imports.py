@@ -13,6 +13,8 @@ from books.api.deps import (
     Limit,
     ReadContext,
 )
+from books.types.sources import ExcludeInput, Nature, SourceLine, SourceLinePage, SourceLineQuery
+from books.types.transactions import LineLinkInput, LinkResult
 from books.usecase import imports, sources, transactions
 from books.usecase.context import Context
 
@@ -65,7 +67,7 @@ def list_imports(
 @router.get("/source-lines", operation_id="listSourceLines", summary="明細の検索")
 def list_lines(
     ctx: ReadContext,
-    nature: sources.Nature | None = None,
+    nature: Nature | None = None,
     source_id: str | None = None,
     link: Literal["unlinked", "linked", "excluded"] | None = None,
     date_from: Annotated[date | None, Query(alias="from")] = None,
@@ -73,8 +75,8 @@ def list_lines(
     q: str | None = None,
     cursor: Cursor = None,
     limit: Limit = PAGE_LIMIT,
-) -> sources.SourceLinePage:
-    query = sources.SourceLineQuery(
+) -> SourceLinePage:
+    query = SourceLineQuery(
         nature=nature, source_id=source_id, link=link, date_from=date_from, date_to=date_to, q=q
     )
     return sources.search_lines(ctx, query, cursor, limit)
@@ -84,11 +86,11 @@ def list_lines(
     "/source-lines/{line_id}/link",
     operation_id="linkSourceLine",
     summary="利用明細の結び付け",
-    response_model=transactions.LinkResult,
+    response_model=LinkResult,
 )
 def link_line(
     line_id: str,
-    body: transactions.LinkInput,
+    body: LineLinkInput,
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
 ) -> Any:
@@ -101,7 +103,7 @@ def link_line(
     "/source-lines/{line_id}/unlink",
     operation_id="unlinkSourceLine",
     summary="利用明細の結び付けの取り消し",
-    response_model=sources.SourceLine,
+    response_model=SourceLine,
 )
 def unlink_line(line_id: str, commands: CommandsDep, idempotency_key: IdempotencyKey) -> Any:
     return commands.post(
@@ -113,11 +115,11 @@ def unlink_line(line_id: str, commands: CommandsDep, idempotency_key: Idempotenc
     "/source-lines/{line_id}/exclude",
     operation_id="excludeSourceLine",
     summary="利用明細を対象外にする",
-    response_model=sources.SourceLine,
+    response_model=SourceLine,
 )
 def exclude_line(
     line_id: str,
-    body: sources.ExcludeInput,
+    body: ExcludeInput,
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
 ) -> Any:
