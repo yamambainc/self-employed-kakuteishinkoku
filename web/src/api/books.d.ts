@@ -576,6 +576,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books/v1/journal-entries/document-handling": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 証憑の無い経費の扱い */
+        post: operations["decideDocumentHandling"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/books/v1/journal-entries/{entry_id}": {
         parameters: {
             query?: never;
@@ -2687,6 +2704,20 @@ export interface components {
             /** Links */
             links: components["schemas"]["DocumentLink"][];
         };
+        /** DocumentHandlingInput */
+        DocumentHandlingInput: {
+            /** Entry Ids */
+            entry_ids: string[];
+            /** Handling */
+            handling: ("PAPER" | "NONE") | null;
+            /** Reason */
+            reason?: string | null;
+        };
+        /** DocumentHandlingResult */
+        DocumentHandlingResult: {
+            /** Changed Count */
+            changed_count: number;
+        };
         /** DocumentLink */
         DocumentLink: {
             /** Id */
@@ -3394,6 +3425,13 @@ export interface components {
             corrected_by: components["schemas"]["EntryRef"] | null;
             /** Documents */
             documents: components["schemas"]["LinkedDocument"][];
+            /**
+             * Document Status
+             * @enum {string}
+             */
+            document_status: "NOT_REQUIRED" | "ATTACHED" | "PAPER" | "NONE" | "UNDECIDED";
+            /** No Document Reason */
+            no_document_reason: string | null;
             /** Transactions */
             transactions: components["schemas"]["LinkedTransaction"][];
             managed_by: components["schemas"]["EntryManager"] | null;
@@ -6984,6 +7022,7 @@ export interface operations {
                 posted_from?: string | null;
                 posted_to?: string | null;
                 has_document?: boolean | null;
+                document_status?: ("NOT_REQUIRED" | "ATTACHED" | "PAPER" | "NONE" | "UNDECIDED") | null;
                 actor?: string | null;
                 q?: string | null;
                 effective_only?: boolean;
@@ -7055,6 +7094,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JournalEntry"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    decideDocumentHandling: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentHandlingInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentHandlingResult"];
                 };
             };
             /** @description 要る接続先が止まっている */

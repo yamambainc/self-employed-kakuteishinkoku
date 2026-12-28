@@ -65,6 +65,25 @@
 | `has_settlements` | 409 | `settles_line_id` で指されている。指している仕訳を返す |
 | `year_closed` | 409 | 年分が締められている |
 
+## POST /journal-entries/document-handling
+
+ファイルの無い経費の、[証憑の扱い](../data-model/journal.md#document_handling)をまとめて決める。
+
+```json
+{"entry_ids": ["0199…", "019a…"], "handling": "NONE", "reason": "自動販売機で購入"}
+```
+
+- `handling` は `PAPER` か `NONE` とする。`null` を送ると、決まっていない状態に戻す。
+- `reason` は、`NONE` では必須とし、ほかでは送れない。
+- 1 件でも変えられない仕訳があれば、どれも変えない。
+- 応答（200）の `changed_count` は、扱いが変わった仕訳の数とする。
+
+| `code` | 状態コード | 条件 |
+|---|---|---|
+| `not_found` | 404 | 仕訳が無い |
+| `document_handling_not_needed` | 409 | 証憑が付いているか、対象でない仕訳がある。その仕訳の `entry_ids` を返す |
+| `year_closed` | 409 | 年分が締められている |
+
 ## 検索
 
 `GET /journal-entries` の条件は、すべて組み合わせられる。
@@ -76,8 +95,21 @@
 | `partner_id`、`account_code`、`account_category` | 取引先、科目、科目の分類 |
 | `posted_from`、`posted_to` | 入力日時の範囲 |
 | `has_document` | 証憑の有無 |
+| `document_status` | [証憑の状態](#証憑の状態) |
 | `actor` | 登録した主体 |
 | `q` | 摘要の部分一致 |
 | `effective_only` | 打ち消された仕訳と反対仕訳を除く |
 
 - 応答の仕訳には、取引、明細、証憑、打ち消した仕訳の ID を含める。
+
+## 証憑の状態
+
+応答の仕訳の `document_status` に、証憑の状態を入れる。
+
+| `document_status` | 意味 |
+|---|---|
+| `NOT_REQUIRED` | [扱いを決める対象](../data-model/journal.md#document_handling)でなく、証憑も無い |
+| `ATTACHED` | 有効な証憑が結び付いている |
+| `PAPER` | 紙で保管している |
+| `NONE` | 領収書は無い。理由を `no_document_reason` に入れる |
+| `UNDECIDED` | 決まっていない |

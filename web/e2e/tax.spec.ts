@@ -74,6 +74,8 @@ test('課税事業者の年分を、精算の仕訳まで済ませて締める',
   await page.getByLabel('訂正の理由（必須）').fill('金額の誤り')
   await page.getByRole('button', { name: '訂正する' }).click()
   await expect(row(page, '仮払消費税')).toContainText('20,000')
+  await detail.getByRole('button', { name: '紙で保管している' }).click()
+  await expect(detail.getByRole('button', { name: '決まっていない状態に戻す' })).toBeVisible()
 
   // 1,000,000 × 7.8% − 200,000 × 7.8% = 62,400、地方消費税 17,600
   await menu(page, '年分の決算')

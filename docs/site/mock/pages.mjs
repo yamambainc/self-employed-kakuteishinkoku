@@ -26,7 +26,7 @@ ${S.map(([n,c,f,dy])=>{const e=trend.length-1;return `<path d="M${trend.map((d,i
 export const pages={
 home:books('ホーム',`<h1>ホーム</h1>
 <h2>残っている作業</h2>
-<table class="todo">${[['未仕訳の取引','12 件','仕訳する',1],['未結付の利用明細','5 件','結び付ける'],['明細の無い期間','2026-06-16 から 2026-06-30','取り込む'],['証憑の無い経費','3 件','確認する']].map(([a,b,c,p])=>`<tr><td style="width:220px">${a}</td><td class="b">${b}</td><td class="n"><span class="btn s ${p?'pri':''}">${c}</span></td></tr>`).join('')}</table>
+<table class="todo">${[['未仕訳の取引','12 件','仕訳する',1],['未結付の利用明細','5 件','結び付ける'],['明細の無い期間','2026-06-16 から 2026-06-30','取り込む'],['証憑の無い経費','3 件','決める']].map(([a,b,c,p])=>`<tr><td style="width:220px">${a}</td><td class="b">${b}</td><td class="n"><span class="btn s ${p?'pri':''}">${c}</span></td></tr>`).join('')}</table>
 <h2 style="margin-top:28px">2026 年の状況 <span class="sub sm" style="font-weight:400">6 月 30 日まで。決算の仕訳は含まない</span></h2>
 <div style="display:flex;gap:56px;margin:4px 0 6px">${[['売上','1,350,000'],['経費','350,000'],['所得','1,000,000'],['売掛金の残り','220,000']].map(([a,b])=>`<div><div class="lb">${a}</div><div class="fig">${b}</div></div>`).join('')}</div>
 <div class="row" style="margin-top:26px"><h2 style="margin:0">資産推移</h2><span class="grow"></span><a>帳票で見る</a></div>${chart(1030,230)}`),
@@ -100,7 +100,7 @@ journal:books('仕訳帳',`<h1>仕訳帳</h1>
 ${[[12,'2026-04-10','通信費','普通預金','5,500','4 月分 通信費','1',1],[13,'2026-04-10','新聞図書費','事業主借','3,300','技術書','1'],[9,'2026-04-15','工具器具備品','普通預金','280,000','作業用 PC','1'],[14,'2026-04-25','地代家賃 ほか 1 行','普通預金','60,000','4 月分 家賃（按分 40%）','1'],[15,'2026-04-30','売掛金','売上高','110,000','A-004 開発支援','1']].map(r=>`<tr class="${r[7]?'on':''}"><td class="n">${r[0]}<td>${r[1]}<td>${r[2]}<td>${r[3]}<td class="n">${r[4]}<td>${r[5]}<td class="n">${r[6]}</tr>`).join('')}</table>
 <div style="border:1px solid var(--line2);border-radius:8px;padding:16px 22px;margin-top:20px"><div class="row"><b style="font-size:16px">仕訳 12　2026-04-10</b><span class="grow"></span><span class="sub sm">入力 2026-06-20 10:20　画面で登録</span></div>
 <table style="margin:8px 0 12px"><tr><td class="sub" style="width:60px">借方<td style="width:200px">通信費<td class="n" style="width:110px">5,500<td><span class="tag">課税 10%</span> <span class="tag">適格請求書</span></tr><tr><td class="sub">貸方<td>普通預金<td class="n">5,500<td></tr></table>
-<div class="kv"><span>もとの取引</span><span><a>事業用口座　2026-04-10　△ 5,500</a></span><span>証憑</span><span><a>receipt.pdf</a></span><span>履歴</span><span>訂正前 <a>仕訳 8</a>　反対仕訳 <a>仕訳 11</a></span></div>
+<div class="kv"><span>もとの取引</span><span><a>事業用口座　2026-04-10　△ 5,500</a></span><span>証憑</span><span><a>receipt.pdf</a>　<span class="btn s">ファイルを付ける</span></span><span>履歴</span><span>訂正前 <a>仕訳 8</a>　反対仕訳 <a>仕訳 11</a></span></div>
 <div class="row end"><span class="btn">取り消す</span><span class="btn">訂正する</span></div></div>`,{count:10}),
 
 settlement:books('売掛金',`<h1>売掛金の消込</h1>
@@ -145,7 +145,7 @@ ${chart(1030,280)}
 <p class="sub sm">資産には、事業主貸を含めません。</p>`),
 
 closing:books('年分の決算',`<h1>2026 年分の決算</h1><div class="steps"><span>1 設定<em>済</em></span><span>2 決算の仕訳<em>済</em></span><span>3 内訳<em>済</em></span><span class="on">4 締め</span></div>
-<h2>締めの前の検査</h2><table style="width:760px">${[['未仕訳の取引','0 件'],['明細の残高と帳簿の残高','一致'],['貸借','一致'],['減価償却と家事按分の仕訳','登録済み'],['利用者への確認','すべて回答済み']].map(([a,b])=>`<tr><td style="width:320px">${a}<td>${b}<td class="n"><span class="tag ok">問題なし</span></tr>`).join('')}<tr><td>証憑の無い経費<td>3 件　<a>確認する</a><td class="n"><span class="tag wa">締められる</span></tr></table>
+<h2>締めの前の検査</h2><table style="width:760px">${[['未仕訳の取引','0 件'],['明細の残高と帳簿の残高','一致'],['貸借','一致'],['減価償却と家事按分の仕訳','登録済み'],['利用者への確認','すべて回答済み'],['証憑の無い経費','0 件']].map(([a,b])=>`<tr><td style="width:320px">${a}<td>${b}<td class="n"><span class="tag ok">問題なし</span></tr>`).join('')}<tr><td>未結付の利用明細<td>5 件　<a>確認する</a><td class="n"><span class="tag wa">締められる</span></tr></table>
 <h2>締める内容</h2><div style="display:flex;gap:56px">${[['売上','4,800,000'],['経費','1,650,000'],['控除前の所得','3,150,000']].map(([a,b])=>`<div><div class="lb">${a}</div><div class="fig">${b}</div></div>`).join('')}</div>
 <div class="row" style="margin-top:16px"><span class="btn pri">決算を締める</span><span class="sub sm">締めると、仕訳と設定を変更できなくなります。解除すれば直せます。</span></div>
 <h2 style="margin-top:28px">締めた決算</h2><table><tr><th class="n" style="width:60px">版<th>締めた日<th class="n">控除前の所得<th>状態</tr><tr><td class="n">1<td>2027-02-10<td class="n">3,130,000<td><span class="tag">取り下げ</span> <span class="sub sm">2027-02-18 に締めを解除（理由: 経費の二重計上の訂正）</span></tr></table>`,{count:0}),

@@ -36,9 +36,9 @@ def _books(api: Api, **settings: Any) -> None:
     国税は 1,000,000 × 7.8% - 200,000 × 7.8% = 62,400、地方消費税は × 22/78 = 17,600。
     """
     api.put(f"{YEAR}/settings", {**TAXABLE, **settings})
-    api.answer_all()
     _enter(api, "cash", "sales", 1_100_000)
     _enter(api, "supplies", "cash", 220_000, invoice_status="QUALIFIED")
+    api.answer_all()
 
 
 def _codes(api: Api, status: str) -> set[str]:

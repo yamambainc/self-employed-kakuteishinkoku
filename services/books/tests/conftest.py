@@ -127,6 +127,19 @@ class Api:
         for item in self.get(path)["items"]:
             answer = {"OTHER_TAXABLE_SALES": "NONE", "PRIOR_TAXABLE_PERIOD": "NO"}
             self.post(path, {"code": item["code"], "answer": answer.get(item["code"], "YES")})
+        self.keep_receipts_on_paper(year)
+
+    def undocumented(self, year: int = 2026) -> list[str]:
+        """証憑の扱いが決まっていない経費の仕訳。"""
+        period = {"from": f"{year}-01-01", "to": f"{year}-12-31"}
+        found = self.get("/journal-entries", document_status="UNDECIDED", limit=200, **period)
+        assert found["next_cursor"] is None
+        return [x["id"] for x in found["items"]]
+
+    def keep_receipts_on_paper(self, year: int = 2026) -> None:
+        if entry_ids := self.undocumented(year):
+            body = {"entry_ids": entry_ids, "handling": "PAPER"}
+            self.post("/journal-entries/document-handling", body)
 
     def adjust(self, kind: str, year: int = 2026) -> Any:
         """計算した決算の仕訳を登録する。"""
@@ -134,6 +147,9 @@ class Api:
         return self.post(path, {"expected_input_hash": self.get(path)["input_hash"]})
 
     def close(self, year: int = 2026, expect: int | None = None) -> Any:
+        """締められるはずのときは、残っている経費の証憑を、紙で保管していることにする。"""
+        if expect is None:
+            self.keep_receipts_on_paper(year)
         return self.post(f"/fiscal-years/{year}/close", {}, expect)
 
 

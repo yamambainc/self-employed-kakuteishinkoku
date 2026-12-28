@@ -47,7 +47,8 @@
   "can_close": false,
   "items": [
     {"code": "unposted_transactions", "name": "未仕訳の取引", "status": "BLOCKER", "count": 4, "message": "4 件", "link": "/books/transactions"},
-    {"code": "expenses_without_document", "name": "証憑の無い経費", "status": "NOTICE", "count": 2, "message": "2 件", "link": "/books/journal-entries?undocumented=1"},
+    {"code": "expenses_without_document", "name": "証憑の無い経費", "status": "BLOCKER", "count": 2, "message": "2 件。ファイルを付けるか、紙で保管しているか、領収書が無いかを決めてください", "link": "/books/journal-entries?undocumented=1"},
+    {"code": "unlinked_details", "name": "未結付の利用明細", "status": "NOTICE", "count": 5, "message": "5 件", "link": "/books/transactions?tab=lines"},
     {"code": "unbalanced", "name": "貸借", "status": "OK", "count": 0, "message": "一致", "link": null}
   ]
 }

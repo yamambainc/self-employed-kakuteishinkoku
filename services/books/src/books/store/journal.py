@@ -8,7 +8,8 @@ from typing import Any
 from service_platform import paging
 from sqlalchemy import ColumnElement, Connection, Row, and_, exists, func, or_, select
 
-from books.store import schema
+from books.store import document_handling, schema
+from books.types.document_handling import DocumentStatus
 from books.types.journal import (
     AdjustmentType,
     EntryKind,
@@ -36,10 +37,12 @@ def load(connection: Connection, ids: Sequence[str]) -> list[JournalEntry]:
         r.id: r for r in connection.execute(select(e).where(e.c.id.in_(ids), e.c.state == "POSTED"))
     }
     lines: dict[str, list[JournalLine]] = defaultdict(list)
+    expenses: set[str] = set()
     query = (
         select(
             x,
             a.c.name.label("account_name"),
+            a.c.category,
             p.c.name.label("partner_name"),
             t.c.name.label("tax_category_name"),
             x.c.amount.label("gross_amount"),
@@ -51,6 +54,8 @@ def load(connection: Connection, ids: Sequence[str]) -> list[JournalEntry]:
         .order_by(x.c.entry_id, x.c.line_no)
     )
     for r in connection.execute(query):
+        if r.category == "EXPENSE":
+            expenses.add(r.entry_id)
         lines[r.entry_id].append(
             JournalLine.model_validate({n: r._mapping[n] for n in JournalLine.model_fields})
         )
@@ -73,6 +78,17 @@ def load(connection: Connection, ids: Sequence[str]) -> list[JournalEntry]:
     documents = _documents(connection, ids)
     transactions = _transactions(connection, ids)
     managers = _managers(connection, entries)
+    handlings = document_handling.registered(connection, ids)
+
+    def status(entry: Row[Any]) -> DocumentStatus:
+        """store.document_handling の has_status と同じ条件。"""
+        if documents.get(entry.id):
+            return "ATTACHED"
+        if entry.kind != "NORMAL" or entry.id in reversed_by or entry.id not in expenses:
+            return "NOT_REQUIRED"
+        return handlings[entry.id].handling if entry.id in handlings else "UNDECIDED"
+
+    statuses = {i: status(r) for i, r in entries.items()}
     return [
         JournalEntry(
             id=r.id,
@@ -93,6 +109,8 @@ def load(connection: Connection, ids: Sequence[str]) -> list[JournalEntry]:
             corrects=refs.get(r.corrects_entry_id),
             corrected_by=corrected_by.get(r.id),
             documents=documents[r.id],
+            document_status=statuses[r.id],
+            no_document_reason=handlings[r.id].reason if statuses[r.id] == "NONE" else None,
             transactions=transactions[r.id],
             managed_by=managers.get(r.id),
             is_changeable=r.kind != "REVERSAL" and r.id not in reversed_by and r.id not in managers,
@@ -211,14 +229,10 @@ def search(connection: Connection, query: EntryQuery, cursor: str | None, limit:
     if on_line:
         where.append(exists().where(x.c.entry_id == e.c.id, a.c.code == x.c.account_code, *on_line))
     if query.has_document is not None:
-        k, d = schema.document_link, schema.document
-        linked = exists().where(
-            k.c.journal_entry_id == e.c.id,
-            k.c.unlinked_at.is_(None),
-            d.c.id == k.c.document_id,
-            d.c.voided_at.is_(None),
-        )
+        linked = document_handling.has_document()
         where.append(linked if query.has_document else ~linked)
+    if query.document_status is not None:
+        where.append(document_handling.has_status(query.document_status))
     if query.ids is not None:
         where.append(e.c.id.in_(query.ids))
     if query.effective_only:
@@ -312,29 +326,6 @@ def using_accounts(connection: Connection, year: int, account_codes: Collection[
             )
         ).scalars()
     )
-
-
-def undocumented_expenses(connection: Connection, year: int) -> int:
-    """有効な証憑の無い、経費の仕訳の数。決算の仕訳、反対仕訳、打ち消した仕訳を除く。"""
-    x, a, k, d = schema.posted_line, schema.account, schema.document_link, schema.document
-    r = schema.journal_entry.alias()
-    return connection.execute(
-        select(func.count(x.c.entry_id.distinct()))
-        .join(a, a.c.code == x.c.account_code)
-        .outerjoin(r, r.c.reverses_entry_id == x.c.entry_id)
-        .where(
-            a.c.category == "EXPENSE",
-            x.c.kind == "NORMAL",
-            x.c.entry_date.between(f"{year}-01-01", f"{year}-12-31"),
-            r.c.id.is_(None),
-            ~exists().where(
-                k.c.journal_entry_id == x.c.entry_id,
-                k.c.unlinked_at.is_(None),
-                d.c.id == k.c.document_id,
-                d.c.voided_at.is_(None),
-            ),
-        )
-    ).scalar_one()
 
 
 # 登録

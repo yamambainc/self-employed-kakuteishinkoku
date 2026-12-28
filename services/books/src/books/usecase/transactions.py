@@ -32,7 +32,13 @@ from books.types.transactions import (
     TransactionPage,
     TransactionQuery,
 )
-from books.usecase import asset_candidates, journal, liabilities, sources
+from books.usecase import (
+    asset_candidates,
+    document_handling,
+    journal,
+    liabilities,
+    sources,
+)
 from books.usecase.context import Context
 
 NEAR_DAYS = 7
@@ -258,6 +264,7 @@ def correct_entry(ctx: Context, entry_id: str, data: CorrectionInput) -> Correct
             target_year=before.target_year,
         )
     asset_candidates.keep(ctx, entry_id, new_entry_id)
+    document_handling.keep(ctx, entry_id, new_entry_id)
     if posting:
         attach(ctx, posting.transaction_id, new_entry_id, created=posting.is_entry_created)
     return CorrectionResult(
