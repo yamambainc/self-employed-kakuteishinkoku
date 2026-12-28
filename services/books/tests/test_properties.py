@@ -16,7 +16,7 @@ from books.types.journal import CorrectionInput, EntryContent, LineInput, Revers
 from books.types.transactions import TransactionQuery
 from books.usecase import imports, journal, sources, transactions
 from books.usecase.context import Context
-from conftest import Api
+from conftest import Api, examples
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from service_platform.files import Received
@@ -25,7 +25,9 @@ from sqlalchemy import text
 START = date(2026, 4, 1)
 DAYS = 12
 SHARED = settings(
-    max_examples=60, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture]
+    max_examples=examples(60),
+    deadline=None,
+    suppress_health_check=[HealthCheck.function_scoped_fixture],
 )
 
 Movement = tuple[int, int]  # 開始からの日数、符号付きの額

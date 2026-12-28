@@ -2,10 +2,13 @@ import csv
 import io
 import itertools
 import os
+import shutil
 import socket
+import sqlite3
 import subprocess
 import time
 from collections.abc import Callable, Iterator
+from contextlib import closing
 from pathlib import Path
 from typing import IO, Any
 
@@ -13,12 +16,46 @@ import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
 from books.app import create_app
+from books.services import Services as BooksServices
 from books.settings import Settings
 from fastapi.testclient import TestClient
 from service_platform.objectstore import ObjectStore, ObjectStoreUnavailable
 from sqlalchemy import MetaData, create_engine, text
 
 SYNTHETIC = Path(__file__).parents[3] / "testdata" / "synthetic"
+
+
+def examples(full: int) -> int:
+    """作った入力で確かめる数。ふだんは減らし、scripts/check-full.sh では全部を試す。"""
+    return full if os.environ.get("TESTS") == "full" else max(5, full // 6)
+
+
+def reuse_first_start(services: type[Any], root: Path) -> None:
+    """空の環境での最初の起動の結果を、次から写して使う。
+
+    マイグレーションと初期の値の登録は、テストのプロセスごとに 1 回だけ、本物を動かす。
+    写した後も本物の起動の処理を通すので、違いは、すでに済んでいることだけになる。
+    """
+    original = services.start
+    template = root / f"{services.__module__}.sqlite"
+
+    def start(self: Any) -> None:
+        path = self.database.path
+        is_first = not path.exists()
+        if is_first and template.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(template, path)
+        original(self)
+        if is_first and not template.exists():
+            with closing(sqlite3.connect(path)) as made, closing(sqlite3.connect(template)) as copy:
+                made.backup(copy)
+
+    services.start = start
+
+
+@pytest.fixture(scope="session", autouse=True)
+def first_start(tmp_path_factory: pytest.TempPathFactory) -> None:
+    reuse_first_start(BooksServices, tmp_path_factory.mktemp("first-start"))
 
 
 class MemoryStore(ObjectStore):
