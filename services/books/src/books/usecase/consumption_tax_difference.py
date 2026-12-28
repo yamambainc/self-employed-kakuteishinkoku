@@ -12,6 +12,8 @@ from books.usecase.years import get_year
 
 type Value = int | str
 
+UNKNOWN: Final = "分からない"
+
 # 画面に出す名前。項目が増えて名前が無ければ、テストが失敗する
 LABELS: Final[dict[tuple[type[m.Part], str], str]] = {
     (m.ConsumptionTax, "base_period_sales_amount"): "基準期間の課税売上高",
@@ -82,9 +84,10 @@ def find(ctx: Context, content: m.ClosingContent) -> ConsumptionTaxDifference | 
         before, after = dict(values(closed)), dict(values(current))
         for name in {**before, **after}:
             # 0 円の区分や税率の行は、あっても無くても同じとみなす
-            pair = before.get(name, 0), after.get(name, 0)
-            if pair[0] != pair[1]:
-                found[name, *pair] = None
+            old, new = before.get(name, 0), after.get(name, 0)
+            # 今は分からないだけの値は、違いとみなさない。締め直すと、分かっていた値が消える
+            if new is not None and old != new:
+                found[name, UNKNOWN if old is None else old, new] = None
     items = [ConsumptionTaxItem(name=n, closed=b, current=a) for n, b, a in found]
     if not items:
         return None
@@ -95,12 +98,12 @@ def find(ctx: Context, content: m.ClosingContent) -> ConsumptionTaxDifference | 
     )
 
 
-def _values(tax: m.ConsumptionTax) -> Iterator[tuple[str, Value]]:
-    """画面に出す名前と値。"""
+def _values(tax: m.ConsumptionTax) -> Iterator[tuple[str, Value | None]]:
+    """画面に出す名前と値。None は、額が分からないか、設定が無いこと。0 とは区別する。"""
     for field in type(tax).model_fields:
         value = getattr(tax, field)
         if field not in _IGNORED and field != "result":
-            yield LABELS[type(tax), field], value or 0
+            yield LABELS[type(tax), field], value
     if result := tax.result:
         for rate in result.rates:
             yield from _amounts(rate, _rate(rate))
@@ -117,7 +120,7 @@ def _values(tax: m.ConsumptionTax) -> Iterator[tuple[str, Value]]:
                 yield from _credits(formula, f"{_formula(formula)}、")
 
 
-def _chosen(tax: m.ConsumptionTax) -> Iterator[tuple[str, Value]]:
+def _chosen(tax: m.ConsumptionTax) -> Iterator[tuple[str, Value | None]]:
     if tax.result and (simplified := tax.result.simplified):
         yield from _credits(simplified.chosen)
         yield LABELS[m.DeemedCredit, "categories"], _formula(simplified.chosen)

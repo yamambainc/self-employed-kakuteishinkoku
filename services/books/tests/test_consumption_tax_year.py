@@ -245,6 +245,89 @@ def test_explanations_are_not_compared(api: Api) -> None:
     assert _difference(api) is None
 
 
+def test_unknown_past_sales_are_not_a_difference(api: Api) -> None:
+    """2 年前の帳簿から求めた基準期間の売上高が、後から取り込んだ明細で分からなくなる。"""
+    api.answer_all()
+    _enter(api, "cash", "sales", 10_000_001)
+    api.close()
+    api.post("/fiscal-years", {"year": 2027})
+    api.answer_all(2027)
+    api.close(2027)
+    api.post("/fiscal-years", {"year": 2028})
+    settings = {**TAXABLE, "taxable_from": "2028-01-01", "base_period_sales_amount": None}
+    api.put("/fiscal-years/2028/settings", settings)
+    api.answer_all(2028)
+    api.adjust("consumption-tax", 2028)
+    api.close(2028)
+    path = "/fiscal-years/2028"
+    assert api.get(f"{path}/consumption-tax")["base_period_sales_amount"] == 10_000_001
+
+    content = (SYNTHETIC / "gmo_aozora_2026-04.csv").read_bytes()
+    detected = api.upload(content, 422, dry_run=True)["detected"]
+    api.post(
+        "/import-sources",
+        {
+            "name": "後から足した口座",
+            "nature": "LEDGER",
+            "ledger_account_code": "time_deposit",
+            "external_account_hash": detected["external_account_hash"],
+        },
+    )
+    api.upload(content)
+    assert api.get(f"{path}/consumption-tax")["base_period_sales_amount"] is None
+    assert api.get(f"{path}/snapshots")["consumption_tax_difference"] is None
+
+
+@pytest.mark.parametrize(
+    ("closed", "current", "expected"),
+    [
+        (10_000_000, None, None),
+        (None, None, None),
+        (None, 10_000_000, "分からない"),
+        (None, 0, "分からない"),
+        (10_000_000, 0, 10_000_000),
+    ],
+)
+def test_unknown_is_not_zero(
+    api: Api,
+    monkeypatch: pytest.MonkeyPatch,
+    closed: int | None,
+    current: int | None,
+    expected: Any,
+) -> None:
+    """締めたときに分からなかった額が、今は分かるときは、0 でなく「分からない」と示す。"""
+
+    def item(base: int | None) -> Any:
+        return contract.model.ConsumptionTax(
+            status="CALCULATED",
+            reason=None,
+            liability_checked=True,
+            base_period_sales_amount=base,
+            interim_national_amount=None,
+            interim_local_amount=None,
+            method="STANDARD",
+            special_code=None,
+            annual_amount=0,
+            balance_amount=0,
+            result=None,
+        )
+
+    monkeypatch.setattr(closing_content, "consumption_tax_item", lambda *_: (item(current), ()))
+    content = contract.ClosingContent.model_construct(year=2026, consumption_tax=item(closed))
+    with api.services.database.read() as connection:
+        found = consumption_tax_difference.find(Context(connection, "test"), content)
+    if expected is None:
+        assert found is None
+        return
+    assert found is not None
+    [shown] = found.items
+    assert (shown.name, shown.closed, shown.current) == (
+        "基準期間の課税売上高",
+        expected,
+        current,
+    )
+
+
 def _numbers(value: Any, path: tuple[Any, ...] = ()) -> Iterator[tuple[Any, ...]]:
     """金額のある場所。税率や事業区分のような、行を見分ける値を除く。"""
     if isinstance(value, dict):
