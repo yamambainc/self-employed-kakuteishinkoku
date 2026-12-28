@@ -10,12 +10,12 @@ import re
 import shutil
 import sqlite3
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 from service_platform.clock import JST, now_utc
 from service_platform.objectstore import ObjectDamaged, ObjectStore
@@ -60,6 +60,20 @@ class MonthlyDatabase:
     schema_revision: str
 
 
+# SHA-256、大きさ、内容を書く処理
+Source = tuple[str, int, Callable[[BinaryIO], None]]
+
+
+@dataclass(frozen=True)
+class Content:
+    """ほかの書式から作る、1 回分の内容。"""
+
+    schema_revision: str
+    database: Source
+    # データベースだけなら None
+    objects: dict[str, Source] | None
+
+
 def new_name(suffix: str = "") -> str:
     name = datetime.now(JST).strftime("%Y%m%d-%H%M%S")
     return f"{name}-{suffix}" if suffix else name
@@ -75,6 +89,10 @@ class BackupDirectory:
         self._root = root
         self._service = service
         self._partial = f".{service}.partial"
+
+    @property
+    def service(self) -> str:
+        return self._service
 
     def _path(self, name: str) -> Path:
         if not NAME.fullmatch(name):
@@ -171,6 +189,57 @@ class BackupDirectory:
             raise
         return _describe(name, manifest)
 
+    def has(self, name: str) -> bool:
+        return self._path(name).exists()
+
+    def load(self, name: str, content: Content, created_at: str) -> None:
+        """ほかの書式から、同じ名前と内容の 1 回分を作る。すでにあれば、検査だけをする。"""
+        target = self._path(name)
+        files = {DATABASE: content.database}
+        files |= {f"objects/{key}": source for key, source in (content.objects or {}).items()}
+        manifest = {
+            "format": FORMAT,
+            "service": self._service,
+            "created_at": created_at,
+            "schema_revision": content.schema_revision,
+            "has_objects": content.objects is not None,
+            "byte_size": sum(size for _, size, _ in files.values()),
+            "files": {file: sha256 for file, (sha256, _, _) in files.items()},
+        }
+        if target.exists():
+            try:
+                found = self.verify(name, (content.schema_revision,))
+            except BackupError:
+                found = {}
+            if found.get("files") != manifest["files"]:
+                raise BackupError(
+                    f"前に展開した backup/{name}/{self._service} が、壊れているか、この ZIP と違います。"
+                    "このフォルダを消してから、もう一度実行してください"
+                )
+            return
+        partial = target.with_name(self._partial)
+        shutil.rmtree(partial, ignore_errors=True)
+        try:
+            partial.mkdir(parents=True)
+            if shutil.disk_usage(partial).free < sum(size for _, size, _ in files.values()):
+                raise BackupError(UNWRITABLE)
+            for file, (_, _, write) in files.items():
+                path = partial / file
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with path.open("wb") as out:
+                    write(out)
+                    out.flush()
+                    os.fsync(out.fileno())
+            _write_text(partial / MANIFEST, json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+            partial.rename(target)
+            _sync_directory(target.parent)
+        except BaseException as error:
+            shutil.rmtree(partial, ignore_errors=True)
+            _remove_if_empty(target.parent)
+            if isinstance(error, OSError):
+                raise BackupError(UNWRITABLE) from error
+            raise
+
     def _previous_objects(self) -> Path | None:
         for backup in self.list():
             if backup.has_objects:
@@ -207,6 +276,7 @@ class BackupDirectory:
         saved = None
         if database.exists():
             saved = self.create(database, None, self.unused_name("before-restore"))
+        database.parent.mkdir(parents=True, exist_ok=True)
         replacement = database.with_suffix(".restoring")
         shutil.copyfile(source / DATABASE, replacement)
         _sync(replacement)

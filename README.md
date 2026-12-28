@@ -52,6 +52,8 @@ docker compose up --build -d
 | 新しい版への更新 | `git pull`、`docker compose up --build -d` |
 | バックアップの一覧 | `./restore.sh` |
 | バックアップから戻す | `./restore.sh <バックアップの名前>`。片方だけなら、後ろに `books`（決算）か `filing`（申告）を付ける |
+| ダウンロードした ZIP から戻す | `./restore.sh <ZIP>` |
+| ダウンロードした ZIP が壊れていないか確かめる | `./restore.sh --check <ZIP>` |
 | e-Tax のスキーマの取込 | `docker compose run --rm filing python -m filing.schemas install` |
 
 - 帳簿と証憑は Docker のボリュームにあり、停止や更新では消えない。`docker compose down -v` だけは、すべて消す。
@@ -60,6 +62,20 @@ docker compose up --build -d
 - 決算と申告は、別々に戻せる。片方が古くなって合わなくなったときは、申告の画面の「1 決算」に、照合の結果と直し方が出る。
 - e-Tax のスキーマは、e-Tax ソフトに組み込むファイル（`.xtx`）を作るときだけ要る。国税庁のサイトから約 126 MB をダウンロードする。1 回だけ実行すればよい。
 - 決算だけを使うときは、`docker compose up -d gateway books` で起動できる。
+
+### 新しいパソコンに移す、壊れたパソコンから戻す
+
+ダウンロードした ZIP が 1 つあれば、帳簿、申告、証憑を戻せます。新しいパソコンで、次を実行します。
+
+```sh
+git clone https://github.com/yamambainc/self-employed-kakuteishinkoku.git
+cd self-employed-kakuteishinkoku
+./setup.sh
+./restore.sh <ZIP のパス>
+docker compose up --build -d
+```
+
+`.xtx` を作るときは、「e-Tax のスキーマの取込」をもう一度実行します。
 
 ## 開発
 

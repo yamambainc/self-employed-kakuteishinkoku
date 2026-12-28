@@ -68,6 +68,10 @@ export function ZipExport() {
       >
         {isBusy ? 'ZIP を作っています' : 'ZIP をダウンロード'}
       </button>
+      <p className="sub sm">
+        戻すときは、./restore.sh に ZIP のパスを付けて実行します。--check
+        を付けると、壊れていないかだけを確かめます。
+      </p>
       <ErrorNote error={create.error ?? status.error} />
       {status.error && (
         <p role="alert">
