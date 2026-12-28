@@ -5,12 +5,16 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
 
+from service_platform import zip_import
 from service_platform.backup import BackupDirectory, BackupError
 from service_platform.database import Database
 from service_platform.migration import known_revisions
 from service_platform.objectstore import ObjectStore, ObjectStoreUnavailable
+from service_platform.zip_import import NotIncluded
 
-USAGE = "使い方: list、check <名前>、restore <名前>"
+USAGE = "使い方: list、check <名前>、restore <名前>、zip-check <ZIP>、zip-load <ZIP>"
+# この ZIP に、自分のサービスの分が無い
+NOT_INCLUDED = 3
 
 
 class Restorable(Protocol):
@@ -33,6 +37,8 @@ def run(arguments: list[str], create: Callable[[], Restorable], migrations: Path
                 note = "" if backup.has_objects else "（データベースだけ）"
                 print(f"  {backup.name}{note}")
             return 0
+        case ["zip-check" | "zip-load" as command, path]:
+            return _read_zip(command, Path(path), create().backups, migrations)
         case ["check" | "restore" as command, name]:
             services = create()
         case _:
@@ -55,4 +61,25 @@ def run(arguments: list[str], create: Callable[[], Restorable], migrations: Path
     if saved:
         print(f"復元の前のデータベースを {saved.name} に残しました")
     print("復元しました")
+    return 0
+
+
+def _read_zip(command: str, path: Path, backups: BackupDirectory, migrations: Path) -> int:
+    """zip-load は、展開したバックアップの名前だけを、標準出力に書く。"""
+    revisions = known_revisions(migrations)
+    try:
+        if command == "zip-check":
+            part = zip_import.verify(path, backups.service, revisions)
+        else:
+            name, part = zip_import.load(path, backups, revisions)
+            print(name)
+    except NotIncluded:
+        return NOT_INCLUDED
+    except BackupError as error:
+        print(f"今のデータは変えていません: {error}", file=sys.stderr)
+        return 1
+    if part.excluded:
+        print(f"次の {len(part.excluded)} 件は ZIP に入っていないので、戻りません", file=sys.stderr)
+        for line in zip_import.describe(part.excluded):
+            print(f"  {line}", file=sys.stderr)
     return 0

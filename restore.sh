@@ -1,48 +1,109 @@
 #!/bin/sh
-# バックアップから復元する。使い方: ./restore.sh <バックアップの名前> [books|filing]
+# バックアップか、ダウンロードした ZIP から復元する。
+# 使い方: ./restore.sh <バックアップの名前か ZIP> [books|filing]
+#         ./restore.sh --check <ZIP>
 #
-# サービスを省くと、そのバックアップにあるサービスをすべて戻す。すべての検査に通るまで、今のデータは変えない。
+# サービスを省くと、入っているサービスをすべて戻す。すべての検査に通るまで、今のデータは変えない。
 set -eu
+from=$PWD
 cd "$(dirname "$0")"
 
+zip=
 run() {
   service=$1
   shift
   # 確認への答えを、コンテナに読ませない
-  docker compose run --rm --no-deps -T "$service" python -m "$service.restore" "$@" < /dev/null
+  docker compose run --rm --no-deps -T ${zip:+-v "$zip:/import.zip:ro"} "$service" \
+    python -m "$service.restore" "$@" < /dev/null
 }
 
 label() {
   case $1 in books) echo "決算（books）" ;; filing) echo "申告（filing）" ;; esac
 }
 
+usage() {
+  echo "使い方: ./restore.sh <バックアップの名前か ZIP> [books|filing]" >&2
+  echo "        ./restore.sh --check <ZIP>" >&2
+}
+
+# ZIP の絶対パスを zip に入れる
+find_zip() {
+  case $1 in /*) zip=$1 ;; *) zip=$from/$1 ;; esac
+  [ -f "$zip" ] || { echo "ZIP がありません: $1" >&2; exit 1; }
+  case $zip in
+    *:*) echo "ZIP のパスに : があると読めません。別の場所に写してください" >&2; exit 1 ;;
+  esac
+}
+
+if [ ! -f .env ] && [ -z "${S3_ACCESS_KEY:-}" ]; then
+  echo "先に ./setup.sh を実行してください" >&2
+  exit 1
+fi
+# Docker に作らせると、書き込めない利用者のものになる
+mkdir -p backup
+
+if [ "${1:-}" = --check ] && [ $# -eq 2 ]; then
+  find_zip "$2"
+  included=
+  for service in books filing; do
+    status=0
+    run "$service" zip-check /import.zip || status=$?
+    case $status in
+      0) included=1; echo "$(label "$service")の分は、復元に使えます" ;;
+      3) echo "$(label "$service")の分は、入っていません" ;;
+      *) echo "$(label "$service")の分は、復元に使えません" >&2; exit 1 ;;
+    esac
+  done
+  [ -n "$included" ] || exit 1
+  exit 0
+fi
+
 if [ $# -lt 1 ] || [ $# -gt 2 ]; then
-  echo "使い方: ./restore.sh <バックアップの名前> [books|filing]" >&2
+  usage
   for service in books filing; do
     echo "$(label $service)のバックアップ" >&2
     run "$service" list >&2
   done
   exit 2
 fi
-case $1 in
-  *[!0-9a-z-]* | "") echo "バックアップの名前が正しくありません" >&2; exit 2 ;;
-esac
 case ${2:-} in
   "" | books | filing) ;;
   *) echo "サービスは、books か filing にしてください" >&2; exit 2 ;;
 esac
 
+name=$1
+case $1 in
+  *.zip | *.ZIP)
+    find_zip "$1"
+    echo "ZIP を確かめて、backup フォルダに展開しています"
+    name=
+    for service in ${2:-books filing}; do
+      status=0
+      found=$(run "$service" zip-load /import.zip) || status=$?
+      case $status in
+        0) name=$found ;;
+        3) echo "$(label "$service")の分は、この ZIP に入っていません" >&2 ;;
+        *) echo "$(label "$service")の分を、復元に使えません" >&2; exit 1 ;;
+      esac
+    done
+    [ -n "$name" ] || exit 1
+    echo "backup/$name に展開しました"
+    zip=
+    ;;
+  *[!0-9a-z-]* | "") echo "バックアップの名前が正しくありません" >&2; exit 2 ;;
+esac
+
 services=
 for service in ${2:-books filing}; do
-  [ -d "backup/$1/$service" ] && services="$services $service"
+  [ -d "backup/$name/$service" ] && services="$services $service"
 done
 [ -n "$services" ] || { echo "バックアップがありません" >&2; exit 1; }
 
 for service in $services; do
-  run "$service" check "$1"
+  run "$service" check "$name"
 done
 
-echo "次のデータを、$1 の内容に置き換えます"
+echo "次のデータを、$name の内容に置き換えます"
 for service in $services; do
   echo "  $(label "$service")"
 done
@@ -56,7 +117,7 @@ docker compose up -d objectstore
 status=0
 for service in $services; do
   # 止められなければ、使っている途中のデータベースを書き換えないように、戻さない
-  if ! docker compose stop "$service" || ! run "$service" restore "$1"; then
+  if ! docker compose stop "$service" || ! run "$service" restore "$name"; then
     status=1
     echo "$(label "$service")は、戻せませんでした" >&2
   fi

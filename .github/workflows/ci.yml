@@ -95,6 +95,8 @@ jobs:
         run: npm --prefix web run e2e -- filing.spec.ts
       - name: 決算と申告を、別々に取ったバックアップから戻す
         run: scripts/check-restore.sh
+      - name: ダウンロードした ZIP だけから、空の環境に戻す
+        run: scripts/check-zip-restore.sh
       - name: 帳簿が空の状態に戻す
         run: |
           docker compose down --volumes
