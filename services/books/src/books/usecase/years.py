@@ -6,9 +6,7 @@ from service_platform.problems import Problem, conflict, not_found, unprocessabl
 
 from books.store import tax
 from books.store import years as store
-from books.types.years import FiscalYear as FiscalYear
-from books.types.years import FiscalYearList, YearInput, YearPatch
-from books.types.years import Settings as Settings
+from books.types.years import FiscalYear, FiscalYearList, Settings, YearInput, YearPatch
 from books.usecase.context import Context
 
 

@@ -27,11 +27,11 @@ from books.types.values import VoidInput
 from books.usecase import accounts, journal
 from books.usecase.asset_treatments import missing_rule, options
 from books.usecase.context import Context
-from books.usecase.depreciation import ASSET_LINES, to_model, year_output
-
-# closing_content.py のための、つなぎの再エクスポート
-from books.usecase.depreciation import ratio_at_disposal as ratio_at_disposal
-from books.usecase.depreciation import results as results
+from books.usecase.depreciation import (
+    ASSET_LINES,
+    to_model,
+    year_output,
+)
 from books.usecase.years import first_book_day, get_year, list_years, year_closed
 
 # 売ると事業所得になる処理。ほかは譲渡所得になる

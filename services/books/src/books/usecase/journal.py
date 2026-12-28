@@ -16,8 +16,8 @@ from books.store import journal as store
 from books.store import partners as stored_partners
 from books.store import tax
 from books.types.accounts import Account, ReadOnlyRole, TaxCategory
-from books.types.journal import AdjustmentType as AdjustmentType
 from books.types.journal import (
+    AdjustmentType,
     EntryContent,
     EntryInput,
     EntryPage,

@@ -11,12 +11,13 @@ from datetime import date
 from service_platform.problems import conflict
 
 from books.store import journal as store
-from books.types.adjustments import AdjustmentPlan as AdjustmentPlan
-from books.types.adjustments import ApplyInput as ApplyInput
-from books.types.adjustments import CalculationProblem as CalculationProblem
-from books.types.adjustments import PlannedEntry as PlannedEntry
-from books.types.adjustments import PlannedLine as PlannedLine
-from books.types.adjustments import Status as Status
+from books.types.adjustments import (
+    AdjustmentPlan,
+    ApplyInput,
+    CalculationProblem,
+    PlannedEntry,
+    Status,
+)
 from books.types.journal import (
     AdjustmentType,
     EntryContent,

@@ -109,22 +109,7 @@ PENDING: dict[str, set[str]] = {
 
 # 型などを移した後も、前の場所から使えるようにしている名前。使う側を直したら消す
 REEXPORTED: dict[str, set[str]] = {
-    "books": {
-        "usecase.adjustments.AdjustmentPlan",
-        "usecase.adjustments.ApplyInput",
-        "usecase.adjustments.CalculationProblem",
-        "usecase.adjustments.PlannedEntry",
-        "usecase.adjustments.PlannedLine",
-        "usecase.adjustments.Status",
-        "usecase.assets.ratio_at_disposal",
-        "usecase.assets.results",
-        "usecase.journal.AdjustmentType",
-        "usecase.masters.ReadOnlyRole",
-        "usecase.masters.role_account",
-        "usecase.values.MAX_AMOUNT",
-        "usecase.years.FiscalYear",
-        "usecase.years.Settings",
-    },
+    "books": set(),
     "filing": set(),
 }
 
