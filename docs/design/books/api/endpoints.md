@@ -5,6 +5,7 @@
 次の `POST` は `?dry_run=true` を受け付ける。
 
 - 明細の取込
+- 明細の形式の登録
 - 取引の仕訳
 - 仕訳の登録、訂正、取り消し
 - 請求の登録、取り消し
@@ -44,6 +45,8 @@
 |---|---|
 | `GET /import-sources`、`POST`、`PATCH /import-sources/{id}` | 取込元 |
 | `POST /imports` | [ファイルの取込](imports.md) |
+| `GET /statement-formats`、`POST`、`PUT`、`PATCH`、`DELETE` | [明細の形式](statement-formats.md) |
+| `POST /statement-formats/inspect` | [サンプルの中身と、対応づけの案](statement-formats.md#post-statement-formatsinspect) |
 | `GET /import-sources/{id}/balance-confirmations`、`POST` 同じ | 残高の確認 |
 | `GET /imports` | 取込の履歴 |
 | `GET /source-lines` | 明細の検索 |

@@ -51,6 +51,7 @@
 
 - 列は `source_id`、`as_of`、`amount`、`covered_from`、`actor` とする。
 - カードでは、`as_of` の日までに利用して、まだ引き落とされていない額を `amount` に入れる。
+  - `as_of` の後に届くファイルにも、その日までの利用が載ることがある。それを取り込んでから確かめる。
 - `covered_from` から `as_of` までの明細を、すべて取り込んだことの確認も兼ねる。
 
 ## import_file
@@ -59,7 +60,8 @@
 |---|---|
 | `source_id` | 取込元 |
 | `document_id` | 保管した元ファイル |
-| `format` | 取込アダプタの名前 |
+| `format` | 組み込みの形式の名前。登録した形式では空 |
+| `statement_format_id` | [登録した形式](statement-formats.md)。組み込みの形式では空 |
 | `period_from`、`period_to` | ファイルが対象とする期間 |
 | `exported_on` | ファイルの作成日 |
 | `opening_amount`、`closing_amount` | 期間の前後の残高。無い形式では空 |

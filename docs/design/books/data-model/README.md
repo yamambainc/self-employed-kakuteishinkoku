@@ -7,6 +7,7 @@
 - [年分と設定](fiscal-year.md)
 - [勘定科目と取引先](accounts.md)
 - [明細の取込](source-lines.md)
+- [明細の形式](statement-formats.md)
 - [取引と明細の結び付け](transactions.md)
 - [仕訳](journal.md)
 - [売掛金](receivables.md)
@@ -20,6 +21,7 @@
 erDiagram
   document ||--o| import_file : has
   import_source ||--o{ import_file : has
+  statement_format ||--o{ import_file : has
   import_file ||--o{ source_line_origin : has
   source_line ||--|{ source_line_origin : has
   import_source ||--o{ source_line : has
@@ -49,7 +51,7 @@ erDiagram
 
 - 仕訳、明細、証憑の行は、物理的に削除しない。削除と、内容を変える更新は、トリガーで拒否する。
   - 科目の分類、取込元の科目、取込の記録など、帳簿の意味を決める列も同じとする。
-- 仕訳の訂正は[仕訳](journal.md)の仕組みで残す。取引先、請求、固定資産、内訳、証憑の検索項目の変更は `audit_log` に残す。
+- 仕訳の訂正は[仕訳](journal.md)の仕組みで残す。明細の形式、取引先、請求、固定資産、内訳、証憑の検索項目の変更は `audit_log` に残す。
 - 起動時、締め、バックアップの前に、仕訳の貸借、参照先の有無、反対仕訳の内容、取引と仕訳の対応、証憑のファイルの有無を検査する。
 
 ## 証憑

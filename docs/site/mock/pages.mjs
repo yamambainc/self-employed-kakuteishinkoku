@@ -23,6 +23,10 @@ ${trend.map((d,i)=>`<text x="${X(i)}" y="${h-8}" text-anchor="middle" font-size=
 ${S.map(([n,c,f,dy])=>{const e=trend.length-1;return `<path d="M${trend.map((d,i)=>X(i)+' '+Y(f(d))).join('L')}" fill="none" stroke="var(${c})" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(e)}" cy="${Y(f(trend[e]))}" r="4.5" fill="var(${c})" stroke="#fff" stroke-width="2"/><text x="${X(e)+12}" y="${Y(f(trend[e]))+4+dy}" font-size="13" font-weight="600" fill="#17202b">${n}</text>`}).join('')}</svg>`
 }
 
+const masterTabs=`<div class="tabs">${['勘定科目','取引先','仕訳ルール','按分の割合','取込元','明細の形式','税マスタ'].map(t=>`<span class="${t==='明細の形式'?'on':''}">${t}</span>`).join('')}</div>`
+const formatSteps=on=>`<div class="steps">${['ファイル','対応づけ','読み取り結果'].map((n,i)=>`<span class="${i===on?'on':''}">${i+1} ${n}${i<on?'<em>済</em>':''}</span>`).join('')}</div>`
+const tag=t=>`<span class="tag ac">${t}</span>`
+
 export const pages={
 home:books('ホーム',`<h1>ホーム</h1>
 <h2>残っている作業</h2>
@@ -41,6 +45,47 @@ import:books('取込',`<h1>取込</h1>
 <table><tr><th>取り込んだ日<th>取込元<th>期間<th class="n">新しい<th class="n">取込済み<th></tr>
 <tr><td>2026-02-03<td>事業用口座<td>2026-01-01 〜 2026-01-31<td class="n">3<td class="n">0<td class="n"><a>元のファイル</a></tr>
 <tr><td>2026-01-10<td>デビットカード<td>2025-12-01 〜 2025-12-31<td class="n">8<td class="n">0<td class="n"><a>元のファイル</a></tr></table>`,{count:0}),
+
+import_unsupported:books('取込',`<h1>取込</h1>
+<div class="row" style="border:1.5px dashed var(--line2);border-radius:8px;padding:14px 18px"><span class="btn">ファイルを選ぶ</span><span class="sub">またはここにドロップ</span></div>
+<h2>取込の内容の確認</h2>
+<div style="border:1px solid var(--line2);border-radius:8px;padding:18px 22px">
+<div class="kv"><span>ファイル</span><span class="b">card-2026-04.csv</span><span>形式</span><span><span class="tag wa">登録されていない形式</span></span><span>見出し</span><span>ご利用日、ご利用先、ご利用金額、支払区分、備考</span></div>
+<div class="note in2" style="margin-top:14px">どの列が日付や金額かを一度登録すると、次からは同じ見出しのファイルを自動で見分けます。</div>
+<div class="row end" style="margin-top:14px"><span class="btn">やめる</span><span class="btn pri">この CSV の形式を登録する</span></div></div>`,{count:0,h:420}),
+
+formats:books('マスタ',`<h1>マスタ</h1>
+${masterTabs}
+<div class="row" style="margin-bottom:8px"><span class="sub sm">銀行やカードの CSV の、どの列を何として取り込むかの一覧です。</span><span class="grow"></span><span class="btn pri">形式を登録</span></div>
+<table><tr><th>名前<th>用途<th>見出し<th>状態<th></tr>
+${[['GMO あおぞらネット銀行 全銀協形式','口座の入出金','なし',0],['GMO あおぞらネット銀行 入出金明細（通常の CSV）','口座の入出金','日付、摘要、入金金額 ほか 3 列',0],['GMO あおぞらネット銀行 デビットカードの利用明細','利用明細','利用日、利用内容、金額 ほか 6 列',0],['架空銀行 入出金明細','口座の入出金','お取引日、お引出し、お預入れ ほか 2 列',1],['架空信用金庫','口座の入出金','なし（9 列）',2],['架空カード（2025 年まで）','クレジットカード','利用日、利用店名、利用金額',3]].map(([n,p,h,s])=>`<tr><td class="${s===3?'sub':'b'}">${n}<td style="white-space:nowrap">${p}<td class="sm">${h}<td style="white-space:nowrap">${['<span class="tag">変更できない</span>','<span class="tag ok">取込に使用</span>','<span class="tag">まだ使っていない</span>','<span class="tag">使わない</span>'][s]}<td class="n">${['','<a>写して登録</a>　<a>名前を変更</a>　<a>使わない</a>','<a>写して登録</a>　<a>変更</a>　<a>削除</a>','<a>写して登録</a>　<a>使う</a>'][s]}</tr>`).join('')}</table>
+<p class="sub sm">取込に使った形式の対応は変えられません。変えると、同じ取引を 2 回計上することがあるためです。違う読み方にするときは「写して登録」を使います。</p>`,{count:0,h:500}),
+
+format_mapping:books('マスタ',`<h1>明細の形式を登録</h1>
+${formatSteps(1)}
+<div class="row" style="margin-bottom:14px"><span class="lb">用途</span><span class="rd"></span> 口座の入出金　<span class="rd on"></span> <b>クレジットカード</b>　<span class="rd"></span> 利用明細<span class="lb" style="margin-left:24px">名前</span>${inp('架空カード',220)}</div>
+<div class="row" style="margin-bottom:8px"><h2 style="margin:0">card-2026-04.csv</h2><span class="grow"></span><span class="lb">文字コード</span>${sel('Shift_JIS',120)}<span class="lb">見出しの行</span>${sel('2 行目',100)}</div>
+<table class="sm" style="border:1px solid var(--line2)"><tr><th style="width:44px"><th>1 列目<br>${tag('日付')}<th>2 列目<br>${tag('相手')}<th class="n">3 列目<br>${tag('金額')}<th>4 列目<br><span class="faint">使わない</span><th>5 列目<br>${tag('摘要')}</tr>
+${[[1,'架空カード ご利用明細','','','',''],[2,'ご利用日','ご利用先','ご利用金額','支払区分','備考'],[3,'2026/04/03','架空文具','3,300','1回',''],[4,'2026/04/08','架空クラウド','2,200','1回','月額'],[5,'2026/04/15','架空書店','1,980','1回',''],[0],[8,'合計','','10,670','','']].map(r=>r[0]===0?'<tr><td class="faint" colspan="6" style="text-align:center;padding:2px">2 行を省略</tr>':`<tr class="${r[0]===2?'on b':[1,8].includes(r[0])?'faint':''}"><td class="n faint">${r[0]}${r.slice(1).map((c,i)=>`<td class="${i===2?'n':''}">${c}`).join('')}</tr>`).join('')}</table>
+<h2>取り込む項目</h2>
+<table><tr><th style="width:150px">項目<th style="width:200px">列<th>読み方<th style="width:190px">3 行目の読み取り</tr>
+${[['日付','必須',sel('1 ご利用日',180),sel('2026/04/03（年/月/日）',230),'2026-04-03'],['金額','必須',sel('3 ご利用金額',180),`${sel('1 列で符号つき',150)} ${sel('正の額は利用（出金）',200)}`,'出金 3,300 円'],['相手','',sel('2 ご利用先',180),'','架空文具'],['摘要','',sel('5 備考',180),'','<span class="faint">空</span>'],['残高','',sel('なし',180),'<span class="sub sm">年末に、残高の確認が要ります</span>',''],['確定 / 未確定','',sel('なし',180),'<span class="sub sm">すべて確定とみなします</span>','確定']].map(([a,q,c,r,v])=>`<tr><td><b>${a}</b> ${q?`<span class="tag ac">${q}</span>`:''}<td>${c}<td>${r}<td>${v}</tr>`).join('')}</table>
+<div style="margin-top:8px"><a class="sm">ほかの項目（承認番号、端末の番号、外貨の金額、取引区分）</a></div>
+<h2>読み飛ばす行</h2>
+<div class="row">${sel('1 ご利用日',160)}<span class="lb">が</span>${inp('合計',120)}${sel('と同じ',110)}<span class="sub sm">8 行目が当てはまります</span><span class="grow"></span><span class="btn s">条件を足す</span></div>
+<div class="row end" style="margin-top:20px"><span class="btn">やめる</span><span class="btn pri">読み取り結果を確かめる</span></div>`,{count:0}),
+
+format_result:books('マスタ',`<h1>明細の形式を登録</h1>
+${formatSteps(2)}
+<div class="row" style="gap:44px;margin-bottom:14px"><div><div class="lb">利用（出金）4 件</div><div class="fig">12,650</div></div><div><div class="lb">返金（入金）1 件</div><div class="fig">1,980</div></div><div><div class="lb">期間</div><div class="b" style="line-height:31px">2026-04-03 〜 2026-04-26</div></div></div>
+<div class="note in2">カード会社の画面の合計と同じか確かめてください。利用と返金が逆なら、金額の読み方を直します。</div>
+<h2>読み取った明細 5 件</h2>
+<table><tr><th class="n" style="width:60px">行<th>日付<th>利用 / 返金<th class="n">金額<th>相手<th>摘要</tr>
+${[[3,'2026-04-03',0,'3,300','架空文具',''],[4,'2026-04-08',0,'2,200','架空クラウド','月額'],[5,'2026-04-15',0,'1,980','架空書店',''],[6,'2026-04-20',1,'1,980','架空書店','返品'],[7,'2026-04-26',0,'5,170','架空ガス','']].map(([n,d,i,a,p,m])=>`<tr><td class="n faint">${n}<td>${d}<td>${i?'<span class="tag wa">返金</span>':'利用'}<td class="n">${a}<td>${p}<td>${m}</tr>`).join('')}</table>
+<h2>読み飛ばした行 2 件</h2>
+<table class="sm"><tr><td class="n faint" style="width:60px">1<td>架空カード ご利用明細<td class="sub">見出しより前の行</tr><tr><td class="n faint" style="width:60px">8<td>合計 / 10,670<td class="sub">条件「ご利用日が 合計 と同じ」</tr></table>
+<p class="sub sm">サンプルの CSV は保存しません。登録するのは、列の対応と読み方だけです。残高の列が無いので、年末に残高の確認が要ります。</p>
+<div class="row end"><span class="btn">対応づけに戻る</span><span class="btn pri">登録して、取込に戻る</span></div>`,{count:0}),
 
 posting:books('取引の仕訳',`<h1>取引の仕訳</h1>
 <div class="tabs" style="margin-bottom:10px"><span class="on">未仕訳 12</span><span>まとめて仕訳</span><span>仕訳済み</span><span>未結付の利用明細 5</span></div>

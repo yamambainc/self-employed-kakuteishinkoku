@@ -12,6 +12,22 @@
 
 ![明細の取込](images/import.png)
 
+### [対応していないファイルの取込](../books/screens/import.md#対応していないファイル)
+
+![対応していないファイルの取込](images/import-unsupported.png)
+
+### [明細の形式の一覧](../books/screens/statement-formats.md#一覧)
+
+![明細の形式の一覧](images/formats.png)
+
+### [列の対応づけ](../books/screens/statement-formats.md#対応づけ)
+
+![列の対応づけ](images/format-mapping.png)
+
+### [読み取り結果の確認](../books/screens/statement-formats.md#読み取り結果の確認)
+
+![読み取り結果の確認](images/format-result.png)
+
 ### [取引の仕訳](../books/screens/transactions.md)
 
 ![取引の仕訳](images/posting.png)
