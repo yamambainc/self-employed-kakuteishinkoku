@@ -111,7 +111,7 @@ def update(document_id: str, body: DocumentPatch, commands: CommandsDep) -> Docu
     responses={200: {"content": {"application/octet-stream": {}}}},
 )
 def content(document_id: str, ctx: ReadContext, found: ServicesDep) -> StreamingResponse:
-    return stored.stream(found.store, documents.row(ctx, document_id))
+    return stored.stream(found.store, documents.file(ctx, document_id))
 
 
 @router.post(

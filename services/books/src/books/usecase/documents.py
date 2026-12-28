@@ -1,28 +1,23 @@
 """証憑の登録、検索、結び付け、無効化。"""
 
-from collections import defaultdict
 from typing import Any
 
-from service_platform import documents as stored
-from service_platform import paging
 from service_platform.clock import now_utc
-from service_platform.files import INLINE_TYPES, Received
+from service_platform.documents import StoredFile
+from service_platform.files import Received
 from service_platform.problems import conflict, not_found, unprocessable
 from service_platform.tables import SEARCHABLE_KINDS
-from sqlalchemy import ColumnElement, Row, exists, func, select
 
 from books.store import documents as store
-from books.store import schema
+from books.store import partners
 from books.types.documents import (
     Document,
     DocumentFields,
-    DocumentLink,
     DocumentLinkInput,
     DocumentPage,
     DocumentPatch,
     DocumentQuery,
 )
-from books.types.journal import EntryRef
 from books.types.values import VoidInput
 from books.usecase import journal
 from books.usecase.context import Context
@@ -30,7 +25,7 @@ from books.usecase.context import Context
 
 def insert_file(ctx: Context, received: Received, **values: Any) -> str:
     """保管したファイルを指す行を作る。"""
-    return stored.insert(ctx.connection, schema.document, received, ctx.actor, **values)
+    return store.insert_file(ctx.connection, received, ctx.actor, **values)
 
 
 def create(ctx: Context, received: Received, fields: DocumentFields) -> Document:
@@ -59,13 +54,8 @@ def _check(ctx: Context, kind: str, values: dict[str, Any]) -> None:
                 "領収書と請求書には、取引日、金額、取引先が要ります",
                 [(f"/{pointers.get(n, n)}", f"{names[n]}を入力してください") for n in missing],
             )
-    p = schema.partner
-    if (
-        values["counterparty"]
-        and not ctx.connection.execute(
-            select(p.c.id).where(p.c.id == values["counterparty"])
-        ).first()
-    ):
+    partner_id = values["counterparty"]
+    if partner_id and not partners.known_ids(ctx.connection, [partner_id]):
         raise unprocessable(
             "unknown_partner",
             "取引先を選んでください",
@@ -73,115 +63,30 @@ def _check(ctx: Context, kind: str, values: dict[str, Any]) -> None:
         )
 
 
-def row(ctx: Context, document_id: str) -> Row[Any]:
-    d = schema.document
-    found = ctx.connection.execute(select(d).where(d.c.id == document_id)).one_or_none()
+def _find(ctx: Context, document_id: str) -> store.StoredDocument:
+    found = store.find(ctx.connection, document_id)
     if found is None:
         raise not_found("証憑")
     return found
 
 
+def file(ctx: Context, document_id: str) -> StoredFile:
+    """保管したファイルの場所と名前。"""
+    return _find(ctx, document_id).file
+
+
 def get(ctx: Context, document_id: str) -> Document:
-    row(ctx, document_id)
-    return load(ctx, [document_id])[0]
-
-
-def load(ctx: Context, ids: list[str]) -> list[Document]:
-    c = ctx.connection
-    d, k, e, p = schema.document, schema.document_link, schema.journal_entry, schema.partner
-    reversal = e.alias()
-    links: dict[str, list[DocumentLink]] = defaultdict(list)
-    for r in c.execute(
-        select(k.c.id.label("link_id"), k.c.document_id, e)
-        .join(e, e.c.id == k.c.journal_entry_id)
-        .where(
-            k.c.document_id.in_(ids),
-            k.c.unlinked_at.is_(None),
-            ~exists().where(reversal.c.reverses_entry_id == e.c.id),
-        )
-        .order_by(e.c.entry_date, e.c.entry_no)
-    ):
-        links[r.document_id].append(
-            DocumentLink(
-                id=r.link_id,
-                entry=EntryRef(id=r.id, entry_no=r.entry_no),
-                entry_date=r.entry_date,
-                description=r.description,
-            )
-        )
-    twin = d.alias()
-    has_same_file = exists().where(
-        twin.c.sha256 == d.c.sha256,
-        twin.c.id != d.c.id,
-        twin.c.voided_at.is_(None),
-        twin.c.kind != "IMPORT_FILE",
-    )
-    rows = {
-        r.id: r
-        for r in c.execute(
-            select(d, p.c.name.label("partner_name"), has_same_file.label("has_same_file"))
-            .outerjoin(p, p.c.id == d.c.counterparty)
-            .where(d.c.id.in_(ids))
-        )
-    }
-    return [
-        Document(
-            id=r.id,
-            kind=r.kind,
-            received_as=r.received_as,
-            file_name=r.file_name,
-            media_type=r.media_type,
-            byte_size=r.byte_size,
-            transaction_date=r.transaction_date,
-            amount=r.amount,
-            partner_id=r.counterparty,
-            partner_name=r.partner_name,
-            created_at=r.created_at,
-            voided_at=r.voided_at,
-            void_reason=r.void_reason,
-            can_preview=r.media_type in INLINE_TYPES,
-            has_same_file=bool(r.has_same_file),
-            links=links[r.id],
-        )
-        for r in (rows[i] for i in ids if i in rows)
-    ]
+    _find(ctx, document_id)
+    return store.load(ctx.connection, [document_id])[0]
 
 
 def search(ctx: Context, query: DocumentQuery, cursor: str | None, limit: int) -> DocumentPage:
     """取込元のファイルを除く証憑を、取引日の順に返す。"""
-    c, d = ctx.connection, schema.document
-    where: list[ColumnElement[bool]] = [
-        # 取込元のファイルと、保存した帳簿は、それぞれの画面で示す
-        d.c.kind.not_in(("IMPORT_FILE", "GENERATED")),
-        d.c.voided_at.is_not(None) if query.voided else d.c.voided_at.is_(None),
-    ]
-    if query.date_from:
-        where.append(d.c.transaction_date >= query.date_from.isoformat())
-    if query.date_to:
-        where.append(d.c.transaction_date <= query.date_to.isoformat())
-    if query.min_amount is not None:
-        where.append(d.c.amount >= query.min_amount)
-    if query.max_amount is not None:
-        where.append(d.c.amount <= query.max_amount)
-    if query.partner_id:
-        where.append(d.c.counterparty == query.partner_id)
-    if query.linked is not None:
-        where.append(store.has_link() if query.linked else ~store.has_link())
-    total = c.execute(select(func.count()).select_from(d).where(*where)).scalar_one()
-    order = (func.coalesce(d.c.transaction_date, ""), d.c.id)
-    if (following := paging.after(cursor, order)) is not None:
-        where.append(following)
-    rows = c.execute(select(*order).where(*where).order_by(*order).limit(limit + 1)).all()
-    page = rows[:limit]
-    return DocumentPage(
-        items=load(ctx, [r[1] for r in page]),
-        total=total,
-        next_cursor=paging.encode(tuple(page[-1])) if len(rows) > limit else None,
-    )
+    return store.search(ctx.connection, query, cursor, limit)
 
 
-def _editable(ctx: Context, document_id: str) -> Row[Any]:
-    found = row(ctx, document_id)
+def _editable(ctx: Context, document_id: str) -> store.StoredDocument:
+    found = _find(ctx, document_id)
     if found.voided_at:
         raise conflict("document_voided", "無効にした証憑です")
     if found.kind in ("IMPORT_FILE", "GENERATED"):
@@ -194,11 +99,20 @@ def update(ctx: Context, document_id: str, patch: DocumentPatch) -> Document:
     sent = patch.model_dump(mode="json", exclude_unset=True)
     if "partner_id" in sent:
         sent["counterparty"] = sent.pop("partner_id")
-    current = {n: before._mapping[n] for n in ("transaction_date", "amount", "counterparty")}
+    current: dict[str, Any] = {
+        "transaction_date": before.transaction_date,
+        "amount": before.amount,
+        "counterparty": before.partner_id,
+    }
     values = {**current, **sent}
     _check(ctx, before.kind, values)
-    d = schema.document
-    ctx.connection.execute(d.update().where(d.c.id == document_id).values(**values))
+    store.update(
+        ctx.connection,
+        document_id,
+        transaction_date=values["transaction_date"],
+        amount=values["amount"],
+        partner_id=values["counterparty"],
+    )
     ctx.audit("document", document_id, "UPDATE", current, values)
     return get(ctx, document_id)
 
@@ -207,10 +121,7 @@ def void(ctx: Context, document_id: str, data: VoidInput) -> Document:
     _editable(ctx, document_id)
     if get(ctx, document_id).links:
         raise conflict("document_linked", "仕訳に結び付いています。先に結び付けを外してください")
-    d = schema.document
-    ctx.connection.execute(
-        d.update().where(d.c.id == document_id).values(voided_at=now_utc(), void_reason=data.reason)
-    )
+    store.void(ctx.connection, document_id, voided_at=now_utc(), reason=data.reason)
     ctx.audit("document", document_id, "VOID", None, {"void_reason": data.reason})
     return get(ctx, document_id)
 
@@ -225,12 +136,9 @@ def link(ctx: Context, document_id: str, data: DocumentLinkInput) -> Document:
 
 
 def unlink(ctx: Context, document_id: str, link_id: str) -> Document:
-    k = schema.document_link
-    changed = ctx.connection.execute(
-        k.update()
-        .where(k.c.id == link_id, k.c.document_id == document_id, k.c.unlinked_at.is_(None))
-        .values(unlinked_at=now_utc(), unlinked_by=ctx.actor)
+    is_changed = store.unlink(
+        ctx.connection, document_id, link_id, unlinked_at=now_utc(), unlinked_by=ctx.actor
     )
-    if changed.rowcount == 0:
+    if not is_changed:
         raise not_found("証憑の結び付け")
     return get(ctx, document_id)

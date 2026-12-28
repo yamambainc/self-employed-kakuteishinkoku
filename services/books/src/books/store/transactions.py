@@ -250,6 +250,7 @@ def possible_entry_ids(
 
     同じ科目の額が一致し、日付が近い仕訳のうち、この口座の明細にまだ対応していないもの。
     もう一方の口座の取引から作った、口座間の移動の仕訳も含む。
+    期首残高の仕訳、決算の仕訳、反対仕訳と、打ち消した仕訳を除く。
     """
     g, k = schema.transaction_posting, schema.transaction_link
     t, s = schema.transaction, schema.source_line
@@ -552,7 +553,8 @@ class ApprovalMatch:
 def approval_matches(
     connection: Connection, source_id: str, within_days: int
 ) -> list[ApprovalMatch]:
-    """source_id の口座の支払いと、その利用明細の、承認番号、金額、向きが同じ組。
+    """source_id の口座の支払いと、その利用明細の、承認番号、金額、向きが同じで、
+    日付が within_days 日以内の組。
 
     まだ結び付いていない利用明細だけを見る。対象から外した明細と、確定後の明細に置き換えた明細、
     同じカードの別の利用明細が付いている支払いを除く。

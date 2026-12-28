@@ -1,27 +1,17 @@
 """取込元と、取り込んだ明細。"""
 
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import Any
 
 from service_platform.clock import now_utc, today_jst
 from service_platform.ids import new_id
 from service_platform.problems import conflict, not_found, unprocessable
-from sqlalchemy import Row, exists, func, select
 
 from books.domain.coverage import (
     Coverage,
-    balance_after,
-    before_first,
-    bridged,
-    disconnected,
-    missing_periods,
-    outside,
 )
-from books.store import schema, source_lines
+from books.store import source_lines
+from books.store import sources as store
 from books.types.sources import (
-    BalanceConfirmation,
     BalanceConfirmationInput,
     BalanceConfirmationList,
     ExcludeInput,
@@ -29,267 +19,55 @@ from books.types.sources import (
     ImportSourceInput,
     ImportSourceList,
     ImportSourcePatch,
-    Period,
     SourceLine,
     SourceLinePage,
     SourceLineQuery,
-    StatementGap,
 )
 from books.usecase import accounts
 from books.usecase.context import Context
+from books.usecase.statement_periods import missing, periods
 from books.usecase.years import first_book_day
 
 
-def periods(found: list[Any]) -> list[Period]:
-    return [Period(start=p.start, end=p.end) for p in found]
-
-
 def coverages(ctx: Context, source_id: str) -> list[Coverage]:
-    f = schema.import_file
-    rows = ctx.connection.execute(select(f).where(f.c.source_id == source_id))
-    return [
-        Coverage(
-            date.fromisoformat(r.period_from),
-            date.fromisoformat(r.period_to),
-            date.fromisoformat(r.exported_on),
-            r.opening_amount,
-            r.closing_amount,
-        )
-        for r in rows
-    ]
-
-
-def _connected(ctx: Context, row: Row[Any]) -> list[Coverage]:
-    """取り込んだ期間と、残高のつながりから、明細が無かったと分かる期間。"""
-    found = coverages(ctx, row.id)
-    if not found or row.booking_started_on is None:
-        return found
-    start = max(row.booking_started_on, row.opened_on or "")
-    is_from_books = row.booking_started_on == first_book_day(ctx).isoformat()
-    before = (
-        before_first(found, date.fromisoformat(start), _opening_amount(ctx, row))
-        # 帳簿の途中から取引を作るカードでは、期首残高と比べられない
-        if is_from_books
-        else []
-    )
-    return [*bridged(found), *before]
-
-
-def _opening_amount(ctx: Context, row: Row[Any]) -> int:
-    """期首残高の、口座の科目の額。借方を正とする。"""
-    x = schema.posted_line
-    total = ctx.connection.execute(
-        select(func.coalesce(func.sum(x.c.signed_amount), 0)).where(
-            x.c.account_code == row.ledger_account_code, x.c.base_kind == "OPENING"
-        )
-    ).scalar_one()
-    return int(total)
-
-
-def _confirmations(ctx: Context, source_id: str) -> list[Coverage]:
-    k = schema.source_balance_confirmation
-    return [
-        Coverage(
-            date.fromisoformat(r.covered_from),
-            date.fromisoformat(r.as_of),
-            date.fromisoformat(r.as_of) + timedelta(days=1),
-            None,
-        )
-        for r in ctx.connection.execute(select(k).where(k.c.source_id == source_id))
-    ]
-
-
-def _confirmed(ctx: Context, source_id: str) -> list[Coverage]:
-    """残高の確認は、その期間の明細をすべて取り込んだことの確認も兼ねる。
-
-    確かめた後に取り込んだ明細で、前後の残高が違うと分かった間には使わない。
-    """
-    broken = disconnected(coverages(ctx, source_id))
-    return [part for x in _confirmations(ctx, source_id) for part in outside(x, broken)]
+    return store.coverages(ctx.connection, source_id)
 
 
 def list_sources(ctx: Context) -> ImportSourceList:
-    s, a = schema.import_source, schema.account
-    rows = ctx.connection.execute(
-        select(s, a.c.name.label("ledger_account_name"))
-        .outerjoin(a, a.c.code == s.c.ledger_account_code)
-        .order_by(s.c.nature.desc(), s.c.name)
-    ).all()
-    return ImportSourceList(items=[_source(ctx, r) for r in rows])
+    return ImportSourceList(items=[_source(ctx, x) for x in store.registered(ctx.connection)])
 
 
-def _source(ctx: Context, row: Row[Any]) -> ImportSource:
-    found = coverages(ctx, row.id)
-    starts = [date.fromisoformat(d) for d in (row.booking_started_on, row.opened_on) if d]
+def _source(ctx: Context, source: store.StoredSource) -> ImportSource:
+    has_imports = bool(store.coverages(ctx.connection, source.id))
     end = today_jst().replace(day=1) - timedelta(days=1)
-    if row.closed_on:
-        end = min(end, date.fromisoformat(row.closed_on))
+    if source.closed_on:
+        end = min(end, source.closed_on)
     # 利用明細は残高を動かさず、期間の抜けを確かめる必要が無い
-    missing = (
-        missing_periods(
-            [*_connected(ctx, row), *_confirmed(ctx, row.id)], max(starts, default=None), end
-        )
-        if found and row.nature == "LEDGER"
-        else []
-    )
-    computed = {"has_imports", "missing_periods", "before_booking_count", "unbooked_count"}
-    names = set(ImportSource.model_fields) - computed
+    is_checked = has_imports and source.nature == "LEDGER"
+    before = 0
+    if source.nature == "LEDGER" and source.booking_started_on:
+        before = store.count_lines_before(ctx.connection, source.id, source.booking_started_on)
     return ImportSource(
-        **{n: row._mapping[n] for n in names},
-        has_imports=bool(found),
-        before_booking_count=_before_booking(ctx, row),
-        unbooked_count=len(unbooked_lines(ctx, row.id)),
-        missing_periods=periods(missing),
-    )
-
-
-@dataclass(frozen=True)
-class YearEnd:
-    """年分の終わりの、明細のそろい方と残高。残高は、借方を正とする。"""
-
-    source_id: str
-    name: str
-    account_code: str
-    # 残高を比べる日
-    day: date
-    gaps: list[StatementGap]
-    # 明細の残高か、利用者が確かめた残高。どちらも無ければ空
-    statement_amount: int | None
-
-
-def year_ends(ctx: Context, year: int, signs: Mapping[str, int]) -> list[YearEnd]:
-    """口座とカードごとの、年分の終わりの状態。signs は、科目の残高がふつう出る側。"""
-    s, x, k = schema.import_source, schema.source_line, schema.source_balance_confirmation
-    c = ctx.connection
-    found = []
-    for row in c.execute(select(s).where(s.c.nature == "LEDGER").order_by(s.c.name)).all():
-        start = max(
-            date(year, 1, 1),
-            date.fromisoformat(row.booking_started_on),
-            date.fromisoformat(row.opened_on or "0001-01-01"),
-        )
-        end = min(date(year, 12, 31), date.fromisoformat(row.closed_on or "9999-12-31"))
-        if start > end:
-            continue
-        covered = _connected(ctx, row)
-        totals = {
-            date.fromisoformat(r.line_date): r.total
-            for r in c.execute(
-                select(
-                    x.c.line_date,
-                    func.sum(func.iif(x.c.direction == "IN", x.c.amount, -x.c.amount)).label(
-                        "total"
-                    ),
-                )
-                .where(x.c.source_id == row.id, x.c.state == "CONFIRMED")
-                .group_by(x.c.line_date)
-            )
-        }
-        amount = balance_after(end, covered, totals)
-        if amount is None:
-            confirmed = c.execute(
-                select(k.c.amount)
-                .where(k.c.source_id == row.id, k.c.as_of == end.isoformat())
-                .order_by(k.c.confirmed_at.desc(), k.c.id.desc())
-                .limit(1)
-            ).scalar()
-            if confirmed is not None:
-                amount = confirmed * signs[row.ledger_account_code]
-        found.append(
-            YearEnd(
-                source_id=row.id,
-                name=row.name,
-                account_code=row.ledger_account_code,
-                day=end,
-                gaps=[
-                    _gap(ctx, row, p, covered, signs[row.ledger_account_code])
-                    for p in missing_periods([*covered, *_confirmed(ctx, row.id)], start, end)
-                ],
-                statement_amount=amount,
-            )
-        )
-    return found
-
-
-def _gap(
-    ctx: Context,
-    row: Row[Any],
-    period: tuple[date, date],
-    covered: Sequence[Coverage],
-    sign: int,
-) -> StatementGap:
-    """足りない期間の、直し方。前後の残高が分かれば添える。"""
-    start, end = period
-    confirmations = _confirmations(ctx, row.id)
-    after = next(
-        (c.opening_amount for c in covered if c.period_from == end + timedelta(days=1)), None
-    )
-    has_later = any(c.period_from > end for c in covered)
-    confirm = None
-    can_confirm = True
-    if not covered:
-        message = "明細のファイルを取り込んでください"
-    elif not has_later:
-        message = "この後の明細がありません。明細を取り込むか、残高を確かめてください"
-        # 最後のファイルは、最後の日の途中までの内容のことがある。その日の明細も含む残高を使う
-        last = max(covered, key=lambda c: c.period_to).closing_amount
-        if last is not None:
-            confirm = last * sign
-            message = (
-                "この後の明細がありません。取引があったなら、明細を取り込んでください。"
-                "無かったなら、そのことを確かめてください"
-            )
-    elif not any(c.period_from < start for c in covered):
-        message = "明細のファイルを取り込んでください"
-        if after is not None:
-            opening = _opening_amount(ctx, row)
-            message = (
-                f"期首残高は {opening * sign:,} 円、最初の明細の前の残高は {after * sign:,} 円で、"
-                "違います。この期間の明細を取り込むか、期首残高を直してください"
-            )
-    else:
-        message = "この期間の明細を取り込んでください"
-        # 抜けた間は年をまたぐことがあるので、年分で区切る前の、前後のファイルの残高を比べる
-        before = max((c for c in covered if c.period_from < start), key=lambda c: c.period_to)
-        later = min((c for c in covered if c.period_from > end), key=lambda c: c.period_from)
-        closing, reopened = before.closing_amount, later.opening_amount
-        if closing is not None and reopened is not None and closing != reopened:
-            can_confirm = False
-            message = (
-                f"前の残高 {closing * sign:,} 円と、{later.period_from} からの明細の前の残高 "
-                f"{reopened * sign:,} 円が違います。" + message
-            )
-            if any(c.period_from <= end and start <= c.period_to for c in confirmations):
-                message = "残高を確かめた期間ですが、" + message
-    return StatementGap(
-        source_id=row.id,
-        source_name=row.name,
-        start=start,
-        end=end,
-        message=message,
-        confirm_amount=confirm,
-        can_confirm=can_confirm,
+        id=source.id,
+        name=source.name,
+        nature=source.nature,
+        ledger_account_code=source.ledger_account_code,
+        ledger_account_name=source.ledger_account_name,
+        parent_source_id=source.parent_source_id,
+        booking_started_on=source.booking_started_on,
+        opened_on=source.opened_on,
+        closed_on=source.closed_on,
+        account_label=source.account_label,
+        has_imports=has_imports,
+        before_booking_count=before,
+        unbooked_count=len(unbooked_lines(ctx, source.id)),
+        missing_periods=periods(missing(ctx, source, end)) if is_checked else [],
     )
 
 
 def list_balances(ctx: Context, source_id: str) -> BalanceConfirmationList:
     get_source(ctx, source_id)
-    k = schema.source_balance_confirmation
-    rows = ctx.connection.execute(
-        select(k).where(k.c.source_id == source_id).order_by(k.c.as_of.desc(), k.c.id.desc())
-    )
-    return BalanceConfirmationList(
-        items=[
-            BalanceConfirmation(
-                id=r.id,
-                covered_from=r.covered_from,
-                as_of=r.as_of,
-                amount=r.amount,
-                confirmed_at=r.confirmed_at,
-            )
-            for r in rows
-        ]
-    )
+    return BalanceConfirmationList(items=store.confirmations(ctx.connection, source_id))
 
 
 def confirm_balance(
@@ -297,25 +75,10 @@ def confirm_balance(
 ) -> BalanceConfirmationList:
     if get_source(ctx, source_id).nature != "LEDGER":
         raise unprocessable("invalid_import_source", "残高のある口座やカードではありません")
-    ctx.connection.execute(
-        schema.source_balance_confirmation.insert().values(
-            id=new_id(),
-            source_id=source_id,
-            confirmed_at=now_utc(),
-            actor=ctx.actor,
-            **data.model_dump(mode="json"),
-        )
+    store.insert_confirmation(
+        ctx.connection, new_id(), source_id, data, confirmed_at=now_utc(), actor=ctx.actor
     )
     return list_balances(ctx, source_id)
-
-
-def _before_booking(ctx: Context, row: Row[Any]) -> int:
-    if row.nature != "LEDGER":
-        return 0
-    x = schema.source_line
-    return ctx.connection.execute(
-        select(func.count()).where(x.c.source_id == row.id, x.c.line_date < row.booking_started_on)
-    ).scalar_one()
 
 
 def _booking_start(ctx: Context, account_category: str, chosen: date | None) -> date:
@@ -351,7 +114,6 @@ def get_source(ctx: Context, source_id: str) -> ImportSource:
 
 
 def create_source(ctx: Context, data: ImportSourceInput) -> ImportSource:
-    c, s = ctx.connection, schema.import_source
     start: date | None = None
     if data.ledger_account_code:
         account = accounts.check_account_code(ctx, data.ledger_account_code, "/ledger_account_code")
@@ -368,23 +130,28 @@ def create_source(ctx: Context, data: ImportSourceInput) -> ImportSource:
             "親の取込元が正しくありません",
             [("/parent_source_id", "口座かカードを選んでください")],
         )
-    for column, value, title in (
-        (s.c.name, data.name, "同じ名前の取込元があります"),
+    others = store.registered(ctx.connection)
+    for is_used, title in (
+        (data.name in {x.name for x in others}, "同じ名前の取込元があります"),
         (
-            s.c.ledger_account_code,
-            data.ledger_account_code,
+            data.ledger_account_code is not None
+            and data.ledger_account_code in {x.ledger_account_code for x in others},
             "この科目は、ほかの取込元が使っています。マスタで、この口座の科目を追加してください",
         ),
-        (s.c.external_account_hash, data.external_account_hash, "この口座は登録済みです"),
+        (
+            data.external_account_hash is not None
+            and data.external_account_hash in {x.external_account_hash for x in others},
+            "この口座は登録済みです",
+        ),
     ):
-        if value and c.execute(select(s.c.id).where(column == value)).first():
+        if is_used:
             raise conflict("import_source_exists", title)
     source_id = new_id()
     values = {
         **data.model_dump(mode="json"),
         "booking_started_on": start.isoformat() if start else None,
     }
-    c.execute(s.insert().values(id=source_id, **values))
+    store.insert(ctx.connection, source_id, values)
     ctx.audit("import_source", source_id, "CREATE", None, values)
     return get_source(ctx, source_id)
 
@@ -392,15 +159,14 @@ def create_source(ctx: Context, data: ImportSourceInput) -> ImportSource:
 def update_source(ctx: Context, source_id: str, patch: ImportSourcePatch) -> ImportSource:
     before = get_source(ctx, source_id)
     values = patch.model_dump(mode="json", exclude_unset=True)
-    s = schema.import_source
     if "name" in values:
-        same = select(s.c.id).where(s.c.name == values["name"], s.c.id != source_id)
-        if values["name"] is None or ctx.connection.execute(same).first():
+        others = [x for x in store.registered(ctx.connection) if x.id != source_id]
+        if values["name"] is None or values["name"] in {x.name for x in others}:
             raise conflict("import_source_exists", "同じ名前の取込元があります")
     if "booking_started_on" in values:
         _check_new_start(ctx, before, patch.booking_started_on)
     if values:
-        ctx.connection.execute(s.update().where(s.c.id == source_id).values(**values))
+        store.update(ctx.connection, source_id, values)
         ctx.audit("import_source", source_id, "UPDATE", before.model_dump(mode="json"), values)
     return get_source(ctx, source_id)
 
@@ -422,21 +188,7 @@ def _check_new_start(ctx: Context, source: ImportSource, chosen: date | None) ->
 
 def unbooked_lines(ctx: Context, source_id: str) -> list[str]:
     """取引を作り始める日以後で、まだ取引になっていない明細。"""
-    x, i, k = schema.source_line, schema.import_source, schema.transaction_link
-    return list(
-        ctx.connection.execute(
-            select(x.c.id)
-            .join(i, i.c.id == x.c.source_id)
-            .where(
-                i.c.id == source_id,
-                i.c.nature == "LEDGER",
-                x.c.state == "CONFIRMED",
-                x.c.line_date >= i.c.booking_started_on,
-                ~exists().where(k.c.source_line_id == x.c.id, k.c.unlinked_at.is_(None)),
-            )
-            .order_by(x.c.line_date, x.c.id)
-        ).scalars()
-    )
+    return store.unbooked_lines(ctx.connection, source_id)
 
 
 # 明細

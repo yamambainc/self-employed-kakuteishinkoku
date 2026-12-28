@@ -1,12 +1,16 @@
 """取り込んだ明細。"""
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date
+from typing import Any
 
 from service_platform import paging
-from sqlalchemy import ColumnElement, Connection, and_, exists, func, or_, select
+from sqlalchemy import ColumnElement, Connection, Row, and_, exists, func, or_, select
 
 from books.domain.names import normalize
+from books.domain.statement import LineKey, StatementLine
 from books.store import schema
 from books.types.sources import LineOrigin, SourceLine, SourceLinePage, SourceLineQuery
 
@@ -114,6 +118,146 @@ def load(connection: Connection, ids: Sequence[str]) -> list[SourceLine]:
         )
         for r in (rows[n] for n in ids if n in rows)
     ]
+
+
+# 取込
+
+
+@dataclass(frozen=True)
+class KnownLine:
+    """取り込み済みの明細。"""
+
+    id: str
+    line_date: date
+    direction: str
+    amount: int
+    identity_key: str
+    occurrence_no: int
+    state: str
+    superseded_by_id: str | None
+    # 後のファイルで補える列
+    texts: Mapping[str, Any]
+
+
+# 後のファイルで補える列
+TEXTS = (
+    "counterparty_raw",
+    "counterparty_norm",
+    "description",
+    "approval_no",
+    "terminal_id",
+    "original_amount",
+    "original_currency",
+)
+
+
+def _known(row: Row[Any]) -> KnownLine:
+    return KnownLine(
+        id=row.id,
+        line_date=date.fromisoformat(row.line_date),
+        direction=row.direction,
+        amount=row.amount,
+        identity_key=row.identity_key,
+        occurrence_no=row.occurrence_no,
+        state=row.state,
+        superseded_by_id=row.superseded_by_id,
+        texts={n: row._mapping[n] for n in TEXTS},
+    )
+
+
+def known(connection: Connection, source_id: str) -> list[KnownLine]:
+    """取込元の、すべての明細。"""
+    x = schema.source_line
+    return [_known(r) for r in connection.execute(select(x).where(x.c.source_id == source_id))]
+
+
+def find_known(connection: Connection, line_id: str) -> KnownLine:
+    x = schema.source_line
+    return _known(connection.execute(select(x).where(x.c.id == line_id)).one())
+
+
+def identity_keys(connection: Connection, source_id: str, start: date, end: date) -> list[str]:
+    """期間の中の明細の、照合に使う値。同じ値の明細が複数あれば、その数だけ返す。"""
+    x = schema.source_line
+    return list(
+        connection.execute(
+            select(x.c.identity_key).where(
+                x.c.source_id == source_id,
+                x.c.line_date >= start.isoformat(),
+                x.c.line_date <= end.isoformat(),
+            )
+        ).scalars()
+    )
+
+
+def insert(
+    connection: Connection,
+    line_id: str,
+    source_id: str,
+    line: StatementLine,
+    key: LineKey,
+    texts: Mapping[str, Any],
+) -> None:
+    connection.execute(
+        schema.source_line.insert().values(
+            id=line_id,
+            source_id=source_id,
+            line_date=line.line_date.isoformat(),
+            direction=line.direction,
+            amount=line.amount,
+            balance_amount=line.balance_amount,
+            identity_key=key.identity_key,
+            occurrence_no=key.occurrence_no,
+            kind_code=line.kind_code,
+            state=line.state,
+            **texts,
+        )
+    )
+
+
+def update(connection: Connection, line_id: str, values: Mapping[str, Any]) -> None:
+    x = schema.source_line
+    connection.execute(x.update().where(x.c.id == line_id).values(**values))
+
+
+def counterparts(
+    connection: Connection,
+    source_id: str,
+    line_id: str,
+    line: StatementLine,
+    name: str | None,
+    *,
+    earlier_days: int,
+    settlement_days: int,
+) -> list[str]:
+    """line が確定の前なら確定後の、確定後なら確定の前の、同じ利用と思われる明細の ID。
+
+    正規化した店名、承認番号、向きが同じものとする。確定した日は、確定の前の日の earlier_days 日前から
+    settlement_days 日後までとする。ほかの明細を置き換えた明細を除く。
+    """
+    x = schema.source_line
+    newer = x.alias()
+    is_pending = line.state == "PENDING"
+    replaced = select(newer.c.superseded_by_id).where(newer.c.superseded_by_id.is_not(None))
+    # 確定した日から、確定の前の日を引いた日数
+    days = func.julianday(x.c.line_date) - func.julianday(line.line_date.isoformat())
+    passed = days if is_pending else -days
+    found = connection.execute(
+        select(x.c.id).where(
+            x.c.source_id == source_id,
+            x.c.id != line_id,
+            x.c.counterparty_norm.is_not_distinct_from(name),
+            x.c.approval_no == line.approval_no,
+            x.c.direction == line.direction,
+            x.c.state == ("CONFIRMED" if is_pending else "PENDING"),
+            x.c.id.not_in(replaced),
+            passed.between(-earlier_days, settlement_days),
+        )
+    ).scalars()
+    return list(found)
+
+
+# 状態
 
 
 def exclude(connection: Connection, line_id: str, *, excluded_at: str, reason: str) -> None:
