@@ -9,7 +9,8 @@ PART = "part.json"
 FAILURE = "failure.json"
 
 Service = Literal["books", "filing"]
-Role = Literal["DATABASE", "MONTHLY", "DOCUMENT"]
+# TABLE は、出力するときに作る一覧。復元には使わない
+Role = Literal["DATABASE", "MONTHLY", "DOCUMENT", "TABLE"]
 Reason = Literal["MISSING", "DAMAGED"]
 
 
@@ -20,7 +21,7 @@ class Model(BaseModel):
 class File(Model):
     """ZIP に入れるファイル 1 つ。"""
 
-    # サービスの中で、同じファイルを指し続ける名前。証憑の ID か、バックアップの名前
+    # サービスの中で、同じファイルを指し続ける名前。証憑の ID、バックアップの名前、一覧のパス
     key: str
     role: Role
     # ZIP の中のパス

@@ -1,6 +1,8 @@
 """ZIP の材料の出力。"""
 
+import csv
 import hashlib
+import io
 import json
 import sqlite3
 from pathlib import Path
@@ -233,3 +235,74 @@ def test_file_damaged_in_the_real_store_is_told_apart(
         _, part = _part(api, *ids)
         assert len(part.excluded) == 2
         assert api.post("/backups", {}, 409)["code"] == "backup_failed"
+
+
+def test_expenses_without_a_file_are_listed(api: Api) -> None:
+    """ZIP に無い領収書が、どこにあるかを答えられる。"""
+    shop = _partner(api, "=架空商店")
+    attached = _receipt(api, "a", shop)
+    api.entry("supplies", "cash", 11000, "2026-12-05", document_ids=[attached])
+    ids = []
+    for amount, day in ((300, "2026-04-03"), (200, "2026-04-02"), (100, "2026-04-01")):
+        lines = [
+            {"side": "DEBIT", "account_code": "supplies", "amount": amount, "partner_id": shop},
+            {"side": "DEBIT", "account_code": "utilities", "amount": 10},
+            {"side": "DEBIT", "account_code": "owner_draw", "amount": 5},
+            {"side": "CREDIT", "account_code": "cash", "amount": amount + 15},
+        ]
+        body = {"entry_date": day, "description": f"{amount} の買い物", "lines": lines}
+        ids.append(api.post("/journal-entries", body)["id"])
+    # 売上は、対象にしない
+    api.entry("cash", "sales", 5000, "2026-04-10")
+    decide = "/journal-entries/document-handling"
+    api.post(decide, {"entry_ids": [ids[0]], "handling": "PAPER", "reason": None})
+    api.post(decide, {"entry_ids": [ids[1]], "handling": "NONE", "reason": "自動販売機"})
+    files, part = _part(api)
+    raw = files["expenses-without-files/2026.csv"]
+    rows = list(csv.reader(io.StringIO(raw.decode("utf-8-sig"))))
+    assert [r[1:9] for r in rows[1:]] == [
+        [
+            "2026-04-01",
+            "115",
+            "110",
+            "'=架空商店",
+            "消耗品費、水道光熱費",
+            "100 の買い物",
+            "扱いが決まっていない",
+            "",
+        ],
+        [
+            "2026-04-02",
+            "215",
+            "210",
+            "'=架空商店",
+            "消耗品費、水道光熱費",
+            "200 の買い物",
+            "領収書は無い",
+            "自動販売機",
+        ],
+        [
+            "2026-04-03",
+            "315",
+            "310",
+            "'=架空商店",
+            "消耗品費、水道光熱費",
+            "300 の買い物",
+            "紙で保管している",
+            "",
+        ],
+    ]
+    assert rows[0][2:4] == ["仕訳の合計", "経費の金額"]
+    [note] = [n for n in part.notes if "領収書" in n]
+    assert (
+        "経費が 3 件あります（紙で保管している 1 件、領収書は無い 1 件、扱いが決まっていない 1 件）"
+        in note
+    )
+
+
+def test_expense_on_paper_is_told_even_when_everything_is_decided(api: Api) -> None:
+    entry = api.entry("supplies", "cash", 11000, "2026-04-01")["id"]
+    body = {"entry_ids": [entry], "handling": "PAPER", "reason": None}
+    api.post("/journal-entries/document-handling", body)
+    _, part = _part(api)
+    assert any("1 件あります（紙で保管している 1 件）" in note for note in part.notes)

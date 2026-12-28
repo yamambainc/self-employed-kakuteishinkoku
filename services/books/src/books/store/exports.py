@@ -2,10 +2,13 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
+from itertools import groupby
 
 from sqlalchemy import Connection, exists, select
 
 from books.store import schema
+from books.store.document_handling import has_status
+from books.types.document_handling import Handling
 
 
 @dataclass(frozen=True)
@@ -108,4 +111,73 @@ def linked_entries(connection: Connection) -> dict[str, list[LinkedEntry]]:
         .order_by(e.c.entry_date, e.c.entry_no)
     ):
         found[r.document_id].append(LinkedEntry(r.entry_date, r.entry_no, r.description))
+    return found
+
+
+@dataclass(frozen=True)
+class ExpenseWithoutFile:
+    """証憑のファイルが付いていない、経費の仕訳。"""
+
+    year: int
+    entry_no: int
+    entry_date: str
+    description: str
+    # 経費の行の合計。経費を減らす行は引く
+    expense_amount: int
+    # 借方の合計。画面の仕訳の金額と同じ
+    total_amount: int
+    accounts: tuple[str, ...]
+    partners: tuple[str, ...]
+    # 決まっていなければ None
+    handling: Handling | None
+    reason: str | None
+    decided_at: str | None
+
+
+def expenses_without_file(connection: Connection) -> list[ExpenseWithoutFile]:
+    """証憑の扱いを決める対象の仕訳。日付の順。"""
+    e, x, a = schema.journal_entry, schema.journal_line, schema.account
+    p, h = schema.partner, schema.document_handling
+    undecided, paper, none = (has_status(s) for s in ("UNDECIDED", "PAPER", "NONE"))
+    # 条件も仕訳の行と科目を使うので、対象を先に決める
+    wanted = connection.execute(select(e.c.id).where(undecided | paper | none)).scalars().all()
+    rows = connection.execute(
+        select(
+            e,
+            x.c.side,
+            x.c.amount,
+            a.c.name.label("account_name"),
+            a.c.category,
+            p.c.name.label("partner_name"),
+            h.c.handling,
+            h.c.reason.label("no_document_reason"),
+            h.c.decided_at,
+        )
+        .join(x, x.c.entry_id == e.c.id)
+        .join(a, a.c.code == x.c.account_code)
+        .outerjoin(p, p.c.id == x.c.partner_id)
+        .outerjoin(h, h.c.entry_id == e.c.id)
+        .where(e.c.id.in_(wanted))
+        .order_by(e.c.entry_date, e.c.entry_no, x.c.line_no)
+    )
+    found = []
+    for _, group in groupby(rows, key=lambda r: r.id):
+        lines = list(group)
+        first = lines[0]
+        expenses = [r for r in lines if r.category == "EXPENSE"]
+        found.append(
+            ExpenseWithoutFile(
+                year=first.year,
+                entry_no=first.entry_no,
+                entry_date=first.entry_date,
+                description=first.description,
+                expense_amount=sum(r.amount if r.side == "DEBIT" else -r.amount for r in expenses),
+                total_amount=sum(r.amount for r in lines if r.side == "DEBIT"),
+                accounts=tuple(dict.fromkeys(r.account_name for r in expenses)),
+                partners=tuple(dict.fromkeys(r.partner_name for r in lines if r.partner_name)),
+                handling=first.handling,
+                reason=first.no_document_reason,
+                decided_at=first.decided_at,
+            )
+        )
     return found

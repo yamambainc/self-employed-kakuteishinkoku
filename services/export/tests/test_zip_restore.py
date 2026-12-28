@@ -214,7 +214,7 @@ def _set_revision(manifest: Any) -> None:
         (_edit(_set_date), "壊れているか"),
         (lambda c: c.update({"manifest.json": b"\xff\xfe"}), "壊れているか"),
         (_edit(_set_revision), "新しい版"),
-        (_edit(lambda m: m.update(format=2, added=1)), "新しい版"),
+        (_edit(lambda m: m.update(format=3, added=1)), "新しい版"),
     ],
 )
 def test_changed_zip_is_rejected(
