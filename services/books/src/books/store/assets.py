@@ -193,7 +193,7 @@ def unregistered_acquisitions(
 ) -> list[AcquisitionLine]:
     """台帳に結び付いていない、固定資産の科目の借方。仕訳と科目ごとに合計する。
 
-    決算書の行か科目で対象を選ぶ。決算の仕訳と、打ち消した仕訳を除く。
+    決算書の行か科目で対象を選ぶ。期首残高の仕訳、決算の仕訳、反対仕訳と、打ち消した仕訳を除く。
     """
     x, a, f = schema.posted_line, schema.account, schema.fixed_asset
     r = schema.journal_entry.alias()

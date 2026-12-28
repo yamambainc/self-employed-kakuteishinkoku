@@ -173,7 +173,11 @@ def _read(service: str, path: Path) -> Module:
     top = set(tree.body)
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            found.outside |= {a.name.split(".")[0] for a in node.names}
+            for name in (a.name for a in node.names):
+                if name.split(".")[0] == service:
+                    found.own.add(name.removeprefix(service).removeprefix("."))
+                else:
+                    found.outside.add(name.split(".")[0])
         elif isinstance(node, ast.ImportFrom):
             module = node.module or ""
             if module.split(".")[0] == service:
