@@ -19,6 +19,7 @@
 
 - [書類の出力](output/README.md)：転記の一覧、申告の控え
 - [様式の定義](output/forms.md)
+- [消費税の欄の割り当て](output/consumption-tax-fields.md)
 - [e-Tax データの出力](output/etax-data.md)
 - [e-Tax のスキーマ](output/etax-schema.md)
 

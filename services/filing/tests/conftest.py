@@ -1,4 +1,6 @@
+import sqlite3
 from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -47,9 +49,8 @@ class Api(BooksApi):
         return str(self.get(f"/filing-years/{year}/closing-status")["status"])
 
 
-@pytest.fixture
-def books(tmp_path: Path) -> Iterator[BooksApi]:
-    """売上 1 件と経費 1 件のある、2026 年分の帳簿。"""
+@contextmanager
+def open_books(tmp_path: Path, store: MemoryStore) -> Iterator[BooksApi]:
     settings = BooksSettings(
         database_path=tmp_path / "books" / "books.sqlite",
         backup_dir=tmp_path / "backup",
@@ -58,9 +59,23 @@ def books(tmp_path: Path) -> Iterator[BooksApi]:
         s3_access_key="",
         s3_secret_key="",
     )
-    store = MemoryStore()
     with TestClient(create_books_app(settings, store)) as client:
-        api = BooksApi(client, settings, store)
+        yield BooksApi(client, settings, store)
+
+
+@contextmanager
+def open_filing(settings: Settings, store: MemoryStore, books: BooksApi) -> Iterator[Api]:
+    transport = FakeTransport(books.client)
+    with TestClient(create_app(settings, store, BooksClient(transport))) as client:
+        api = Api(client, settings, store)  # type: ignore[arg-type]
+        api.transport = transport
+        yield api
+
+
+@pytest.fixture
+def books(tmp_path: Path) -> Iterator[BooksApi]:
+    """売上 1 件と経費 1 件のある、2026 年分の帳簿。"""
+    with open_books(tmp_path, MemoryStore()) as api:
         api.post(
             "/fiscal-years", {"year": 2026, "settings": SETTINGS, "book_start_date": "2026-01-01"}
         )
@@ -84,12 +99,28 @@ def settings(tmp_path: Path) -> Settings:
 
 @pytest.fixture
 def empty(settings: Settings, books: BooksApi) -> Iterator[Api]:
-    store = MemoryStore()
-    transport = FakeTransport(books.client)
-    with TestClient(create_app(settings, store, BooksClient(transport))) as client:
-        api = Api(client, settings, store)  # type: ignore[arg-type]
-        api.transport = transport
+    with open_filing(settings, MemoryStore(), books) as api:
         yield api
+
+
+@pytest.fixture
+def updated(tmp_path: Path, settings: Settings) -> Iterator[tuple[BooksApi, Api]]:
+    """契約の版 1.1 で決算を締め、申告を確定したデータベースを、今の版で開いたもの。"""
+    stores = []
+    for name in ("books", "filing"):
+        path = tmp_path / name / f"{name}.sqlite"
+        path.parent.mkdir()
+        dump = Path(__file__).parent / "fixtures" / "contract-1.1" / f"{name}.sql"
+        with closing(sqlite3.connect(path)) as c:
+            c.executescript(dump.read_text(encoding="utf8"))
+            store = MemoryStore()
+            store.objects = {k: b"" for (k,) in c.execute("SELECT object_key FROM document")}
+        stores.append(store)
+    with (
+        open_books(tmp_path, stores[0]) as books,
+        open_filing(settings, stores[1], books) as api,
+    ):
+        yield books, api
 
 
 @pytest.fixture

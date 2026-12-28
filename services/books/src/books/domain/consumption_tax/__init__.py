@@ -1,4 +1,4 @@
-"""消費税。課税事業者の年分の納付税額と、申告書の欄の値を求める。
+"""消費税。課税事業者の年分の納付税額と、精算の仕訳を求める。
 
 集計済みの行と税マスタだけで結果が決まる。データベースにもファイルにも時刻にも触れない。
 """
@@ -40,11 +40,8 @@ from books.domain.consumption_tax.model import (
     TaxResult,
     Totals,
 )
-from books.domain.consumption_tax.sheets import LAST_YEAR as LAST_SHEET_YEAR
-from books.domain.consumption_tax.sheets import sheets
 
 __all__ = [
-    "LAST_SHEET_YEAR",
     "Answer",
     "Choice",
     "ConsumptionTaxInputError",
@@ -74,7 +71,6 @@ __all__ = [
     "compare",
     "judge_liability",
     "settlement_entry",
-    "sheets",
     "special_code",
     "split_line",
     "taxable_sales",
