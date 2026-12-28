@@ -33,6 +33,7 @@ from books.usecase import (
     receivables,
     reports,
     sources,
+    statement_periods,
     transactions,
 )
 from books.usecase.context import Context
@@ -198,9 +199,9 @@ def _transactions(ctx: Context, year: FiscalYear, found: Checks) -> None:
     )
 
 
-def _year_ends(ctx: Context, year: int) -> list[sources.YearEnd]:
+def _year_ends(ctx: Context, year: int) -> list[statement_periods.YearEnd]:
     signs = {k: v.sign for k, v in balances.load_accounts(ctx).items()}
-    return sources.year_ends(ctx, year, signs)
+    return statement_periods.year_ends(ctx, year, signs)
 
 
 def statement_gaps(ctx: Context, year: int) -> StatementGapList:
@@ -631,7 +632,7 @@ def _previous_year(ctx: Context, year: FiscalYear, found: Checks) -> None:
 
 
 def _integrity(ctx: Context, year: FiscalYear, found: Checks) -> None:
-    problems = integrity.check(ctx.connection)
+    problems = integrity.check(ctx)
     found.add(
         "integrity_problems",
         "データの検査",

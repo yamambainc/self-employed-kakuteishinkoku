@@ -75,13 +75,8 @@ PENDING: dict[str, set[str]] = {
         "usecase/confirmations.py",
         "usecase/consumption_tax.py",
         "usecase/details.py",
-        "usecase/documents.py",
-        "usecase/imports.py",
-        "usecase/integrity.py",
-        "usecase/ledger_files.py",
         "usecase/ledgers.py",
         "usecase/reports.py",
-        "usecase/sources.py",
     },
     "filing": {
         "api/finalization.py",

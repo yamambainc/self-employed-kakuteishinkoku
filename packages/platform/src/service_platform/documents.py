@@ -1,5 +1,6 @@
 """証憑のファイルの登録と、取り出し。"""
 
+from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote
 
@@ -11,6 +12,16 @@ from service_platform.files import INLINE_TYPES, Received
 from service_platform.ids import new_id
 from service_platform.objectstore import ObjectStore
 from service_platform.problems import Problem
+
+
+@dataclass(frozen=True)
+class StoredFile:
+    """保管したファイルの場所と、利用者に見せる名前。"""
+
+    object_key: str
+    file_name: str
+    media_type: str
+    byte_size: int
 
 
 def insert(
@@ -34,7 +45,7 @@ def insert(
     return document_id
 
 
-def stream(store: ObjectStore, row: Row[Any]) -> StreamingResponse:
+def stream(store: ObjectStore, row: StoredFile | Row[Any]) -> StreamingResponse:
     try:
         body = store.read(row.object_key)
     except FileNotFoundError as error:

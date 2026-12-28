@@ -11,9 +11,10 @@ from books.adapters import ADAPTERS
 from books.domain.coverage import Coverage, missing_periods
 from books.domain.names import normalize
 from books.domain.statement import Statement, StatementLine
+from books.store import integrity
 from books.types.journal import CorrectionInput, EntryContent, LineInput, ReversalInput
 from books.types.transactions import TransactionQuery
-from books.usecase import imports, integrity, journal, sources, transactions
+from books.usecase import imports, journal, sources, transactions
 from books.usecase.context import Context
 from conftest import Api
 from hypothesis import HealthCheck, given, settings

@@ -97,9 +97,7 @@ def delete_detail(year: Year, detail_id: str, commands: CommandsDep) -> details.
     summary="締めの前の検査",
 )
 def check(year: Year, ctx: ReadContext, found: ServicesDep) -> closing.ClosingCheck:
-    return closing.check(
-        ctx, year, lambda: integrity.missing_files(ctx.connection, found.store.keys)
-    )
+    return closing.check(ctx, year, lambda: integrity.missing_files(ctx, found.store.keys))
 
 
 @router.post(
@@ -128,7 +126,10 @@ def _save(commands: Commands, year: int) -> None:
     """帳簿とバックアップを保存する。失敗しても締めは有効で、画面からやり直せる。"""
     services = commands.services
     for name, save in (
-        ("ledgers", lambda: ledger_files.save(services, commands.actor, year)),
+        (
+            "ledgers",
+            lambda: ledger_files.save(services.database, services.store, commands.actor, year),
+        ),
         (
             "backup",
             lambda: services.backups.create(
@@ -149,7 +150,8 @@ def _save(commands: Commands, year: int) -> None:
     status_code=201,
 )
 def save_files(year: Year, commands: CommandsDep) -> closing.SnapshotList:
-    ledger_files.save(commands.services, commands.actor, year)
+    services = commands.services
+    ledger_files.save(services.database, services.store, commands.actor, year)
     with commands.services.database.read() as connection:
         return closing.list_snapshots(commands.context(connection), year)
 

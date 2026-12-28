@@ -10,8 +10,8 @@ from service_platform.database import Database
 from service_platform.objectstore import ObjectStore, ObjectStoreUnavailable
 
 from books.settings import Settings
-from books.store import tax
-from books.usecase import accounts, integrity
+from books.store import integrity, tax
+from books.usecase import accounts
 from books.usecase.context import Context
 
 logger = logging.getLogger(__name__)

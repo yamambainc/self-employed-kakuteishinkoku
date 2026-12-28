@@ -5,11 +5,12 @@ import io
 from typing import Any
 
 import pytest
+from books.store import integrity
 from books.types.partners import PartnerInput
 from books.types.receivables import InvoiceInput, SalesLine
 from books.types.settlements import AllocationInput, SettlementInput
 from books.types.values import VoidInput
-from books.usecase import integrity, receivables, settlements
+from books.usecase import receivables, settlements
 from books.usecase.context import Context
 from conftest import Api
 from hypothesis import given
