@@ -23,6 +23,7 @@ from books.usecase import (
     asset_candidates,
     journal,
     liabilities,
+    partners,
     posting_rules,
     screening,
     settlements,
@@ -44,7 +45,8 @@ def suggest(ctx: Context, transaction_id: str) -> SuggestionList:
     if transaction.entry:
         return SuggestionList(existing_entry_candidates=[], suggestions=[], payable_entry_ids=[])
     existing = transactions.existing_entry_ids(ctx, [transaction]).get(transaction.id, [])
-    payables = screening.payables(screening.read_facts(ctx), transaction)
+    facts = screening.read_facts(ctx)
+    payables = screening.payables(facts, transaction)
     return SuggestionList(
         payable_entry_ids=[
             x.entry_id for x in payables if x.remaining_amount == transaction.amount
@@ -57,6 +59,7 @@ def suggest(ctx: Context, transaction_id: str) -> SuggestionList:
             *(_payment(ctx, transaction, x) for x in payables),
             *by_rule(ctx, transaction),
             *_documents(ctx, transaction),
+            *by_partner(ctx, facts.book, transaction),
             *by_history(ctx, transaction),
             *by_wording(ctx, transaction),
         ],
@@ -306,6 +309,37 @@ def _documents(ctx: Context, transaction: Transaction) -> list[Suggestion]:
             document_ids=[r.id],
         )
         for r in rows
+    ]
+
+
+def by_partner(ctx: Context, book: settlements.Book, transaction: Transaction) -> list[Suggestion]:
+    """相手の名前が 1 つの取引先だけに合うときの、その取引先の既定の科目。"""
+    if transaction.is_card_refund or transaction.is_merged:
+        return []
+    matched = settlements.partners_of(book, transaction)
+    found = [p for p in partners.list_partners(ctx).items if p.id in matched and p.is_active]
+    if len(found) != 1 or found[0].default_account_code is None:
+        return []
+    [partner] = found
+    account = next(
+        a for a in accounts.list_accounts(ctx).items if a.code == partner.default_account_code
+    )
+    # 入金を経費に、出金を収益にすると、返品や値引きの仕訳になる
+    opposite = "EXPENSE" if transaction.direction == "IN" else "REVENUE"
+    if (
+        not account.is_active
+        or account.category == opposite
+        or account.code == transaction.ledger_lines[0].account_code
+    ):
+        return []
+    return [
+        Suggestion(
+            reason="PARTNER",
+            title=account.name,
+            reason_detail=f"取引先「{partner.name}」の既定の科目",
+            partner_id=partner.id,
+            lines=posting_lines(ctx, transaction, account.code, partner.id),
+        )
     ]
 
 

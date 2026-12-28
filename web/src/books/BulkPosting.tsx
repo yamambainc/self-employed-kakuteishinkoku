@@ -6,13 +6,16 @@ import { api, toApiError, unwrap, type Schemas } from '../api/client'
 import {
   useAccounts,
   useCommand,
+  usePartners,
   useTaxCategories,
   useTransactionGroup,
   useTransactionGroups,
 } from '../api/hooks'
 import { assetCandidates, AssetExplanation, ReviewReason } from '../components/AssetReview'
 import { CreditSelect, usesCredit } from '../components/CreditSelect'
+import { defaultAccount, fitsSide } from '../components/entry'
 import { IncomeNote } from '../components/IncomeNote'
+import { AddPartner } from '../components/PartnerDialog'
 import { AccountSelect, PartnerSelect, TaxCategorySelect } from '../components/selects'
 import { ErrorNote, Field, Loading } from '../components/ui'
 import { parseRatio, readable, signed, yen } from '../format'
@@ -146,6 +149,9 @@ function GroupForm({ group, detail, onDone }: { group: Group; detail: Detail; on
   const client = useQueryClient()
   const { data: accounts = [] } = useAccounts()
   const { data: categories = [] } = useTaxCategories()
+  const { data: partners = [] } = usePartners()
+  // 取引先を登録すると変わるので、初めの値の理由は、開いたときのものを示す
+  const [reason] = useState(detail.template?.reason_detail)
   const [removed, setRemoved] = useState<string[]>([])
   const [account, setAccount] = useState(detail.template?.account_code ?? '')
   const [partner, setPartner] = useState(detail.template?.partner_id ?? detail.partner_id ?? '')
@@ -233,6 +239,18 @@ function GroupForm({ group, detail, onDone }: { group: Group; detail: Detail; on
     post.reset()
     setReview('')
   }
+  const chooseAccount = (value: string) => {
+    setAccount(value)
+    setTax('')
+    setInvoice('')
+    setRatio('')
+  }
+  const side = group.direction === 'IN' ? 'CREDIT' : 'DEBIT'
+  const choosePartner = (id: string, chosenPartner: Schemas['Partner'] | undefined) => {
+    setPartner(id)
+    const usual = account ? '' : defaultAccount(chosenPartner, accounts, side)
+    if (usual) chooseAccount(usual)
+  }
   const ready = isOpen && account !== '' && chosen.length > 0 && !isBadRatio && !preview.isPending
 
   return (
@@ -311,19 +329,10 @@ function GroupForm({ group, detail, onDone }: { group: Group; detail: Detail; on
       </p>
 
       <h2>仕訳</h2>
-      {detail.template && <p className="sub sm">{detail.template.reason_detail}</p>}
+      {reason && <p className="sub sm">{reason}</p>}
       <div className="row" style={{ alignItems: 'flex-start' }}>
         <Field label="科目" error={error?.at('/account_code')}>
-          <AccountSelect
-            label="科目"
-            value={account}
-            onChange={(value) => {
-              setAccount(value)
-              setTax('')
-              setInvoice('')
-              setRatio('')
-            }}
-          />
+          <AccountSelect label="科目" value={account} onChange={chooseAccount} />
         </Field>
         <Field label="税区分" error={error?.at('/tax_category_code')}>
           <TaxCategorySelect
@@ -341,8 +350,27 @@ function GroupForm({ group, detail, onDone }: { group: Group; detail: Detail; on
           <span className="sub sm">{found.tax_note}</span>
         )}
         <Field label="取引先" error={error?.at('/partner_id')}>
-          <PartnerSelect label="取引先" value={partner} onChange={setPartner} />
+          <PartnerSelect
+            label="取引先"
+            value={partner}
+            onChange={(id) =>
+              choosePartner(
+                id,
+                partners.find((p) => p.id === id),
+              )
+            }
+          />
         </Field>
+        <span style={{ marginTop: 26 }}>
+          <AddPartner
+            name={group.by === 'NAME' ? (readable(group.title) ?? '') : ''}
+            account={found && fitsSide(found, side) ? found.code : ''}
+            onSaved={(saved) => {
+              clear()
+              choosePartner(saved.id, saved)
+            }}
+          />
+        </span>
         {isPurchase && (
           <Field label="控除の根拠" error={error?.at('/invoice_status')}>
             <CreditSelect
@@ -384,11 +412,8 @@ function GroupForm({ group, detail, onDone }: { group: Group; detail: Detail; on
             className="btn s"
             onClick={() => {
               clear()
-              setAccount(owner.code)
+              chooseAccount(owner.code)
               setPartner('')
-              setTax('')
-              setInvoice('')
-              setRatio('')
             }}
           >
             {group.direction === 'IN' ? '私的な入金' : '私的な支出'}

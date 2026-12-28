@@ -16,7 +16,7 @@
 
 - 件数は 500 件までとし、全体の件数を `total` に入れる。
 - `obstacle` に、[まとめて仕訳できない理由](../flows/bulk-posting.md#対象の取引)を入れる。
-- `template` に、仕訳ルールか過去の仕訳から決めた、科目などの初めの値を入れる。
+- `template` に、科目などの[初めの値](../flows/bulk-posting.md#初めの値)を入れる。
 
 ## POST /transactions/bulk-posting
 

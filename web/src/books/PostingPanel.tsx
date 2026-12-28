@@ -34,6 +34,7 @@ const REASONS = {
   PAYMENT: '未払金などの支払い',
   RULE: '仕訳ルール',
   DOCUMENT: '証憑',
+  PARTNER: '取引先',
   HISTORY: '過去の仕訳',
   WORDING: '摘要',
 }
@@ -57,6 +58,13 @@ function blank(t: Transaction): Draft {
     documents: [],
   }
 }
+
+/** 相手の名前。明細に無ければ、結び付いた利用明細の店名にする。 */
+const counterpartyOf = (t: Transaction): string =>
+  readable(t.counterparty ?? t.detail_lines.find((l) => l.counterparty)?.counterparty ?? null) ?? ''
+
+/** 候補を見分ける値。読み直して候補が増えても、選んだ候補を指し続けるように、順番を使わない。 */
+const keyOf = (s: Suggestion) => s.other_transaction_id ?? JSON.stringify(s)
 
 function fromSuggestion(t: Transaction, s: Suggestion): Draft {
   const base = blank(t)
@@ -178,6 +186,8 @@ export function PostingPanel({
   const { data: accounts = [] } = useAccounts()
   const [draft, setDraft] = useState(() => blank(transaction))
   const [choice, setChoice] = useState('')
+  // 下書きのもとにした候補
+  const [source, setSource] = useState<Suggestion | null>(null)
   const [notPayment, setNotPayment] = useState(false)
   const [dialog, setDialog] = useState<'rule' | null>(null)
   // 固定資産の科目に計上し、確定した後に台帳の登録へ進む
@@ -230,7 +240,7 @@ export function PostingPanel({
   const ready = isComplete(draft) && data !== undefined && !picked && !transfer
   // 登録済みの仕訳と重なる可能性があるときは、別の取引だと確認するまで確定できない
   // 支払いの候補を選んだら、計上したときの仕訳を並べて示す
-  const chosen = suggestions.find((_, i) => choice === `suggestion-${i}`)
+  const chosen = source && choice === keyOf(source) ? source : undefined
   const { data: accrual } = useEntry(chosen?.accrual_entry_id ?? undefined)
   const mustConfirm = existing.length > 0 && choice !== 'separate'
   // 計上済みの未払金の支払いを経費にすると、2 回計上になる
@@ -279,7 +289,9 @@ export function PostingPanel({
   })
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     const target = e.target instanceof HTMLElement ? e.target : null
-    if (e.key !== 'Enter' || e.isComposing || dialog) return
+    if (e.key !== 'Enter' || e.isComposing) return
+    // ダイアログの中で入力の位置が無くなると、body の Enter になる
+    if (document.querySelector('dialog[open]')) return
     // 検索や期間など、仕訳の外の入力欄の Enter では確定しない
     if (target !== document.body && !root.current?.contains(target)) return
     // ボタンやリンクの Enter は、そのボタンの動作にする
@@ -366,9 +378,9 @@ export function PostingPanel({
           </Link>
         </div>
       )}
-      {suggestions.map((s, i) => {
+      {suggestions.map((s) => {
         if (s.reason === 'SETTLEMENT') return null
-        const value = s.other_transaction_id ?? `suggestion-${i}`
+        const value = keyOf(s)
         return (
           <label key={value} className="pick">
             <input
@@ -381,6 +393,7 @@ export function PostingPanel({
                   return
                 }
                 if (existing.length === 0) setChoice(value)
+                setSource(s)
                 setDraft(fromSuggestion(transaction, s))
               }}
             />
@@ -452,7 +465,14 @@ export function PostingPanel({
       {!picked && !transfer && (
         <>
           <h2>仕訳</h2>
-          <EntryEditor draft={draft} onChange={setDraft} fixedDate prefix="/entry" error={error} />
+          <EntryEditor
+            draft={draft}
+            onChange={setDraft}
+            fixedDate
+            prefix="/entry"
+            error={error}
+            counterparty={counterpartyOf(transaction)}
+          />
           {accrual && (
             <>
               <h2>計上したときの仕訳 {accrual.entry_no}</h2>

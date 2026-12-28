@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 
 import { toApiError } from '../api/client'
 
@@ -75,7 +75,8 @@ export function Dialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
-  useEffect(() => {
+  // 要素が消える前に閉じて、開く前の位置に戻す
+  useLayoutEffect(() => {
     const dialog = ref.current
     dialog?.showModal()
     return () => dialog?.close()
@@ -86,6 +87,8 @@ export function Dialog({
       className={wide ? 'wide' : ''}
       aria-labelledby={id}
       onCancel={(e) => {
+        // 上に重ねたダイアログの cancel も、React が部品の親に伝える
+        if (e.target !== e.currentTarget) return
         e.preventDefault()
         onClose()
       }}
@@ -95,6 +98,20 @@ export function Dialog({
       <h2 id={id}>{title}</h2>
       {children}
     </dialog>
+  )
+}
+
+/** 保存のフォームの、終わりのボタン。 */
+export function DialogButtons({ pending, onClose }: { pending: boolean; onClose: () => void }) {
+  return (
+    <div className="row end" style={{ marginTop: 16 }}>
+      <button type="button" className="btn" onClick={onClose}>
+        やめる
+      </button>
+      <button type="submit" className="btn pri" disabled={pending}>
+        保存する
+      </button>
+    </div>
   )
 }
 

@@ -4,7 +4,7 @@ import { api, unwrap, type Schemas } from '../api/client'
 import { useCommand, useDetails } from '../api/hooks'
 import { AccountSelect, PartnerSelect } from '../components/selects'
 import { ConfirmButton } from '../components/Confirm'
-import { PartnerCreator } from '../components/PartnerCreator'
+import { AddPartner } from '../components/PartnerDialog'
 import { Dialog, ErrorNote, Field, Loading } from '../components/ui'
 import { parseYen, yen } from '../format'
 import { useYear } from '../year'
@@ -269,7 +269,6 @@ function DetailDialog({
   const { year } = useYear()
   const spec = KINDS[kind]
   const [values, setValues] = useState(initial)
-  const [adding, setAdding] = useState(false)
   const text = (name: string) => values[name] ?? ''
   const isReady = spec.fields.every((f) => {
     if (text(f.name) === '') return f.optional === true
@@ -334,19 +333,7 @@ function DetailDialog({
               )}
             </Field>
             {f.type === 'partner' && (
-              <>
-                <button type="button" className="link sm" onClick={() => setAdding(!adding)}>
-                  支払先を追加
-                </button>
-                {adding && (
-                  <PartnerCreator
-                    onDone={(made) => {
-                      setValues({ ...values, [f.name]: made.id })
-                      setAdding(false)
-                    }}
-                  />
-                )}
-              </>
+              <AddPartner onSaved={(saved) => setValues({ ...values, [f.name]: saved.id })} />
             )}
           </Fragment>
         ))}
