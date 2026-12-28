@@ -1,10 +1,12 @@
 """繰越損失の型。"""
 
+from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import Field
 from service_platform.api import Input, Output
 
+from filing.domain.income_tax import LossCarryover
 from filing.types.documents import DocumentRef
 from filing.types.values import MAX_AMOUNT
 
@@ -41,3 +43,11 @@ class RegisteredLoss(Output):
 
 class LossList(Output):
     items: list[RegisteredLoss]
+
+
+@dataclass(frozen=True)
+class Loss:
+    """計算に渡す損失と、それを持つ行。確定していない年分の計算から来たものは、行が無い。"""
+
+    row_id: str | None
+    value: LossCarryover

@@ -1,10 +1,6 @@
 """取り込んだ決算と申告情報から、所得税を計算する。"""
 
-import hashlib
 from collections import defaultdict
-from collections.abc import Iterable
-from dataclasses import dataclass
-from typing import Any
 
 import closing_contract as contract
 from arithmetic import Step
@@ -15,6 +11,7 @@ from taxrules import RuleMissingError
 from filing.domain import income_tax as tax
 from filing.store.tax import DatabaseRules
 from filing.types.calculation import (
+    Calculated,
     Calculation,
     CalculationRow,
     CalculationStep,
@@ -22,102 +19,15 @@ from filing.types.calculation import (
     LossLeft,
     Premise,
 )
-from filing.types.closings import ImportedClosing
 from filing.types.confirmations import ConfirmationList
-from filing.types.inputs import (
-    BusinessInput,
-    DeductionInput,
-    FamilyInput,
-    FilingInput,
-    OtherIncomeInput,
-    PrepaymentInput,
-    TaxpayerInput,
-    UnpaidWithholdingInput,
-)
+from filing.types.inputs import DeductionInput, Inputs, OtherIncomeInput
+from filing.types.losses import Loss
 from filing.types.years import YearSettings
 from filing.usecase import closings, confirmations, inputs, losses
 from filing.usecase.context import Context
 from filing.usecase.years import get_year, list_years
 
 _SALES_LINES = ("SALES", "HOME_CONSUMPTION", "OTHER_INCOME")
-
-
-@dataclass(frozen=True)
-class Inputs:
-    """1 つの年分の申告情報を、種類ごとに分けたもの。"""
-
-    ids: dict[str, list[str]]
-    taxpayer: TaxpayerInput | None
-    business: BusinessInput
-    other_incomes: list[OtherIncomeInput]
-    deductions: list[DeductionInput]
-    family: list[FamilyInput]
-    prepaid: int
-    unpaid: dict[str, int]
-
-    @staticmethod
-    def of(items: Iterable[tuple[str, FilingInput]]) -> Inputs:
-        ids: dict[str, list[str]] = defaultdict(list)
-        found: dict[type, list[Any]] = defaultdict(list)
-        for input_id, item in items:
-            ids[item.type].append(input_id)
-            found[type(item)].append(item)
-        return Inputs(
-            ids=ids,
-            taxpayer=next(iter(found[TaxpayerInput]), None),
-            business=next(iter(found[BusinessInput]), BusinessInput()),
-            other_incomes=found[OtherIncomeInput],
-            deductions=found[DeductionInput],
-            family=found[FamilyInput],
-            prepaid=sum(p.amount for p in found[PrepaymentInput]),
-            unpaid={u.partner_ref: u.remaining_amount for u in found[UnpaidWithholdingInput]},
-        )
-
-
-@dataclass(frozen=True)
-class Calculated:
-    """1 つの年分の、計算の入力と結果。書類もここから作る。"""
-
-    year: int
-    settings: YearSettings
-    closing: ImportedClosing
-    content: contract.ClosingContent
-    inputs: Inputs
-    losses: list[losses.Loss]
-    data: tax.ReturnInput
-    result: tax.IncomeTaxResult
-    # 第二表に書く家族の、data.family の中の番号
-    dependents: frozenset[int]
-    # 控除の額も持つ
-    specific_relatives: dict[int, int]
-
-    @property
-    def input_json(self) -> str:
-        """計算と書類に使う、決算のほかの入力。"""
-        i = self.inputs
-        return tax.canonical_json(
-            {
-                "calculation": self.data,
-                "settings": self.settings.model_dump(mode="json"),
-                "taxpayer": i.taxpayer.model_dump(mode="json") if i.taxpayer else None,
-                "business": i.business.model_dump(mode="json"),
-                "other_incomes": [x.model_dump(mode="json") for x in i.other_incomes],
-                "deductions": [x.model_dump(mode="json") for x in i.deductions],
-                "family": [x.model_dump(mode="json") for x in i.family],
-            }
-        )
-
-    @property
-    def result_json(self) -> str:
-        return tax.canonical_json(self.result)
-
-    @property
-    def input_hash(self) -> str:
-        """決算、入力、結果のハッシュ。結果に税マスタの値が入るので、税マスタの変更でも変わる。"""
-        digest = hashlib.sha256(self.closing.content_sha256.encode())
-        for part in (self.input_json, self.result_json):
-            digest.update(hashlib.sha256(part.encode()).digest())
-        return digest.hexdigest()
 
 
 def run(ctx: Context, year: int) -> Calculated:
@@ -175,7 +85,7 @@ def _build(
     settings: YearSettings,
     content: contract.ClosingContent,
     given: Inputs,
-    carried: list[losses.Loss],
+    carried: list[Loss],
 ) -> tax.ReturnInput:
     problems = []
     if given.taxpayer is None:
@@ -279,7 +189,7 @@ def _payments(items: list[DeductionInput]) -> tax.Payments:
     return tax.Payments(premiums, medical, casualty)
 
 
-def _carryovers(ctx: Context, year: int) -> list[losses.Loss]:
+def _carryovers(ctx: Context, year: int) -> list[Loss]:
     """前の年分までに差し引けずに残っている損失。
 
     前の年分が確定していなければ、その計算の結果から残りを求める。
@@ -293,7 +203,7 @@ def _carryovers(ctx: Context, year: int) -> list[losses.Loss]:
         return _merge(_carryovers(ctx, last.year), losses.registered(ctx, year, last.year))
     before = run(ctx, last.year)
     left = [
-        losses.Loss(
+        Loss(
             source.row_id,
             tax.LossCarryover(
                 use.source.origin_year,
@@ -305,12 +215,12 @@ def _carryovers(ctx: Context, year: int) -> list[losses.Loss]:
         for source, use in zip(before.losses, before.result.after_carryover.uses, strict=True)
         if use.remaining
     ]
-    made = [losses.Loss(None, x) for x in before.result.new_losses]
+    made = [Loss(None, x) for x in before.result.new_losses]
     # 前の年分の損失は計算で決まるので、その年分について登録した額は使わない
     return _merge([*left, *made], losses.registered(ctx, year, last.year + 1))
 
 
-def _merge(first: list[losses.Loss], second: list[losses.Loss]) -> list[losses.Loss]:
+def _merge(first: list[Loss], second: list[Loss]) -> list[Loss]:
     """同じ年分の同じ種類は、先の方だけを使う。"""
     known = {(x.value.origin_year, x.value.kind) for x in first}
     return [*first, *(x for x in second if (x.value.origin_year, x.value.kind) not in known)]

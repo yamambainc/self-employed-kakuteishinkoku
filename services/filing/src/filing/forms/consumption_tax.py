@@ -3,11 +3,17 @@
 キーは、帳票の ID とページ。値の無い欄は入れない。
 """
 
+from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
+from datetime import date
 from itertools import combinations
-from typing import Final
+from typing import Any, Final
 
 from closing_contract import model as m
+
+from filing.forms.heading import heading
+from filing.types.etax import ClosingForm
+from filing.types.inputs import Inputs
 
 LAST_YEAR: Final = 2026
 # 様式に列のある税率。国税の率と、地方消費税を合わせた率
@@ -102,6 +108,31 @@ def _tenths(part: int, whole: int) -> str:
         return "0.0"
     tenths = part * 1000 // whole
     return f"{tenths // 10}.{tenths % 10}"
+
+
+def closing_form(tax: m.ConsumptionTax) -> ClosingForm | None:
+    """計算の方法で決まる、申告書の種類。特例を使う年分でも変わらない。"""
+    if tax.method is None:
+        return None
+    return "GENERAL" if tax.method == "STANDARD" else "SIMPLIFIED"
+
+
+def is_refund(tax: m.ConsumptionTax) -> bool:
+    return (tax.balance_amount or 0) < 0
+
+
+def build(content: m.ClosingContent, found: Mapping[str, Sheet], given: Inputs) -> dict[str, Any]:
+    """様式の定義が指す値。found は、sheets で割り当てた欄の値。"""
+    # 値の無い欄は、割り当てに入っていない
+    cells: dict[str, dict[str, int | str | None]] = defaultdict(lambda: defaultdict(lambda: None))
+    for name, values in found.items():
+        cells[name].update(values)
+    return {
+        **heading(given, is_refund=is_refund(content.consumption_tax)),
+        # 年の途中で課税事業者になった年分でも、個人事業者は暦年を書く
+        "period": {"start": date(content.year, 1, 1), "end": date(content.year, 12, 31)},
+        "sheets": cells,
+    }
 
 
 def _first(tax: m.ConsumptionTax, result: m.ConsumptionTaxResult, is_general: bool) -> Sheet:

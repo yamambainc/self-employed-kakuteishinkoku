@@ -14,12 +14,14 @@ from service_platform.problems import Problem, conflict, unprocessable
 from service_platform.sheets import Column, Section, Sheet, to_pdf
 
 from filing.etax import procedures
+from filing.forms import consumption_tax as consumption_tax_fields
+from filing.forms import income_tax
 from filing.forms.definition import Form, find
 from filing.forms.render import Rendered, render
 from filing.store import documents, finalizations, inputs
 from filing.store import reports as store
 from filing.store.reports import SavedEtax
-from filing.types.calculation import FilingNotice
+from filing.types.calculation import Calculated, FilingNotice
 from filing.types.closings import Status
 from filing.types.etax import Kind
 from filing.types.reports import (
@@ -32,7 +34,7 @@ from filing.types.reports import (
     State,
     Transcription,
 )
-from filing.usecase import calculation, closings, consumption_tax, form_values
+from filing.usecase import calculation, closings, consumption_tax
 from filing.usecase.context import Context
 from filing.usecase.resources import Resources
 from filing.usecase.years import get_year
@@ -67,7 +69,7 @@ def names(return_type: str) -> tuple[Report, ...]:
     return (first, "income-tax-return")
 
 
-def not_made(found: calculation.Calculated) -> Iterator[NotMade]:
+def not_made(found: Calculated) -> Iterator[NotMade]:
     """この年分で要るが、このツールでは作らない書類。"""
     kinds = {x.kind for x in found.inputs.other_incomes}
     deductions = {x.kind: x for x in found.inputs.deductions}
@@ -200,7 +202,7 @@ def etax_status(ctx: Context, year: int, kind: Kind) -> EtaxStatus:
     saved = saved_etax(ctx, year, kind)
     found = closings.active(ctx, year)
     form = (
-        consumption_tax.closing_form(found[1].consumption_tax)
+        consumption_tax_fields.closing_form(found[1].consumption_tax)
         if found and kind == "consumption-tax"
         else None
     )
@@ -220,7 +222,7 @@ def etax_status(ctx: Context, year: int, kind: Kind) -> EtaxStatus:
 # 欄の値
 
 
-def checked(ctx: Context, year: int) -> tuple[calculation.Calculated, State]:
+def checked(ctx: Context, year: int) -> tuple[Calculated, State]:
     """書類のもとにする計算。出力できない状態なら、理由をエラーにする。"""
     calculated = calculation.run(ctx, year)
     state: State = "FINAL" if is_finalized(ctx, year) else "PREVIEW"
@@ -241,7 +243,7 @@ def prepare(ctx: Context, year: int, report: Report, status: Status | None = Non
     return build(calculated, report, state)
 
 
-def build(calculated: calculation.Calculated, report: Report, state: State) -> Prepared:
+def build(calculated: Calculated, report: Report, state: State) -> Prepared:
     if report not in names(calculated.closing.return_type):
         raise conflict("report_not_applicable", "この年分では使わない書類です")
     forms = find(report, calculated.year)
@@ -254,7 +256,7 @@ def build(calculated: calculation.Calculated, report: Report, state: State) -> P
         year=calculated.year,
         title=forms[0].title,
         forms=forms,
-        rendered=render(forms[0], form_values.build(calculated)),
+        rendered=render(forms[0], income_tax.build(calculated)),
         state=state,
         is_trial=calculated.closing.kind == "TRIAL",
     )
@@ -276,7 +278,7 @@ def _prepare_consumption_tax(ctx: Context, year: int, status: Status | None) -> 
     )
 
 
-def check_unchanged(ctx: Context, calculated: calculation.Calculated) -> None:
+def check_unchanged(ctx: Context, calculated: Calculated) -> None:
     """確定したときに固定した計算と、同じ結果になること。ツールの更新で変わることがある。"""
     event = finalizations.latest_event(ctx.connection, calculated.year)
     saved = finalizations.run_hash(ctx.connection, event.calculation_run_id) if event else None
