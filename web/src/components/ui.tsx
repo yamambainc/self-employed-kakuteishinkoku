@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 
 import { toApiError } from '../api/client'
 
@@ -84,6 +84,16 @@ export function Dialog({
     dialog?.showModal()
     return () => dialog?.close()
   }, [])
+  // Esc を続けて押すと、ブラウザは cancel を止めても、下に重なったダイアログまで閉じる。
+  // 入力の位置がダイアログの外にあっても止められるように、document で受ける
+  useEffect(() => {
+    if (!isLocked) return
+    const stop = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') e.preventDefault()
+    }
+    document.addEventListener('keydown', stop, true)
+    return () => document.removeEventListener('keydown', stop, true)
+  }, [isLocked])
   return (
     <dialog
       ref={ref}
@@ -94,10 +104,6 @@ export function Dialog({
         if (e.target !== e.currentTarget) return
         e.preventDefault()
         if (!isLocked) onClose()
-      }}
-      onClose={(e) => {
-        // Esc を続けて押すと、ブラウザは cancel を止めても閉じる
-        if (isLocked && e.target === e.currentTarget) e.currentTarget.showModal()
       }}
       // 中の Enter で、後ろの画面の操作が動かないようにする
       onKeyDown={(e) => e.stopPropagation()}
