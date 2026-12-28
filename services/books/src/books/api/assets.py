@@ -4,7 +4,12 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Query
 
 from books.api.deps import CommandsDep, DryRun, IdempotencyKey, ReadContext, Year
-from books.types.asset_candidates import AssetCandidateList, AssetReviewInput
+from books.types.asset_candidates import (
+    AssetCandidateList,
+    AssetEntry,
+    AssetEntryInput,
+    AssetReviewInput,
+)
 from books.types.assets import (
     AssetClassName,
     AssetInput,
@@ -107,6 +112,15 @@ def create(body: AssetInput, commands: CommandsDep, idempotency_key: Idempotency
 )
 def preview(body: AssetInput, commands: CommandsDep) -> Schedule:
     return commands.rehearse(lambda ctx: assets.preview(ctx, body))
+
+
+@router.post(
+    "/fixed-assets/entry",
+    operation_id="convertToAssetEntry",
+    summary="経費の仕訳を、固定資産の科目に変えた内容",
+)
+def to_asset(body: AssetEntryInput, ctx: ReadContext) -> AssetEntry:
+    return asset_candidates.to_asset(ctx, body)
 
 
 @router.get("/fixed-assets/{asset_id}", operation_id="getFixedAsset", summary="固定資産の取得")

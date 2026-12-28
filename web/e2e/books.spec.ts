@@ -371,6 +371,13 @@ test('入金を、源泉徴収と手数料を含めて請求に割り当てる',
   await expect(page.getByLabel('A-003 の手数料')).toHaveValue('1,000')
   await expect(page.getByText('一致', { exact: true })).toBeVisible()
   await expect(row(page, '事業主貸（源泉所得税）')).toContainText('10,210')
+  // 請求を選び直すと、入金の額までと、源泉徴収の見込みが入る
+  await page.getByLabel('A-003 に割り当てる').uncheck()
+  await expect(page.getByLabel('A-003 の入金から')).toHaveValue('')
+  await page.getByLabel('A-003 に割り当てる').click()
+  await expect(page.getByLabel('A-003 の入金から')).toHaveValue('98,790')
+  await expect(page.getByLabel('A-003 の源泉徴収')).toHaveValue('10,210')
+  await expect(page.getByLabel('A-003 の手数料')).toHaveValue('')
   // 残高を超える割り当てと、合わない差額では、確定できない
   await page.getByLabel('A-003 の手数料').fill('1,001')
   await expect(page.getByRole('button', { name: '確定する' })).toBeDisabled()
@@ -466,6 +473,31 @@ test('固定資産を登録し、減価償却と家事按分の仕訳を作る',
   await expect(apportionment).toContainText('登録済み')
 })
 
+test('支払いのときに、家事の分を分ける', async () => {
+  await menu(page, 'マスタ')
+  await page.getByRole('tab', { name: '按分の割合' }).click()
+  await page.getByRole('button', { name: '割合を追加' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('按分する科目').selectOption('utilities')
+  await dialog.getByLabel('事業で使う割合').fill('80%')
+  await dialog.getByLabel('分ける時期').selectOption('ENTRY')
+  await dialog.getByLabel('割合の根拠').fill('使う時間')
+  await dialog.getByLabel('始まりの日').fill('2026-01-01')
+  await dialog.getByRole('button', { name: '保存する' }).click()
+  await expect(dialog).toBeHidden()
+
+  await menu(page, '仕訳帳')
+  await page.getByRole('button', { name: '仕訳を登録' }).click()
+  await page.getByLabel('取引日').fill('2026-06-20')
+  await page.getByLabel('借方の科目').selectOption('utilities')
+  await page.getByLabel('借方の金額').fill('5501')
+  await page.getByRole('button', { name: '家事の分を分ける（事業 80%）' }).click()
+  await expect(page.getByLabel('借方の金額').nth(0)).toHaveValue('4,400')
+  await expect(page.getByLabel('借方の金額').nth(1)).toHaveValue('1,101')
+  await expect(page.getByLabel('借方の科目').nth(1)).toHaveValue('owner_draw')
+  await page.getByRole('button', { name: 'やめる' }).click()
+})
+
 test('口座番号の無い形式とカードの利用明細から、店名を補う', async () => {
   const before = await unposted(page).textContent()
   await menu(page, '取込')
@@ -506,6 +538,16 @@ test('口座番号の無い形式とカードの利用明細から、店名を�
   await pick(page, '3,300')
   await expect(page.getByText('自動で結び付け')).toBeVisible()
   await expect(row(page, '3,300').first()).toContainText('KAKU')
+
+  // 取り消した結び付けを、候補から選び直す
+  await page.getByRole('button', { name: '結び付けを取り消す' }).click()
+  await page.getByRole('tab', { name: '未結付の利用明細 1' }).click()
+  await pick(page, '3,300')
+  await expect(page.locator('label.pick').first()).toContainText('承認番号が同じ')
+  await expect(page.locator('label.pick').first()).toContainText('金額の差 0 円')
+  await page.locator('label.pick').first().click()
+  await page.getByRole('button', { name: '結び付ける', exact: true }).click()
+  await expect(page.getByRole('tab', { name: '未結付の利用明細 0' })).toBeVisible()
 })
 
 test('同じ店の未仕訳を、まとめて私的な支出にする', async () => {

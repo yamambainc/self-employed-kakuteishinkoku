@@ -23,6 +23,7 @@ from books.types.settlements import (
     ReceiptList,
     SettlementInput,
     SettlementResult,
+    SuggestedAllocation,
 )
 from books.types.transactions import Transaction, TransactionQuery
 from books.types.values import VoidInput
@@ -435,6 +436,21 @@ def _candidates(book: Book, transaction: Transaction) -> CandidateList:
     return CandidateList(
         partner_id=next(iter(matched)) if len(matched) == 1 else None,
         candidates=[m.output() for m in found],
+    )
+
+
+def suggest_allocation(
+    ctx: Context, invoice_id: str, *, as_of: date, received: int
+) -> SuggestedAllocation:
+    """まだ割り当てていない入金の額 received を、1 つの請求に割り当てる額。"""
+    found = receivables.list_invoices(ctx, as_of).items
+    invoice = next((x for x in found if x.id == invoice_id), None)
+    if invoice is None:
+        raise not_found("請求")
+    withholding = receivables.expected_withholding(invoice)
+    return SuggestedAllocation(
+        cash_amount=min(invoice.balance_amount - withholding, received),
+        withholding_amount=withholding,
     )
 
 

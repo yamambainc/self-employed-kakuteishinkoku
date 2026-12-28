@@ -153,6 +153,23 @@ export const useSuggestions = (id: string, enabled = true) =>
       ),
   })
 
+type LinkQuery = Query<'/api/books/v1/source-lines/{line_id}/link-candidates'>
+
+/** 利用明細に結び付ける取引の候補。合いそうなものから並ぶ。 */
+export const useLinkCandidates = (lineId: string, query: LinkQuery) =>
+  useQuery({
+    queryKey: ['link-candidates', lineId, query],
+    placeholderData: keepPreviousData,
+    queryFn: async () =>
+      (
+        await unwrap(
+          api.GET('/api/books/v1/source-lines/{line_id}/link-candidates', {
+            params: { path: { line_id: lineId }, query },
+          }),
+        )
+      ).items,
+  })
+
 export const useSourceLines = (query: Query<'/api/books/v1/source-lines'>) =>
   useQuery({
     queryKey: ['source-lines', query],
@@ -352,6 +369,10 @@ export const useAssetSchedule = (body: Schemas['AssetInput'], enabled: boolean) 
     queryFn: () => unwrap(api.POST('/api/books/v1/fixed-assets/schedule', { body })),
   })
 
+/** 経費の仕訳を、固定資産の科目に変える。 */
+export const toAssetEntry = (entry: Schemas['EntryContent'], account_codes: string[]) =>
+  unwrap(api.POST('/api/books/v1/fixed-assets/entry', { body: { entry, account_codes } }))
+
 export const useDepreciation = (year: number) =>
   useQuery({
     queryKey: ['depreciation', year],
@@ -428,6 +449,18 @@ export const useApportionmentRules = () =>
   useQuery({
     queryKey: ['apportionment-rules'],
     queryFn: async () => (await unwrap(api.GET('/api/books/v1/apportionment-rules'))).items,
+  })
+
+type RuleQuery = Query<'/api/books/v1/apportionment-rules/applicable'>
+
+/** 支払いのときに、家事の分を分ける割合。無ければ null。 */
+export const useApplicableRule = (query: RuleQuery, enabled: boolean) =>
+  useQuery({
+    queryKey: ['applicable-rule', query],
+    enabled,
+    queryFn: async () =>
+      (await unwrap(api.GET('/api/books/v1/apportionment-rules/applicable', { params: { query } })))
+        .rule,
   })
 
 export const useConfirmations = (year: number) =>

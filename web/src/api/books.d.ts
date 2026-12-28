@@ -320,6 +320,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books/v1/source-lines/{line_id}/link-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 利用明細に結び付ける取引の候補 */
+        get: operations["listLinkCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/books/v1/source-lines/{line_id}/link": {
         parameters: {
             query?: never;
@@ -644,6 +661,23 @@ export interface paths {
         head?: never;
         /** 請求の変更 */
         patch: operations["updateInvoice"];
+        trace?: never;
+    };
+    "/api/books/v1/invoices/{invoice_id}/suggested-allocation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 請求を選んだときの、割り当ての初めの額 */
+        get: operations["suggestAllocation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/books/v1/invoices/{invoice_id}/void": {
@@ -972,6 +1006,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books/v1/fixed-assets/entry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 経費の仕訳を、固定資産の科目に変えた内容 */
+        post: operations["convertToAssetEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/books/v1/fixed-assets/{asset_id}": {
         parameters: {
             query?: never;
@@ -1070,6 +1121,40 @@ export interface paths {
         put?: never;
         /** 按分の割合の登録 */
         post: operations["createApportionmentRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/apportionment-rules/applicable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 支払いのときに使う、按分の割合 */
+        get: operations["findApportionmentRule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/apportionment-rules/{rule_id}/split": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 事業の分と家事の分に分けた額 */
+        get: operations["splitByApportionmentRule"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1779,10 +1864,26 @@ export interface components {
              */
             collective_amount: number;
         };
+        /** ApplicableRule */
+        ApplicableRule: {
+            rule: components["schemas"]["ApportionmentRule"] | null;
+        };
         /** ApplyInput */
         ApplyInput: {
             /** Expected Input Hash */
             expected_input_hash: string;
+        };
+        /**
+         * ApportionedAmount
+         * @description 1 つの額を、事業の分と家事の分に分けた結果。
+         */
+        ApportionedAmount: {
+            /** Business Amount */
+            business_amount: number;
+            /** Private Amount */
+            private_amount: number;
+            /** Private Account Code */
+            private_account_code: string;
         };
         /** ApportionmentRule */
         ApportionmentRule: {
@@ -1891,6 +1992,29 @@ export interface components {
         AssetCandidateList: {
             /** Items */
             items: components["schemas"]["AssetCandidate"][];
+        };
+        /** AssetEntry */
+        AssetEntry: {
+            /** Lines */
+            lines: components["schemas"]["AssetEntryLine"][];
+            /** Business Share */
+            business_share: number | null;
+        };
+        /**
+         * AssetEntryInput
+         * @description 固定資産の科目に変える仕訳。
+         */
+        AssetEntryInput: {
+            entry: components["schemas"]["EntryContent"];
+            /** Account Codes */
+            account_codes: string[];
+        };
+        /** AssetEntryLine */
+        AssetEntryLine: {
+            /** Account Code */
+            account_code: string;
+            /** Tax Category Code */
+            tax_category_code: string | null;
         };
         /** AssetInput */
         AssetInput: {
@@ -3441,6 +3565,24 @@ export interface components {
             /** Row No */
             row_no: number;
         };
+        /**
+         * LinkCandidate
+         * @description 利用明細と同じ支払いかもしれない、口座の取引。
+         */
+        LinkCandidate: {
+            transaction: components["schemas"]["Transaction"];
+            /** Has Same Approval No */
+            has_same_approval_no: boolean;
+            /** Days Apart */
+            days_apart: number;
+            /** Amount Difference */
+            amount_difference: number;
+        };
+        /** LinkCandidateList */
+        LinkCandidateList: {
+            /** Items */
+            items: components["schemas"]["LinkCandidate"][];
+        };
         /** LinkResult */
         LinkResult: {
             transaction: components["schemas"]["Transaction"];
@@ -4350,6 +4492,16 @@ export interface components {
             unposted: number;
             /** Posted */
             posted: number;
+        };
+        /**
+         * SuggestedAllocation
+         * @description 請求を選んだときの、割り当ての初めの額。
+         */
+        SuggestedAllocation: {
+            /** Cash Amount */
+            cash_amount: number;
+            /** Withholding Amount */
+            withholding_amount: number;
         };
         /** SuggestedLine */
         SuggestedLine: {
@@ -6145,6 +6297,51 @@ export interface operations {
             };
         };
     };
+    listLinkCandidates: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                line_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkCandidateList"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
     linkSourceLine: {
         parameters: {
             query?: never;
@@ -7165,6 +7362,53 @@ export interface operations {
             };
         };
     };
+    suggestAllocation: {
+        parameters: {
+            query: {
+                /** @description 残高を見る日 */
+                as_of: string;
+                /** @description まだ割り当てていない入金の額 */
+                received_amount: number;
+            };
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestedAllocation"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
     voidInvoice: {
         parameters: {
             query?: {
@@ -8147,6 +8391,50 @@ export interface operations {
             };
         };
     };
+    convertToAssetEntry: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetEntryInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetEntry"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
     getFixedAsset: {
         parameters: {
             query?: never;
@@ -8484,6 +8772,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApportionmentRule"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    findApportionmentRule: {
+        parameters: {
+            query: {
+                account_code: string;
+                date: string;
+                partner_id?: string | null;
+            };
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicableRule"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    splitByApportionmentRule: {
+        parameters: {
+            query: {
+                amount: number;
+            };
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path: {
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApportionedAmount"];
                 };
             };
             /** @description 要る接続先が止まっている */

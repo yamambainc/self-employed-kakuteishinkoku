@@ -332,6 +332,29 @@ def test_unchecked_purchase_is_listed_before_closing(api: Api) -> None:
     assert _codes(api)["possible_fixed_assets"] == "OK"
 
 
+def test_expense_becomes_an_asset(api: Api) -> None:
+    lines = [
+        {"side": "DEBIT", "account_code": "supplies", "amount": 158_400},
+        {"side": "DEBIT", "account_code": "owner_draw", "amount": 39_600},
+        {"side": "DEBIT", "account_code": "fees", "amount": 440},
+        {"side": "CREDIT", "account_code": "cash", "amount": 198_440},
+    ]
+    entry = {"entry_date": "2026-04-02", "lines": lines}
+    body = {"entry": entry, "account_codes": ["supplies"]}
+    result = api.post("/fixed-assets/entry", body)
+    assert [(x["account_code"], x["tax_category_code"]) for x in result["lines"]] == [
+        ("tools", None),
+        ("tools", "purchase_out_of_scope"),
+        ("fees", None),
+        ("cash", None),
+    ]
+    assert result["business_share"] == 8_000
+    assert api.get("/journal-entries")["total"] == 0
+
+    whole = {**entry, "lines": [lines[0], {**lines[3], "amount": 158_400}]}
+    assert api.post("/fixed-assets/entry", {**body, "entry": whole})["business_share"] is None
+
+
 def test_amount_follows_the_accounting_method(api: Api) -> None:
     """税抜経理では、仮払消費税を除いた額で比べる。"""
     settings = {"return_type": "BLUE", "consumption_tax_method": "STANDARD"}

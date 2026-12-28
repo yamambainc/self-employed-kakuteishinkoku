@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 
 import { api, toApiError, unwrap, type Schemas } from '../api/client'
 import {
-  useAccounts,
+  toAssetEntry,
   useAssetCandidates,
   useAssets,
   useAssetSchedule,
@@ -14,7 +14,7 @@ import {
   useUnregisteredAssets,
 } from '../api/hooks'
 import { AssetExplanation, ReviewReason } from '../components/AssetReview'
-import { businessShare, fromEntry, toAssetDraft, toContent } from '../components/entry'
+import { fromEntry, toContent } from '../components/entry'
 import { ReasonDialog } from '../components/Reason'
 import { UsedRule } from '../components/TaxRules'
 import { AccountSelect } from '../components/selects'
@@ -284,7 +284,6 @@ function CandidateReview({ candidate }: { candidate: Schemas['AssetCandidate'] }
   const navigate = useNavigate()
   const { isOpen } = useYear()
   const { data: entry } = useEntry(candidate.entry.id)
-  const { data: accounts = [] } = useAccounts()
   const path = { entry_id: candidate.entry.id }
   const review = useCommand((reason: string, key) =>
     unwrap(
@@ -294,26 +293,20 @@ function CandidateReview({ candidate }: { candidate: Schemas['AssetCandidate'] }
       }),
     ),
   )
-  const correct = useCommand((body: Schemas['CorrectionInput'], key) =>
-    unwrap(
+  const correct = useCommand(async (before: Schemas['EntryContent'], key) => {
+    const asset = await toAssetEntry(before, [candidate.account_code])
+    const lines = before.lines.map((l, i) => ({ ...l, ...asset.lines[i] }))
+    const made = await unwrap(
       api.POST('/api/books/v1/journal-entries/{entry_id}/correct', {
         params: { path, header: key },
-        body,
+        body: { reason: '固定資産として登録するため', entry: { ...before, lines } },
       }),
-    ),
-  )
+    )
+    return registerLink(made.entry.id, asset.business_share)
+  })
   const toAsset = () => {
     if (!entry) return
-    const ownerDraw = accounts.find((a) => a.system_role === 'OWNER_DRAW')?.code ?? ''
-    const [draft, expenses] = [fromEntry(entry, []), [candidate.account_code]]
-    const share = businessShare(draft, expenses, ownerDraw)
-    correct.mutate(
-      {
-        reason: '固定資産として登録するため',
-        entry: toContent(toAssetDraft(draft, expenses, ownerDraw)),
-      },
-      { onSuccess: (made) => void navigate(registerLink(made.entry.id, share)) },
-    )
+    correct.mutate(toContent(fromEntry(entry, [])), { onSuccess: (link) => void navigate(link) })
   }
   return (
     <div className="note wa">

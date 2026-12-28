@@ -1,12 +1,12 @@
+import { useMutation } from '@tanstack/react-query'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 
 import { api, toApiError, unwrap, type Schemas } from '../api/client'
-import { useAccounts, useCommand, useEntry, useSuggestions } from '../api/hooks'
+import { toAssetEntry, useAccounts, useCommand, useEntry, useSuggestions } from '../api/hooks'
 import { assetCandidates, AssetExplanation, ReviewReason } from '../components/AssetReview'
 import { EntryEditor } from '../components/EntryEditor'
 import {
-  businessShare,
   debitFirst,
   INLINE_ERRORS,
   isComplete,
@@ -263,13 +263,20 @@ export function PostingPanel({
       },
     })
   }
-  const toAsset = () => {
-    const ownerDraw = accounts.find((a) => a.system_role === 'OWNER_DRAW')?.code ?? ''
-    const expenses = candidates.map((x) => x.account_code)
-    setDraft(toAssetDraft(draft, expenses, ownerDraw))
-    setAsAsset({ share: businessShare(draft, expenses, ownerDraw) })
-    post.reset()
-  }
+  const toAsset = useMutation({
+    mutationFn: (before: Draft) =>
+      toAssetEntry(
+        toContent(before),
+        candidates.map((x) => x.account_code),
+      ),
+    onSuccess: (made, before) => {
+      // 計算の間に仕訳を変えたら、もう一度選んでもらう
+      if (before !== draft) return
+      setDraft(toAssetDraft(draft, made.lines))
+      setAsAsset({ share: made.business_share })
+      post.reset()
+    },
+  })
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     const target = e.target instanceof HTMLElement ? e.target : null
     if (e.key !== 'Enter' || e.isComposing || dialog) return
@@ -476,10 +483,16 @@ export function PostingPanel({
               <b>固定資産かもしれない買い物です。</b>
               <AssetExplanation limit={candidates[0].limit_amount} />
               <div style={{ marginTop: 8 }}>
-                <button type="button" className="btn s pri" onClick={toAsset}>
+                <button
+                  type="button"
+                  className="btn s pri"
+                  disabled={toAsset.isPending}
+                  onClick={() => toAsset.mutate(draft)}
+                >
                   固定資産として登録する
                 </button>
               </div>
+              <ErrorNote error={toAsset.error} />
               <ReviewReason
                 limit={candidates[0].limit_amount}
                 pending={post.isPending}

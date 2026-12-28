@@ -1,9 +1,10 @@
+import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 
-import { type ApiError } from '../api/client'
+import { api, unwrap, type ApiError } from '../api/client'
 import {
   useAccounts,
-  useApportionmentRules,
+  useApplicableRule,
   useOpenLiabilities,
   useTaxCategories,
   useYears,
@@ -21,6 +22,7 @@ import {
   type DraftLine,
 } from './entry'
 import { AccountSelect, PartnerSelect, TaxCategorySelect } from './selects'
+import { ErrorNote } from './ui'
 
 const SIDES = [
   ['DEBIT', '借方'],
@@ -40,8 +42,15 @@ interface Props {
 export function EntryEditor({ draft, onChange, error, fixedDate = false, prefix = '' }: Props) {
   const [picking, setPicking] = useState(false)
   const { difference } = totals(draft.lines)
-  const { data: accounts = [] } = useAccounts()
-  const ownerDraw = accounts.find((a) => a.system_role === 'OWNER_DRAW')?.code ?? ''
+  const split = useMutation({
+    mutationFn: (input: { key: string; rule_id: string; amount: number }) =>
+      unwrap(
+        api.GET('/api/books/v1/apportionment-rules/{rule_id}/split', {
+          params: { path: { rule_id: input.rule_id }, query: { amount: input.amount } },
+        }),
+      ),
+    onSuccess: (x, { key }) => onChange(apportion(draft, key, x)),
+  })
   const setLine = (key: string, values: Partial<DraftLine>) =>
     onChange({
       ...draft,
@@ -79,9 +88,7 @@ export function EntryEditor({ draft, onChange, error, fixedDate = false, prefix 
                 onChange={(values) => setLine(line.key, values)}
                 onSplit={() => onChange(splitLine(draft, side))}
                 day={draft.date}
-                onApportion={(business) =>
-                  onChange(apportion(draft, line.key, business, ownerDraw))
-                }
+                onApportion={(rule_id, amount) => split.mutate({ key: line.key, rule_id, amount })}
                 onRemove={() =>
                   onChange({ ...draft, lines: draft.lines.filter((l) => l.key !== line.key) })
                 }
@@ -90,6 +97,7 @@ export function EntryEditor({ draft, onChange, error, fixedDate = false, prefix 
           )}
         </div>
       ))}
+      <ErrorNote error={split.error} />
       <div className="entry-line">
         <label htmlFor="entry-description" style={{ paddingTop: 6 }}>
           摘要
@@ -173,8 +181,8 @@ function LineEditor({
   onSplit: () => void
   onRemove: () => void
   day: string
-  /** 事業の分の額を渡す。残りを、事業主貸の行に分ける。 */
-  onApportion: (business: number) => void
+  /** 按分の割合で、家事の分を事業主貸の行に分ける。 */
+  onApportion: (ruleId: string, amount: number) => void
 }) {
   const [details, setDetails] = useState(line.taxDate !== '' || line.taxAmount !== '')
   const { data: accounts = [] } = useAccounts()
@@ -196,18 +204,11 @@ function LineEditor({
   const payable = isPayment && (payables.length > 0 || line.settles !== '')
 
   // 支払いのときに按分する科目。まだ分けていない額だけを対象にする
-  const { data: rules = [] } = useApportionmentRules()
-  const rule = rules
-    .filter(
-      (r) =>
-        r.account_code === line.account &&
-        (r.partner_id === null || r.partner_id === line.partner) &&
-        r.valid_from <= day &&
-        day <= r.valid_to,
-    )
-    .toSorted((a, b) => Number(a.partner_id === null) - Number(b.partner_id === null))[0]
+  const { data: rule } = useApplicableRule(
+    { account_code: line.account, date: day, ...(line.partner && { partner_id: line.partner }) },
+    line.side === 'DEBIT' && account?.category === 'EXPENSE' && day !== '',
+  )
   const amount = parseYen(line.amount) ?? 0
-  const canApportion = rule?.timing === 'ENTRY' && amount > 0 && line.side === 'DEBIT'
 
   const mustChoose =
     (account?.category === 'EXPENSE' || account?.category === 'REVENUE') &&
@@ -310,14 +311,8 @@ function LineEditor({
             ))}
           </select>
         )}
-        {canApportion && (
-          <button
-            type="button"
-            className="btn s"
-            onClick={() =>
-              onApportion(Math.floor((amount * rule.business_num) / rule.business_den))
-            }
-          >
+        {rule && amount > 0 && (
+          <button type="button" className="btn s" onClick={() => onApportion(rule.id, amount)}>
             家事の分を分ける（事業 {percent(rule)}）
           </button>
         )}

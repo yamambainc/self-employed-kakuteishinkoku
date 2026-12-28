@@ -1,6 +1,15 @@
 import { expect, test } from 'vitest'
 
-import { apportion, isComplete, newLine, splitLine, toContent, totals, type Draft } from './entry'
+import {
+  apportion,
+  isComplete,
+  newLine,
+  splitLine,
+  toAssetDraft,
+  toContent,
+  totals,
+  type Draft,
+} from './entry'
 
 const draft: Draft = {
   date: '2026-04-10',
@@ -45,12 +54,31 @@ test('空の項目は null で送る', () => {
 test('家事の分を、事業主貸の行に分ける', () => {
   const line = newLine('DEBIT', { account: 'communication', amount: '5,500' })
   const before = { ...draft, lines: [line, newLine('CREDIT', { amount: '5,500' })] }
-  const after = apportion(before, line.key, 4400, 'owner_draw')
+  const split = (business_amount: number, private_amount: number) => ({
+    business_amount,
+    private_amount,
+    private_account_code: 'owner_draw',
+  })
+  const after = apportion(before, line.key, split(4400, 1100))
   expect(after.lines.map((l) => [l.account, l.amount])).toEqual([
     ['communication', '4,400'],
     ['owner_draw', '1,100'],
     ['', '5,500'],
   ])
   // 100% なら分けない
-  expect(apportion(before, line.key, 5500, 'owner_draw')).toBe(before)
+  expect(apportion(before, line.key, split(5500, 0))).toBe(before)
+  // 計算の間に額を変えた行と、消した行は、そのままにする
+  expect(apportion(before, line.key, split(800, 200))).toBe(before)
+  expect(apportion(draft, line.key, split(4400, 1100))).toBe(draft)
+})
+
+test('固定資産の科目に変えた行を、同じ順の行に入れる', () => {
+  const made = toAssetDraft(draft, [
+    { account_code: 'tools', tax_category_code: 'purchase_out_of_scope' },
+    { account_code: 'ordinary_deposit', tax_category_code: null },
+  ])
+  expect(made.lines.map((l) => [l.account, l.tax, l.amount])).toEqual([
+    ['tools', 'purchase_out_of_scope', '3,000'],
+    ['ordinary_deposit', '', '5,500'],
+  ])
 })

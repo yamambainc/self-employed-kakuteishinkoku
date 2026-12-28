@@ -390,6 +390,22 @@ def test_withholdings(api: Api, partner: str, invoice: Any) -> None:
     assert total() == (110000, 10184, 0)
 
 
+def test_allocation_starts_from_the_remaining_amounts(api: Api, invoice: Any) -> None:
+    path = f"/invoices/{invoice['id']}/suggested-allocation"
+
+    def suggested(received: int, as_of: str = "2026-04-30") -> tuple[int, int]:
+        found = api.get(path, as_of=as_of, received_amount=received)
+        return found["cash_amount"], found["withholding_amount"]
+
+    assert suggested(200_000) == (99_790, 10_210)
+    assert suggested(50_000) == (50_000, 10_210)
+    assert suggested(0) == (0, 10_210)
+    # 残高が源泉徴収の見込みより少なければ、残高までにする
+    _settle(api, invoice, cash_amount=105_000, cash_account_code="cash")
+    assert suggested(50_000) == (0, 5_000)
+    api.get(path, 404, as_of="2026-03-30", received_amount=0)
+
+
 def test_payer_with_an_open_invoice_is_not_posted_by_rule(
     api: Api, partner: str, source: Any, april: bytes
 ) -> None:

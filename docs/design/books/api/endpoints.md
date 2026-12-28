@@ -34,6 +34,8 @@
 | `GET /tax-categories` | 税区分 |
 | `GET /partners`、`POST`、`PATCH /partners/{id}` | 取引先と別名、登録番号 |
 | `GET /apportionment-rules`、`POST`、`PATCH /apportionment-rules/{id}` | 按分の割合 |
+| `GET /apportionment-rules/applicable?account_code=&partner_id=&date=` | 支払いのときに使う割合。`timing` が `YEAR_END` なら返さない |
+| `GET /apportionment-rules/{id}/split?amount=` | [事業の分と家事の分](../calculation/apportionment.md#端数処理)に分けた額 |
 | `GET /posting-rules`、`POST`、`PATCH /posting-rules/{id}` | 仕訳ルール |
 
 ## 取込と取引
@@ -51,6 +53,7 @@
 | `GET /transaction-groups`、`GET /transaction-groups/transactions` | [相手ごとの未仕訳の取引](bulk-posting.md#get-transaction-groups) |
 | `POST /transactions/bulk-posting` | [まとめて仕訳](bulk-posting.md#post-transactionsbulk-posting) |
 | `POST /transactions/{id}/posting/release` | [登録済みの仕訳との対応](transactions.md#post-transactionsidpostingrelease)を外す |
+| `GET /source-lines/{id}/link-candidates?from=&to=` | [結び付ける取引の候補](transactions.md#get-source-linesidlink-candidates) |
 | `POST /source-lines/{id}/link`、`POST /source-lines/{id}/unlink` | 明細の結び付けと取り消し |
 | `POST /source-lines/{id}/exclude` | `DETAIL` の明細を対象外にする |
 | `POST /transactions/{id}/merge`、`POST /transactions/{id}/unmerge` | 口座間の移動のまとめと取り消し |
@@ -63,6 +66,7 @@
 | `POST /journal-entries/{id}/correct`、`POST /journal-entries/{id}/reverse` | 訂正、取り消し |
 | `GET /invoices?as_of=`、`POST`、`PATCH /invoices/{id}` | 請求の一覧、登録、[変更](../data-model/receivables.md#invoice)。`as_of` の日の残高を返す |
 | `GET /invoices/{id}` | 1 つの請求と、その消込 |
+| `GET /invoices/{id}/suggested-allocation?as_of=&received_amount=` | 請求を選んだときの、[割り当ての初めの額](../flows/settlement.md#割り当ての初めの額) |
 | `POST /invoices/{id}/void` | 請求の取り消し |
 | `GET /transactions/{id}/settlement-suggestions` | 消込の候補 |
 | `GET /settlements/receipts` | 請求への入金と思われる、未仕訳の入金 |
@@ -81,6 +85,7 @@
 | `GET /fixed-assets`、`POST`、`GET /fixed-assets/{id}`、`PUT` 同じ | 固定資産 |
 | `GET /fixed-assets/options` | 選べる処理と、選べない理由 |
 | `POST /fixed-assets/schedule` | 登録する前の、償却の予定 |
+| `POST /fixed-assets/entry` | 経費の仕訳を、[固定資産の科目に変えた内容](../data-model/fixed-assets.md#固定資産の科目への変更)。仕訳は登録しない |
 | `GET /fixed-assets/unregistered` | 台帳に無い取得の仕訳 |
 | `GET /fiscal-years/{year}/asset-candidates` | [固定資産かもしれない経費](../data-model/fixed-assets.md#固定資産かもしれない経費)のうち、確かめていないもの |
 | `POST /journal-entries/{id}/asset-review` | 固定資産でないことの確認 |

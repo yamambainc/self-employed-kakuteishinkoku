@@ -32,6 +32,13 @@ class AllocationInput(Input):
         return self
 
 
+class SuggestedAllocation(Output):
+    """請求を選んだときの、割り当ての初めの額。"""
+
+    cash_amount: int
+    withholding_amount: int
+
+
 class ExtraLine(Input):
     """請求より多い入金の、相手科目。"""
 

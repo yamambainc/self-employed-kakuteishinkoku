@@ -5,11 +5,12 @@ from collections.abc import Sequence
 from datetime import date, timedelta
 from typing import Any, Literal
 
-from arithmetic import Ratio, Rounding, multiply
+from arithmetic import Ratio
 from service_platform.ids import new_id
 from service_platform.problems import conflict, not_found, unprocessable
 from taxrules import TransactionDate, codes
 
+from books.domain.apportionment import business_part
 from books.store import accounts as stored_accounts
 from books.store import apportionment as store
 from books.store import partners, tax
@@ -21,6 +22,8 @@ from books.types.adjustments import (
     PrivateShare,
 )
 from books.types.apportionment import (
+    ApplicableRule,
+    ApportionedAmount,
     ApportionmentRule,
     ApportionmentRuleInput,
     ApportionmentRuleList,
@@ -144,9 +147,21 @@ def find(
     return best if best.timing == timing else None
 
 
-def business_part(amount: int, ratio: Ratio) -> int:
-    """事業の分。経費を多く見積もらないように、端数を切り捨てる。"""
-    return multiply(amount, ratio, Rounding.FLOOR)
+def applicable(
+    ctx: Context, account_code: str, partner_id: str | None, day: date
+) -> ApplicableRule:
+    """支払いのときに、家事の分を分ける割合。"""
+    return ApplicableRule(rule=find(list_rules(ctx).items, "ENTRY", account_code, partner_id, day))
+
+
+def split(ctx: Context, rule_id: str, amount: int) -> ApportionedAmount:
+    rule = _get(ctx, rule_id)
+    business = business_part(amount, Ratio(rule.business_num, rule.business_den))
+    return ApportionedAmount(
+        business_amount=business,
+        private_amount=amount - business,
+        private_account_code=accounts.role_account(ctx, "OWNER_DRAW").code,
+    )
 
 
 # 年末の按分
