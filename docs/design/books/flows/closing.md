@@ -37,6 +37,7 @@ sequenceDiagram
 次のどれかがあれば、締められない。締めを妨げる条件は、これですべてとする。
 
 - 仕訳していない取引、または明細の期間の欠け
+- [証憑の扱い](../data-model/journal.md#document_handling)が決まっていない経費の仕訳
 - `LEDGER` の取込元で、年末の明細の残高と帳簿の残高の違い
   - 残高を持たない形式では、年末の日付の[残高の確認](../data-model/source-lines.md#source_balance_confirmation)と比べる。確認が無ければ締められない。
 - 登録していない減価償却と按分の仕訳

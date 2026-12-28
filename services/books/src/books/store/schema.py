@@ -534,6 +534,19 @@ document_link = _table(
     ),
 )
 
+# 証憑のファイルが無い経費の扱い。変更は audit_log に残す
+document_handling = _table(
+    "document_handling",
+    Column("entry_id", Text, ForeignKey("journal_entry.id"), primary_key=True, nullable=False),
+    # 紙で保管しているか、領収書が無いか
+    _text("handling"),
+    _text("reason", nullable=True),
+    _text("decided_at"),
+    _text("actor"),
+    one_of("handling", ("PAPER", "NONE")),
+    CheckConstraint("(handling = 'NONE') = (reason IS NOT NULL)", name="none_has_reason"),
+)
+
 # 決算書の内訳
 
 statement_detail = _table(
@@ -1011,6 +1024,18 @@ TRIGGERS = [
         for event, row in (("INSERT", "NEW"), ("UPDATE", "OLD"), ("DELETE", "OLD"))
         if not (table == "fiscal_year_confirmation" and event == "DELETE")
     ),
+    fixed_columns("document_handling", ("entry_id",)),
+    *(
+        reject(
+            f"document_handling_{event.lower()}_closed_year",
+            "document_handling",
+            event,
+            "year_is_closed",
+            "(SELECT y.state FROM journal_entry e JOIN fiscal_year y ON y.year = e.year "
+            f"WHERE e.id = {row}.entry_id) = 'CLOSED'",
+        )
+        for event, row in (("INSERT", "NEW"), ("UPDATE", "OLD"), ("DELETE", "OLD"))
+    ),
     *closable(
         "closing_snapshot",
         ("withdrawn_at",),
@@ -1189,6 +1214,7 @@ TRIGGERS = [
             journal_entry,
             journal_line,
             document_link,
+            document_handling,
             fiscal_year_confirmation,
             source_balance_confirmation,
             statement_detail,

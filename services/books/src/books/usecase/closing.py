@@ -8,7 +8,7 @@ from service_platform.checks import Checks
 from service_platform.clock import today_jst
 from service_platform.problems import Problem
 
-from books.store import journal
+from books.store import document_handling, journal
 from books.types.closing import (
     ClosingCheck,
     SettingsCheck,
@@ -80,6 +80,7 @@ def check(ctx: Context, year: int, missing_files: Callable[[], int] | None = Non
     found = Checks()
     for run in (
         _transactions,
+        _documents,
         _statements,
         _adjustments,
         _consumption_tax,
@@ -113,6 +114,18 @@ def _transactions(ctx: Context, year: FiscalYear, found: Checks) -> None:
         count,
         f"{count} 件",
         "/books/transactions",
+        passed="0 件",
+    )
+
+
+def _documents(ctx: Context, year: FiscalYear, found: Checks) -> None:
+    count = document_handling.undecided_count(ctx.connection, year.year)
+    found.add(
+        "expenses_without_document",
+        "証憑の無い経費",
+        count,
+        f"{count} 件。ファイルを付けるか、紙で保管しているか、領収書が無いかを決めてください",
+        "/books/journal-entries?undocumented=1",
         passed="0 件",
     )
 
@@ -577,16 +590,6 @@ def _notices(ctx: Context, year: FiscalYear, found: Checks) -> None:
         lines,
         f"{lines} 件",
         "/books/transactions?tab=lines",
-        passed="0 件",
-        is_notice=True,
-    )
-    count = journal.undocumented_expenses(ctx.connection, year.year)
-    found.add(
-        "expenses_without_document",
-        "証憑の無い経費",
-        count,
-        f"{count} 件",
-        "/books/journal-entries?undocumented=1",
         passed="0 件",
         is_notice=True,
     )

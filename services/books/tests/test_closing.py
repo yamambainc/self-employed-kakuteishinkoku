@@ -626,7 +626,6 @@ def test_notices_do_not_stop_the_closing(ready: Api, store: MemoryStore) -> None
     notices.pop("year_not_ended", None)
     assert set(notices) == {
         "other_taxable_sales",
-        "expenses_without_document",
         "transfer_clearing",
         "tax_liability_suspected",
         "missing_document_files",

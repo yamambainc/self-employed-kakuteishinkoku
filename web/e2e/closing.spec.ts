@@ -315,13 +315,73 @@ test('決算の仕訳と、内訳と、確認を済ませる', async () => {
   await expect(questions).not.toContainText('未回答')
 })
 
+test('証憑の無い経費の扱いを、締める前に決める', async () => {
+  await page.getByRole('tab', { name: '4 締め' }).click()
+  await expect(row(page, '証憑の無い経費')).toContainText('締められない')
+  await expect(page.getByRole('button', { name: '決算を締める' })).toBeDisabled()
+  await row(page, '証憑の無い経費').getByRole('link', { name: '確認する' }).click()
+  const group = page.getByRole('group', { name: 'まとめて決める' })
+  const undecided = row(page, '未決')
+  await expect(group).toContainText('選んだ 0 件')
+  await expect(group.getByRole('button', { name: '領収書は無い' })).toBeDisabled()
+  await expect(undecided.first()).toBeVisible()
+  const count = await undecided.count()
+  expect(count).toBeGreaterThan(4)
+
+  // 仕訳を訂正せずに、一覧からファイルを付ける
+  await undecided.first().getByRole('button', { name: 'ファイルを付ける' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByTestId('picker-file').setInputFiles({
+    name: 'receipt.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.7 fictional'),
+  })
+  await dialog.getByLabel('種類').selectOption('OTHER')
+  await dialog.getByRole('button', { name: '登録して追加する' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(undecided).toHaveCount(count - 1)
+
+  // 2 件に、同じ理由を付ける
+  const boxes = page.getByRole('checkbox', { name: /^仕訳 \d+ を選ぶ$/ })
+  await boxes.nth(0).check()
+  await boxes.nth(1).check()
+  await expect(group).toContainText('選んだ 2 件')
+  await group.getByRole('button', { name: '領収書は無い' }).click()
+  await expect(dialog.getByRole('button', { name: '決める' })).toBeDisabled()
+  await dialog.getByLabel('領収書が無い理由（必須）').fill('自動販売機で購入')
+  await dialog.getByRole('button', { name: '決める' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(undecided).toHaveCount(count - 3)
+
+  await page.getByRole('checkbox', { name: 'すべて選ぶ' }).check()
+  await group.getByRole('button', { name: '紙で保管している' }).click()
+  await expect(page.getByText('仕訳はありません。')).toBeVisible()
+
+  // 決めた内容を詳細で確かめ、変える
+  await page.getByLabel('証憑の扱い').selectOption({ label: '領収書は無い' })
+  await expect(boxes).toHaveCount(2)
+  await page.locator('tr.pick-row').first().getByRole('button').first().click()
+  const detail = page.getByRole('region', { name: /^仕訳 \d/ })
+  await expect(detail).toContainText('領収書は無い（理由: 自動販売機で購入）')
+  await detail.getByRole('button', { name: '未決に戻す' }).click()
+  await expect(detail).toContainText('未決')
+  await detail.getByRole('button', { name: '紙で保管している' }).click()
+  await expect(detail.getByRole('button', { name: '紙で保管している' })).toHaveCount(0)
+  await expect(boxes).toHaveCount(1)
+
+  await menu(page, 'ホーム')
+  await expect(page.getByRole('heading', { name: '残っている作業' })).toBeVisible()
+  await expect(row(page, '証憑の無い経費')).toHaveCount(0)
+  await menu(page, '年分の決算')
+})
+
 test('決算を締め、解除して直し、締め直す', async ({ browser }) => {
   await page.getByRole('tab', { name: '4 締め' }).click()
   const figures = page.locator('.figures')
   await expect(figures).toContainText('売上4,800,000')
   await expect(figures).toContainText('経費1,650,000')
   await expect(figures).toContainText('控除前の所得3,150,000')
-  await expect(row(page, '証憑の無い経費')).toContainText('締められる')
+  await expect(row(page, '証憑の無い経費')).toHaveCount(0)
   await page.getByRole('button', { name: '決算を締める' }).click()
   await expect(page.getByText('2026 年分の決算は締めてあります。')).toBeVisible({
     timeout: 30_000,
@@ -367,13 +427,19 @@ test('決算を締め、解除して直し、締め直す', async ({ browser }) 
   await dialog.getByRole('button', { name: '解除する' }).click()
   await expect(versions).toContainText('取り下げ')
   await expect(versions).toContainText('経費の入力漏れ')
-  await call(
+  const added = await call<{ id: string }>(
     page,
     '/journal-entries',
     entry('2026-12-28', 'supplies', 'owner_contribution', 10000, '文具'),
   )
   await page.reload()
   await expect(figures).toContainText('控除前の所得3,140,000')
+  await expect(row(page, '証憑の無い経費')).toContainText('1 件')
+  await call(page, '/journal-entries/document-handling', {
+    entry_ids: [added.id],
+    handling: 'PAPER',
+  })
+  await page.reload()
   await page.getByRole('button', { name: '決算を締める' }).click()
   await expect(versions.getByRole('row', { name: /現在の版/ })).toContainText('3,140,000', {
     timeout: 30_000,

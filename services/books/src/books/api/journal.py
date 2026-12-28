@@ -13,6 +13,11 @@ from books.api.deps import (
     Limit,
     ReadContext,
 )
+from books.types.document_handling import (
+    DocumentHandlingInput,
+    DocumentHandlingResult,
+    DocumentStatus,
+)
 from books.types.journal import (
     CorrectionInput,
     CorrectionResult,
@@ -22,7 +27,7 @@ from books.types.journal import (
     JournalEntry,
     ReversalInput,
 )
-from books.usecase import closing, journal, transactions
+from books.usecase import closing, document_handling, journal, transactions
 
 router = APIRouter(prefix="/journal-entries", tags=["仕訳"])
 
@@ -40,6 +45,7 @@ def search(
     posted_from: date | None = None,
     posted_to: date | None = None,
     has_document: bool | None = None,
+    document_status: DocumentStatus | None = None,
     actor: str | None = None,
     q: str | None = None,
     effective_only: bool = False,
@@ -60,6 +66,7 @@ def search(
         posted_from=posted_from,
         posted_to=posted_to,
         has_document=has_document,
+        document_status=document_status,
         actor=actor,
         q=q,
         effective_only=effective_only,
@@ -85,6 +92,20 @@ def create(
 ) -> Any:
     return commands.post(
         idempotency_key, body, lambda ctx: journal.create_entry(ctx, body), dry_run=dry_run
+    )
+
+
+@router.post(
+    "/document-handling",
+    operation_id="decideDocumentHandling",
+    summary="証憑の無い経費の扱い",
+    response_model=DocumentHandlingResult,
+)
+def decide_document_handling(
+    body: DocumentHandlingInput, commands: CommandsDep, idempotency_key: IdempotencyKey
+) -> Any:
+    return commands.post(
+        idempotency_key, body, lambda ctx: document_handling.decide(ctx, body), status=200
     )
 
 

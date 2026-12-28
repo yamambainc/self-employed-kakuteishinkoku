@@ -258,12 +258,16 @@ test('確定の後に決算を締め直すと、作り直しを案内する', as
   await tab(/3 申告情報/)
   await expect(button('控除を足す')).toBeDisabled()
   await books('POST', '/fiscal-years/2026/reopen', { reason: '確かめるため' })
-  await books('POST', '/journal-entries', {
+  const added = await books<{ id: string }>('POST', '/journal-entries', {
     entry_date: '2026-12-29',
     lines: [
       { side: 'DEBIT', account_code: 'supplies', amount: 1000 },
       { side: 'CREDIT', account_code: 'owner_contribution', amount: 1000 },
     ],
+  })
+  await books('POST', '/journal-entries/document-handling', {
+    entry_ids: [added.id],
+    handling: 'PAPER',
   })
   await books('POST', '/fiscal-years/2026/close', {})
   await page.reload()
