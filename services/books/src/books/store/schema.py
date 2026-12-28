@@ -525,6 +525,8 @@ document_link = _table(
     CheckConstraint("(journal_entry_id IS NOT NULL) = 1", name="has_one_target"),
     CheckConstraint("(unlinked_at IS NULL) = (unlinked_by IS NULL)", name="unlink_has_actor"),
     Index(None, "document_id"),
+    # 仕訳ごとに、証憑の有無を調べる
+    Index(None, "journal_entry_id"),
     Index(
         "uq_document_link_active_entry",
         "document_id",

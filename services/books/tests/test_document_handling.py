@@ -134,6 +134,43 @@ def test_many_entries_are_decided_at_once(api: Api, expense: str) -> None:
     assert [x["no_document_reason"] for x in found] == [LOST["reason"]] * 2
 
 
+def test_search_agrees_with_the_status_of_each_entry(api: Api, expense: str) -> None:
+    """一覧と締めの件数の条件（SQL）と、仕訳の応答の状態が同じになる。"""
+
+    def new(debit: str = "supplies", credit: str = "cash", **extra: Any) -> str:
+        return str(api.entry(debit, credit, 100, "2026-05-01", **extra)["id"])
+
+    _decide(api, new(), **PAPER)
+    _decide(api, new(), **LOST)
+    _attach(api, new())
+    _attach(api, new("cash", "sales"))
+    new("cash", "sales")
+    new(kind="ADJUSTMENT")
+    new("cash", "supplies")
+    answered, attached, corrected = new(), new(), new()
+    _decide(api, answered, **PAPER)
+    _attach(api, attached)
+    for entry_id in (answered, attached):
+        api.post(f"/journal-entries/{entry_id}/reverse", {"reason": "誤り"})
+    entry = {
+        "entry_date": "2026-05-02",
+        "lines": [
+            {"side": "DEBIT", "account_code": "books", "amount": 1},
+            {"side": "CREDIT", "account_code": "cash", "amount": 1},
+        ],
+    }
+    api.post(f"/journal-entries/{corrected}/correct", {"reason": "科目", "entry": entry})
+
+    expected: dict[str, set[str]] = {}
+    for x in api.get("/journal-entries", limit=200)["items"]:
+        expected.setdefault(x["document_status"], set()).add(x["id"])
+    assert set(expected) == {"NOT_REQUIRED", "ATTACHED", "PAPER", "NONE", "UNDECIDED"}
+    for status, ids in expected.items():
+        found = api.get("/journal-entries", document_status=status, limit=200)["items"]
+        assert {x["id"] for x in found} == ids, status
+    assert _check(api) == ("BLOCKER", len(expected["UNDECIDED"]))
+
+
 def test_correction_keeps_the_answer(api: Api, expense: str) -> None:
     _decide(api, expense, **LOST)
     lines = [

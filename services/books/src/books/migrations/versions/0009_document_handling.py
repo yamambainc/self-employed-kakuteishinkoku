@@ -40,6 +40,12 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("entry_id", name=op.f("pk_document_handling")),
         sqlite_strict=True,
     )
+    op.create_index(
+        op.f("ix_document_link_journal_entry_id"),
+        "document_link",
+        ["journal_entry_id"],
+        unique=False,
+    )
     for statement in STATEMENTS:
         op.execute(statement)
 

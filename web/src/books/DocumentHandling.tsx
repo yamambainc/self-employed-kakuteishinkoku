@@ -103,6 +103,7 @@ export function HandlingButtons({
           text="選んだ仕訳のすべてに、同じ理由を付けます。"
           submit="決める"
           label="領収書が無い理由（必須）"
+          placeholder="例：自動販売機で購入、口座から引かれた振込手数料"
           pending={decide.isPending}
           error={decide.error}
           onClose={() => setAsking(false)}
