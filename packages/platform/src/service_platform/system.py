@@ -26,7 +26,7 @@ class Health(Output):
 
 
 class BackupInput(Input):
-    # 2 つのサービスのバックアップを組にするときに、同じ名前を指定する
+    # 省くと、今の日時から決める。一覧で並べたいときは、サービスの間で同じ名前にできる
     name: str | None = Field(default=None, pattern=r"^[0-9]{8}-[0-9]{6}$")
 
 

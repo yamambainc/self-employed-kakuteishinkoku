@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 
-import { api, filingApi, toApiError, unwrap, type FilingSchemas } from '../api/client'
+import { filingApi, toApiError, unwrap, type FilingSchemas } from '../api/client'
 import {
   useEtaxCheck,
   type EtaxKind,
@@ -12,6 +12,7 @@ import {
   type Report,
 } from '../api/filing-hooks'
 import { useCommand } from '../api/hooks'
+import { BackupNotice } from '../components/BackupNotice'
 import { ReasonDialog } from '../components/Reason'
 import { Dialog, ErrorNote, Loading } from '../components/ui'
 import { dateOf } from '../format'
@@ -39,23 +40,14 @@ function Checks() {
   const { data, error } = useFinalizationCheck(year.year, true)
   const [showAll, setShowAll] = useState(false)
   const [accepted, setAccepted] = useState<string[]>([])
-  const finalize = useCommand(async (acknowledged: string[], key) => {
-    const result = await unwrap(
+  const finalize = useCommand((acknowledged: string[], key) =>
+    unwrap(
       filingApi.POST(`${YEAR}/finalize`, {
         params: { path: { year: year.year }, header: key },
         body: { acknowledged },
       }),
-    )
-    // 申告の分と同じ名前で、決算の分のバックアップを続けて取る。失敗しても、確定は有効
-    try {
-      const { items } = await unwrap(filingApi.GET('/api/filing/v1/backups'))
-      if (items[0])
-        await unwrap(api.POST('/api/books/v1/backups', { body: { name: items[0].name } }))
-    } catch {
-      /* バックアップの画面から取り直せる */
-    }
-    return result
-  })
+    ),
+  )
   const blockers = data?.items.filter((x) => x.status === 'BLOCKER').length ?? 0
   const passed = data?.items.filter((x) => x.status === 'OK').length ?? 0
   const shown = data?.items.filter((x) => showAll || x.status !== 'OK') ?? []
@@ -171,6 +163,9 @@ function Finalized() {
           申告の書類を作り直す必要があります。確定を解除して、決算を取り込み直してください。
         </div>
       )}
+      {data?.finalized_at && (
+        <BackupNotice service="filing" after={data.finalized_at} event="確定した" />
+      )}
       {asking && (
         <ReasonDialog
           title="確定を解除する"
@@ -232,7 +227,7 @@ function Documents() {
       )}
       {isMissing && (
         <div className="note wa">
-          控えを、まだすべて保存していません。{' '}
+          <b>控えを、すべては保存できていません。</b>確定は有効です。保存し直してください。{' '}
           <button
             type="button"
             className="btn s"
@@ -422,7 +417,7 @@ function EtaxData({
   canSave: boolean
   acknowledged: ClosingState | null
 }) {
-  const { year } = useFiling()
+  const { year, isOpen } = useFiling()
   const { data, error } = useEtaxCheck(year.year, kind)
   const path = { year: year.year, kind }
   const isIncome = kind === 'income-tax'
@@ -435,6 +430,8 @@ function EtaxData({
     problem?.code === 'schema_not_installed' && typeof problem.command === 'string'
       ? problem.command
       : null
+  // 確定したときの保存に失敗したか、スキーマを後から取り込んだとき。作れない理由は、別に示す
+  const isMissing = !isOpen && canSave && !!data?.can_export && !saved?.document_id
   const isOld = !!data && !!saved?.document_id && !saved.is_current
   const url =
     `/api/filing/v1/filing-years/${year.year}/etax-data/${kind}` +
@@ -482,6 +479,11 @@ function EtaxData({
           {data.notes.map((x) => (
             <div key={x}>{x}。</div>
           ))}
+        </div>
+      )}
+      {isMissing && (
+        <div className="note wa">
+          <b>.xtx を、まだ保存していません。</b>確定は有効です。「.xtx を作る」で保存してください。
         </div>
       )}
       {isOld && (
