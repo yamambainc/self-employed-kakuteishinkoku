@@ -9,7 +9,7 @@ import logging
 import sqlite3
 import tarfile
 from collections.abc import Callable, Collection, Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import IO, Annotated, Any, Protocol
@@ -42,11 +42,21 @@ CHUNK = 1 << 20
 
 
 @dataclass(frozen=True)
+class ListedTable:
+    """出力するときに作る CSV。"""
+
+    path: str
+    label: str
+    content: bytes
+
+
+@dataclass(frozen=True)
 class Listing:
     """サービスごとに決める、証憑のパスと、利用者への説明。"""
 
     documents: list[File]
     notes: list[str]
+    tables: list[ListedTable] = field(default_factory=list)
 
 
 class Exportable(Protocol):
@@ -63,6 +73,7 @@ class Prepared:
     copy: IO[bytes]
     database: File
     monthly: dict[str, Path]
+    tables: dict[str, bytes]
     files: list[File]
     notes: list[str]
 
@@ -132,7 +143,12 @@ def prepare(
         copy=copy,
         database=database,
         monthly={m.name: m.path for m in monthly},
-        files=[*_snapshots(service, monthly), *listed.documents],
+        tables={t.path: t.content for t in listed.tables},
+        files=[
+            *_snapshots(service, monthly),
+            *(_table(t, created_at) for t in listed.tables),
+            *listed.documents,
+        ],
         notes=listed.notes,
     )
 
@@ -151,6 +167,18 @@ def _snapshots(service: Service, monthly: Iterable[MonthlyDatabase]) -> list[Fil
         )
         for m in monthly
     ]
+
+
+def _table(table: ListedTable, created_at: str) -> File:
+    return File(
+        key=table.path,
+        role="TABLE",
+        path=table.path,
+        sha256=hashlib.sha256(table.content).hexdigest(),
+        byte_size=len(table.content),
+        created_at=created_at,
+        label=table.label,
+    )
 
 
 def _copy_failure(error: OSError | sqlite3.Error) -> str:
@@ -203,6 +231,8 @@ def stream(prepared: Prepared, store: ObjectStore, allowed: Collection[str]) -> 
 
 def _read(file: File, prepared: Prepared, store: ObjectStore) -> bytes | Reason:
     """渡す前に、記録したハッシュと合うことを確かめる。どれも、メモリに収まる大きさ。"""
+    if file.role == "TABLE":
+        return prepared.tables[file.key]
     try:
         if file.role == "MONTHLY":
             content = prepared.monthly[file.key].read_bytes()

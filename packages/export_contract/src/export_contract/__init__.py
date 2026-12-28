@@ -1,6 +1,6 @@
 """各サービスの出力を、1 つの ZIP にまとめるための契約。"""
 
-from export_contract.manifest import FORMAT, INDEX, MANIFEST, README, Manifest
+from export_contract.manifest import FORMAT, INDEX, MANIFEST, READABLE_FORMATS, README, Manifest
 from export_contract.model import (
     FAILURE,
     PART,
@@ -22,6 +22,7 @@ __all__ = [
     "INDEX",
     "MANIFEST",
     "PART",
+    "READABLE_FORMATS",
     "README",
     "Check",
     "Excluded",

@@ -37,6 +37,7 @@ ledgers/                締めた年分の帳簿（仕訳帳、総勘定元帳�
 statements/             取り込んだ、口座やカードの明細
 certificates/           控除証明書など、申告の証憑
 other/                  そのほかの証憑
+expenses-without-files/ 領収書のファイルが無い経費の一覧。年分ごと。紙で保管しているか、領収書が無い理由
 voided/                 登録した後に無効にした証憑
 superseded/             締め直しや確定のやり直しの前の、古い帳簿と書類
 db-snapshot/latest/     出力した時点のデータベース

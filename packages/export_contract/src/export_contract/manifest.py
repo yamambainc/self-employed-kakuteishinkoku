@@ -6,7 +6,8 @@ MANIFEST = "manifest.json"
 README = "README.txt"
 INDEX = "index.csv"
 # 書式を変えたら番号を上げ、前の番号も読めるままにする
-FORMAT = 1
+FORMAT = 2
+READABLE_FORMATS = (1, 2)
 
 
 class Manifest(Model):

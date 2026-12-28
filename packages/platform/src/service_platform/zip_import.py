@@ -15,7 +15,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import IO, BinaryIO
 
-from export_contract import FORMAT, MANIFEST, Excluded, File, Manifest, Part
+from export_contract import MANIFEST, READABLE_FORMATS, Excluded, File, Manifest, Part
 from pydantic import ValidationError
 
 from service_platform.backup import NEWER, BackupDirectory, BackupError, Content
@@ -70,7 +70,7 @@ def _manifest(archive: zipfile.ZipFile) -> Manifest:
         raise BackupError(BROKEN)
     try:
         content = json.loads(archive.read(MANIFEST))
-        if isinstance(content, dict) and content.get("format") != FORMAT:
+        if isinstance(content, dict) and content.get("format") not in READABLE_FORMATS:
             raise BackupError(NEWER)
         return Manifest.model_validate(content)
     except (ValueError, ValidationError) as error:
@@ -81,7 +81,7 @@ def _part(manifest: Manifest, service: str, known_revisions: Iterable[str]) -> P
     part = next((p for p in manifest.parts if p.service == service), None)
     if part is None:
         raise NotIncluded
-    revisions = {f.schema_revision for f in part.files if f.role != "DOCUMENT"}
+    revisions = {f.schema_revision for f in part.files if f.role in ("DATABASE", "MONTHLY")}
     if not revisions <= set(known_revisions):
         raise BackupError(NEWER)
     if len([f for f in part.files if f.role == "DATABASE"]) != 1:

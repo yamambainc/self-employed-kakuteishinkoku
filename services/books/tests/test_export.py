@@ -1,6 +1,8 @@
 """ZIP の材料の出力。"""
 
+import csv
 import hashlib
+import io
 import json
 import sqlite3
 from pathlib import Path
@@ -233,3 +235,58 @@ def test_file_damaged_in_the_real_store_is_told_apart(
         _, part = _part(api, *ids)
         assert len(part.excluded) == 2
         assert api.post("/backups", {}, 409)["code"] == "backup_failed"
+
+
+def test_expenses_without_a_file_are_listed(api: Api) -> None:
+    """ZIP に無い領収書が、どこにあるかを答えられる。"""
+    shop = _partner(api, "=架空商店")
+    attached = _receipt(api, "a", shop)
+    api.entry("supplies", "cash", 11000, "2026-12-05", document_ids=[attached])
+    ids = []
+    for amount, day in ((300, "2026-04-03"), (200, "2026-04-02"), (100, "2026-04-01")):
+        lines = [
+            {"side": "DEBIT", "account_code": "supplies", "amount": amount, "partner_id": shop},
+            {"side": "DEBIT", "account_code": "utilities", "amount": 10},
+            {"side": "DEBIT", "account_code": "owner_draw", "amount": 5},
+            {"side": "CREDIT", "account_code": "cash", "amount": amount + 15},
+        ]
+        body = {"entry_date": day, "description": f"{amount} の買い物", "lines": lines}
+        ids.append(api.post("/journal-entries", body)["id"])
+    # 売上は、対象にしない
+    api.entry("cash", "sales", 5000, "2026-04-10")
+    decide = "/journal-entries/document-handling"
+    api.post(decide, {"entry_ids": [ids[0]], "handling": "PAPER", "reason": None})
+    api.post(decide, {"entry_ids": [ids[1]], "handling": "NONE", "reason": "自動販売機"})
+    files, part = _part(api)
+    raw = files["expenses-without-files/2026.csv"]
+    rows = list(csv.reader(io.StringIO(raw.decode("utf-8-sig"))))
+    assert [r[1:8] for r in rows[1:]] == [
+        [
+            "2026-04-01",
+            "110",
+            "'=架空商店",
+            "消耗品費、水道光熱費",
+            "100 の買い物",
+            "決まっていない",
+            "",
+        ],
+        [
+            "2026-04-02",
+            "210",
+            "'=架空商店",
+            "消耗品費、水道光熱費",
+            "200 の買い物",
+            "領収書は無い",
+            "自動販売機",
+        ],
+        [
+            "2026-04-03",
+            "310",
+            "'=架空商店",
+            "消耗品費、水道光熱費",
+            "300 の買い物",
+            "紙で保管している",
+            "",
+        ],
+    ]
+    assert any("経費が 1 件あります" in note for note in part.notes)

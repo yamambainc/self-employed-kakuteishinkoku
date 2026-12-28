@@ -1,16 +1,19 @@
 """ZIP に入れる、証憑と帳簿のパスと説明。"""
 
+from collections import Counter
 from pathlib import PurePath
 from typing import Final
 
 from export_contract import File, Paths
-from service_platform.export import Listing
+from service_platform.export import ListedTable, Listing
 from service_platform.files import EXTENSIONS
+from service_platform.sheets import Column, Section, Sheet, to_csv
 
 from books.store import exports as store
 from books.store import snapshots, years
-from books.store.exports import ExportedDocument, LinkedEntry
+from books.store.exports import ExpenseWithoutFile, ExportedDocument, LinkedEntry
 from books.usecase.context import Context
+from books.usecase.ledgers import local_time
 
 DIRECTORIES: Final = {
     "RECEIPT": "receipt",
@@ -25,6 +28,23 @@ LABELS: Final = {
     "GENERATED": "帳簿",
     "CERTIFICATE": "証明書",
     "OTHER": "そのほか",
+}
+EXPENSES: Final = "ファイルの無い経費の一覧"
+EXPENSE_COLUMNS: Final = (
+    "仕訳の番号",
+    "日付",
+    "金額",
+    "取引先",
+    "科目",
+    "摘要",
+    "証憑の扱い",
+    "領収書が無い理由",
+    "扱いを決めた日時",
+)
+HANDLINGS: Final = {
+    "PAPER": "紙で保管している",
+    "NONE": "領収書は無い",
+    None: "決まっていない",
 }
 # 締めた年分に保存する帳簿の数。4 つの帳簿の、PDF と CSV
 LEDGER_COUNT: Final = 8
@@ -53,7 +73,8 @@ def listing(ctx: Context) -> Listing:
         )
         for d in store.documents(ctx.connection)
     ]
-    return Listing(files, _notes(ctx))
+    expenses = store.expenses_without_file(ctx.connection)
+    return Listing(files, [*_notes(ctx), *_undecided(expenses)], _tables(expenses))
 
 
 def _path(d: ExportedDocument, paths: Paths) -> str:
@@ -81,6 +102,40 @@ def _path(d: ExportedDocument, paths: Paths) -> str:
 
 def _entry(entry: LinkedEntry) -> str:
     return f"{entry.entry_date} 仕訳 {entry.entry_no} {entry.description}"
+
+
+def _tables(expenses: list[ExpenseWithoutFile]) -> list[ListedTable]:
+    """領収書のファイルが無い経費について、どこにあるかを答えるための一覧。年分ごと。"""
+    columns = [Column(title, 1) for title in EXPENSE_COLUMNS]
+    found = []
+    for year in sorted({e.year for e in expenses}):
+        rows = [_expense(e) for e in expenses if e.year == year]
+        sheet = Sheet(EXPENSES, columns, [Section("", rows)])
+        found.append(ListedTable(f"expenses-without-files/{year}.csv", EXPENSES, to_csv(sheet)))
+    return found
+
+
+def _expense(e: ExpenseWithoutFile) -> list[str | int | None]:
+    return [
+        e.entry_no,
+        e.entry_date,
+        e.amount,
+        "、".join(e.partners),
+        "、".join(e.accounts),
+        e.description,
+        HANDLINGS[e.handling],
+        e.reason,
+        local_time(e.decided_at) if e.decided_at else None,
+    ]
+
+
+def _undecided(expenses: list[ExpenseWithoutFile]) -> list[str]:
+    counts = Counter(e.year for e in expenses if e.handling is None)
+    return [
+        f"{year} 年分に、領収書のファイルも、紙で保管しているかの答えも無い経費が {count} 件あります。"
+        f"expenses-without-files/{year}.csv に示します。"
+        for year, count in sorted(counts.items())
+    ]
 
 
 def _notes(ctx: Context) -> list[str]:
