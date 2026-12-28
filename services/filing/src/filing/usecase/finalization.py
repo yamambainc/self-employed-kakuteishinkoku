@@ -7,9 +7,9 @@ from service_platform.checks import Checks
 from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import Problem, conflict
-from sqlalchemy import select
 
-from filing.store import schema
+from filing.store import finalizations as store
+from filing.store import losses, years
 from filing.types.closings import Status
 from filing.types.finalization import (
     FinalizationCheck,
@@ -42,8 +42,7 @@ _WITHOUT_CERTIFICATE = ("SINGLE_PARENT", "WIDOW", "WORKING_STUDENT", "DISABLED")
 
 
 def previous_year(ctx: Context, year: int) -> int | None:
-    years = [y.year for y in list_years(ctx).items if y.year < year]
-    return max(years, default=None)
+    return max((y.year for y in list_years(ctx).items if y.year < year), default=None)
 
 
 # 確定の前の検査
@@ -270,80 +269,61 @@ def finalize(ctx: Context, year: int, data: FinalizeInput, statuses: Statuses) -
         )
     calculated = calculation.run(ctx, year)
     c, now, run_id = ctx.connection, now_utc(), new_id()
-    c.execute(
-        schema.calculation_run.insert().values(
-            id=run_id,
-            year=year,
-            closing_import_id=calculated.closing.id,
-            input_hash=calculated.input_hash,
-            input_json=calculated.input_json,
-            result_json=calculated.result_json,
-            created_at=now,
-            actor=ctx.actor,
-        )
+    store.insert_run(
+        c,
+        run_id,
+        year,
+        import_id=calculated.closing.id,
+        input_hash=calculated.input_hash,
+        input_json=calculated.input_json,
+        result_json=calculated.result_json,
+        created_at=now,
+        actor=ctx.actor,
     )
     _record_losses(ctx, calculated, run_id, now)
-    _event(ctx, year, "FINALIZE", None, calculated.closing.id, run_id, now)
-    y = schema.filing_year
-    c.execute(y.update().where(y.c.year == year).values(state="FINALIZED"))
-    return FinalizeResult(filing_year=get_year(ctx, year))
-
-
-def _event(
-    ctx: Context, year: int, kind: str, reason: str | None, import_id: str, run_id: str, now: str
-) -> None:
-    ctx.connection.execute(
-        schema.filing_year_event.insert().values(
-            id=new_id(),
-            year=year,
-            kind=kind,
-            reason=reason,
-            closing_import_id=import_id,
-            calculation_run_id=run_id,
-            actor=ctx.actor,
-            occurred_at=now,
-        )
+    store.insert_event(
+        c,
+        new_id(),
+        year,
+        "FINALIZE",
+        reason=None,
+        import_id=calculated.closing.id,
+        run_id=run_id,
+        actor=ctx.actor,
+        occurred_at=now,
     )
+    years.update_state(c, year, "FINALIZED")
+    return FinalizeResult(filing_year=get_year(ctx, year))
 
 
 def _record_losses(ctx: Context, found: calculation.Calculated, run_id: str, now: str) -> None:
     """差し引いた額と、翌年に繰り越す損失を残す。"""
-    c, x, u = ctx.connection, schema.loss_carryover, schema.loss_carryover_usage
+    c = ctx.connection
     uses = found.result.after_carryover.uses
     for source, use in zip(found.losses, uses, strict=True):
         if not use.used:
             continue
         # 前の年分はすべて確定しているので、どの損失にも行がある
         assert source.row_id is not None
-        c.execute(
-            u.insert().values(
-                id=new_id(),
-                loss_carryover_id=source.row_id,
-                used_year=found.year,
-                amount=use.used,
-                calculation_run_id=run_id,
-            )
+        losses.insert_usage(
+            c, new_id(), source.row_id, year=found.year, amount=use.used, run_id=run_id
         )
     # この年分の損失は、計算の結果に置き換える
-    entered = c.execute(
-        select(x.c.id).where(x.c.origin_year == found.year, x.c.voided_at.is_(None))
-    ).scalars()
-    for loss_id in list(entered):
-        c.execute(x.update().where(x.c.id == loss_id).values(voided_at=now))
-        ctx.audit("loss_carryover", loss_id, "VOID", None, {"calculation_run_id": run_id})
+    for entered in losses.registered(c):
+        if entered.origin_year == found.year:
+            losses.void(c, entered.id, now)
+            ctx.audit("loss_carryover", entered.id, "VOID", None, {"calculation_run_id": run_id})
     for loss in found.result.new_losses:
-        c.execute(
-            x.insert().values(
-                id=new_id(),
-                origin_year=loss.origin_year,
-                kind=loss.kind.value,
-                origin_return_type=loss.origin_return_type.value,
-                amount=loss.amount,
-                source="CALCULATED",
-                calculation_run_id=run_id,
-                created_at=now,
-                actor=ctx.actor,
-            )
+        losses.insert(
+            c,
+            new_id(),
+            origin_year=loss.origin_year,
+            kind=loss.kind.value,
+            origin_return_type=loss.origin_return_type.value,
+            amount=loss.amount,
+            created_at=now,
+            actor=ctx.actor,
+            run_id=run_id,
         )
 
 
@@ -357,25 +337,20 @@ def unfinalize(ctx: Context, year: int, data: UnfinalizeInput) -> FinalizeResult
             "後の年分の申告が確定しています。新しい年分から順に解除してください",
             years=later,
         )
-    event = reports.latest_event(ctx.connection, year)
+    event = store.latest_event(ctx.connection, year)
     assert event is not None
-    c, now, y = ctx.connection, now_utc(), schema.filing_year
-    c.execute(y.update().where(y.c.year == year).values(state="OPEN"))
-    for table in (schema.loss_carryover_usage, schema.loss_carryover):
-        c.execute(
-            table.update()
-            .where(
-                table.c.calculation_run_id == event.calculation_run_id, table.c.voided_at.is_(None)
-            )
-            .values(voided_at=now)
-        )
-    _event(
-        ctx,
+    c, now = ctx.connection, now_utc()
+    years.update_state(c, year, "OPEN")
+    losses.void_run(c, event.calculation_run_id, now)
+    store.insert_event(
+        c,
+        new_id(),
         year,
         "UNFINALIZE",
-        data.reason,
-        event.closing_import_id,
-        event.calculation_run_id,
-        now,
+        reason=data.reason,
+        import_id=event.closing_import_id,
+        run_id=event.calculation_run_id,
+        actor=ctx.actor,
+        occurred_at=now,
     )
     return FinalizeResult(filing_year=get_year(ctx, year))

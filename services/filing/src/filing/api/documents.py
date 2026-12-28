@@ -63,7 +63,7 @@ def list_documents(ctx: ReadContext) -> DocumentList:
     responses={200: {"content": {"application/octet-stream": {}}}},
 )
 def content(document_id: str, ctx: ReadContext, found: ServicesDep) -> StreamingResponse:
-    return stored.stream(found.store, documents.row(ctx, document_id))
+    return stored.stream(found.store, documents.get_file(ctx, document_id))
 
 
 @router.post(

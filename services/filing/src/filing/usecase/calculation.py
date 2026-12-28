@@ -10,11 +10,9 @@ import closing_contract as contract
 from arithmetic import Step
 from service_platform.problems import Problem, conflict, unprocessable
 from service_platform.tax_rules import RuleUse
-from sqlalchemy import func, select
 from taxrules import RuleMissingError
 
 from filing.domain import income_tax as tax
-from filing.store import schema
 from filing.store.tax import DatabaseRules
 from filing.types.calculation import (
     Calculation,
@@ -286,13 +284,14 @@ def _carryovers(ctx: Context, year: int) -> list[losses.Loss]:
 
     前の年分が確定していなければ、その計算の結果から残りを求める。
     """
-    y = schema.filing_year
-    last = ctx.connection.execute(select(func.max(y.c.year)).where(y.c.year < year)).scalar()
-    if last is None or get_year(ctx, last).state == "FINALIZED":
+    last = max(
+        (y for y in list_years(ctx).items if y.year < year), key=lambda y: y.year, default=None
+    )
+    if last is None or last.state == "FINALIZED":
         return losses.registered(ctx, year)
-    if closings.active_row(ctx, last) is None:
-        return _merge(_carryovers(ctx, last), losses.registered(ctx, year, last))
-    before = run(ctx, last)
+    if last.active_import_id is None:
+        return _merge(_carryovers(ctx, last.year), losses.registered(ctx, year, last.year))
+    before = run(ctx, last.year)
     left = [
         losses.Loss(
             source.row_id,
@@ -308,7 +307,7 @@ def _carryovers(ctx: Context, year: int) -> list[losses.Loss]:
     ]
     made = [losses.Loss(None, x) for x in before.result.new_losses]
     # 前の年分の損失は計算で決まるので、その年分について登録した額は使わない
-    return _merge([*left, *made], losses.registered(ctx, year, last + 1))
+    return _merge([*left, *made], losses.registered(ctx, year, last.year + 1))
 
 
 def _merge(first: list[losses.Loss], second: list[losses.Loss]) -> list[losses.Loss]:

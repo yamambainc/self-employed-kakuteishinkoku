@@ -10,7 +10,7 @@ from filing.api.deps import (
     Year,
 )
 from filing.types.closings import ClosingStatus, ImportInput, ImportResult
-from filing.usecase import closings
+from filing.usecase import closing_status, closings
 from filing.usecase.context import Context
 
 router = APIRouter(tags=["決算の取込"])
@@ -21,11 +21,8 @@ router = APIRouter(tags=["決算の取込"])
     operation_id="getClosingStatus",
     summary="取り込んだ決算と、決算サービスとの照合",
 )
-def closing_status(year: Year, commands: CommandsDep, found: ServicesDep) -> ClosingStatus:
-    with found.database.read() as connection:
-        imported = closings.imported(commands.context(connection), year)
-    # 接続を待つ間、データベースの読み取りを続けない
-    return closings.compare(found.books, year, imported)
+def get_status(year: Year, commands: CommandsDep, found: ServicesDep) -> ClosingStatus:
+    return closing_status.compare(found, commands.actor, year)
 
 
 @router.post(

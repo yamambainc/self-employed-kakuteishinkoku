@@ -5,7 +5,7 @@ from typing import Any
 from urllib.parse import quote
 
 from fastapi.responses import StreamingResponse
-from sqlalchemy import Connection, Row, Table
+from sqlalchemy import Connection, Table
 
 from service_platform.clock import now_utc
 from service_platform.files import INLINE_TYPES, Received
@@ -45,18 +45,18 @@ def insert(
     return document_id
 
 
-def stream(store: ObjectStore, row: StoredFile | Row[Any]) -> StreamingResponse:
+def stream(store: ObjectStore, file: StoredFile) -> StreamingResponse:
     try:
-        body = store.read(row.object_key)
+        body = store.read(file.object_key)
     except FileNotFoundError as error:
         raise Problem(404, "file_missing", "証憑のファイルが、保管場所にありません") from error
-    placement = "inline" if row.media_type in INLINE_TYPES else "attachment"
+    placement = "inline" if file.media_type in INLINE_TYPES else "attachment"
     return StreamingResponse(
         body,
-        media_type=row.media_type,
+        media_type=file.media_type,
         headers={
-            "Content-Disposition": f"{placement}; filename*=UTF-8''{quote(row.file_name, safe='')}",
-            "Content-Length": str(row.byte_size),
+            "Content-Disposition": f"{placement}; filename*=UTF-8''{quote(file.file_name, safe='')}",
+            "Content-Length": str(file.byte_size),
             "X-Content-Type-Options": "nosniff",
             "Cache-Control": "private, no-store",
         },

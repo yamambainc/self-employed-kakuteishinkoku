@@ -1,25 +1,22 @@
 """年分の設定の変更。"""
 
-import json
-
 from service_platform.problems import conflict
-from sqlalchemy import select
 
-from filing.store import schema
+from filing.store import inputs
+from filing.store import years as store
+from filing.types.inputs import OtherIncomeInput
 from filing.types.years import FilingYear, YearSettings
 from filing.usecase import confirmations
 from filing.usecase.context import Context
-from filing.usecase.years import get_year, open_year, write_kinds
+from filing.usecase.years import get_year, open_year
 
 
 def update_settings(ctx: Context, year: int, settings: YearSettings) -> FilingYear:
     before = open_year(ctx, year).settings
-    i, s = schema.filing_input, schema.filing_year_setting
     used = {
-        json.loads(content)["kind"]
-        for content in ctx.connection.execute(
-            select(i.c.content_json).where(i.c.year == year, i.c.type == "OTHER_INCOME")
-        ).scalars()
+        x.input.kind
+        for x in inputs.registered(ctx.connection, year)
+        if isinstance(x.input, OtherIncomeInput)
     }
     if left := used - set(settings.income_kinds):
         raise conflict(
@@ -27,10 +24,7 @@ def update_settings(ctx: Context, year: int, settings: YearSettings) -> FilingYe
             "登録してある所得の種類は外せません。先に、申告情報の所得を消してください",
             kinds=sorted(left),
         )
-    ctx.connection.execute(
-        s.update().where(s.c.year == year).values(electronic_books=settings.electronic_books)
-    )
-    write_kinds(ctx, year, settings.income_kinds)
+    store.update_settings(ctx.connection, year, settings)
     ctx.audit(
         "filing_year_setting",
         str(year),

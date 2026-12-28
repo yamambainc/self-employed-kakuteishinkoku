@@ -1,17 +1,15 @@
 """申告情報の登録、変更、取り消し。"""
 
-import json
 from collections import defaultdict
-from typing import Any
 
 import closing_contract as contract
-from pydantic import TypeAdapter
 from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import conflict, not_found, unprocessable
-from sqlalchemy import Row, select
 
-from filing.store import schema
+from filing.store import documents
+from filing.store import inputs as store
+from filing.store.inputs import StoredInput
 from filing.types.inputs import (
     SINGLE_DEDUCTIONS,
     ClosingWithholding,
@@ -26,20 +24,16 @@ from filing.types.inputs import (
     TaxpayerInput,
     UnpaidWithholdingInput,
 )
-from filing.usecase import closings, confirmations, documents
+from filing.usecase import closings, confirmations
 from filing.usecase.context import Context
 from filing.usecase.years import get_year, open_year
-
-_ADAPTER: TypeAdapter[FilingInput] = TypeAdapter(FilingInput)
 
 
 def list_inputs(ctx: Context, year: int) -> InputList:
     get_year(ctx, year)
-    rows = _rows(ctx, year)
-    linked = documents.linked(ctx, [r.id for r in rows])
-    items = [
-        RegisteredInput(id=r.id, input=parse(r.content_json), documents=linked[r.id]) for r in rows
-    ]
+    rows = store.registered(ctx.connection, year)
+    linked = documents.linked(ctx.connection, [r.id for r in rows])
+    items = [RegisteredInput(id=r.id, input=r.input, documents=linked[r.id]) for r in rows]
     found = closings.active(ctx, year)
     content = found[1] if found else None
     suggestions, outdated = _suggest(items, content)
@@ -61,16 +55,7 @@ def list_inputs(ctx: Context, year: int) -> InputList:
 
 
 def load(ctx: Context, year: int) -> list[tuple[str, FilingInput]]:
-    return [(r.id, parse(r.content_json)) for r in _rows(ctx, year)]
-
-
-def parse(content: str) -> FilingInput:
-    return _ADAPTER.validate_json(content)
-
-
-def _rows(ctx: Context, year: int) -> list[Row[Any]]:
-    i = schema.filing_input
-    return list(ctx.connection.execute(select(i).where(i.c.year == year).order_by(i.c.id)))
+    return [(r.id, r.input) for r in store.registered(ctx.connection, year)]
 
 
 def _suggest(
@@ -129,12 +114,8 @@ def create(ctx: Context, year: int, data: FilingInput) -> InputList:
     open_year(ctx, year)
     _check(ctx, year, data, None)
     input_id = new_id()
-    values = _values(data)
-    ctx.connection.execute(
-        schema.filing_input.insert().values(
-            id=input_id, year=year, created_at=now_utc(), actor=ctx.actor, **values
-        )
-    )
+    values = store.columns(data)
+    store.insert(ctx.connection, input_id, year, values, created_at=now_utc(), actor=ctx.actor)
     ctx.audit("filing_input", input_id, "CREATE", None, values)
     _changed(ctx, year, data)
     return list_inputs(ctx, year)
@@ -148,9 +129,9 @@ def replace(ctx: Context, year: int, input_id: str, data: FilingInput) -> InputL
             "invalid_input", "種類は変えられません", [("/type", "登録し直してください")]
         )
     _check(ctx, year, data, input_id)
-    i, values = schema.filing_input, _values(data)
-    ctx.connection.execute(i.update().where(i.c.id == input_id).values(**values))
-    ctx.audit("filing_input", input_id, "UPDATE", {n: before._mapping[n] for n in values}, values)
+    values = store.columns(data)
+    store.update(ctx.connection, input_id, values)
+    ctx.audit("filing_input", input_id, "UPDATE", before.columns, values)
     _changed(ctx, year, data)
     return list_inputs(ctx, year)
 
@@ -158,32 +139,21 @@ def replace(ctx: Context, year: int, input_id: str, data: FilingInput) -> InputL
 def delete(ctx: Context, year: int, input_id: str) -> InputList:
     open_year(ctx, year)
     before = _row(ctx, year, input_id)
-    documents.unlink_target(ctx, input_id)
-    i = schema.filing_input
-    ctx.connection.execute(i.delete().where(i.c.id == input_id))
+    documents.unlink_target(ctx.connection, input_id, unlinked_at=now_utc(), unlinked_by=ctx.actor)
+    store.delete(ctx.connection, input_id)
     ctx.audit(
         "filing_input",
         input_id,
         "VOID",
-        {"type": before.type, "content_json": before.content_json},
+        before.columns,
         None,
     )
-    _changed(ctx, year, parse(before.content_json))
+    _changed(ctx, year, before.input)
     return list_inputs(ctx, year)
 
 
-def _values(data: FilingInput) -> dict[str, str]:
-    return {
-        "type": data.type,
-        "content_json": json.dumps(data.model_dump(mode="json"), ensure_ascii=False),
-    }
-
-
-def _row(ctx: Context, year: int, input_id: str) -> Row[Any]:
-    i = schema.filing_input
-    found = ctx.connection.execute(
-        select(i).where(i.c.id == input_id, i.c.year == year)
-    ).one_or_none()
+def _row(ctx: Context, year: int, input_id: str) -> StoredInput:
+    found = store.find(ctx.connection, year, input_id)
     if found is None:
         raise not_found("申告情報")
     return found
@@ -201,7 +171,7 @@ def _check(ctx: Context, year: int, data: FilingInput, input_id: str | None) -> 
     for other_id, other in load(ctx, year):
         if other_id != input_id:
             others[other.type].append(other)
-    if data.type in schema.SINGLE_TYPES and others[data.type]:
+    if store.is_single(data.type) and others[data.type]:
         raise conflict("input_exists", "登録済みです。登録した内容を直してください")
     match data:
         case TaxpayerInput(refund_account=RefundAccount(is_postal=True, postal_symbol=None)):
