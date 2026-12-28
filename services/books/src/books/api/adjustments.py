@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query
@@ -5,6 +6,8 @@ from fastapi import APIRouter, Query
 from books.api.deps import CommandsDep, DryRun, IdempotencyKey, ReadContext, Year
 from books.types.adjustments import AdjustmentPlan, ApplyInput
 from books.types.apportionment import (
+    ApplicableRule,
+    ApportionedAmount,
     ApportionmentRule,
     ApportionmentRuleInput,
     ApportionmentRuleList,
@@ -18,6 +21,7 @@ from books.types.consumption_tax import (
     TaxStatus,
     TaxStatusQuery,
 )
+from books.types.values import MAX_AMOUNT
 from books.usecase import (
     apportionment,
     consumption_tax_report,
@@ -62,6 +66,31 @@ def create_rule(
     idempotency_key: IdempotencyKey,
 ) -> Any:
     return commands.post(idempotency_key, body, lambda ctx: apportionment.create_rule(ctx, body))
+
+
+@router.get(
+    "/apportionment-rules/applicable",
+    operation_id="findApportionmentRule",
+    summary="支払いのときに使う、按分の割合",
+)
+def applicable_rule(
+    ctx: ReadContext,
+    account_code: str,
+    day: Annotated[date, Query(alias="date")],
+    partner_id: str | None = None,
+) -> ApplicableRule:
+    return apportionment.applicable(ctx, account_code, partner_id, day)
+
+
+@router.get(
+    "/apportionment-rules/{rule_id}/split",
+    operation_id="splitByApportionmentRule",
+    summary="事業の分と家事の分に分けた額",
+)
+def split(
+    rule_id: str, ctx: ReadContext, amount: Annotated[int, Query(gt=0, le=MAX_AMOUNT)]
+) -> ApportionedAmount:
+    return apportionment.split(ctx, rule_id, amount)
 
 
 @router.patch(

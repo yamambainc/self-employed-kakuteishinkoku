@@ -206,6 +206,28 @@ def test_detail_lines_do_not_create_transactions(
     assert api.get("/source-lines", nature="DETAIL", link="unlinked")["total"] == 7
 
 
+def test_candidates_to_link_are_in_order(
+    api: Api, imported: list[Any], card: dict[str, Any]
+) -> None:
+    line = next(
+        x for x in api.get("/source-lines", source_id=card["id"])["items"] if x["amount"] == 8640
+    )
+    path = f"/source-lines/{line['id']}/link-candidates"
+    items = api.get(path)["items"]
+    expected = [t for t in imported if t["direction"] == line["direction"]]
+    assert {x["transaction"]["id"] for x in items} == {t["id"] for t in expected}
+    order = [(abs(x["amount_difference"]), abs(x["days_apart"])) for x in items]
+    assert order == sorted(order)
+    assert order[0] == (0, 0)
+
+    query = {"from": "2026-04-10", "to": "2026-04-10"}
+    near = api.get(path, **query)["items"]
+    assert [x["transaction"]["line_date"] for x in near] == ["2026-04-10"] * len(near)
+    assert near[0]["days_apart"] == -8
+    ledger = imported[0]["ledger_lines"][0]["id"]
+    assert api.get(f"/source-lines/{ledger}/link-candidates", 422)["code"] == "not_linkable"
+
+
 def test_linking_adds_the_shop_name_without_changing_entries(
     api: Api, imported: list[Any], card: dict[str, Any]
 ) -> None:

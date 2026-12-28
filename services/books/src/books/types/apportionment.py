@@ -48,3 +48,17 @@ class ApportionmentRule(ApportionmentRuleInput):
 
 class ApportionmentRuleList(Output):
     items: list[ApportionmentRule]
+
+
+class ApplicableRule(Output):
+    # 当てはまる割合が無ければ null
+    rule: ApportionmentRule | None
+
+
+class ApportionedAmount(Output):
+    """1 つの額を、事業の分と家事の分に分けた結果。"""
+
+    business_amount: int
+    private_amount: int
+    # 家事の分の科目
+    private_account_code: str

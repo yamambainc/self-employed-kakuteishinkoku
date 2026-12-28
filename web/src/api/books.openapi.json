@@ -2165,6 +2165,108 @@
         }
       }
     },
+    "/api/books/v1/source-lines/{line_id}/link-candidates": {
+      "get": {
+        "tags": [
+          "取込"
+        ],
+        "summary": "利用明細に結び付ける取引の候補",
+        "operationId": "listLinkCandidates",
+        "parameters": [
+          {
+            "name": "line_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Line Id"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkCandidateList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/books/v1/source-lines/{line_id}/link": {
       "post": {
         "tags": [
@@ -4454,6 +4556,99 @@
         }
       }
     },
+    "/api/books/v1/invoices/{invoice_id}/suggested-allocation": {
+      "get": {
+        "tags": [
+          "売掛金"
+        ],
+        "summary": "請求を選んだときの、割り当ての初めの額",
+        "operationId": "suggestAllocation",
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Invoice Id"
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "残高を見る日",
+              "title": "As Of"
+            },
+            "description": "残高を見る日"
+          },
+          {
+            "name": "received_amount",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000000000000,
+              "minimum": 0,
+              "description": "まだ割り当てていない入金の額",
+              "title": "Received Amount"
+            },
+            "description": "まだ割り当てていない入金の額"
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestedAllocation"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/books/v1/invoices/{invoice_id}/void": {
       "post": {
         "tags": [
@@ -6331,6 +6526,75 @@
         }
       }
     },
+    "/api/books/v1/fixed-assets/entry": {
+      "post": {
+        "tags": [
+          "固定資産"
+        ],
+        "summary": "経費の仕訳を、固定資産の科目に変えた内容",
+        "operationId": "convertToAssetEntry",
+        "parameters": [
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetEntryInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetEntry"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/books/v1/fixed-assets/{asset_id}": {
       "get": {
         "tags": [
@@ -6934,6 +7198,179 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApportionmentRule"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/apportionment-rules/applicable": {
+      "get": {
+        "tags": [
+          "決算の仕訳"
+        ],
+        "summary": "支払いのときに使う、按分の割合",
+        "operationId": "findApportionmentRule",
+        "parameters": [
+          {
+            "name": "account_code",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Account Code"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Date"
+            }
+          },
+          {
+            "name": "partner_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Partner Id"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicableRule"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/apportionment-rules/{rule_id}/split": {
+      "get": {
+        "tags": [
+          "決算の仕訳"
+        ],
+        "summary": "事業の分と家事の分に分けた額",
+        "operationId": "splitByApportionmentRule",
+        "parameters": [
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Rule Id"
+            }
+          },
+          {
+            "name": "amount",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000000000000,
+              "exclusiveMinimum": 0,
+              "title": "Amount"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApportionedAmount"
                 }
               }
             }
@@ -10238,6 +10675,26 @@
         ],
         "title": "AllowanceInput"
       },
+      "ApplicableRule": {
+        "properties": {
+          "rule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApportionmentRule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "rule"
+        ],
+        "title": "ApplicableRule"
+      },
       "ApplyInput": {
         "properties": {
           "expected_input_hash": {
@@ -10253,6 +10710,31 @@
           "expected_input_hash"
         ],
         "title": "ApplyInput"
+      },
+      "ApportionedAmount": {
+        "properties": {
+          "business_amount": {
+            "type": "integer",
+            "title": "Business Amount"
+          },
+          "private_amount": {
+            "type": "integer",
+            "title": "Private Amount"
+          },
+          "private_account_code": {
+            "type": "string",
+            "title": "Private Account Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "business_amount",
+          "private_amount",
+          "private_account_code"
+        ],
+        "title": "ApportionedAmount",
+        "description": "1 つの額を、事業の分と家事の分に分けた結果。"
       },
       "ApportionmentRule": {
         "properties": {
@@ -10572,6 +11054,85 @@
           "items"
         ],
         "title": "AssetCandidateList"
+      },
+      "AssetEntry": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/AssetEntryLine"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "business_share": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Share"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "lines",
+          "business_share"
+        ],
+        "title": "AssetEntry"
+      },
+      "AssetEntryInput": {
+        "properties": {
+          "entry": {
+            "$ref": "#/components/schemas/EntryContent"
+          },
+          "account_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Account Codes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "entry",
+          "account_codes"
+        ],
+        "title": "AssetEntryInput",
+        "description": "固定資産の科目に変える仕訳。"
+      },
+      "AssetEntryLine": {
+        "properties": {
+          "account_code": {
+            "type": "string",
+            "title": "Account Code"
+          },
+          "tax_category_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Category Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_code",
+          "tax_category_code"
+        ],
+        "title": "AssetEntryLine"
       },
       "AssetInput": {
         "properties": {
@@ -15308,6 +15869,52 @@
         "title": "LineOrigin",
         "description": "この明細が現れた、取込元のファイルと行。"
       },
+      "LinkCandidate": {
+        "properties": {
+          "transaction": {
+            "$ref": "#/components/schemas/Transaction"
+          },
+          "has_same_approval_no": {
+            "type": "boolean",
+            "title": "Has Same Approval No"
+          },
+          "days_apart": {
+            "type": "integer",
+            "title": "Days Apart"
+          },
+          "amount_difference": {
+            "type": "integer",
+            "title": "Amount Difference"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "transaction",
+          "has_same_approval_no",
+          "days_apart",
+          "amount_difference"
+        ],
+        "title": "LinkCandidate",
+        "description": "利用明細と同じ支払いかもしれない、口座の取引。"
+      },
+      "LinkCandidateList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LinkCandidate"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "LinkCandidateList"
+      },
       "LinkResult": {
         "properties": {
           "transaction": {
@@ -18169,6 +18776,26 @@
           "posted"
         ],
         "title": "StatusCounts"
+      },
+      "SuggestedAllocation": {
+        "properties": {
+          "cash_amount": {
+            "type": "integer",
+            "title": "Cash Amount"
+          },
+          "withholding_amount": {
+            "type": "integer",
+            "title": "Withholding Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cash_amount",
+          "withholding_amount"
+        ],
+        "title": "SuggestedAllocation",
+        "description": "請求を選んだときの、割り当ての初めの額。"
       },
       "SuggestedLine": {
         "properties": {

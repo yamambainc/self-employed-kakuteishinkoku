@@ -278,6 +278,22 @@ def test_reused_approval_number_is_not_linked_by_itself(api: Api, account: Any) 
     assert [(x["amount"], x["is_auto_linked"]) for x in linked] == [(800, True)]
 
 
+def test_same_approval_number_comes_first(api: Api, account: Any) -> None:
+    others = [("20260410", card("架空商店", f"3{n:05}"), -1000) for n in range(210)]
+    api.upload(
+        bank(*others, ("20260420", card("架空書店", "200002"), -700)), source_id=account["bank"]
+    )
+    # 日付が離れているので、自動では結び付かない
+    api.upload(debit(("20260410", "架空書店", 1000, "200002", "確定済")), source_id=account["card"])
+    [line] = lines(api, nature="DETAIL")
+    items = api.get(f"/source-lines/{line['id']}/link-candidates")["items"]
+    assert len(items) == 211
+    first = items[0]
+    assert (first["has_same_approval_no"], first["days_apart"]) == (True, 10)
+    assert first["amount_difference"] == -300
+    assert not any(x["has_same_approval_no"] for x in items[1:])
+
+
 def test_refused_link_is_not_made_again(api: Api, account: Any) -> None:
     used = ("架空商店", 1000, "200001", "確定済")
     api.upload(debit(("20260410", *used)), source_id=account["card"])

@@ -22,6 +22,8 @@ from books.types.journal import (
 from books.types.sources import SourceLine
 from books.types.transactions import (
     LineLinkInput,
+    LinkCandidate,
+    LinkCandidateList,
     LinkResult,
     MergeInput,
     PostingInput,
@@ -264,6 +266,35 @@ def correct_entry(ctx: Context, entry_id: str, data: CorrectionInput) -> Correct
 
 
 # 利用明細の結び付け
+
+
+def link_candidates(
+    ctx: Context, line_id: str, date_from: date | None, date_to: date | None
+) -> LinkCandidateList:
+    """結び付ける取引の候補。承認番号、金額、日付の順に、近いものを先に並べる。"""
+    line = sources.get_line(ctx, line_id)
+    if line.nature != "DETAIL":
+        raise unprocessable("not_linkable", "利用明細だけを結び付けられます")
+    query = TransactionQuery(
+        source_id=sources.get_source(ctx, line.source_id).parent_source_id,
+        date_from=date_from,
+        date_to=date_to,
+    )
+    found = [
+        LinkCandidate(
+            transaction=x,
+            has_same_approval_no=line.approval_no is not None
+            and any(y.approval_no == line.approval_no for y in x.ledger_lines),
+            days_apart=(x.line_date - line.line_date).days,
+            amount_difference=x.amount - line.amount,
+        )
+        for x in search_all(ctx, query)
+        if x.direction == line.direction
+    ]
+    found.sort(
+        key=lambda x: (not x.has_same_approval_no, abs(x.amount_difference), abs(x.days_apart))
+    )
+    return LinkCandidateList(items=found)
 
 
 def link_line(ctx: Context, line_id: str, data: LineLinkInput) -> LinkResult:

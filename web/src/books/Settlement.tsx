@@ -1,3 +1,4 @@
+import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 
@@ -177,19 +178,33 @@ function Allocate({
   const duplicates =
     problem?.body.code === 'possible_duplicate' ? (problem.body.entry_ids as string[]) : []
 
+  // 入金の残りを、選んだ請求に割り当てる
+  const allocate = useMutation({
+    mutationFn: (invoice_id: string) =>
+      unwrap(
+        api.GET('/api/books/v1/invoices/{invoice_id}/suggested-allocation', {
+          params: {
+            path: { invoice_id },
+            query: { as_of: day, received_amount: Math.max(0, rest) },
+          },
+        }),
+      ),
+    onSuccess: (x, id) =>
+      setRows((now) => ({
+        ...now,
+        [id]: {
+          ...EMPTY,
+          cash_amount: yen(x.cash_amount),
+          withholding_amount: x.withholding_amount ? yen(x.withholding_amount) : '',
+        },
+      })),
+  })
   const toggle = (v: Invoice, on: boolean) => {
+    // 初めの額は入金の残りで決まるので、求める間は、ほかの割り当てを変えない
+    if (allocate.isPending) return
     const next = Object.fromEntries(Object.entries(rows).filter(([id]) => id !== v.id))
-    if (on) {
-      const tax = Math.max(
-        0,
-        v.withholding_amount - v.allocations.reduce((n, a) => n + a.withholding_amount, 0),
-      )
-      const cash = Math.min(v.balance_amount - tax, transaction ? Math.max(0, rest) : Infinity)
-      next[v.id] = transaction
-        ? { ...EMPTY, cash_amount: yen(cash), withholding_amount: tax ? yen(tax) : '' }
-        : EMPTY
-    }
-    setRows(next)
+    if (on && transaction) allocate.mutate(v.id)
+    else setRows(on ? { ...next, [v.id]: EMPTY } : next)
   }
   const parts = transaction ? PARTS.slice(0, 3) : PARTS
   return (
@@ -241,7 +256,7 @@ function Allocate({
           貸倒れにするのは、債務の免除や、相手の資産の状況から全額を回収できないことが明らかになったときなどです。貸倒れだけなら「入金から」を空にします。
         </p>
       )}
-      <ErrorNote error={error} />
+      <ErrorNote error={error ?? allocate.error} />
       {partner && data && invoices.length === 0 && (
         <p className="sub">この取引先に、残高のある請求はありません。</p>
       )}
@@ -288,6 +303,7 @@ function Allocate({
                         aria-label={`${name} の${LABELS[p]}`}
                         placeholder="0"
                         disabled={!row}
+                        readOnly={allocate.isPending}
                         value={row?.[p] ?? ''}
                         onChange={(e) =>
                           setRows({ ...rows, [v.id]: { ...EMPTY, ...row, [p]: e.target.value } })

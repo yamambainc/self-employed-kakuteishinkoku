@@ -606,6 +606,32 @@ def test_entry_timing_splits_the_suggestion(api: Api, source: Any, april: bytes)
     assert api.get("/fiscal-years/2026/adjustments/apportionment")["status"] == "NONE"
 
 
+def test_amount_is_split_by_the_applicable_rule(api: Api) -> None:
+    path = "/apportionment-rules/applicable"
+    partner = api.post("/partners", {"name": "架空通信"})["id"]
+    values = {"timing": "ENTRY", "valid_to": "2026-06-30"}
+    general = api.post("/apportionment-rules", _rule(**values))
+    own = api.post("/apportionment-rules", _rule(**values, partner_id=partner, business_num=50))
+
+    def applicable(day: str = "2026-06-30", **query: str) -> Any:
+        found = api.get(path, account_code="communication", date=day, **query)["rule"]  # type: ignore[arg-type]
+        return found and found["id"]
+
+    assert applicable() == general["id"]
+    assert applicable(partner_id=partner) == own["id"]
+    assert applicable(day="2026-07-01") is None
+    # 取引先の割合が年末の按分なら、科目の割合も使わない
+    api.patch(f"/apportionment-rules/{own['id']}", {"timing": "YEAR_END"})
+    assert applicable(partner_id=partner) is None
+
+    assert api.get(f"/apportionment-rules/{general['id']}/split", amount=5501) == {
+        "business_amount": 4400,
+        "private_amount": 1101,
+        "private_account_code": "owner_draw",
+    }
+    api.get("/apportionment-rules/unknown/split", 404, amount=100)
+
+
 def test_apportionment_rules_are_checked(api: Api) -> None:
     for account in ("cash", "depreciation"):
         problem = api.post("/apportionment-rules", _rule(account_code=account), 422)

@@ -7,6 +7,7 @@ from itertools import batched
 from arithmetic import Ratio
 from service_platform.problems import Problem
 
+from books.domain.apportionment import business_part
 from books.domain.names import normalize_or_none
 from books.store import documents as stored_documents
 from books.store import transactions as stored_transactions
@@ -98,7 +99,7 @@ def posting_lines(
     if ratio is None:
         rule = apportionment.find(shares.rules, "ENTRY", account_code, partner_id, base.line_date)
         ratio = Ratio(rule.business_num, rule.business_den) if rule else Ratio(1, 1)
-    business = apportionment.business_part(base.amount, ratio)
+    business = business_part(base.amount, ratio)
     others = [
         SuggestedLine(
             side=side,

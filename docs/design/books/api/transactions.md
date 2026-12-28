@@ -63,6 +63,17 @@
 - `existing_entry_id` で対応させた仕訳だけに使える。取引から作った仕訳では `entry_created_from_transaction`（409）とし、取り消しを案内する。
 - 年分が締められていれば `year_closed`（409）とする。
 
+## GET /source-lines/{id}/link-candidates
+
+`DETAIL` の明細に結び付ける取引の候補を返す。
+
+- 親の取込元の取引のうち、向きが同じものを、`from` から `to` までのすべてについて返す。
+- 次の順に並べる。
+  1. 承認番号が同じ
+  2. 金額の差が小さい
+  3. 日付の差が小さい
+- `DETAIL` でない明細では `not_linkable`（422）とする。
+
 ## POST /source-lines/{id}/link
 
 `transaction_id` を送り、`DETAIL` の明細を取引に結び付ける。

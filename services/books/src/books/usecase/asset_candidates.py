@@ -12,16 +12,26 @@ from service_platform.ids import new_id
 from service_platform.problems import conflict
 from taxrules import AcquisitionDate, codes
 
-from books.domain.chart import ACCOUNTS
+from books.domain.apportionment import business_share
+from books.domain.chart import ACCOUNTS, PURCHASE_OUT
 from books.store import asset_candidates as store
-from books.types.asset_candidates import AssetCandidate, AssetCandidateList, AssetReviewInput
+from books.types.asset_candidates import (
+    AssetCandidate,
+    AssetCandidateList,
+    AssetEntry,
+    AssetEntryInput,
+    AssetEntryLine,
+    AssetReviewInput,
+)
 from books.types.journal import EntryRef
-from books.usecase import journal
+from books.usecase import accounts, journal
 from books.usecase.context import Context
 
 # 機器などの購入がありうる経費。利用者が足した経費の科目も対象にする
 REPORT_LINES: Final = ("SUPPLIES", "REPAIRS", "MISCELLANEOUS", "COMMUNICATION")
 CODE: Final = "possible_fixed_asset"
+# 固定資産として登録するときの、初めの科目
+ASSET_ACCOUNT: Final = "tools"
 TITLE: Final = "固定資産かもしれない、額の大きい経費です"
 
 
@@ -65,6 +75,23 @@ def _find(
                 )
             )
     return found
+
+
+def to_asset(ctx: Context, data: AssetEntryInput) -> AssetEntry:
+    """経費の行を固定資産の科目にする。家事の分も資産に入れ、消費税の対象から除く。"""
+    owner_draw = accounts.role_account(ctx, "OWNER_DRAW").code
+    lines = []
+    business = private = 0
+    for x in data.entry.lines:
+        account, category = x.account_code, x.tax_category_code
+        if x.side == "DEBIT" and account in data.account_codes:
+            business += x.amount
+            account = ASSET_ACCOUNT
+        elif x.side == "DEBIT" and account == owner_draw:
+            private += x.amount
+            account, category = ASSET_ACCOUNT, PURCHASE_OUT
+        lines.append(AssetEntryLine(account_code=account, tax_category_code=category))
+    return AssetEntry(lines=lines, business_share=business_share(business, private))
 
 
 def review(ctx: Context, entry_id: str, data: AssetReviewInput) -> AssetCandidateList:

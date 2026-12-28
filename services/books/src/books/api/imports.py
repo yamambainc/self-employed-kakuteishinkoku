@@ -15,7 +15,7 @@ from books.api.deps import (
 )
 from books.types.imports import ImportPage, ImportResult
 from books.types.sources import ExcludeInput, Nature, SourceLine, SourceLinePage, SourceLineQuery
-from books.types.transactions import LineLinkInput, LinkResult
+from books.types.transactions import LineLinkInput, LinkCandidateList, LinkResult
 from books.usecase import imports, sources, transactions
 from books.usecase.context import Context
 
@@ -79,6 +79,20 @@ def list_lines(
         nature=nature, source_id=source_id, link=link, date_from=date_from, date_to=date_to, q=q
     )
     return sources.search_lines(ctx, query, cursor, limit)
+
+
+@router.get(
+    "/source-lines/{line_id}/link-candidates",
+    operation_id="listLinkCandidates",
+    summary="利用明細に結び付ける取引の候補",
+)
+def link_candidates(
+    line_id: str,
+    ctx: ReadContext,
+    date_from: Annotated[date | None, Query(alias="from")] = None,
+    date_to: Annotated[date | None, Query(alias="to")] = None,
+) -> LinkCandidateList:
+    return transactions.link_candidates(ctx, line_id, date_from, date_to)
 
 
 @router.post(

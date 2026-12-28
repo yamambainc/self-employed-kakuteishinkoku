@@ -1,13 +1,10 @@
 import { useState } from 'react'
 
 import { api, unwrap, type Schemas } from '../api/client'
-import { useCommand, useSources, useTransactions } from '../api/hooks'
+import { useCommand, useLinkCandidates } from '../api/hooks'
 import { DateRange, ErrorNote, Loading } from '../components/ui'
 import { addDays, readable, signed, yen } from '../format'
 import { useYear } from '../year'
-
-const DAY = 86_400_000
-const apart = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / DAY
 
 /** 利用明細を、同じ支払いを表す銀行の取引に結び付ける。 */
 export function LinkPanel({ line, onDone }: { line: Schemas['SourceLine']; onDone: () => void }) {
@@ -17,12 +14,7 @@ export function LinkPanel({ line, onDone }: { line: Schemas['SourceLine']; onDon
   const [choice, setChoice] = useState('')
   const [reason, setReason] = useState('')
   const [excluding, setExcluding] = useState(false)
-  const { data: sources = [] } = useSources()
-  const parent = sources.find((s) => s.id === line.source_id)?.parent_source_id
-  const { data, error } = useTransactions(
-    { source_id: parent ?? '', ...(from && { from }), ...(to && { to }) },
-    Boolean(parent),
-  )
+  const { data, error } = useLinkCandidates(line.id, { ...(from && { from }), ...(to && { to }) })
   const link = useCommand(
     (transaction_id: string, key) =>
       unwrap(
@@ -44,18 +36,8 @@ export function LinkPanel({ line, onDone }: { line: Schemas['SourceLine']; onDon
     onDone,
   )
   const name = readable(line.counterparty ?? line.description)
-  const hasSameApproval = (t: Schemas['Transaction']) =>
-    line.approval_no !== null && t.ledger_lines.some((l) => l.approval_no === line.approval_no)
-  // 承認番号が同じもの、金額の差が小さいもの、日付が近いものを先に並べる
-  const candidates = (data?.items ?? [])
-    .filter((t) => t.direction === line.direction)
-    .toSorted(
-      (a, b) =>
-        Number(hasSameApproval(b)) - Number(hasSameApproval(a)) ||
-        Math.abs(a.amount - line.amount) - Math.abs(b.amount - line.amount) ||
-        apart(a.line_date, line.line_date) - apart(b.line_date, line.line_date),
-    )
-  const picked = candidates.find((t) => t.id === choice)
+  const candidates = data ?? []
+  const picked = candidates.find((x) => x.transaction.id === choice)?.transaction
   return (
     <div>
       <div className="big">
@@ -90,7 +72,7 @@ export function LinkPanel({ line, onDone }: { line: Schemas['SourceLine']; onDon
         <p className="sub">この期間に取引がありません。日付の範囲を広げてください。</p>
       )}
       <div className="scroll">
-        {candidates.map((t) => (
+        {candidates.map(({ transaction: t, ...x }) => (
           <label key={t.id} className="pick">
             <input
               type="radio"
@@ -103,11 +85,10 @@ export function LinkPanel({ line, onDone }: { line: Schemas['SourceLine']; onDon
             <span className="tag">
               {t.status === 'posted' ? t.entry_accounts.join('、') : '未仕訳'}
             </span>
-            {hasSameApproval(t) && <span className="tag ac">承認番号が同じ</span>}
+            {x.has_same_approval_no && <span className="tag ac">承認番号が同じ</span>}
             <span className="grow" />
             <span className="sub sm">
-              日付の差 {apart(t.line_date, line.line_date)} 日　金額の差{' '}
-              {yen(Math.abs(t.amount - line.amount))} 円
+              日付の差 {Math.abs(x.days_apart)} 日　金額の差 {yen(Math.abs(x.amount_difference))} 円
             </span>
           </label>
         ))}

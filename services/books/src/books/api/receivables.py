@@ -13,8 +13,14 @@ from books.types.receivables import (
     InvoicePatch,
     WithholdingList,
 )
-from books.types.settlements import CandidateList, ReceiptList, SettlementInput, SettlementResult
-from books.types.values import VoidInput
+from books.types.settlements import (
+    CandidateList,
+    ReceiptList,
+    SettlementInput,
+    SettlementResult,
+    SuggestedAllocation,
+)
+from books.types.values import MAX_AMOUNT, VoidInput
 from books.usecase import liabilities, receivables, settlements
 
 router = APIRouter(tags=["売掛金"])
@@ -53,6 +59,22 @@ def create_invoice(
 @router.get("/invoices/{invoice_id}", operation_id="getInvoice", summary="請求の取得")
 def get_invoice(invoice_id: str, ctx: ReadContext) -> Invoice:
     return receivables.get_invoice(ctx, invoice_id)
+
+
+@router.get(
+    "/invoices/{invoice_id}/suggested-allocation",
+    operation_id="suggestAllocation",
+    summary="請求を選んだときの、割り当ての初めの額",
+)
+def suggest_allocation(
+    invoice_id: str,
+    ctx: ReadContext,
+    as_of: Annotated[date, Query(description="残高を見る日")],
+    received_amount: Annotated[
+        int, Query(ge=0, le=MAX_AMOUNT, description="まだ割り当てていない入金の額")
+    ],
+) -> SuggestedAllocation:
+    return settlements.suggest_allocation(ctx, invoice_id, as_of=as_of, received=received_amount)
 
 
 @router.patch("/invoices/{invoice_id}", operation_id="updateInvoice", summary="請求の変更")

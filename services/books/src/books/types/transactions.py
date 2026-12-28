@@ -120,5 +120,19 @@ class LinkResult(Output):
     amount_difference: int
 
 
+class LinkCandidate(Output):
+    """利用明細と同じ支払いかもしれない、口座の取引。"""
+
+    transaction: Transaction
+    has_same_approval_no: bool
+    # 明細から見た、取引の日付と金額の差
+    days_apart: int
+    amount_difference: int
+
+
+class LinkCandidateList(Output):
+    items: list[LinkCandidate]
+
+
 class MergeInput(Input):
     other_transaction_id: str
