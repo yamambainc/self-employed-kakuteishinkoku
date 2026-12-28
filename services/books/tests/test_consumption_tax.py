@@ -671,6 +671,40 @@ def test_simplified_credit_stays_between_the_ratios(sales: list[tuple[int, int]]
     assert detail.chosen.total == max(f.total for f in detail.formulas)
 
 
+@pytest.mark.parametrize(
+    ("lines", "inventory", "credit"),
+    [
+        # 経過措置の税額が 1 円に満たない
+        ([purchase(15), purchase(1, invoice_status="TRANSITIONAL")], (), 1),
+        # 経過措置の仕入れが、返品と打ち消し合う
+        (
+            [
+                purchase(220_000),
+                purchase(55_000, invoice_status="TRANSITIONAL"),
+                line(55_000, side="PURCHASE_RETURN", invoice_status="TRANSITIONAL"),
+            ],
+            (),
+            15_600,
+        ),
+        # 経過措置の税額が、棚卸資産の調整と打ち消し合う
+        (
+            [purchase(220_000), purchase(55_000, invoice_status="TRANSITIONAL")],
+            (InventoryAdjustment(-44_000, "STANDARD", date(2026, 5, 1)),),
+            15_600,
+        ),
+    ],
+)
+def test_last_step_is_the_credit(
+    lines: list[TaxLine], inventory: tuple[InventoryAdjustment, ...], credit: int
+) -> None:
+    """足す額が 0 でも、根拠の最後の行は、控除対象仕入税額の合計になる。"""
+    result = run(data(sale(1_100_000), *lines, inventory=inventory))
+    assert result.columns[STANDARD].credit == credit
+    last = [s for s in result.steps if s.target == "columns.7.8%.credit"][-1]
+    assert last.formula.startswith("控除対象仕入税額（7.8%）")
+    assert last.result == credit
+
+
 @given(some_lines, st.sampled_from([{}, {"uses_special": True}, {"method": Method.SIMPLIFIED}]))
 def test_steps_name_the_result_they_explain(lines: list[TaxLine], changes: dict[str, Any]) -> None:
     if changes.get("method"):
