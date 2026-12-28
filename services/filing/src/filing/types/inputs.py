@@ -3,8 +3,11 @@
 どの種類も、content_json にこの形で入れる。控除や所得の項目は改正で変わるので、列にしない。
 """
 
+from collections import defaultdict
+from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import date
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import AfterValidator, Field, model_validator
 from service_platform.api import Input, Output
@@ -317,3 +320,35 @@ class InputList(Output):
     # 元の売却が、今の決算に無い譲渡所得
     outdated_input_ids: list[str]
     withholdings: list[ClosingWithholding]
+
+
+@dataclass(frozen=True)
+class Inputs:
+    """1 つの年分の申告情報を、種類ごとに分けたもの。"""
+
+    ids: dict[str, list[str]]
+    taxpayer: TaxpayerInput | None
+    business: BusinessInput
+    other_incomes: list[OtherIncomeInput]
+    deductions: list[DeductionInput]
+    family: list[FamilyInput]
+    prepaid: int
+    unpaid: dict[str, int]
+
+    @staticmethod
+    def of(items: Iterable[tuple[str, FilingInput]]) -> Inputs:
+        ids: dict[str, list[str]] = defaultdict(list)
+        found: dict[type, list[Any]] = defaultdict(list)
+        for input_id, item in items:
+            ids[item.type].append(input_id)
+            found[type(item)].append(item)
+        return Inputs(
+            ids=ids,
+            taxpayer=next(iter(found[TaxpayerInput]), None),
+            business=next(iter(found[BusinessInput]), BusinessInput()),
+            other_incomes=found[OtherIncomeInput],
+            deductions=found[DeductionInput],
+            family=found[FamilyInput],
+            prepaid=sum(p.amount for p in found[PrepaymentInput]),
+            unpaid={u.partner_ref: u.remaining_amount for u in found[UnpaidWithholdingInput]},
+        )

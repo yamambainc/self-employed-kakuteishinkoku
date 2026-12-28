@@ -6,9 +6,11 @@ from typing import Any
 
 import pytest
 from closing_contract import model as m
+from filing.forms import income_tax
 from filing.forms.definition import Rows, load
 from filing.forms.render import cell_value, look_up, render
-from filing.usecase import calculation, form_values
+from filing.types.calculation import Calculated
+from filing.usecase import calculation
 
 INPUTS = "/filing-years/2026/filing-inputs"
 PAYEE = m.Partner(
@@ -17,7 +19,7 @@ PAYEE = m.Partner(
 
 
 @pytest.fixture
-def rich(filled: Any) -> calculation.Calculated:
+def rich(filled: Any) -> Calculated:
     """どの明細にも行のある年分。金額の一致は求めない。"""
     kinds = ["SALARY", "TRANSFER", "OCCASIONAL", "LISTED_STOCK"]
     filled.put("/filing-years/2026/settings", {"income_kinds": kinds})
@@ -89,9 +91,9 @@ def _fill(content: m.ClosingContent) -> m.ClosingContent:
     return content.model_copy(update={"breakdowns": breakdowns, "withholdings": [withheld]})
 
 
-def test_every_field_has_a_value_to_look_up(rich: calculation.Calculated) -> None:
+def test_every_field_has_a_value_to_look_up(rich: Calculated) -> None:
     """使わないページも含めて、定義が指す名前がすべてあること。"""
-    built = form_values.build(rich)
+    built = income_tax.build(rich)
     empty = set()
     for form in load():
         if form.report == "consumption-tax-return":
@@ -120,14 +122,14 @@ def test_every_field_has_a_value_to_look_up(rich: calculation.Calculated) -> Non
     }
 
 
-def _lines(found: calculation.Calculated, report: str) -> dict[str, str]:
+def _lines(found: Calculated, report: str) -> dict[str, str]:
     form = next(f for f in load() if f.report == report)
     return {
-        x.label: x.text for page in render(form, form_values.build(found)).pages for x in page.lines
+        x.label: x.text for page in render(form, income_tax.build(found)).pages for x in page.lines
     }
 
 
-def test_statement_details(rich: calculation.Calculated) -> None:
+def test_statement_details(rich: Calculated) -> None:
     lines = _lines(rich, "blue-return")
     # 上位 3 件のほかは「上記以外」に入れる
     assert lines["売上先 3 売上（収入）金額"] == "100"
@@ -149,7 +151,7 @@ def test_statement_details(rich: calculation.Calculated) -> None:
     assert lines["特別控除（10 万円の場合）⑨ 青色申告特別控除額"] == ""
 
 
-def test_return_details(rich: calculation.Calculated) -> None:
+def test_return_details(rich: Calculated) -> None:
     lines = _lines(rich, "income-tax-return")
     assert lines["分離"] == "1"
     assert lines["㉛ 課税される所得金額"] == ""

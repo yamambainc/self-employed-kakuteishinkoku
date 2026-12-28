@@ -1,4 +1,4 @@
-"""様式の定義と値から、欄ごとの表示を作る。"""
+"""様式の定義と値から、欄ごとの表示と、値を入れた様式を作る。"""
 
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
@@ -7,6 +7,7 @@ from decimal import Decimal
 from typing import Any
 
 from filing.forms.definition import Cell, Form, Page, Rows
+from filing.types.forms import FilledCell, FilledForm, FilledPage, FilledRows
 from filing.types.reports import Line, RenderedPage
 
 
@@ -55,6 +56,37 @@ def render(form: Form, values: Mapping[str, Any]) -> Rendered:
             lines.append(_line(item, item.label, found))
         pages.append(RenderedPage(title=page.title, lines=lines))
     return Rendered(pages, missing)
+
+
+def fill(form: Form, values: Mapping[str, Any]) -> FilledForm:
+    """値を入れた様式。"""
+    return FilledForm(
+        title=form.title,
+        form=form.form,
+        version=form.version,
+        pages=tuple(
+            FilledPage(page.title, tuple(_filled(item, values) for item in page.items))
+            for page in used_pages(form, values)
+        ),
+    )
+
+
+def _filled(item: Cell | Rows, values: Mapping[str, Any]) -> FilledCell | FilledRows:
+    if isinstance(item, Cell):
+        return _filled_cell(item, values)
+    return FilledRows(
+        label=item.label,
+        tag=item.tag,
+        labels={cell.tag: cell.label for cell in item.fields},
+        rows=tuple(
+            tuple(_filled_cell(cell, row) for cell in item.fields)
+            for row in look_up(values, item.rows)
+        ),
+    )
+
+
+def _filled_cell(cell: Cell, values: Mapping[str, Any]) -> FilledCell:
+    return FilledCell(cell.label, cell.tag, cell.format, cell.value or "", cell_value(cell, values))
 
 
 def used_pages(form: Form, values: Mapping[str, Any]) -> Iterator[Page]:
