@@ -1,6 +1,7 @@
 """消費税の計算の結果と、申告書と付表の欄の対応。期待値の出典を、それぞれの隣に書く。"""
 
 import json
+import re
 from dataclasses import replace
 from datetime import date
 from itertools import combinations
@@ -349,3 +350,11 @@ def test_every_value_has_a_field(
     for sheet, cells in sheets(source).items():
         for code in cells:
             assert f"sheets.{sheet}.{code}" in placed
+
+
+def test_only_filing_knows_the_forms() -> None:
+    """様式の ID を、決算の側のコードに書かないこと。"""
+    root = Path(__file__).parents[3]
+    for folder in ("services/books/src", "packages/closing_contract/src"):
+        for path in (root / folder).rglob("*.py"):
+            assert not re.search(r"SH[AB]\d{3}", path.read_text(encoding="utf8")), path
