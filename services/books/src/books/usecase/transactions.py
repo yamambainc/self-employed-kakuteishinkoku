@@ -9,6 +9,7 @@ from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import conflict, errors_under, not_found, unprocessable
 
+from books.domain.statement import Direction, Nature
 from books.store import accounts, source_lines
 from books.store import transactions as store
 from books.types.asset_candidates import AssetReviewInput
@@ -127,8 +128,8 @@ def _relate(ctx: Context, transaction: Transaction, original_id: str) -> None:
     original = get(ctx, _root(ctx, original_id))
     sources_ = {x.source_id for x in original.ledger_lines}
     if (
-        transaction.direction != "IN"
-        or original.direction != "OUT"
+        transaction.direction != Direction.IN
+        or original.direction != Direction.OUT
         or transaction.ledger_lines[0].source_id not in sources_
     ):
         raise unprocessable(
@@ -157,7 +158,7 @@ def _check_payables(
     ctx: Context, transaction: Transaction, entry: EntryContent, acknowledged: Sequence[str]
 ) -> None:
     """計上済みの未払金と同じ額の支払いを、もう一度経費にしていないこと。"""
-    if transaction.direction != "OUT" or any(x.settles_line_id for x in entry.lines):
+    if transaction.direction != Direction.OUT or any(x.settles_line_id for x in entry.lines):
         return
     expenses = {a.code for a in accounts.registered(ctx.connection) if a.category == "EXPENSE"}
     if not any(x.side == "DEBIT" and x.account_code in expenses for x in entry.lines):
@@ -203,7 +204,7 @@ def check_ledger_amounts(transaction: Transaction, lines: Sequence[tuple[str, st
             f"{x.amount:,} 円にしてください",
         )
         for x in transaction.ledger_lines
-        if net[x.account_code] != (x.amount if x.direction == "IN" else -x.amount)
+        if net[x.account_code] != (x.amount if x.direction == Direction.IN else -x.amount)
     ]
     if errors:
         raise unprocessable(
@@ -280,7 +281,7 @@ def link_candidates(
 ) -> LinkCandidateList:
     """結び付ける取引の候補。承認番号、金額、日付の順に、近いものを先に並べる。"""
     line = sources.get_line(ctx, line_id)
-    if line.nature != "DETAIL":
+    if line.nature != Nature.DETAIL:
         raise unprocessable("not_linkable", "利用明細だけを結び付けられます")
     query = TransactionQuery(
         source_id=sources.get_source(ctx, line.source_id).parent_source_id,
@@ -306,7 +307,7 @@ def link_candidates(
 
 def link_line(ctx: Context, line_id: str, data: LineLinkInput) -> LinkResult:
     line = sources.get_line(ctx, line_id)
-    if line.nature != "DETAIL":
+    if line.nature != Nature.DETAIL:
         raise unprocessable("not_linkable", "利用明細だけを結び付けられます")
     if line.transaction_id:
         raise conflict("already_linked", "この明細は、結び付け済みです")
@@ -331,7 +332,7 @@ def link_line(ctx: Context, line_id: str, data: LineLinkInput) -> LinkResult:
 
 def unlink_line(ctx: Context, line_id: str) -> SourceLine:
     line = sources.get_line(ctx, line_id)
-    if line.nature != "DETAIL":
+    if line.nature != Nature.DETAIL:
         raise unprocessable("not_linkable", "口座やカードの明細の結び付けは取り消せません")
     if line.transaction_id is None:
         raise conflict("not_linked", "この明細は、結び付いていません")

@@ -34,6 +34,7 @@ docker compose up --build -d
 3. **明細を取り込む**：「取込」で、GMO あおぞらネット銀行の次の 3 つの形式を読める
    - 入出金明細の通常の CSV と、全銀協形式の CSV。両方を取り込んでも、同じ明細は増えない
    - デビットカードの利用明細。口座の入出金明細の後に取り込むと、支払いに自動で結び付く
+   - ほかの銀行の明細は、[読み取り方を足す](services/books/src/books/adapters/README.md)と取り込める。クレジットカードの明細は、まだ足せない
 4. **請求を登録する**：後から入金される売上は、「売掛金」に請求を登録し、入金と消し込む。源泉徴収された額も、ここで記録する
 5. **仕訳する**：「取引の仕訳」で科目を決める。同じ相手の取引は、「まとめて仕訳」で一度に決められる。長く使う高額な物は、「固定資産」に登録する
 6. **決算を締める**：年が明けたら、「年分の決算」で、設定、決算の仕訳、内訳、締めの順に進める。証憑の無い経費は、締めるまでに、ファイルを付けるか、紙で保管しているか、領収書が無いかを決める
@@ -84,12 +85,14 @@ docker compose up --build -d
 | 目的 | コマンド |
 |---|---|
 | 依存の取得 | `uv sync`、`npm --prefix web ci` |
-| サーバの検査 | `uv run ruff check`、`uv run ruff format --check`、`uv run mypy`、`uv run pytest` |
+| サーバの検査 | `uv run ruff check`、`uv run ruff format --check`、`uv run mypy`、`uv run pytest -n auto` |
 | 画面の検査 | `npm --prefix web run lint`、`npm --prefix web run typecheck`、`npm --prefix web test` |
 | 画面からの一連の操作 | 帳簿が空の環境を起動して、`npm --prefix web run e2e -- books.spec.ts`。1 年分は、空の環境で `closing.spec.ts`、`filing.spec.ts` の順に実行する。`tax.spec.ts`（課税事業者の年分）と `first-use.spec.ts`（初めて使う人が間違えやすい所）も、それぞれ空の環境で実行する |
 | API の型の作り直し | `scripts/generate-api.sh` |
 | ZIP の展開の確認 | ZIP を作るコードを変えたら、`uv run python scripts/sample_zip.py make sample.zip 4400` で 4 GB を超える架空の ZIP を作り、Windows か macOS で展開して、`sample_zip.py check sample.zip <展開した場所>` で名前と内容を比べる |
+| CI に入れていない長い検査 | `scripts/check-full.sh`。約 15 分かかる。復元、マイグレーション、API の入出力を変えたときに、ツールを止めてから実行する。今の帳簿には触らない |
 
+- 取り込める明細の形式を増やすには、[明細の形式の足し方](services/books/src/books/adapters/README.md)に従う。
 - API の入出力を変えたら、型を作り直して一緒に commit する。CI が差を検査する。
 - 国税庁のスキーマを使うテストは、環境変数 `ETAX_SCHEMA_DIR` に、[取り込んだ場所](docs/design/filing/output/etax-schema.md#取得)のパスを入れると動く。CI では動かさない。
 - オブジェクトストレージを使うテストは、環境変数 `VERSITYGW` に [versitygw](https://github.com/versity/versitygw/releases) の実行ファイルのパスを入れると動く。

@@ -7,15 +7,13 @@ from pydantic import ConfigDict, Field, model_validator
 from service_platform import paging
 from service_platform.api import Input, Output
 
-from books.domain.statement import Direction, KindCode
+from books.domain.statement import Direction, KindCode, Nature
 from books.types.values import MAX_AMOUNT
-
-Nature = Literal["LEDGER", "DETAIL"]
 
 
 class ImportSourceInput(Input):
     name: str = Field(min_length=1, max_length=60)
-    nature: Nature
+    nature: Nature = Field(strict=False)
     ledger_account_code: str | None = None
     parent_source_id: str | None = None
     # クレジットカードだけで指定する。省くと、最初の年分の帳簿の開始日にする
@@ -28,7 +26,7 @@ class ImportSourceInput(Input):
 
     @model_validator(mode="after")
     def _matches_nature(self) -> Self:
-        if self.nature == "LEDGER":
+        if self.nature == Nature.LEDGER:
             if not self.ledger_account_code:
                 raise ValueError("口座やカードには、残高を持つ科目が要ります")
             if self.parent_source_id:

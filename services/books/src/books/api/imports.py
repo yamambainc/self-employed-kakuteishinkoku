@@ -13,8 +13,9 @@ from books.api.deps import (
     Limit,
     ReadContext,
 )
+from books.domain.statement import Nature
 from books.types.imports import ImportPage, ImportResult
-from books.types.sources import ExcludeInput, Nature, SourceLine, SourceLinePage, SourceLineQuery
+from books.types.sources import ExcludeInput, SourceLine, SourceLinePage, SourceLineQuery
 from books.types.transactions import LineLinkInput, LinkCandidateList, LinkResult
 from books.usecase import imports, sources, transactions
 from books.usecase.context import Context
@@ -38,10 +39,12 @@ def create_import(
     dry_run: DryRun = False,
 ) -> Any:
     with receive(file.file, file.filename) as received:
-        adapter, statement = imports.read(received.content(), format)
+        statement_format, statement = imports.read(received.content(), format)
 
         def operation(ctx: Context) -> ImportResult:
-            return imports.run(ctx, received, adapter, statement, source_id, dry_run=dry_run)
+            return imports.run(
+                ctx, received, statement_format, statement, source_id, dry_run=dry_run
+            )
 
         if not dry_run:
             # 取り込めないファイルを保管しないように、先に検査だけを通す

@@ -1,8 +1,9 @@
 name: ci
 
+# push から全部の結果が出るまでを、5 分以内にする。長い検査は scripts/check-full.sh に置く
 on:
   push:
-    branches: [main, "milestone/**"]
+    branches: [main]
   pull_request:
 
 permissions:
@@ -15,7 +16,7 @@ concurrency:
 jobs:
   python:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -30,13 +31,14 @@ jobs:
           curl -fsSL -o /tmp/versitygw.tar.gz "https://github.com/versity/versitygw/releases/download/v1.12.0/versitygw_v1.12.0_Linux_x86_64.tar.gz"
           echo "15b44981a0e50e3c96eaa44c416b396a12122fe3f625e71f2db1c26cf36d508e  /tmp/versitygw.tar.gz" | sha256sum -c
           tar -xzf /tmp/versitygw.tar.gz -C /tmp --strip-components=1
-      - run: uv run pytest
+      # /dev/shm はメモリの上にあるので、データベースの fsync を待たない
+      - run: uv run pytest -n 4 --basetemp=/dev/shm/pytest --durations=10
         env:
           VERSITYGW: /tmp/versitygw
 
   web:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     defaults:
       run:
         working-directory: web
@@ -52,7 +54,7 @@ jobs:
 
   api-types:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -68,7 +70,9 @@ jobs:
 
   compose:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 5
+    env:
+      E2E_CHANNEL: chrome
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: .env を作る
@@ -87,15 +91,11 @@ jobs:
         with:
           node-version: 24
       - run: npm --prefix web ci
-      - run: npx playwright install --with-deps --only-shell chromium
-        working-directory: web
       - name: 架空の 1 年分を、取込から締めまで通す
         run: npm --prefix web run e2e -- closing.spec.ts
       - name: 架空の 1 年分の申告を、決算の取込から控えまで通す
         run: npm --prefix web run e2e -- filing.spec.ts
-      - name: 決算と申告を、別々に取ったバックアップから戻す
-        run: scripts/check-restore.sh
-      - name: ダウンロードした ZIP だけから、空の環境に戻す
+      - name: イメージも無い新しい環境に、ダウンロードした ZIP だけから戻す
         run: scripts/check-zip-restore.sh
       - name: 帳簿が空の状態に戻す
         run: |

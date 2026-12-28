@@ -1,0 +1,26 @@
+{
+  "account_label": "999",
+  "period": ["2026-04-01", "2026-04-30"],
+  "exported_on": "2026-05-01",
+  "opening_amount": 10000,
+  "closing_amount": 95150,
+  "checks": ["BALANCE", "COUNT", "TOTAL"],
+  "lines": [
+    {"row_no": 2, "line_date": "2026-04-10", "direction": "OUT", "amount": 5000, "kind_code": "CASH", "balance_amount": 5000},
+    {"row_no": 3, "line_date": "2026-04-12", "direction": "OUT", "amount": 8640, "kind_code": "DIRECT_DEBIT", "balance_amount": -3640, "counterparty": "ｶｸｳﾃﾞﾝﾘﾖｸ(ｶ"},
+    {"row_no": 4, "line_date": "2026-04-15", "direction": "OUT", "amount": 10000, "kind_code": "OTHER", "balance_amount": -13640, "description": "ﾃｽｳﾘﾖｳ"},
+    {"row_no": 5, "line_date": "2026-04-20", "direction": "IN", "amount": 10000, "kind_code": "CORRECTION", "balance_amount": -3640},
+    {"row_no": 6, "line_date": "2026-04-30", "direction": "IN", "amount": 98790, "kind_code": "TRANSFER", "balance_amount": 95150, "counterparty": "ｶ)ｶｸｳｼﾖｳｼﾞ", "description": "ｾｲｷﾕｳ 7"}
+  ],
+  "broken": [
+    {"row_no": 3, "replace": "\"080412\",\"080412\"", "with": "\"080431\",\"080412\"", "reason": "勘定日が日付ではありません"},
+    {"row_no": 3, "replace": "\"080412\",\"080412\"", "with": "\"080512\",\"080412\"", "reason": "対象の期間の外"},
+    {"row_no": 3, "replace": "\"2\",\"14\"", "with": "\"3\",\"14\"", "reason": "入払区分の値に対応していません"},
+    {"row_no": 3, "replace": "\"14\"", "with": "\"12\"", "reason": "取引区分の値に対応していません"},
+    {"row_no": 3, "replace": "\"8640\"", "with": "\"-8640\"", "reason": "取引金額が数字ではありません"},
+    {"row_no": 7, "replace": "\"2\",\"108790\"", "with": "\"3\",\"108790\"", "reason": "入金の件数"},
+    {"row_no": 7, "replace": "\"23640\"", "with": "\"23641\"", "reason": "出金の合計"},
+    {"row_no": 7, "replace": "\"95150\"", "with": "\"1\"", "reason": "取引後残高が"},
+    {"row_no": 8, "replace": "\"9\",\"5\"", "with": "\"9\",\"6\"", "reason": "レコードの総件数が一致しません"}
+  ]
+}

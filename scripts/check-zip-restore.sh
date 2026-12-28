@@ -1,9 +1,10 @@
 #!/bin/sh
 # ダウンロードした ZIP だけから、ボリュームも backup フォルダも無い環境に戻せることを確かめる。
-# 申告の画面のテスト（filing.spec.ts）の後に実行する。帳簿を消すので、CI だけで使う。
+# 申告の画面のテスト（filing.spec.ts）の後に実行する。帳簿を消すので、CI か check-full.sh で使う。
+# TESTS=full（scripts/check-full.sh）では、片方だけの ZIP からも戻す。
 set -eu
 cd "$(dirname "$0")/.."
-[ "${CI:-}" = true ] || { echo "帳簿を消すので、CI だけで実行してください" >&2; exit 1; }
+. scripts/disposable.sh
 api=http://127.0.0.1:8080/api
 work=$(mktemp -d)
 
@@ -52,28 +53,30 @@ if ./restore.sh --check "$work/cut.zip"; then echo "NG: 検査に通りました
 if yes y | ./restore.sh "$work/cut.zip"; then echo "NG: 戻しました" >&2; exit 1; fi
 [ "$(state)" = "$before" ] || { echo "NG: 今のデータが変わりました" >&2; exit 1; }
 
-lose
-restore '架空の 控え.zip'
-[ "$(state)" = "$before" ] || { echo "NG: ZIP から戻すと、内容が変わりました" >&2; exit 1; }
-echo "OK: ZIP から戻すと、内容が同じ"
-expect "照合の結果" "$(status)" UP_TO_DATE
-expect "決算のデータの検査" "$(fetch books/v1/health | jq '.problems | length')" 0
-expect "申告のデータの検査" "$(fetch filing/v1/health | jq '.problems | length')" 0
+if [ "${TESTS:-}" = full ]; then
+  lose
+  restore '架空の 控え.zip'
+  [ "$(state)" = "$before" ] || { echo "NG: ZIP から戻すと、内容が変わりました" >&2; exit 1; }
+  echo "OK: ZIP から戻すと、内容が同じ"
+  expect "照合の結果" "$(status)" UP_TO_DATE
+  expect "決算のデータの検査" "$(fetch books/v1/health | jq '.problems | length')" 0
+  expect "申告のデータの検査" "$(fetch filing/v1/health | jq '.problems | length')" 0
 
-lose
-restore filing.zip
-[ "$(filing_state)" = "$filing_before" ] || { echo "NG: 申告だけを戻すと、内容が変わりました" >&2; exit 1; }
-echo "OK: 申告だけの ZIP から戻すと、申告の内容が同じ"
-expect "申告だけを戻したときの照合の結果" "$(status)" NOT_FOUND
-restore '架空の 控え.zip' books
-[ "$(state)" = "$before" ] || { echo "NG: 決算も戻すと、内容が変わりました" >&2; exit 1; }
-echo "OK: 決算も戻すと、内容が同じ"
+  lose
+  restore filing.zip
+  [ "$(filing_state)" = "$filing_before" ] || { echo "NG: 申告だけを戻すと、内容が変わりました" >&2; exit 1; }
+  echo "OK: 申告だけの ZIP から戻すと、申告の内容が同じ"
+  expect "申告だけを戻したときの照合の結果" "$(status)" NOT_FOUND
+  restore '架空の 控え.zip' books
+  [ "$(state)" = "$before" ] || { echo "NG: 決算も戻すと、内容が変わりました" >&2; exit 1; }
+  echo "OK: 決算も戻すと、内容が同じ"
+fi
 
 echo "イメージも無い新しいパソコンで、README の手順をそのまま実行する"
 repository=$PWD
 docker compose down --volumes --rmi local
 rm -rf backup
-[ -z "$(docker images -q 'kakuteishinkoku-*')" ] || { echo "NG: イメージが残っています" >&2; exit 1; }
+[ -z "$(docker images -q "${COMPOSE_PROJECT_NAME:-kakuteishinkoku}-books")" ] || { echo "NG: イメージが残っています" >&2; exit 1; }
 git clone -q "$repository" "$work/new"
 cd "$work/new"
 ./setup.sh

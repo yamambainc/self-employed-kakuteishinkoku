@@ -1,9 +1,9 @@
 #!/bin/sh
 # 起動し直しても、復元しても、帳簿と証憑が同じであることを確かめる。
-# 画面のテスト（npm --prefix web run e2e）の後に実行する。帳簿を消すので、CI だけで使う。
+# 画面のテスト（npm --prefix web run e2e）の後に実行する。帳簿を消すので、CI か check-full.sh で使う。
 set -eu
 cd "$(dirname "$0")/.."
-[ "${CI:-}" = true ] || { echo "帳簿を消すので、CI だけで実行してください" >&2; exit 1; }
+. scripts/disposable.sh
 api=http://127.0.0.1:8080/api/books/v1
 
 fetch() { curl -fsS "$api/$1"; }
@@ -43,8 +43,6 @@ curl -fsS -o /dev/null -H 'Content-Type: application/json' -H 'Idempotency-Key: 
   -d '{"entry_date":"2026-06-01","lines":[{"side":"DEBIT","account_code":"supplies","amount":1},{"side":"CREDIT","account_code":"cash","amount":1}]}' \
   "$api/journal-entries"
 [ "$(state)" != "$before" ] || { echo "NG: 仕訳を足せていません" >&2; exit 1; }
-restore "$name"
-same "復元すると"
 
 docker compose down --volumes
 docker compose up --wait --wait-timeout 60

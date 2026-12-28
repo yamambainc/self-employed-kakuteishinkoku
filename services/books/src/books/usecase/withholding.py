@@ -2,6 +2,7 @@
 
 from taxrules import PaymentDate, codes
 
+from books.domain.statement import Direction
 from books.domain.withholding import find_bill
 from books.types.transactions import Transaction
 from books.types.withholding import WithholdingGuess
@@ -11,7 +12,7 @@ from books.usecase.tax_rates import consumption_rate
 
 def guess_withholding(ctx: Context, transaction: Transaction) -> WithholdingGuess | None:
     if (
-        transaction.direction != "IN"
+        transaction.direction != Direction.IN
         or transaction.is_card_refund
         or transaction.is_merged
         or not transaction.counterparty

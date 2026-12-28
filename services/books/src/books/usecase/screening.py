@@ -4,6 +4,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 
+from books.domain.statement import Direction, KindCode
 from books.store import transactions as stored_transactions
 from books.types.liabilities import OpenLiability
 from books.types.screening import Obstacle
@@ -63,7 +64,7 @@ def _own_obstacle(facts: Facts, transaction: Transaction) -> Obstacle | None:
     # 返金は、元の支払いを確かめて仕訳する。もう一度経費や売上にしない
     if transaction.is_card_refund:
         return Obstacle(code="REFUND", message="カードの支払いの取消や返金です")
-    if transaction.ledger_lines[0].kind_code == "CORRECTION":
+    if transaction.ledger_lines[0].kind_code == KindCode.CORRECTION:
         return Obstacle(code="CORRECTION", message="金融機関の訂正の明細です")
     if message := _year_problem(facts, transaction.line_date):
         return Obstacle(code="YEAR_NOT_OPEN", message=message)
@@ -103,7 +104,7 @@ def transfer_ids(ctx: Context, found: Sequence[Transaction]) -> dict[str, list[s
 
 def payables(facts: Facts, transaction: Transaction) -> list[OpenLiability]:
     """額が一致するか、取引先が同じ、支払いの残っている計上。"""
-    if transaction.direction != "OUT" or transaction.is_merged:
+    if transaction.direction != Direction.OUT or transaction.is_merged:
         return []
     partners = settlements.partners_of(facts.book, transaction)
     found = [

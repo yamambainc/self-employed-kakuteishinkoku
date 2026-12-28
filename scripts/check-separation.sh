@@ -1,8 +1,8 @@
 #!/bin/sh
-# 片方のサービスを止めたとき、もう片方がそのまま使えることを確かめる。帳簿を消すので、CI だけで使う。
+# 片方のサービスを止めたとき、もう片方がそのまま使えることを確かめる。帳簿を消すので、CI か check-full.sh で使う。
 set -eu
 cd "$(dirname "$0")/.."
-[ "${CI:-}" = true ] || { echo "帳簿を消すので、CI だけで実行してください" >&2; exit 1; }
+. scripts/disposable.sh
 base=http://127.0.0.1:8080/api
 
 expect() {
