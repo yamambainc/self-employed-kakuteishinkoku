@@ -71,6 +71,7 @@ class TaxCategoryList(Output):
 
 ReadOnlyRole = Literal[
     "RECEIVABLE",
+    "TRANSFER_CLEARING",
     "OWNER_DRAW",
     "OWNER_DRAW_WITHHOLDING",
     "OWNER_CONTRIBUTION",

@@ -1,7 +1,7 @@
 """仕訳と、仕訳に関係するもの。"""
 
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import date
 from typing import Any
 
@@ -272,6 +272,69 @@ def active_adjustments(connection: Connection, year: int, kind: AdjustmentType) 
             .order_by(e.c.entry_date, e.c.entry_no)
         ).scalars()
     )
+
+
+def posted_in(connection: Connection, year: int) -> list[str]:
+    """year の仕訳の ID。日付と番号の順。打ち消した仕訳も返す。"""
+    e = schema.journal_entry
+    return list(
+        connection.execute(
+            select(e.c.id)
+            .where(e.c.year == year, e.c.state == "POSTED")
+            .order_by(e.c.entry_date, e.c.entry_no)
+        ).scalars()
+    )
+
+
+def posted_span(connection: Connection, year: int) -> tuple[str | None, str | None]:
+    """year の仕訳の、最初と最後の入力日時。"""
+    e = schema.journal_entry
+    first, last = connection.execute(
+        select(func.min(e.c.posted_at), func.max(e.c.posted_at)).where(
+            e.c.year == year, e.c.state == "POSTED"
+        )
+    ).one()
+    return first, last
+
+
+def using_accounts(connection: Connection, year: int, account_codes: Collection[str]) -> set[str]:
+    """account_codes の科目を使った仕訳の ID。開始仕訳、反対仕訳、打ち消した仕訳を除く。"""
+    x, undone = schema.posted_line, schema.journal_entry.alias()
+    return set(
+        connection.execute(
+            select(x.c.entry_id)
+            .outerjoin(undone, undone.c.reverses_entry_id == x.c.entry_id)
+            .where(
+                x.c.year == year,
+                x.c.kind.in_(("NORMAL", "ADJUSTMENT")),
+                x.c.account_code.in_(account_codes),
+                undone.c.id.is_(None),
+            )
+        ).scalars()
+    )
+
+
+def undocumented_expenses(connection: Connection, year: int) -> int:
+    """有効な証憑の無い、経費の仕訳の数。決算の仕訳、反対仕訳、打ち消した仕訳を除く。"""
+    x, a, k, d = schema.posted_line, schema.account, schema.document_link, schema.document
+    r = schema.journal_entry.alias()
+    return connection.execute(
+        select(func.count(x.c.entry_id.distinct()))
+        .join(a, a.c.code == x.c.account_code)
+        .outerjoin(r, r.c.reverses_entry_id == x.c.entry_id)
+        .where(
+            a.c.category == "EXPENSE",
+            x.c.kind == "NORMAL",
+            x.c.entry_date.between(f"{year}-01-01", f"{year}-12-31"),
+            r.c.id.is_(None),
+            ~exists().where(
+                k.c.journal_entry_id == x.c.entry_id,
+                k.c.unlinked_at.is_(None),
+                d.c.id == k.c.document_id,
+                d.c.voided_at.is_(None),
+            ),
+        )
+    ).scalar_one()
 
 
 # 登録

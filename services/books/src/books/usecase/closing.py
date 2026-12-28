@@ -7,9 +7,8 @@ import closing_contract as contract
 from service_platform.checks import Checks
 from service_platform.clock import today_jst
 from service_platform.problems import Problem
-from sqlalchemy import exists, func, select
 
-from books.store import schema
+from books.store import journal
 from books.types.closing import (
     ClosingCheck,
     SettingsCheck,
@@ -19,6 +18,7 @@ from books.types.sources import SourceLineQuery, StatementGapList
 from books.types.transactions import TransactionQuery
 from books.types.years import FiscalYear
 from books.usecase import (
+    accounts,
     apportionment,
     asset_candidates,
     assets,
@@ -67,17 +67,7 @@ def mismatched_entries(ctx: Context, year: int) -> set[str]:
         for code, x in accounts.items()
         if contract.destination(x.report_line, fiscal_year.settings.return_type) is None
     ]
-    x, undone = schema.posted_line, schema.journal_entry.alias()
-    found = ctx.connection.execute(
-        select(x.c.entry_id)
-        .outerjoin(undone, undone.c.reverses_entry_id == x.c.entry_id)
-        .where(
-            x.c.year == year,
-            x.c.kind.in_(("NORMAL", "ADJUSTMENT")),
-            x.c.account_code.in_(unusable),
-            undone.c.id.is_(None),
-        )
-    ).scalars()
+    found = journal.using_accounts(ctx.connection, year, unusable)
     return {*found, *consumption_tax_settlement.unmatched_entries(ctx, fiscal_year)}
 
 
@@ -570,8 +560,6 @@ def _integrity(ctx: Context, year: FiscalYear, found: Checks) -> None:
 
 
 def _notices(ctx: Context, year: FiscalYear, found: Checks) -> None:
-    c = ctx.connection
-    first, last = f"{year.year}-01-01", f"{year.year}-12-31"
     lines = sources.search_lines(
         ctx,
         SourceLineQuery(
@@ -592,30 +580,7 @@ def _notices(ctx: Context, year: FiscalYear, found: Checks) -> None:
         passed="0 件",
         is_notice=True,
     )
-    x, a, k, d = (
-        schema.posted_line,
-        schema.account,
-        schema.document_link,
-        schema.document,
-    )
-    r = schema.journal_entry.alias()
-    count = c.execute(
-        select(func.count(x.c.entry_id.distinct()))
-        .join(a, a.c.code == x.c.account_code)
-        .outerjoin(r, r.c.reverses_entry_id == x.c.entry_id)
-        .where(
-            a.c.category == "EXPENSE",
-            x.c.kind == "NORMAL",
-            x.c.entry_date.between(first, last),
-            r.c.id.is_(None),
-            ~exists().where(
-                k.c.journal_entry_id == x.c.entry_id,
-                k.c.unlinked_at.is_(None),
-                d.c.id == k.c.document_id,
-                d.c.voided_at.is_(None),
-            ),
-        )
-    ).scalar_one()
+    count = journal.undocumented_expenses(ctx.connection, year.year)
     found.add(
         "expenses_without_document",
         "証憑の無い経費",
@@ -637,9 +602,7 @@ def _notices(ctx: Context, year: FiscalYear, found: Checks) -> None:
         passed="ありません",
         is_notice=True,
     )
-    clearing = c.execute(
-        select(a.c.code).where(a.c.system_role == "TRANSFER_CLEARING")
-    ).scalar_one()
+    clearing = accounts.role_account(ctx, "TRANSFER_CLEARING").code
     current = balances.at(ctx, date(year.year, 12, 31), balances.openings(ctx)[year.year])
     rest = current.get(clearing, 0)
     found.add(

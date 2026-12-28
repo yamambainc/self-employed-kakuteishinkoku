@@ -1,14 +1,13 @@
 """消費税の精算の仕訳と、経理方式に合わない仕訳。"""
 
 from datetime import date
-from typing import Any
 
 from service_platform.problems import conflict
-from sqlalchemy import Row, func, select
 
 from books.domain import consumption_tax as tax
-from books.store import schema
+from books.store import tax_lines as store
 from books.store.tax import DatabaseRules
+from books.store.tax_lines import StoredTaxLine
 from books.types.accounts import ReadOnlyRole
 from books.types.adjustments import (
     AdjustmentPlan,
@@ -27,7 +26,7 @@ from books.usecase import (
 )
 from books.usecase.consumption_tax import calculate
 from books.usecase.context import Context
-from books.usecase.tax_periods import taxable_periods
+from books.usecase.tax_periods import covers, taxable_periods
 from books.usecase.years import get_year
 
 KIND: AdjustmentType = "CONSUMPTION_TAX"
@@ -42,17 +41,8 @@ def interim_paid(ctx: Context, year: FiscalYear) -> int:
 
 def _balance(ctx: Context, year: int, role: ReadOnlyRole) -> int:
     """精算の仕訳の前の、その年の動き。借方を正とする。"""
-    x, e = schema.posted_line, schema.journal_entry
-    original = e.alias()
     account = accounts.role_account(ctx, role).code
-    is_settlement = func.coalesce(original.c.adjustment_type, e.c.adjustment_type).is_(KIND)
-    total = ctx.connection.execute(
-        select(func.coalesce(func.sum(x.c.signed_amount), 0))
-        .join(e, e.c.id == x.c.entry_id)
-        .outerjoin(original, original.c.id == e.c.reverses_entry_id)
-        .where(x.c.year == year, x.c.account_code == account, ~func.coalesce(is_settlement, 0))
-    ).scalar_one()
-    return int(total)
+    return store.total_without(ctx.connection, year, account, KIND)
 
 
 def plan(ctx: Context, year: int) -> AdjustmentPlan:
@@ -144,11 +134,12 @@ def remaining_balances(ctx: Context, year: FiscalYear) -> list[str]:
     return [f"{a.name} {abs(current[a.code]):,} 円" for a in found if current.get(a.code)]
 
 
-def _split_is_zero(ctx: Context, line: Row[Any]) -> bool:
+def _split_is_zero(ctx: Context, line: StoredTaxLine) -> bool:
     """控除の割合が小さく、分ける額が 0 円になる行か。分けていなくてよい。"""
     if line.invoice_status != "TRANSITIONAL":
         return False
-    rules, day = DatabaseRules(ctx.connection), date.fromisoformat(line.tax_date)
+    assert line.rate_kind is not None
+    rules, day = DatabaseRules(ctx.connection), line.tax_date
     calculated = tax.split_line(line.gross_amount, line.rate_kind, day, rules).tax
     parts = tax.split_line(
         line.gross_amount,
@@ -164,29 +155,17 @@ def _split_is_zero(ctx: Context, line: Row[Any]) -> bool:
 
 def unmatched_entries(ctx: Context, year: FiscalYear) -> set[str]:
     """経理方式と、消費税の行の分け方が合わない仕訳。経理方式を変えた後に残る。"""
-    x, t, e = schema.posted_line, schema.tax_category, schema.journal_entry
-    undone = e.alias()
     s, periods = year.settings, taxable_periods(ctx)
     is_excluded = s.tax_accounting == "EXCLUDED"
     found: set[str] = set()
-    for r in ctx.connection.execute(
-        select(x, t.c.rate_kind)
-        .join(t, t.c.code == x.c.tax_category_code)
-        .outerjoin(undone, undone.c.reverses_entry_id == x.c.entry_id)
-        .where(
-            x.c.year == year.year,
-            x.c.kind.in_(("NORMAL", "ADJUSTMENT")),
-            undone.c.id.is_(None),
-            t.c.treatment == "TAXABLE",
-        )
-    ):
+    for r in store.taxable_in(ctx.connection, year.year):
         should = (
             is_excluded
             and s.taxable_from is not None
-            and date.fromisoformat(r.entry_date) >= s.taxable_from
-            and any(p.covers(date.fromisoformat(r.tax_date)) for p in periods)
+            and r.entry_date >= s.taxable_from
+            and covers(periods, r.tax_date)
             and r.invoice_status != "NONE"
-            and r.tax_amount > 0
+            and (r.tax_amount or 0) > 0
         )
         is_split = r.gross_amount != r.amount
         if is_split != should and not (should and _split_is_zero(ctx, r)):

@@ -1,6 +1,5 @@
 """決算書の内訳のうち、仕訳だけからは作れない情報。"""
 
-import json
 from collections import Counter, defaultdict
 from datetime import date
 from typing import Any
@@ -8,10 +7,12 @@ from typing import Any
 from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import conflict, not_found, unprocessable
-from sqlalchemy import Row, case, func, select
 from taxrules import TaxYear, codes
 
-from books.store import schema
+from books.store import accounts as stored_accounts
+from books.store import balances as stored_balances
+from books.store import details as store
+from books.store import partners
 from books.store.tax import DatabaseRules
 from books.types.details import (
     AllowanceInput,
@@ -44,67 +45,36 @@ def list_details(ctx: Context, year: int) -> DetailList:
 
 def load(ctx: Context, year: int) -> list[Detail]:
     get_year(ctx, year)
-    t, p = schema.statement_detail, schema.partner
-    rows = ctx.connection.execute(
-        select(t, p.c.name.label("partner_name"))
-        .outerjoin(p, p.c.id == t.c.partner_id)
-        .where(t.c.year == year)
-        .order_by(t.c.kind, t.c.amount.desc(), t.c.id)
-    )
-    return [_detail(r) for r in rows]
-
-
-def _detail(row: Row[Any]) -> Detail:
-    values = {"kind": row.kind, **json.loads(row.detail_json)}
-    if row.partner_id:
-        values["partner_id"] = row.partner_id
-    return Detail(id=row.id, partner_name=row.partner_name, detail=values)
+    return store.registered(ctx.connection, year)
 
 
 def create(ctx: Context, year: int, data: DetailInput) -> DetailList:
     _check_year(ctx, year)
-    t = schema.statement_detail
-    if (
-        data.kind == "BAD_DEBT_ALLOWANCE"
-        and ctx.connection.execute(
-            select(t.c.id).where(t.c.year == year, t.c.kind == data.kind)
-        ).first()
-    ):
+    if data.kind == "BAD_DEBT_ALLOWANCE" and store.has_kind(ctx.connection, year, data.kind):
         raise conflict("detail_exists", "貸倒引当金の内訳は、登録済みです")
-    ctx.connection.execute(
-        t.insert().values(
-            id=new_id(),
-            year=year,
-            created_at=now_utc(),
-            actor=ctx.actor,
-            **_values(ctx, year, data),
-        )
-    )
+    values = _values(ctx, year, data)
+    store.insert(ctx.connection, new_id(), year, values, created_at=now_utc(), actor=ctx.actor)
     return list_details(ctx, year)
 
 
 def replace(ctx: Context, year: int, detail_id: str, data: DetailInput) -> DetailList:
     _check_year(ctx, year)
     before = _row(ctx, year, detail_id)
-    if before.kind != data.kind:
+    if before["kind"] != data.kind:
         raise unprocessable(
-            "invalid_detail", "内訳の種類は変えられません", [("/kind", before.kind)]
+            "invalid_detail", "内訳の種類は変えられません", [("/kind", before["kind"])]
         )
     values = _values(ctx, year, data)
-    t = schema.statement_detail
-    ctx.connection.execute(t.update().where(t.c.id == detail_id).values(**values))
-    ctx.audit(
-        "statement_detail", detail_id, "UPDATE", {n: before._mapping[n] for n in values}, values
-    )
+    store.update(ctx.connection, detail_id, values)
+    ctx.audit("statement_detail", detail_id, "UPDATE", {n: before[n] for n in values}, values)
     return list_details(ctx, year)
 
 
 def delete(ctx: Context, year: int, detail_id: str) -> DetailList:
     _check_year(ctx, year)
     before = _row(ctx, year, detail_id)
-    t = schema.statement_detail
-    ctx.connection.execute(t.delete().where(t.c.id == detail_id))
-    ctx.audit("statement_detail", detail_id, "VOID", dict(before._mapping), None)
+    store.delete(ctx.connection, detail_id)
+    ctx.audit("statement_detail", detail_id, "VOID", before, None)
     return list_details(ctx, year)
 
 
@@ -113,24 +83,17 @@ def _check_year(ctx: Context, year: int) -> None:
         raise year_closed(year)
 
 
-def _row(ctx: Context, year: int, detail_id: str) -> Row[Any]:
-    t = schema.statement_detail
-    row = ctx.connection.execute(
-        select(t).where(t.c.id == detail_id, t.c.year == year)
-    ).one_or_none()
-    if row is None:
+def _row(ctx: Context, year: int, detail_id: str) -> dict[str, Any]:
+    found = store.find(ctx.connection, year, detail_id)
+    if found is None:
         raise not_found("内訳")
-    return row
+    return found
 
 
 def _values(ctx: Context, year: int, data: DetailInput) -> dict[str, Any]:
     amount, expense = _amounts(data)
     partner_id = getattr(data, "partner_id", None)
-    p, a = schema.partner, schema.account
-    if (
-        partner_id
-        and not ctx.connection.execute(select(p.c.id).where(p.c.id == partner_id)).first()
-    ):
+    if partner_id and not partners.known_ids(ctx.connection, [partner_id]):
         raise unprocessable(
             "unknown_partner",
             "登録していない取引先です",
@@ -142,12 +105,7 @@ def _values(ctx: Context, year: int, data: DetailInput) -> dict[str, Any]:
             "必要経費の額が、支払った額より大きくなっています",
             [("/expense_amount", f"{amount:,} 円までにしてください")],
         )
-    if (
-        isinstance(data, ProfessionalFeeInput)
-        and not ctx.connection.execute(
-            select(a.c.code).where(a.c.code == data.account_code, a.c.category == "EXPENSE")
-        ).first()
-    ):
+    if isinstance(data, ProfessionalFeeInput) and not _is_expense(ctx, data.account_code):
         raise unprocessable(
             "invalid_detail",
             "報酬を計上した科目を選んでください",
@@ -163,15 +121,12 @@ def _values(ctx: Context, year: int, data: DetailInput) -> dict[str, Any]:
             "白色申告の年分では、一括評価の貸倒引当金を使えません",
             [("/collective_amount", "0 にしてください")],
         )
-    return {
-        "kind": data.kind,
-        "partner_id": partner_id,
-        "amount": amount,
-        "expense_amount": expense,
-        "detail_json": json.dumps(
-            data.model_dump(mode="json", exclude={"kind", "partner_id"}), ensure_ascii=False
-        ),
-    }
+    return store.columns(data, amount=amount, expense_amount=expense)
+
+
+def _is_expense(ctx: Context, account_code: str) -> bool:
+    found = stored_accounts.find(ctx.connection, account_code)
+    return found is not None and found.category == "EXPENSE"
 
 
 def _amounts(data: DetailInput) -> tuple[int, int]:
@@ -234,8 +189,8 @@ def checks(ctx: Context, year: int) -> list[DetailCheck]:
     for x in items:
         if isinstance(x, ProfessionalFeeInput):
             fees[x.account_code, x.partner_id] += x.expense_amount
-    spent = _by_partner(ctx, year)
-    names = _partner_names(ctx)
+    spent = stored_balances.expenses_by_partner(ctx.connection, year)
+    names = partners.names(ctx.connection, {partner_id for _, partner_id in fees})
     for (code, partner_id), amount in fees.items():
         name = f"{names[partner_id]}（{accounts[code].name}）"
         found.append(_within("PROFESSIONAL_FEE", name, spent.get((code, partner_id), 0), amount))
@@ -266,55 +221,11 @@ def _within(kind: Any, name: str, account: int, detail: int) -> DetailCheck:
     )
 
 
-def _by_partner(ctx: Context, year: int) -> dict[tuple[str, str], int]:
-    """科目と取引先ごとの、費用の合計。"""
-    x, a = schema.posted_line, schema.account
-    return {
-        (r.account_code, r.partner_id): r.amount
-        for r in ctx.connection.execute(
-            select(x.c.account_code, x.c.partner_id, func.sum(x.c.signed_amount).label("amount"))
-            .join(a, a.c.code == x.c.account_code)
-            .where(x.c.year == year, a.c.category == "EXPENSE", x.c.partner_id.is_not(None))
-            .group_by(x.c.account_code, x.c.partner_id)
-        )
-    }
-
-
-def _payments(ctx: Context, year: int) -> dict[tuple[str, str | None], tuple[int, int]]:
-    """科目と取引先ごとの、支払った額と、年末の家事按分（負の額）。"""
-    x, a, e = schema.posted_line, schema.account, schema.journal_entry
-    # 按分を登録し直したときの反対仕訳は、もとの仕訳の種類で見分ける
-    original = e.alias()
-    kind = func.coalesce(e.c.adjustment_type, original.c.adjustment_type, "")
-    is_share = kind == "APPORTIONMENT"
-    return {
-        (r.account_code, r.partner_id): (r.paid, r.share)
-        for r in ctx.connection.execute(
-            select(
-                x.c.account_code,
-                x.c.partner_id,
-                func.sum(case((is_share, 0), else_=x.c.signed_amount)).label("paid"),
-                func.sum(case((is_share, x.c.signed_amount), else_=0)).label("share"),
-            )
-            .join(a, a.c.code == x.c.account_code)
-            .join(e, e.c.id == x.c.entry_id)
-            .outerjoin(original, original.c.id == e.c.reverses_entry_id)
-            .where(x.c.year == year, a.c.category == "EXPENSE")
-            .group_by(x.c.account_code, x.c.partner_id)
-        )
-    }
-
-
-def _partner_names(ctx: Context) -> dict[str, str]:
-    p = schema.partner
-    return {r.id: r.name for r in ctx.connection.execute(select(p.c.id, p.c.name))}
-
-
 def _suggestions(ctx: Context, year: int, items: list[Detail]) -> list[DetailSuggestion]:
     accounts = balances.load_accounts(ctx)
-    names = _partner_names(ctx)
     known = {(x.detail.kind, getattr(x.detail, "partner_id", None)) for x in items}
-    payments = _payments(ctx, year)
+    payments = stored_balances.expense_payments(ctx.connection, year)
+    names = partners.names(ctx.connection, {p for _, p in payments if p})
     payees = Counter(code for (code, _), (paid, _) in payments.items() if paid > 0)
     kinds: dict[str, Kind] = {"RENT": "RENT", "INTEREST": "INTEREST"}
     found = []

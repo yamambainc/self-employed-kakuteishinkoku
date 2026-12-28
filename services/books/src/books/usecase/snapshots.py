@@ -6,16 +6,16 @@ import closing_contract as contract
 from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import Problem, conflict, not_found
-from sqlalchemy import Row, func, select
 from taxrules import RuleMissingError
 
-from books.store import schema
+from books.store import snapshots as store
+from books.store import years
+from books.store.snapshots import StoredSnapshot
 from books.types.adjustments import ApplyInput
 from books.types.closing import (
     CloseResult,
     ReopenInput,
     ReopenResult,
-    SavedLedger,
     SnapshotInfo,
     SnapshotList,
     SnapshotVersion,
@@ -51,7 +51,7 @@ def _content(
 
 
 def _info(
-    content: contract.ClosingContent, raw: bytes, row: Row[Any] | None = None
+    content: contract.ClosingContent, raw: bytes, row: StoredSnapshot | None = None
 ) -> SnapshotInfo:
     return SnapshotInfo(
         id=row.id if row else None,
@@ -126,24 +126,21 @@ def close(ctx: Context, year: int) -> CloseResult:
         )
     content = _content(ctx, year, "FINAL", closing_content.bookkeeping(ctx, year))
     raw = contract.encode(content)
-    c, s, y = ctx.connection, schema.closing_snapshot, schema.fiscal_year
-    last = c.execute(select(func.max(s.c.revision)).where(s.c.year == year)).scalar()
-    snapshot_id = new_id()
-    c.execute(
-        s.insert().values(
-            id=snapshot_id,
-            year=year,
-            revision=(last or 0) + 1,
-            contract_version=content.contract_version,
-            content=raw,
-            content_sha256=contract.digest(raw),
-            created_at=now_utc(),
-            actor=ctx.actor,
-        )
+    c = ctx.connection
+    row = store.insert(
+        c,
+        new_id(),
+        year,
+        contract_version=content.contract_version,
+        content=raw,
+        content_sha256=contract.digest(raw),
+        created_at=now_utc(),
+        actor=ctx.actor,
     )
-    c.execute(y.update().where(y.c.year == year).values(state="CLOSED"))
-    _event(ctx, year, "CLOSE", None)
-    row = c.execute(select(s).where(s.c.id == snapshot_id)).one()
+    years.update_state(c, year, "CLOSED")
+    years.insert_event(
+        c, new_id(), year, "CLOSE", reason=None, actor=ctx.actor, occurred_at=now_utc()
+    )
     return CloseResult(snapshot=_info(content, raw, row))
 
 
@@ -157,67 +154,40 @@ def reopen(ctx: Context, year: int, data: ReopenInput) -> ReopenResult:
             f"先に、{max(later)} 年分の締めを解除してください",
             years=later,
         )
-    c, s, y = ctx.connection, schema.closing_snapshot, schema.fiscal_year
-    c.execute(
-        s.update()
-        .where(s.c.year == year, s.c.withdrawn_at.is_(None))
-        .values(withdrawn_at=now_utc())
+    c = ctx.connection
+    store.withdraw(c, year, now_utc())
+    years.update_state(c, year, "OPEN")
+    years.insert_event(
+        c, new_id(), year, "REOPEN", reason=data.reason, actor=ctx.actor, occurred_at=now_utc()
     )
-    c.execute(y.update().where(y.c.year == year).values(state="OPEN"))
-    _event(ctx, year, "REOPEN", data.reason)
     return ReopenResult(
         year=year, message="この決算をもとに作った申告の書類は、作り直す必要があります"
-    )
-
-
-def _event(ctx: Context, year: int, kind: str, reason: str | None) -> None:
-    ctx.connection.execute(
-        schema.fiscal_year_event.insert().values(
-            id=new_id(),
-            year=year,
-            kind=kind,
-            reason=reason,
-            actor=ctx.actor,
-            occurred_at=now_utc(),
-        )
     )
 
 
 def list_snapshots(ctx: Context, year: int) -> SnapshotList:
     """新しい版から順に返す。"""
     get_year(ctx, year)
-    s, g, e = schema.closing_snapshot, schema.closing_ledger, schema.fiscal_year_event
-    c = ctx.connection
-    rows = c.execute(select(s).where(s.c.year == year).order_by(s.c.revision.desc())).all()
-    reasons = {
-        r.occurred_at: r.reason
-        for r in c.execute(select(e).where(e.c.year == year, e.c.kind == "REOPEN"))
-    }
+    reasons = years.reopen_reasons(ctx.connection, year)
     difference = 0
     items = []
-    for row in rows:
+    for row in store.registered(ctx.connection, year):
         content = contract.decode(row.content)
         if row.withdrawn_at is None:
             saved = sum(x.withheld_amount for x in content.withholdings)
             difference = receivables.withholdings(ctx, year).withheld_total - saved
-        ledgers = c.execute(
-            select(g).where(g.c.snapshot_id == row.id).order_by(g.c.name, g.c.format)
-        )
         items.append(
             SnapshotVersion(
                 **_info(content, row.content, row).model_dump(),
                 withdrawn_reason=next(
                     (
                         reason
-                        for at, reason in sorted(reasons.items())
+                        for at, reason in reasons
                         if row.withdrawn_at and at >= row.withdrawn_at
                     ),
                     None,
                 ),
-                ledgers=[
-                    SavedLedger(name=x.name, format=x.format, document_id=x.document_id)
-                    for x in ledgers
-                ],
+                ledgers=store.ledgers(ctx.connection, row.id),
             )
         )
     return SnapshotList(items=items, withholding_difference_amount=difference)
@@ -225,10 +195,7 @@ def list_snapshots(ctx: Context, year: int) -> SnapshotList:
 
 def current_snapshot(ctx: Context, year: int) -> SnapshotInfo:
     get_year(ctx, year)
-    s = schema.closing_snapshot
-    row = ctx.connection.execute(
-        select(s).where(s.c.year == year, s.c.withdrawn_at.is_(None))
-    ).one_or_none()
+    row = store.current(ctx.connection, year)
     if row is None:
         raise Problem(404, "no_current_snapshot", f"{year} 年分は締めていません")
     return _info(contract.decode(row.content), row.content, row)
@@ -240,12 +207,11 @@ def get_snapshot(ctx: Context, snapshot_id: str) -> SnapshotInfo:
 
 
 def get_content(ctx: Context, snapshot_id: str) -> bytes:
-    return bytes(_snapshot(ctx, snapshot_id).content)
+    return _snapshot(ctx, snapshot_id).content
 
 
-def _snapshot(ctx: Context, snapshot_id: str) -> Row[Any]:
-    s = schema.closing_snapshot
-    row = ctx.connection.execute(select(s).where(s.c.id == snapshot_id)).one_or_none()
+def _snapshot(ctx: Context, snapshot_id: str) -> StoredSnapshot:
+    row = store.find(ctx.connection, snapshot_id)
     if row is None:
         raise not_found("決算スナップショット")
     return row

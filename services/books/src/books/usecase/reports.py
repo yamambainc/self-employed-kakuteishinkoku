@@ -5,10 +5,10 @@ from datetime import date, timedelta
 
 from closing_contract import Category, destination
 from service_platform.problems import not_found, unprocessable
-from sqlalchemy import select
 
 from books.domain import income_statement
-from books.store import schema
+from books.store import ledgers as store
+from books.types.balances import AccountInfo
 from books.types.journal import EntryRef
 from books.types.reports import (
     AccountAmount,
@@ -24,7 +24,6 @@ from books.types.reports import (
 )
 from books.types.years import FiscalYear
 from books.usecase import balances, journal
-from books.usecase.balances import AccountInfo
 from books.usecase.context import Context
 from books.usecase.years import first_book_day, get_year, list_years
 
@@ -275,38 +274,8 @@ def _ledger(
     if start > date(start.year, 1, 1):
         before = balances.at(ctx, start - timedelta(days=1), opening)
     balance = before.get(info.code, 0) * info.sign
-    x, other, a = schema.posted_line, schema.posted_line.alias(), schema.account
-    p, r = schema.partner, schema.journal_entry.alias()
-    lines = ctx.connection.execute(
-        select(x, p.c.name.label("partner_name"), r.c.entry_no.label("reverses_entry_no"))
-        .outerjoin(p, p.c.id == x.c.partner_id)
-        .outerjoin(r, r.c.id == x.c.reverses_entry_id)
-        .where(
-            x.c.account_code == info.code,
-            x.c.entry_date >= start.isoformat(),
-            x.c.entry_date <= end.isoformat(),
-            x.c.base_kind != "OPENING",
-        )
-        .order_by(x.c.entry_date, x.c.entry_no, x.c.line_no)
-    ).all()
-    counters: dict[tuple[str, str], list[str]] = defaultdict(list)
-    for row in ctx.connection.execute(
-        select(other.c.entry_id, other.c.side, a.c.name)
-        .join(a, a.c.code == other.c.account_code)
-        .where(
-            other.c.entry_id.in_(
-                select(x.c.entry_id).where(
-                    x.c.account_code == info.code,
-                    x.c.entry_date >= start.isoformat(),
-                    x.c.entry_date <= end.isoformat(),
-                )
-            )
-        )
-        .order_by(other.c.entry_id, other.c.line_no)
-    ):
-        names = counters[row.entry_id, row.side]
-        if row.name not in names:
-            names.append(row.name)
+    lines = store.lines(ctx.connection, info.code, start, end)
+    counters = store.account_names(ctx.connection, info.code, start, end)
 
     opening_amount = balance
     rows = []
@@ -317,11 +286,11 @@ def _ledger(
         rows.append(
             LedgerRow(
                 entry=EntryRef(id=line.entry_id, entry_no=line.entry_no),
-                entry_date=line.entry_date,
+                entry_date=date.fromisoformat(line.entry_date),
                 kind=line.kind,
                 description=line.description,
                 partner_name=line.partner_name,
-                counter_accounts=counters[line.entry_id, journal.OPPOSITE[line.side]],
+                counter_accounts=counters.get((line.entry_id, journal.OPPOSITE[line.side]), []),
                 side=line.side,
                 amount=line.amount,
                 balance_amount=balance,
