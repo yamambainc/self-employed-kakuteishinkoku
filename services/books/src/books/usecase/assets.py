@@ -1,80 +1,42 @@
-"""固定資産の登録、償却の計算、除却と売却。"""
+"""固定資産の台帳への登録と変更。"""
 
-from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass
 from datetime import date
-from typing import Any, Literal
+from typing import Any
 
-from arithmetic import Ratio, Rounding, Step, multiply
 from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import Problem, conflict, not_found, unprocessable
-from service_platform.tax_rules import RuleUse
 from taxrules import RuleMissingError
 
 from books.domain import depreciation as calc
-from books.domain.depreciation.periods import ratio_on
-from books.store import accounts
 from books.store import assets as store
 from books.store.tax import DatabaseRules
-from books.types.adjustments import (
-    AdjustmentPlan,
-    ApplyInput,
-    CalculationProblem,
-    PlannedEntry,
-    PlannedLine,
-    Status,
-)
 from books.types.assets import (
-    AccountCheck,
-    AssetClassName,
     AssetFields,
     AssetInput,
     AssetList,
-    CalculationStep,
-    DepreciationItem,
-    DepreciationReport,
-    DisposalInput,
     FixedAsset,
-    OptionList,
     Schedule,
-    TreatmentOption,
     UnregisteredEntry,
     UnregisteredList,
     UsagePeriod,
-    YearDepreciation,
 )
-from books.types.journal import EntryContent, EntryRef, LineInput, Side
+from books.types.journal import EntryContent, LineInput
 from books.types.values import VoidInput
-from books.usecase import adjustments, balances, journal, masters
+from books.usecase import journal, masters
+from books.usecase.asset_treatments import missing_rule, options
 from books.usecase.context import Context
-from books.usecase.years import FiscalYear, first_book_day, get_year, list_years, year_closed
+from books.usecase.depreciation import ASSET_LINES, to_model, year_output
 
-KIND: Literal["DEPRECIATION"] = "DEPRECIATION"
-# 償却する資産を計上する、決算書の行
-ASSET_LINES = (
-    "BUILDINGS",
-    "BUILDING_EQUIPMENT",
-    "MACHINERY",
-    "VEHICLES",
-    "TOOLS",
-    "ASSET_EXTRA",
-)
+# closing_content.py のための、つなぎの再エクスポート
+from books.usecase.depreciation import ratio_at_disposal as ratio_at_disposal
+from books.usecase.depreciation import results as results
+from books.usecase.years import first_book_day, get_year, list_years, year_closed
+
 # 売ると事業所得になる処理。ほかは譲渡所得になる
 BUSINESS_INCOME_TREATMENTS = {"EXPENSE", "LUMP_SUM_3Y"}
 SCHEDULE_YEARS = 60
-TREATMENT_NAMES: dict[str, str] = {
-    "EXPENSE": "使い始めた年の経費",
-    "LUMP_SUM_3Y": "一括償却資産",
-    "SMALL_ASSET_SPECIAL": "少額減価償却資産の特例",
-    "STRAIGHT_LINE": "定額法",
-    "DECLINING_BALANCE": "定率法",
-    "DEFERRED_EQUAL": "60 か月の均等償却",
-    "DEFERRED_OPTIONAL": "任意償却",
-}
-
-
 # 参照
 
 
@@ -110,371 +72,7 @@ def unregistered(ctx: Context) -> UnregisteredList:
     )
 
 
-# 計算
-
-
-def _model(ctx: Context, asset: FixedAsset) -> calc.Asset:
-    disposal = calc.Disposal(asset.disposal.disposed_on) if asset.disposal else None
-    if asset.asset_class == "DEFERRED":
-        # 開業費は、廃業した日で終わる
-        closed = next(
-            (y.closed_business_on for y in list_years(ctx).items if y.closed_business_on), None
-        )
-        disposal = calc.Disposal(closed) if closed else None
-    return calc.Asset(
-        asset_class=calc.AssetClass(asset.asset_class),
-        treatment=calc.Treatment(asset.treatment),
-        acquired_on=asset.acquired_on,
-        service_started_on=asset.service_started_on,
-        cost=asset.acquisition_amount,
-        usages=tuple(
-            calc.Usage(Ratio(u.business_num, u.business_den), u.valid_from, u.valid_to)
-            for u in asset.usages
-        ),
-        useful_life=asset.useful_life_years,
-        disposal=disposal,
-        private_use_reduction=asset.private_use_reduction_amount,
-        opening_year=asset.opening_year,
-        opening_book=asset.opening_book_amount,
-        opening_revised_cost=asset.opening_revised_cost_amount,
-        optional_amounts={o.year: o.amount for o in asset.optional_amounts},
-    )
-
-
-def _calculate(ctx: Context, asset: FixedAsset, year: int) -> calc.YearResult | None:
-    """保存した前の年分の結果から、1 つの年分を計算する。"""
-    previous = store.previous_result(ctx.connection, asset.id, year)
-    return calc.calculate_year(_model(ctx, asset), year, previous, DatabaseRules(ctx.connection))
-
-
-def _steps(steps: Sequence[Step]) -> list[CalculationStep]:
-    return [
-        CalculationStep(
-            formula=s.formula,
-            inputs=dict(s.inputs),
-            result=s.result,
-            target=s.target,
-            rules=[RuleUse.of(r) for r in s.rules],
-        )
-        for s in steps
-    ]
-
-
-def _year_output(result: calc.YearResult, entry: EntryRef | None) -> YearDepreciation:
-    return YearDepreciation(
-        year=result.year,
-        opening_book_amount=result.opening_book,
-        months=result.months,
-        depreciation_amount=result.depreciation,
-        business_num=result.business_ratio.num,
-        business_den=result.business_ratio.den,
-        expense_amount=result.expense,
-        closing_book_amount=result.closing_book,
-        steps=_steps(result.steps),
-        entry=entry,
-    )
-
-
-def _planned(ctx: Context, asset: FixedAsset, result: calc.YearResult) -> PlannedEntry | None:
-    if result.depreciation == 0:
-        return None
-    lines = []
-    for role, amount in (
-        ("DEPRECIATION", result.expense),
-        ("OWNER_DRAW", result.private_amount),
-    ):
-        if amount:
-            account = masters.role_account(ctx, role)  # type: ignore[arg-type]
-            lines.append(
-                PlannedLine(
-                    side="DEBIT",
-                    account_code=account.code,
-                    amount=amount,
-                    tax_category_code=account.default_tax_category,
-                    tax_date=_entry_date(asset, result.year)
-                    if account.default_tax_category
-                    else None,
-                )
-            )
-    lines.append(
-        PlannedLine(side="CREDIT", account_code=asset.account_code, amount=result.depreciation)
-    )
-    return PlannedEntry(
-        key=asset.id,
-        entry_date=_entry_date(asset, result.year),
-        description=f"減価償却 {asset.name}",
-        lines=lines,
-    )
-
-
-def _entry_date(asset: FixedAsset, year: int) -> date:
-    end = date(year, 12, 31)
-    return (
-        min(end, asset.disposal.disposed_on)
-        if (asset.disposal and asset.disposal.disposed_on.year == year)
-        else end
-    )
-
-
-@dataclass(frozen=True)
-class _Computed:
-    asset: FixedAsset
-    result: calc.YearResult
-
-
-def _compute(ctx: Context, year: int) -> tuple[list[_Computed], list[CalculationProblem]]:
-    computed = []
-    problems = []
-    for asset in list_assets(ctx).items:
-        try:
-            result = _calculate(ctx, asset, year)
-        except (calc.DepreciationInputError, RuleMissingError) as error:
-            problems.append(
-                CalculationProblem(
-                    code=getattr(error, "code", "tax_rule_missing"),
-                    message=f"{asset.name}：{error}",
-                    target_id=asset.id,
-                )
-            )
-            continue
-        if result:
-            computed.append(_Computed(asset, result))
-    return computed, problems
-
-
-def _plan(
-    ctx: Context,
-    year: int,
-    computed: Sequence[_Computed],
-    problems: Sequence[CalculationProblem],
-) -> AdjustmentPlan:
-    entries = [e for x in computed if (e := _planned(ctx, x.asset, x.result))]
-    found = adjustments.plan(
-        ctx,
-        year,
-        KIND,
-        entries,
-        problems,
-        basis=[[x.asset.id, *store.result_columns(x.result).values()] for x in computed],
-    )
-    if found.status in ("NONE", "CURRENT") and not _is_saved(ctx, year, computed):
-        # 仕訳が無いか同じでも、保存した計算の結果が違えば、登録し直す
-        status: Status = "STALE" if store.saved_results(ctx.connection, year) else "MISSING"
-        return found.model_copy(update={"status": status})
-    if found.status == "NONE" and computed:
-        # 償却の額が 0 円でも、計算した結果は登録してある
-        return found.model_copy(update={"status": "CURRENT"})
-    return found
-
-
-def results(ctx: Context, year: int) -> list[tuple[FixedAsset, calc.YearResult]]:
-    """計算できる資産の、その年分の結果。"""
-    return [(x.asset, x.result) for x in _compute(ctx, year)[0]]
-
-
-def ratio_at_disposal(ctx: Context, asset: FixedAsset) -> Ratio:
-    assert asset.disposal is not None
-    return ratio_on(_model(ctx, asset).usages, asset.disposal.disposed_on)
-
-
-def plan(ctx: Context, year: int) -> AdjustmentPlan:
-    get_year(ctx, year)
-    return _plan(ctx, year, *_compute(ctx, year))
-
-
-def report(ctx: Context, year: int) -> DepreciationReport:
-    fiscal_year = get_year(ctx, year)
-    computed, problems = _compute(ctx, year)
-    planned = _plan(ctx, year, computed, problems)
-    return DepreciationReport(
-        plan=planned,
-        items=[
-            DepreciationItem(
-                asset=x.asset,
-                result=_year_output(
-                    x.result, next((h.entry for h in x.asset.history if h.year == year), None)
-                ),
-            )
-            for x in computed
-        ],
-        accounts=account_checks(ctx, year),
-        special_limit_amount=_special_limit(ctx, fiscal_year),
-        special_used_amount=store.special_cost(ctx.connection, year),
-    )
-
-
-def apply(ctx: Context, year: int, data: ApplyInput) -> AdjustmentPlan:
-    computed, problems = _compute(ctx, year)
-    planned = _plan(ctx, year, computed, problems)
-    adjustments.check_hash(planned, data)
-    _register(ctx, year, computed, planned)
-    return plan(ctx, year)
-
-
-def _register(
-    ctx: Context, year: int, computed: Sequence[_Computed], planned: AdjustmentPlan
-) -> None:
-    ids = adjustments.apply(ctx, planned, KIND)
-    store.delete_results_of_year(ctx.connection, year)
-    for x in computed:
-        store.insert_result(ctx.connection, x.asset.id, ids.get(x.asset.id), x.result)
-
-
-def _is_saved(ctx: Context, year: int, computed: Sequence[_Computed]) -> bool:
-    saved = store.saved_results(ctx.connection, year)
-    return {x.asset.id for x in computed} == set(saved) and all(
-        all(saved[x.asset.id][k] == v for k, v in store.result_columns(x.result).items())
-        for x in computed
-    )
-
-
-def account_checks(ctx: Context, year: int) -> list[AccountCheck]:
-    """計上済みの償却を引いた、台帳の未償却残高と、科目の残高を、科目ごとに比べる。"""
-    end = date(year, 12, 31)
-    accounts = balances.load_accounts(ctx)
-    register: dict[str, int] = defaultdict(int)
-    for asset in list_assets(ctx).items:
-        register[asset.account_code] += _book_on(asset, end)
-    current = balances.at(ctx, end, balances.openings(ctx)[year])
-    used = store.used_accounts(ctx.connection)
-    codes = [
-        code
-        for code, info in accounts.items()
-        if code in used
-        or (info.report_line in ASSET_LINES and info.report_line != "ASSET_EXTRA")
-        or code == "startup_costs"
-    ]
-    return [
-        AccountCheck(
-            account_code=code,
-            account_name=accounts[code].name,
-            register_amount=register[code],
-            ledger_amount=current.get(code, 0),
-        )
-        for code in codes
-        if register[code] or current.get(code, 0)
-    ]
-
-
-def _book_on(asset: FixedAsset, day: date) -> int:
-    """計上済みの償却を引いた、day の帳簿価額。"""
-    started = date(asset.opening_year, 1, 1) if asset.opening_year else asset.acquired_on
-    if asset.is_converted:
-        started = asset.service_started_on
-    if started > day:
-        return 0
-    disposal = asset.disposal
-    if disposal and disposal.disposed_on <= day and asset.treatment != "LUMP_SUM_3Y":
-        return 0
-    done = [h for h in asset.history if h.year <= day.year]
-    if done:
-        return done[-1].closing_book_amount
-    if asset.opening_book_amount is not None:
-        return asset.opening_book_amount
-    return asset.acquisition_amount - asset.private_use_reduction_amount
-
-
 # 登録と変更
-
-
-def options(
-    ctx: Context,
-    *,
-    asset_class: AssetClassName,
-    acquired_on: date,
-    service_started_on: date,
-    acquisition_amount: int,
-    is_rental: bool = False,
-    is_short_lived: bool = False,
-    asset_id: str | None = None,
-) -> OptionList:
-    """選べる処理。選べないものには、理由を付ける。"""
-    years = {y.year: y for y in list_years(ctx).items}
-    fiscal_year = years.get(service_started_on.year)
-    rules = DatabaseRules(ctx.connection)
-    is_blue = fiscal_year is not None and fiscal_year.settings.return_type == "BLUE"
-    try:
-        available = calc.available_treatments(
-            calc.AssetClass(asset_class),
-            acquired_on,
-            acquisition_amount,
-            rules,
-            is_blue=is_blue,
-            is_rental=is_rental,
-            is_short_lived=is_short_lived,
-        )
-    except RuleMissingError as error:
-        raise _missing_rule(error) from error
-    limit = _special_limit(ctx, fiscal_year) if fiscal_year else 0
-    used = store.special_cost(ctx.connection, service_started_on.year, asset_id)
-    items = []
-    for name in _candidates(asset_class):
-        is_available = name in {t.value for t in available}
-        note = None
-        if not is_available:
-            note = _reason(name, available, acquired_on, is_blue=is_blue, is_rental=is_rental)
-        elif name == "SMALL_ASSET_SPECIAL":
-            rest = max(0, limit - used)
-            note = f"今年の残りの限度額 {rest:,} 円"
-            is_available = acquisition_amount <= rest
-        elif name == "DECLINING_BALANCE":
-            note = "税務署に、償却方法の届出書を出しているときだけ選べます"
-        items.append(
-            TreatmentOption(
-                treatment=name,
-                name=TREATMENT_NAMES[name],
-                is_available=is_available,
-                note=note,
-            )
-        )
-    items.sort(key=lambda x: not x.is_available)
-    return OptionList(items=items, special_limit_amount=limit, special_used_amount=used)
-
-
-def _candidates(asset_class: str) -> tuple[str, ...]:
-    if asset_class == "DEFERRED":
-        return ("DEFERRED_OPTIONAL", "DEFERRED_EQUAL")
-    return (
-        "EXPENSE",
-        "STRAIGHT_LINE",
-        "DECLINING_BALANCE",
-        "LUMP_SUM_3Y",
-        "SMALL_ASSET_SPECIAL",
-    )
-
-
-def _reason(
-    name: str,
-    available: Sequence[calc.Treatment],
-    acquired_on: date,
-    *,
-    is_blue: bool,
-    is_rental: bool,
-) -> str:
-    if not available:
-        return f"{acquired_on} に取得した資産には対応していません"
-    if available == [calc.Treatment.EXPENSE]:
-        return "少額の資産は、使い始めた年の経費にします"
-    if is_rental and name in ("EXPENSE", "LUMP_SUM_3Y", "SMALL_ASSET_SPECIAL"):
-        return "貸付け用の資産には使えません"
-    if name == "SMALL_ASSET_SPECIAL" and not is_blue:
-        return "青色申告の年分だけに使えます"
-    if name == "DECLINING_BALANCE":
-        return "この種類の資産では選べません"
-    return "取得価額か取得日が、条件に合いません"
-
-
-def _missing_rule(error: Exception) -> Problem:
-    return unprocessable("tax_rule_missing", f"税マスタの値がありません：{error}")
-
-
-def _special_limit(ctx: Context, year: FiscalYear) -> int:
-    return calc.special_limit(
-        year.year,
-        DatabaseRules(ctx.connection),
-        opened_on=year.book_start_date if year.is_opening_year else None,
-        closed_on=year.closed_business_on,
-    )
 
 
 def create_asset(ctx: Context, data: AssetInput) -> FixedAsset:
@@ -503,14 +101,14 @@ def preview(ctx: Context, data: AssetInput) -> Schedule:
     """登録したときの、資産と償却の予定。"""
     made = create_asset(ctx, data)
     results = calc.schedule(
-        _model(ctx, made),
+        to_model(ctx, made),
         made.service_started_on.year + SCHEDULE_YEARS,
         DatabaseRules(ctx.connection),
     )
     # 償却を終えた後の、0 円の年は示さない
     while results and results[-1].depreciation == 0:
         results.pop()
-    return Schedule(asset=made, years=[_year_output(r, None) for r in results])
+    return Schedule(asset=made, years=[year_output(r, None) for r in results])
 
 
 def _write_periods(ctx: Context, asset_id: str, data: AssetFields) -> None:
@@ -597,7 +195,7 @@ def _check(ctx: Context, data: AssetFields, asset_id: str | None) -> int:
     except calc.DepreciationInputError as error:
         raise fail(error.code, str(error)) from error
     except RuleMissingError as error:
-        raise _missing_rule(error) from error
+        raise missing_rule(error) from error
 
 
 def _check_treatment(ctx: Context, data: AssetFields, asset_id: str | None, fail: Any) -> None:
@@ -663,7 +261,7 @@ def _post_conversion(ctx: Context, data: AssetFields, reduction: int) -> str:
 
 def _check_calculation(ctx: Context, asset: FixedAsset) -> None:
     """使い始めた年分から計算できること。"""
-    model = _model(ctx, asset)
+    model = to_model(ctx, asset)
     try:
         calc.schedule(
             model, max(y.year for y in list_years(ctx).items), DatabaseRules(ctx.connection)
@@ -675,12 +273,12 @@ def _check_calculation(ctx: Context, asset: FixedAsset) -> None:
             [(f"/{error.code}", str(error))],
         ) from error
     except RuleMissingError as error:
-        raise _missing_rule(error) from error
+        raise missing_rule(error) from error
 
 
 def update_asset(ctx: Context, asset_id: str, data: AssetInput) -> FixedAsset:
     """すべての項目を送る。締めた年分で償却を計上した資産では、計算に使う値を変えられない。"""
-    before = _editable(ctx, asset_id)
+    before = editable_asset(ctx, asset_id)
     if before.is_converted != data.is_converted:
         raise conflict(
             "asset_in_use", "転用かどうかは変えられません。取り消してから、登録し直してください"
@@ -762,7 +360,7 @@ def _check_past_usages(ctx: Context, before: FixedAsset, data: AssetFields) -> N
 
 def void_asset(ctx: Context, asset_id: str, data: VoidInput) -> FixedAsset:
     """誤って登録した資産を、台帳から除く。"""
-    before = _editable(ctx, asset_id)
+    before = editable_asset(ctx, asset_id)
     if before.is_fixed or before.disposal:
         raise conflict(
             "asset_in_use", "締めた年分で償却したか、除却や売却をした資産は、取り消せません"
@@ -779,237 +377,8 @@ def void_asset(ctx: Context, asset_id: str, data: VoidInput) -> FixedAsset:
     return get_asset(ctx, asset_id)
 
 
-def _editable(ctx: Context, asset_id: str) -> FixedAsset:
+def editable_asset(ctx: Context, asset_id: str) -> FixedAsset:
     found = get_asset(ctx, asset_id)
     if found.voided_at:
         raise conflict("asset_voided", "取り消した固定資産です")
     return found
-
-
-# 除却、売却、転用
-
-
-def dispose(ctx: Context, asset_id: str, data: DisposalInput) -> FixedAsset:
-    """その年の償却を計上してから、残った帳簿価額を除く。"""
-    before = _editable(ctx, asset_id)
-    if before.disposal:
-        raise conflict("already_disposed", "除却か売却を登録済みです")
-    if before.asset_class == "DEFERRED":
-        raise conflict("not_disposable", "開業費は、年分の設定で廃業日を入れると、残りを償却します")
-    if data.disposed_on < before.service_started_on:
-        raise unprocessable(
-            "invalid_disposal",
-            "使い始めた日より前の日です",
-            [("/disposed_on", f"{before.service_started_on} 以後の日にしてください")],
-        )
-    year = get_year(ctx, data.disposed_on.year)
-    if year.state == "CLOSED":
-        raise year_closed(year.year)
-    if any(h.year > year.year for h in before.history):
-        raise conflict("later_year_depreciated", "後の年分で、償却を計上しています")
-    _check_disposal(ctx, before, data, year)
-    disposal_id = new_id()
-    store.insert_disposal(
-        ctx.connection, disposal_id, asset_id, data, created_at=now_utc(), actor=ctx.actor
-    )
-    asset = get_asset(ctx, asset_id)
-    book = _depreciate_now(ctx, asset, year.year)
-    ratio = ratio_on(_model(ctx, asset).usages, data.disposed_on)
-    for title, lines in _disposal_entries(ctx, asset, data, book, ratio):
-        entry_id = journal.post(
-            ctx,
-            EntryContent(
-                entry_date=data.disposed_on, description=f"{title} {asset.name}"[:200], lines=lines
-            ),
-            kind="NORMAL",
-        )
-        store.insert_disposal_entry(ctx.connection, disposal_id, entry_id)
-    return get_asset(ctx, asset_id)
-
-
-def _check_disposal(ctx: Context, asset: FixedAsset, data: DisposalInput, year: FiscalYear) -> None:
-    def fail(field: str, message: str) -> Problem:
-        return unprocessable(
-            "invalid_disposal", "除却や売却の内容を確かめてください", [(f"/{field}", message)]
-        )
-
-    if data.cash_account_code:
-        account = masters.check_account_code(ctx, data.cash_account_code, "/cash_account_code")
-        if (
-            account.category not in ("ASSET", "LIABILITY", "EQUITY")
-            or account.system_role == "RECEIVABLE"
-            or account.code == asset.account_code
-        ):
-            raise fail("cash_account_code", "預金や現金などの科目を選んでください")
-    if accounts.tax_side(ctx.connection, data.tax_category_code) != "SALE":
-        raise fail("tax_category_code", "売上の税区分を選んでください")
-    starts = year.settings.taxable_from
-    if (
-        data.kind == "PRIVATE_USE"
-        and data.proceeds_amount == 0
-        and year.settings.consumption_tax_method != "EXEMPT"
-        and starts
-        and data.disposed_on >= starts
-    ):
-        # 消費税では、その時の時価で譲渡したものとみなす
-        raise fail("proceeds_amount", "課税事業者の年分では、転用した時の時価を入力してください")
-
-
-def _depreciate_now(ctx: Context, asset: FixedAsset, year: int) -> int:
-    """この資産だけの、その年分の償却を計上し、残った帳簿価額を返す。"""
-    try:
-        result = _calculate(ctx, asset, year)
-    except calc.DepreciationInputError as error:
-        raise unprocessable(
-            "invalid_disposal", str(error), [("/disposed_on", "計算できません")]
-        ) from error
-    saved = next((h for h in asset.history if h.year == year), None)
-    if saved and saved.entry:
-        journal.reverse(ctx, saved.entry.id, "除却や売却による作り直し")
-    store.delete_results_of_asset(ctx.connection, asset.id, year)
-    if result is None:
-        return 0
-    planned = _planned(ctx, asset, result)
-    entry_id = None
-    if planned:
-        entry_id = journal.post(
-            ctx,
-            EntryContent(
-                entry_date=planned.entry_date,
-                description=planned.description,
-                lines=[LineInput(**x.model_dump()) for x in planned.lines],
-            ),
-            kind="ADJUSTMENT",
-            adjustment_type=KIND,
-        )
-    store.insert_result(ctx.connection, asset.id, entry_id, result)
-    return result.closing_book
-
-
-def _disposal_entries(
-    ctx: Context, asset: FixedAsset, data: DisposalInput, book: int, ratio: Ratio
-) -> list[tuple[str, list[LineInput]]]:
-    """帳簿価額を除く仕訳、代金の仕訳、譲渡費用の仕訳。0 円のものは作らない。"""
-    draw = masters.role_account(ctx, "OWNER_DRAW").code
-    contribution = masters.role_account(ctx, "OWNER_CONTRIBUTION").code
-
-    def line(side: Side, code: str, amount: int, tax: str | None = None) -> Any:
-        return (
-            LineInput(side=side, account_code=code, amount=amount, tax_category_code=tax)
-            if amount
-            else None
-        )
-
-    def split(amount: int) -> tuple[int, int]:
-        business = multiply(amount, ratio, Rounding.FLOOR)
-        return business, amount - business
-
-    drafts: list[tuple[str, list[Any]]] = []
-    # 一括償却資産は、手放しても帳簿に残し、3 年目まで償却する
-    removed = 0 if asset.treatment == "LUMP_SUM_3Y" else book
-    cash = data.cash_account_code or ""
-    if data.kind == "RETIRED":
-        recovered = data.proceeds_amount + data.insurance_amount
-        if recovered > removed:
-            raise unprocessable(
-                "invalid_disposal",
-                "廃材の価額と保険金が、帳簿価額より多くなっています",
-                [
-                    (
-                        "/proceeds_amount",
-                        f"帳簿価額の {removed:,} 円までにし、残りは雑収入などの仕訳で登録してください",
-                    )
-                ],
-            )
-        scrap, _ = split(data.proceeds_amount)
-        # 税抜経理では、廃材の代金に含まれる消費税は、資産の回収にならない
-        scrap_tax = journal.output_tax(ctx, scrap, data.tax_category_code, data.disposed_on)
-        loss = calc.retirement_loss(removed, recovered - scrap_tax, ratio)
-        drafts.append(
-            (
-                "除却",
-                [
-                    line("DEBIT", cash, recovered),
-                    line("DEBIT", "asset_retirement_loss", loss.expense),
-                    line("DEBIT", draw, loss.private_amount),
-                    # 廃材を売った額は、消費税の売上として集計する
-                    line("CREDIT", asset.account_code, scrap, data.tax_category_code),
-                    line("CREDIT", asset.account_code, removed - (scrap - scrap_tax)),
-                ],
-            )
-        )
-    else:
-        drafts.append(
-            (
-                "売却した資産の帳簿価額" if data.kind == "SOLD" else "家事への転用",
-                [line("DEBIT", draw, removed), line("CREDIT", asset.account_code, removed)],
-            )
-        )
-    if data.kind == "PRIVATE_USE":
-        # 消費税では、時価で譲渡したものとみなす。所得には影響しない
-        business, private = split(data.proceeds_amount)
-        drafts.append(
-            (
-                "家事への転用の時価",
-                [
-                    line("DEBIT", draw, business),
-                    line("CREDIT", contribution, business, data.tax_category_code),
-                ],
-            )
-        )
-    if data.kind == "SOLD":
-        is_business = asset.treatment in BUSINESS_INCOME_TREATMENTS
-        business, private = split(data.proceeds_amount)
-        # 売却の額を消費税の売上として集計できるように、差額だけの行にしない
-        income = "other_income" if is_business else contribution
-        drafts.append(
-            (
-                "売却",
-                [
-                    line("DEBIT", cash, data.proceeds_amount),
-                    line("CREDIT", income, business, data.tax_category_code),
-                    line("CREDIT", contribution, private),
-                ],
-            )
-        )
-        business, private = split(data.expense_amount)
-        drafts.append(
-            (
-                "売却の費用",
-                [
-                    line(
-                        "DEBIT",
-                        "fees" if is_business else draw,
-                        business,
-                        "purchase_taxable_standard",
-                    ),
-                    line("DEBIT", draw, private),
-                    line("CREDIT", cash, data.expense_amount),
-                ],
-            )
-        )
-    return [(title, [x for x in lines if x]) for title, lines in drafts if any(lines)]
-
-
-def void_disposal(ctx: Context, asset_id: str, data: VoidInput) -> FixedAsset:
-    """除却や売却と、その年の償却を打ち消し、資産を使用中に戻す。"""
-    asset = _editable(ctx, asset_id)
-    if not asset.disposal:
-        raise conflict("not_disposed", "除却も売却も登録していません")
-    year = asset.disposal.disposed_on.year
-    if get_year(ctx, year).state == "CLOSED":
-        raise year_closed(year)
-    if any(h.year > year for h in asset.history):
-        raise conflict(
-            "later_year_depreciated",
-            "後の年分で償却を計上しています。後の年分の償却から直してください",
-        )
-    for ref in asset.disposal.entries:
-        journal.reverse(ctx, ref.id, data.reason)
-    for h in asset.history:
-        if h.year == year:
-            if h.entry:
-                journal.reverse(ctx, h.entry.id, data.reason)
-            store.delete_results_of_asset(ctx.connection, asset_id, year)
-    store.void_disposal(ctx.connection, asset_id, voided_at=now_utc(), reason=data.reason)
-    return get_asset(ctx, asset_id)

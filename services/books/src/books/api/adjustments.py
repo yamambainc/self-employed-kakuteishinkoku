@@ -4,18 +4,18 @@ from fastapi import APIRouter, Query
 
 from books.api.deps import CommandsDep, DryRun, IdempotencyKey, ReadContext, Year
 from books.types.adjustments import AdjustmentPlan, ApplyInput
-from books.usecase import apportionment, assets, consumption_tax
+from books.usecase import apportionment, consumption_tax, depreciation
 
 router = APIRouter(tags=["決算の仕訳"])
 
 Kind = Literal["depreciation", "apportionment", "consumption-tax"]
 _PLANS = {
-    "depreciation": assets.plan,
+    "depreciation": depreciation.plan,
     "apportionment": apportionment.plan,
     "consumption-tax": consumption_tax.plan,
 }
 _APPLY = {
-    "depreciation": assets.apply,
+    "depreciation": depreciation.apply,
     "apportionment": apportionment.apply,
     "consumption-tax": consumption_tax.apply,
 }

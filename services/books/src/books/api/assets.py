@@ -16,7 +16,8 @@ from books.types.assets import (
     UnregisteredList,
 )
 from books.types.values import MAX_AMOUNT, VoidInput
-from books.usecase import asset_candidates, assets
+from books.usecase import asset_candidates, asset_disposals, asset_treatments, assets
+from books.usecase import depreciation as depreciation_usecase
 
 router = APIRouter(tags=["固定資産"])
 
@@ -39,7 +40,7 @@ def options(
     is_short_lived: bool = False,
     asset_id: str | None = None,
 ) -> OptionList:
-    return assets.options(
+    return asset_treatments.options(
         ctx,
         asset_class=asset_class,
         acquired_on=acquired_on,
@@ -146,7 +147,10 @@ def dispose(
     dry_run: DryRun = False,
 ) -> Any:
     return commands.post(
-        idempotency_key, body, lambda ctx: assets.dispose(ctx, asset_id, body), dry_run=dry_run
+        idempotency_key,
+        body,
+        lambda ctx: asset_disposals.dispose(ctx, asset_id, body),
+        dry_run=dry_run,
     )
 
 
@@ -160,7 +164,10 @@ def void_disposal(
     asset_id: str, body: VoidInput, commands: CommandsDep, idempotency_key: IdempotencyKey
 ) -> Any:
     return commands.post(
-        idempotency_key, body, lambda ctx: assets.void_disposal(ctx, asset_id, body), status=200
+        idempotency_key,
+        body,
+        lambda ctx: asset_disposals.void_disposal(ctx, asset_id, body),
+        status=200,
     )
 
 
@@ -168,4 +175,4 @@ def void_disposal(
     "/fiscal-years/{year}/depreciation", operation_id="getDepreciation", summary="償却の計算結果"
 )
 def depreciation(year: Year, ctx: ReadContext) -> DepreciationReport:
-    return assets.report(ctx, year)
+    return depreciation_usecase.report(ctx, year)

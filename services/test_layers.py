@@ -124,6 +124,8 @@ REEXPORTED: dict[str, set[str]] = {
         "usecase.adjustments.PlannedEntry",
         "usecase.adjustments.PlannedLine",
         "usecase.adjustments.Status",
+        "usecase.assets.ratio_at_disposal",
+        "usecase.assets.results",
         "usecase.journal.AdjustmentType",
         "usecase.values.MAX_AMOUNT",
     },
