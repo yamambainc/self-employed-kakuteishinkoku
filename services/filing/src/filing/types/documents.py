@@ -10,6 +10,8 @@ class DocumentRef(Output):
     id: str
     file_name: str
     can_preview: bool
+    # 元のファイルも無いことを確かめた日時
+    file_lost_at: str | None
 
 
 class DocumentLink(Output):

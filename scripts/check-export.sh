@@ -59,7 +59,42 @@ echo "申告サービスを止める"
 docker compose stop filing
 expect "止まっているサービス" "$(create '{}' | jq -r '.unavailable[]')" filing
 id=$(create '{"services":["books"]}' | jq -r .id) || exit 1
-expect "壊れたままの状態" "$(state "$id" | jq -r .state)" READY
+expect "決算だけの状態" "$(state "$id" | jq -r .state)" READY
 docker compose up --wait --wait-timeout 60
 expect "一時的な写し" "$(docker compose exec -T books sh -c 'ls -A /data | grep -c export || true')" 0
+if [ "${TESTS:-}" != full ]; then
+  rm -rf "$work"
+  exit 0
+fi
+
+echo "壊れたままでもバックアップを取れて、同じファイルで直せる"
+books=http://127.0.0.1:8080/api/books/v1
+python3 -I -c '
+import json, sys, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+m = json.loads(z.read("manifest.json"))
+path = next(f["path"] for p in m["parts"] for f in p["files"] if f["object_key"] == sys.argv[2])
+open(sys.argv[3], "wb").write(z.read(path))
+' "$work/whole.zip" "$key" "$work/good.pdf"
+rm -rf backup/2*
+backup() { curl -fsS -H 'Content-Type: application/json' -d '{}' "$books/backups" | jq -r .excluded_count; }
+expect "入れられなかった証憑の数" "$(backup)" 1
+repaired=$(curl -fsS -F "file=@$work/good.pdf" "$books/backups/broken-documents")
+expect "直した後の状態" "$(echo "$repaired" | jq -r '.items[0].is_repaired')" true
+sleep 1
+expect "直した後の、入れられなかった証憑の数" "$(backup)" 0
+id=$(create '{}' | jq -r .id)
+receive "$id" repaired.zip
+verify repaired.zip
+
+echo "元のファイルも無いと記録すると、確認なしで除いて出力する"
+docker run --rm -v "$volume:/objects" alpine:3 rm "/objects/books/$key"
+document=$(curl -fsS "$books/documents?limit=200" | jq -r '[.items[] | select(.kind == "RECEIPT")][0].id')
+curl -fsS -X POST -H 'X-Actor: ui' -o /dev/null "$books/backups/broken-documents/$document/lost"
+made=$(create '{}')
+expect "記録した後の準備" "$(echo "$made" | jq -r .state)" READY
+receive "$(echo "$made" | jq -r .id)" lost.zip
+expect "除いた証憑の数" "$(verify lost.zip | awk '{print $NF}')" 1
+curl -fsS -F "file=@$work/good.pdf" -o /dev/null "$books/backups/broken-documents"
+
 rm -rf "$work"

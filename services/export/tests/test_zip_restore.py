@@ -154,12 +154,22 @@ def test_excluded_documents_are_told(
     memo = next(d for d in books.get("/documents")["items"] if d["kind"] == "OTHER")
     del books.store.objects[store_key]  # type: ignore[attr-defined]
     path = str(make(memo["id"]))
-    for command in ("zip-check", "zip-load"):
-        assert new.run(command, path) == 0
-        told = capsys.readouterr().err
-        assert "次の 1 件は ZIP に入っていない" in told
-        assert "メモ.pdf（出力したときに、保管場所に無かった）" in told
-        assert "登録し直すまで、バックアップが失敗します" in told
+    assert new.run("zip-check", path) == 0
+    told = capsys.readouterr().err
+    assert "次の 1 件は入っていないので、戻りません" in told
+    assert "メモ.pdf（出力したときに、保管場所に無かった）" in told
+    # 展開したバックアップに引き継ぎ、続けるかを確かめる前の検査で示す
+    assert new.run("zip-load", path) == 0
+    name = capsys.readouterr().out.strip()
+    assert new.run("check", name) == 0
+    assert "メモ.pdf（取ったときに、保管場所に無かった）" in capsys.readouterr().err
+    assert new.run("restore", name) == 0
+    with TestClient(create_books(new.settings, new.store)) as client:
+        restored = Api(client, new.settings, new.store)
+        [item] = restored.get("/backups/broken-documents")["items"]
+        assert item["file_name"] == "メモ.pdf"
+        # 戻した後も、バックアップを取れる
+        assert restored.post("/backups", {})["excluded_count"] == 1
 
 
 @pytest.fixture
@@ -214,7 +224,7 @@ def _set_revision(manifest: Any) -> None:
         (_edit(_set_date), "壊れているか"),
         (lambda c: c.update({"manifest.json": b"\xff\xfe"}), "壊れているか"),
         (_edit(_set_revision), "新しい版"),
-        (_edit(lambda m: m.update(format=3, added=1)), "新しい版"),
+        (_edit(lambda m: m.update(format=4, added=1)), "新しい版"),
     ],
 )
 def test_changed_zip_is_rejected(

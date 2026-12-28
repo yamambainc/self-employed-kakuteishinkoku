@@ -27,6 +27,7 @@ class ExportedDocument:
     partner_id: str | None
     partner_name: str | None
     void_reason: str | None
+    lost_at: str | None
     # 取込元のファイルだけ
     source_id: str | None
     source_name: str | None
@@ -49,6 +50,7 @@ def documents(connection: Connection) -> list[ExportedDocument]:
     """無効にしたものと、締めを解除した帳簿も含む、すべての証憑。取引日の順。"""
     d, p, f, i = schema.document, schema.partner, schema.import_file, schema.import_source
     g, s = schema.closing_ledger, schema.closing_snapshot
+    x = schema.platform.document_file_loss
     rows = connection.execute(
         select(
             d,
@@ -60,12 +62,14 @@ def documents(connection: Connection) -> list[ExportedDocument]:
             s.c.year.label("closed_year"),
             s.c.revision,
             s.c.withdrawn_at,
+            x.c.confirmed_at.label("lost_at"),
         )
         .outerjoin(p, p.c.id == d.c.counterparty)
         .outerjoin(f, f.c.document_id == d.c.id)
         .outerjoin(i, i.c.id == f.c.source_id)
         .outerjoin(g, g.c.document_id == d.c.id)
         .outerjoin(s, s.c.id == g.c.snapshot_id)
+        .outerjoin(x, (x.c.document_id == d.c.id) & x.c.found_at.is_(None))
         .order_by(d.c.transaction_date, d.c.id)
     )
     return [
@@ -84,6 +88,7 @@ def documents(connection: Connection) -> list[ExportedDocument]:
             partner_id=r.counterparty,
             partner_name=r.partner_name,
             void_reason=r.void_reason,
+            lost_at=r.lost_at,
             source_id=r.source_id,
             source_name=r.source_name,
             period_from=r.period_from,

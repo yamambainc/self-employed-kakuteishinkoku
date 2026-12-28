@@ -99,7 +99,7 @@ def check(found: Exportable, service: Service, listing: Callable[[Connection], L
         # 出力した時点のデータベースも数える
         file_count=len(files) + 1,
         byte_size=sum(f.byte_size for f in files) + found.database.path.stat().st_size,
-        problems=tuple(Excluded(file=f, reason="MISSING") for f in missing),
+        problems=tuple(Excluded(file=f, reason="MISSING") for f in missing if not f.lost_at),
     )
 
 
@@ -195,7 +195,7 @@ def _copy_failure(error: OSError | sqlite3.Error) -> str:
 def stream(prepared: Prepared, store: ObjectStore, allowed: Collection[str]) -> Iterator[bytes]:
     """tar の内容。allowed にある、壊れたファイルは除く。
 
-    ほかに壊れたファイルがあれば、残りも確かめて、まとめて知らせて終わる。
+    元のファイルも無いと確かめたものは、allowed に無くても除く。ほかに壊れたファイルがあれば、残りも確かめて、まとめて知らせて終わる。
     """
     sent: list[File] = [prepared.database]
     excluded: list[Excluded] = []
@@ -208,7 +208,7 @@ def stream(prepared: Prepared, store: ObjectStore, allowed: Collection[str]) -> 
             content = _read(file, prepared, store)
             if not isinstance(content, bytes):
                 found = Excluded(file=file, reason=content)
-                (excluded if file.key in allowed else problems).append(found)
+                (excluded if file.lost_at or file.key in allowed else problems).append(found)
             elif not problems:
                 yield from _member(file, [content])
                 sent.append(file)
@@ -236,25 +236,14 @@ def _read(file: File, prepared: Prepared, store: ObjectStore) -> bytes | Reason:
     try:
         if file.role == "MONTHLY":
             content = prepared.monthly[file.key].read_bytes()
-        else:
-            assert file.object_key is not None
-            content = _limited(store.read(file.object_key), file.byte_size)
+            is_same = hashlib.sha256(content).hexdigest() == file.sha256
+            return content if is_same else "DAMAGED"
+        assert file.object_key is not None
+        return store.load(file.object_key, file.sha256)
     except FileNotFoundError:
         return "MISSING"
     except OSError, ObjectDamaged:
         return "DAMAGED"
-    is_same = len(content) == file.byte_size and hashlib.sha256(content).hexdigest() == file.sha256
-    return content if is_same else "DAMAGED"
-
-
-def _limited(chunks: Iterable[bytes], limit: int) -> bytes:
-    """記録より大きいものを、読み切らずに止める。"""
-    content = bytearray()
-    for chunk in chunks:
-        content += chunk
-        if len(content) > limit:
-            break
-    return bytes(content)
 
 
 def _member(file: File, content: Iterable[bytes]) -> Iterator[bytes]:

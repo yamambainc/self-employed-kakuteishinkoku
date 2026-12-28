@@ -5,17 +5,20 @@
 
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
 import sqlite3
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any, BinaryIO
+
+from export_contract import Reason
 
 from service_platform.clock import JST, now_utc
 from service_platform.objectstore import ObjectDamaged, ObjectStore
@@ -26,13 +29,28 @@ MANIFEST = "manifest.json"
 MONTHLY = "monthly"
 # 書式を変えたら番号を上げ、前の番号も読めるままにする
 FORMAT = 1
-READABLE_FORMATS = (1,)
+# 除いた証憑があるときの版。前の版のツールが、欠けたものを、何も言わずに戻さないようにする
+FORMAT_WITH_EXCLUDED = 2
+READABLE_FORMATS = (1, 2)
 UNWRITABLE = "バックアップの置き場に書き込めません。空き容量と権限を確かめてください"
 NEWER = "新しい版のツールで作ったバックアップです。ツールを更新してください"
 
 
+logger = logging.getLogger(__name__)
+
+
 class BackupError(Exception):
     """利用者に見せてよい理由を持つ。"""
+
+
+@dataclass(frozen=True)
+class ExcludedObject:
+    """どこにも正しいファイルが無く、バックアップに入れられなかった証憑。"""
+
+    object_key: str
+    reason: Reason
+    # このファイルを指す、証憑の行
+    document_ids: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -43,6 +61,7 @@ class Backup:
     # 証憑のファイルも入っているか。復元の直前の退避などでは、データベースだけになる
     has_objects: bool
     byte_size: int
+    excluded: tuple[ExcludedObject, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -72,6 +91,7 @@ class Content:
     database: Source
     # データベースだけなら None
     objects: dict[str, Source] | None
+    excluded: tuple[ExcludedObject, ...] = ()
 
 
 def new_name(suffix: str = "") -> str:
@@ -129,6 +149,11 @@ class BackupDirectory:
             )
         return list(found.values())
 
+    def excluded_lines(self, name: str, manifest: dict[str, Any]) -> list[str]:
+        """復元しても戻らない証憑の説明。"""
+        excluded = _describe(name, manifest).excluded
+        return [*excluded_lines(self._path(name), excluded)] if excluded else []
+
     def list(self, names: str = "*") -> list[Backup]:
         """新しい順。names は、名前を絞り込む glob のパターン。"""
         found = []
@@ -165,13 +190,13 @@ class BackupDirectory:
                 raise
             revision, objects = inspect(copy)
             files = {DATABASE: _sha256(copy)}
+            excluded: tuple[ExcludedObject, ...] = ()
             if store is not None:
-                previous = self._previous_objects()
-                for key, sha256 in objects.items():
-                    _copy_object(store, key, sha256, partial / "objects" / key, previous)
-                    files[f"objects/{key}"] = sha256
+                excluded = self._copy_objects(store, objects, partial)
+                left_out = {x.object_key for x in excluded}
+                files |= {f"objects/{k}": h for k, h in objects.items() if k not in left_out}
             manifest = {
-                "format": FORMAT,
+                **_excluded_fields(excluded),
                 "service": self._service,
                 "created_at": created_at,
                 "schema_revision": revision,
@@ -198,7 +223,7 @@ class BackupDirectory:
         files = {DATABASE: content.database}
         files |= {f"objects/{key}": source for key, source in (content.objects or {}).items()}
         manifest = {
-            "format": FORMAT,
+            **_excluded_fields(content.excluded),
             "service": self._service,
             "created_at": created_at,
             "schema_revision": content.schema_revision,
@@ -240,11 +265,50 @@ class BackupDirectory:
                 raise BackupError(UNWRITABLE) from error
             raise
 
-    def _previous_objects(self) -> Path | None:
-        for backup in self.list():
-            if backup.has_objects:
-                return self._path(backup.name) / "objects"
-        return None
+    def latest_with_objects(self) -> Backup | None:
+        """証憑も含む、最後のもの。"""
+        return next(self._with_objects(), None)
+
+    def _with_objects(self) -> Iterator[Backup]:
+        """新しい順。1 つずつ読むので、最後のものだけなら、ほかの一覧を読まない。"""
+        for path in sorted(self._root.glob(f"*/{self._service}/{MANIFEST}"), reverse=True):
+            yield from (b for b in self.list(path.parent.parent.name) if b.has_objects)
+
+    def _copy_objects(
+        self, store: ObjectStore, objects: dict[str, str], partial: Path
+    ) -> tuple[ExcludedObject, ...]:
+        """証憑を写し、どこにも正しいファイルが無いものを返す。"""
+        latest = self.latest_with_objects()
+        previous = self._path(latest.name) / "objects" if latest else None
+        broken: dict[str, Reason] = {}
+        for key, sha256 in objects.items():
+            target = partial / "objects" / key
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if previous and _is_same(previous / key, sha256):
+                _link(previous / key, target)
+                continue
+            try:
+                _write(target, store.load(key, sha256))
+            except FileNotFoundError:
+                broken[key] = "MISSING"
+            except ObjectDamaged:
+                broken[key] = "DAMAGED"
+        if not broken:
+            return ()
+        # 前のバックアップを全部探すのは、壊れたものがあるときだけにする
+        older = [self._path(b.name) / "objects" for b in self._with_objects()]
+        ids = _document_ids(partial / DATABASE, broken)
+        excluded = []
+        for key, reason in broken.items():
+            source = next((p / key for p in older if _is_same(p / key, objects[key])), None)
+            if source:
+                _link(source, partial / "objects" / key)
+                with source.open("rb") as body:
+                    store.put(key, body)
+                logger.warning("used the file in an older backup for documents: %s", ids[key])
+            else:
+                excluded.append(ExcludedObject(key, reason, ids[key]))
+        return tuple(excluded)
 
     def verify(self, name: str, known_revisions: Iterable[str]) -> dict[str, Any]:
         """何も変えずに、復元できるバックアップであることを確かめる。"""
@@ -294,7 +358,20 @@ def _describe(name: str, manifest: dict[str, Any]) -> Backup:
         schema_revision=manifest["schema_revision"],
         has_objects=manifest["has_objects"],
         byte_size=manifest["byte_size"],
+        excluded=tuple(
+            ExcludedObject(x["object_key"], x["reason"], tuple(x["document_ids"]))
+            for x in manifest.get("excluded", ())
+        ),
     )
+
+
+def _excluded_fields(excluded: Iterable[ExcludedObject]) -> dict[str, Any]:
+    """除いた証憑が無ければ、前の版のツールでも読める書式にする。"""
+    found = [
+        {"object_key": x.object_key, "reason": x.reason, "document_ids": [*x.document_ids]}
+        for x in excluded
+    ]
+    return {"format": FORMAT_WITH_EXCLUDED, "excluded": found} if found else {"format": FORMAT}
 
 
 def vacuum_into(database: Path, target: Path) -> None:
@@ -320,26 +397,61 @@ def inspect(copy: Path) -> tuple[str, dict[str, str]]:
     return revision, objects
 
 
-def _copy_object(
-    store: ObjectStore, key: str, sha256: str, target: Path, previous: Path | None
-) -> None:
-    target.parent.mkdir(parents=True, exist_ok=True)
-    if previous and (previous / key).is_file() and _sha256(previous / key) == sha256:
-        try:
-            os.link(previous / key, target)
-        except OSError:
-            shutil.copyfile(previous / key, target)
-        return
+def excluded_lines(directory: Path, excluded: Iterable[ExcludedObject]) -> Iterator[str]:
+    """除いた証憑を、利用者が見分けられる形にする。値は、写したデータベースから読む。"""
+    reasons = {"MISSING": "保管場所に無かった", "DAMAGED": "壊れていた"}
+    connection = sqlite3.connect(f"file:{directory / DATABASE}?mode=ro", uri=True)
     try:
-        with target.open("wb") as out:
-            for chunk in store.read(key):
-                out.write(chunk)
-            out.flush()
-            os.fsync(out.fileno())
-    except FileNotFoundError as error:
-        raise BackupError("証憑のファイルが、保管場所にありません") from error
-    except ObjectDamaged as error:
-        raise BackupError("証憑のファイルが、保管場所で壊れています") from error
+        for item in excluded:
+            for id_ in item.document_ids:
+                name, day, amount, voided_at = connection.execute(
+                    "SELECT file_name, transaction_date, amount, voided_at "
+                    "FROM document WHERE id = ?",
+                    (id_,),
+                ).fetchone()
+                price = None if amount is None else f"{amount:,} 円"
+                mark = "無効にした証憑" if voided_at else None
+                known = "、".join(x for x in (name, day, price, mark) if x)
+                yield f"{known}（取ったときに、{reasons[item.reason]}）"
+    finally:
+        connection.close()
+
+
+def _document_ids(copy: Path, keys: Iterable[str]) -> dict[str, tuple[str, ...]]:
+    connection = sqlite3.connect(f"file:{copy}?mode=ro", uri=True)
+    try:
+        return {
+            key: tuple(
+                id_
+                for (id_,) in connection.execute(
+                    "SELECT id FROM document WHERE object_key = ? ORDER BY id", (key,)
+                )
+            )
+            for key in keys
+        }
+    finally:
+        connection.close()
+
+
+def _is_same(path: Path, sha256: str) -> bool:
+    try:
+        return _sha256(path) == sha256
+    except OSError:
+        return False
+
+
+def _link(source: Path, target: Path) -> None:
+    try:
+        os.link(source, target)
+    except OSError:
+        shutil.copyfile(source, target)
+
+
+def _write(target: Path, content: bytes) -> None:
+    with target.open("wb") as out:
+        out.write(content)
+        out.flush()
+        os.fsync(out.fileno())
 
 
 def _verify(directory: Path, manifest: dict[str, Any]) -> None:

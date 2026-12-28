@@ -81,9 +81,11 @@ def readme(created_at: str, parts: Sequence[Part]) -> bytes:
     ]
     missing += [f"・{note}" for part in parts for note in part.notes]
     excluded = sum(len(p.excluded) for p in parts)
+    lost = sum(x.file.lost_at is not None for p in parts for x in p.excluded)
     if excluded:
         missing.append(
-            f"・壊れているか、保管場所に無いファイル {excluded} 件"
+            f"・壊れているか、保管場所に無いファイル {excluded} 件。"
+            f"このうち {lost} 件は、元のファイルも無いことを確かめたもの"
             "（index.csv の「入っていない理由」にあります）"
         )
     text = (
@@ -116,5 +118,12 @@ def _row(file: File, excluded: Excluded | None = None) -> list[str | int | None]
         file.void_reason,
         " / ".join(file.links),
         f"{local(file.created_at):%Y-%m-%d %H:%M}",
-        REASONS[excluded.reason] if excluded else None,
+        _reason(excluded) if excluded else None,
     ]
+
+
+def _reason(excluded: Excluded) -> str:
+    reason = REASONS[excluded.reason]
+    if excluded.file.lost_at is None:
+        return reason
+    return f"{reason}。元のファイルも無いことを、{local(excluded.file.lost_at):%Y-%m-%d} に確かめた"

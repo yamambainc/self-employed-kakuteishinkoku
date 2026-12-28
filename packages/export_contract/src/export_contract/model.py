@@ -40,6 +40,8 @@ class File(Model):
     counterparty: str | None = None
     is_paper_copy: bool = False
     void_reason: str | None = None
+    # 元のファイルも無いことを、利用者が確かめた日時。UTC
+    lost_at: str | None = None
     # 結び付く仕訳や申告情報
     links: tuple[str, ...] = ()
     # データベースだけ

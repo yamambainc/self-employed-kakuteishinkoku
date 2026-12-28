@@ -6,6 +6,7 @@ from sqlalchemy import CheckConstraint, Column, ForeignKey, Index, Integer, Meta
 
 from service_platform.columns import (
     append_only,
+    closable,
     date_check,
     fixed_columns,
     id_column,
@@ -41,6 +42,7 @@ class PlatformTables:
     audit_log: Table
     idempotency_key: Table
     document: Table
+    document_file_loss: Table
 
 
 def define_tables(metadata: MetaData, *, counterparty: str | None = None) -> PlatformTables:
@@ -114,7 +116,23 @@ def define_tables(metadata: MetaData, *, counterparty: str | None = None) -> Pla
         ),
         sqlite_strict=True,
     )
-    return PlatformTables(audit_log, idempotency_key, document)
+    document_file_loss = Table(
+        "document_file_loss",
+        metadata,
+        id_column(),
+        Column("document_id", Text, ForeignKey("document.id"), nullable=False),
+        Column("confirmed_at", Text, nullable=False),
+        Column("actor", Text, nullable=False),
+        Column("found_at", Text),
+        Index(
+            "uq_document_file_loss_active",
+            "document_id",
+            unique=True,
+            sqlite_where=Column("found_at", Text).is_(None),
+        ),
+        sqlite_strict=True,
+    )
+    return PlatformTables(audit_log, idempotency_key, document, document_file_loss)
 
 
 FILE_COLUMNS = (
@@ -144,5 +162,11 @@ def triggers(tables: PlatformTables) -> list[str]:
             "UPDATE",
             "document_is_voided",
             "OLD.voided_at IS NOT NULL",
+        ),
+        *reject_replace(tables.document_file_loss),
+        *closable(
+            "document_file_loss",
+            ("found_at",),
+            ("id", "document_id", "confirmed_at", "actor"),
         ),
     ]

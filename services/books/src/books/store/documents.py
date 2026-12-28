@@ -110,6 +110,7 @@ def is_imported(connection: Connection, sha256: str) -> bool:
 def load(connection: Connection, ids: Sequence[str]) -> list[Document]:
     """ids の順。打ち消した仕訳への結び付けを除く。"""
     d, k, e, p = schema.document, schema.document_link, schema.journal_entry, schema.partner
+    x = schema.platform.document_file_loss
     reversal = e.alias()
     links: dict[str, list[DocumentLink]] = defaultdict(list)
     for r in connection.execute(
@@ -140,8 +141,14 @@ def load(connection: Connection, ids: Sequence[str]) -> list[Document]:
     rows = {
         r.id: r
         for r in connection.execute(
-            select(d, p.c.name.label("partner_name"), has_same_file.label("has_same_file"))
+            select(
+                d,
+                p.c.name.label("partner_name"),
+                has_same_file.label("has_same_file"),
+                x.c.confirmed_at.label("file_lost_at"),
+            )
             .outerjoin(p, p.c.id == d.c.counterparty)
+            .outerjoin(x, (x.c.document_id == d.c.id) & x.c.found_at.is_(None))
             .where(d.c.id.in_(ids))
         )
     }
@@ -160,6 +167,7 @@ def load(connection: Connection, ids: Sequence[str]) -> list[Document]:
             created_at=r.created_at,
             voided_at=r.voided_at,
             void_reason=r.void_reason,
+            file_lost_at=r.file_lost_at,
             can_preview=r.media_type in INLINE_TYPES,
             has_same_file=bool(r.has_same_file),
             links=links[r.id],

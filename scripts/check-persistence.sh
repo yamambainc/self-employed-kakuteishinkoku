@@ -38,6 +38,9 @@ docker compose down
 docker compose up --wait --wait-timeout 60
 same "コンテナを作り直しても"
 
+# ここから先は、同じ復元の処理を check-zip-restore.sh が通すので、check-full.sh だけで確かめる
+[ "${TESTS:-}" = full ] || exit 0
+
 name=$(fetch backups | jq -r '[.items[] | select(.has_objects)][0].name')
 curl -fsS -o /dev/null -H 'Content-Type: application/json' -H 'Idempotency-Key: after-backup-1' \
   -d '{"entry_date":"2026-06-01","lines":[{"side":"DEBIT","account_code":"supplies","amount":1},{"side":"CREDIT","account_code":"cash","amount":1}]}' \

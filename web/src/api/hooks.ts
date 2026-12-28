@@ -522,6 +522,19 @@ export const useMonthlyBackup = (service: Service) =>
     refetchInterval: (query) => (query.state.data?.state === 'DONE' ? 10 : 1) * 60 * 1000,
   })
 
+/** 最後のバックアップに入れられなかった証憑。 */
+export const useBrokenDocuments = (service: Service) =>
+  useQuery({
+    queryKey: ['broken-documents', service],
+    queryFn: async () =>
+      (
+        await (service === 'books'
+          ? unwrap(api.GET('/api/books/v1/backups/broken-documents'))
+          : unwrap(filingApi.GET('/api/filing/v1/backups/broken-documents')))
+      ).items,
+    refetchInterval: 10 * 60 * 1000,
+  })
+
 export const useSnapshots = (year: number) =>
   useQuery({
     queryKey: ['snapshots', year],

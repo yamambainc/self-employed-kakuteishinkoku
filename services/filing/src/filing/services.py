@@ -4,15 +4,19 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from export_contract import File
 from service_platform import export, migration
 from service_platform.backup import BackupDirectory
 from service_platform.database import Database
 from service_platform.monthly import MonthlyBackup
 from service_platform.objectstore import ObjectStore, ObjectStoreUnavailable
+from sqlalchemy import MetaData
 
 from filing.books_client import BooksClient, HttpTransport
 from filing.settings import Settings
-from filing.store import integrity, tax, years
+from filing.store import integrity, schema, tax, years
+from filing.usecase import exports
+from filing.usecase.context import Context
 from filing.usecase.resources import Resources
 
 logger = logging.getLogger(__name__)
@@ -25,6 +29,7 @@ SERVICE = "filing"
 class Services(Resources):
     # 起動時の検査で見つかった誤りと件数
     problems: dict[str, int] = field(default_factory=dict)
+    metadata: MetaData = schema.metadata
     monthly: MonthlyBackup = field(init=False)
 
     def __post_init__(self) -> None:
@@ -69,6 +74,11 @@ class Services(Resources):
                 if missing:
                     problems["missing_document_file"] = missing
         return problems
+
+    def documents(self) -> list[File]:
+        """無効にしたものも含む、すべての証憑。"""
+        with self.database.read() as connection:
+            return exports.listing(Context(connection, "system")).documents
 
     def _has_years(self) -> bool:
         with self.database.read() as connection:

@@ -1,7 +1,7 @@
 """証憑のファイルと、申告情報や繰越損失との結び付け。"""
 
 from collections import defaultdict
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -47,6 +47,7 @@ def file_of(row: Row[Any]) -> StoredFile:
 
 def _load(connection: Connection, rows: Sequence[Row[Any]]) -> list[Document]:
     k = schema.document_link
+    lost = _lost(connection, [r.id for r in rows])
     links: dict[str, list[DocumentLink]] = defaultdict(list)
     for r in connection.execute(
         select(k)
@@ -62,7 +63,7 @@ def _load(connection: Connection, rows: Sequence[Row[Any]]) -> list[Document]:
         )
     return [
         Document(
-            **_ref(r).model_dump(),
+            **_ref(r, lost).model_dump(),
             kind=r.kind,
             received_as=r.received_as,
             media_type=r.media_type,
@@ -75,15 +76,31 @@ def _load(connection: Connection, rows: Sequence[Row[Any]]) -> list[Document]:
     ]
 
 
-def _ref(r: Row[Any]) -> DocumentRef:
-    return DocumentRef(id=r.id, file_name=r.file_name, can_preview=r.media_type in INLINE_TYPES)
+def _lost(connection: Connection, ids: Collection[str]) -> dict[str, str]:
+    """元のファイルも無いことを確かめた日時。証憑の ID ごと。"""
+    x = schema.platform.document_file_loss
+    rows = connection.execute(
+        select(x.c.document_id, x.c.confirmed_at).where(
+            x.c.document_id.in_(ids), x.c.found_at.is_(None)
+        )
+    )
+    return {r.document_id: r.confirmed_at for r in rows}
+
+
+def _ref(r: Row[Any], lost: Mapping[str, str]) -> DocumentRef:
+    return DocumentRef(
+        id=r.id,
+        file_name=r.file_name,
+        can_preview=r.media_type in INLINE_TYPES,
+        file_lost_at=lost.get(r.id),
+    )
 
 
 def linked(connection: Connection, targets: Collection[str]) -> dict[str, list[DocumentRef]]:
     """申告情報か繰越損失の ID ごとの、結び付いた証憑。"""
     d, k = schema.document, schema.document_link
     found: dict[str, list[DocumentRef]] = defaultdict(list)
-    for r in connection.execute(
+    rows = connection.execute(
         select(d, k.c.filing_input_id, k.c.loss_carryover_id)
         .join(k, k.c.document_id == d.c.id)
         .where(
@@ -91,8 +108,10 @@ def linked(connection: Connection, targets: Collection[str]) -> dict[str, list[D
             k.c.filing_input_id.in_(targets) | k.c.loss_carryover_id.in_(targets),
         )
         .order_by(k.c.id)
-    ):
-        found[r.filing_input_id or r.loss_carryover_id].append(_ref(r))
+    ).all()
+    lost = _lost(connection, [r.id for r in rows])
+    for r in rows:
+        found[r.filing_input_id or r.loss_carryover_id].append(_ref(r, lost))
     return found
 
 

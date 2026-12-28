@@ -22,6 +22,11 @@ CHECKS = {
     ),
 }
 
+_KEPT = (
+    "SELECT object_key FROM document d WHERE NOT EXISTS (SELECT 1 FROM document_file_loss x "
+    "WHERE x.document_id = d.id AND x.found_at IS NULL)"
+)
+
 
 def check(connection: Connection) -> dict[str, int]:
     """誤りの名前と件数。誤りが無ければ空。"""
@@ -35,6 +40,6 @@ def check(connection: Connection) -> dict[str, int]:
 
 
 def missing_files(connection: Connection, keys: Callable[[], set[str]]) -> int:
-    """保管場所にファイルが無い証憑の数。"""
-    wanted = set(connection.execute(text("SELECT object_key FROM document")).scalars())
+    """保管場所にファイルが無い証憑の数。元のファイルも無いと確かめたものを除く。"""
+    wanted = set(connection.execute(text(_KEPT)).scalars())
     return len(wanted - keys()) if wanted else 0

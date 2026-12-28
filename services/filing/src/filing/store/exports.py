@@ -20,6 +20,7 @@ class ExportedDocument:
     created_at: str
     is_paper_copy: bool
     void_reason: str | None
+    lost_at: str | None
     # 保存した書類だけ
     report_year: int | None
 
@@ -35,9 +36,11 @@ class LinkedTarget:
 def documents(connection: Connection) -> list[ExportedDocument]:
     """無効にしたものと、古くなった書類も含む、すべての証憑。登録した順。"""
     d, g = schema.document, schema.generated_report
+    x = schema.platform.document_file_loss
     rows = connection.execute(
-        select(d, g.c.year.label("report_year"))
+        select(d, g.c.year.label("report_year"), x.c.confirmed_at.label("lost_at"))
         .outerjoin(g, g.c.document_id == d.c.id)
+        .outerjoin(x, (x.c.document_id == d.c.id) & x.c.found_at.is_(None))
         .order_by(d.c.id)
     )
     return [
@@ -52,6 +55,7 @@ def documents(connection: Connection) -> list[ExportedDocument]:
             created_at=r.created_at,
             is_paper_copy=r.received_as == "PAPER_COPY",
             void_reason=r.void_reason,
+            lost_at=r.lost_at,
             report_year=r.report_year,
         )
         for r in rows

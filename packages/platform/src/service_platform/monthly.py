@@ -6,7 +6,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 
-from service_platform.backup import MONTHLY, UNWRITABLE, BackupDirectory, BackupError, this_month
+from service_platform.backup import (
+    MONTHLY,
+    UNWRITABLE,
+    Backup,
+    BackupDirectory,
+    BackupError,
+    this_month,
+)
 from service_platform.problems import Problem
 
 logger = logging.getLogger(__name__)
@@ -26,6 +33,8 @@ class MonthlyStatus:
     state: State
     # FAILED のときの理由
     reason: str | None = None
+    # DONE のときの、入れられなかった証憑の数
+    excluded_count: int = 0
 
 
 class MonthlyBackup:
@@ -72,13 +81,16 @@ class MonthlyBackup:
         month = this_month()
         state: State = "WAITING"
         reason = None
-        if self._is_done(month):
+        done = self._taken(month)
+        if done:
             state = "DONE"
         elif self._lock.locked():
             state = "RUNNING"
         elif self._failure and self._failure[0] == month:
             state, reason = "FAILED", self._failure[1]
-        return MonthlyStatus(f"{month[:4]}-{month[4:]}", state, reason)
+        return MonthlyStatus(
+            f"{month[:4]}-{month[4:]}", state, reason, len(done.excluded) if done else 0
+        )
 
     def run(self) -> None:
         """今月の分が無ければ取る。失敗は投げずに、status で返す。"""
@@ -86,7 +98,7 @@ class MonthlyBackup:
             month = this_month()
             try:
                 # 使い始める前の空のデータベースを、その月の分にしない
-                if not self._is_done(month) and self._has_data():
+                if not self._taken(month) and self._has_data():
                     self._take(self._backups.unused_name(MONTHLY))
             except Exception as error:
                 logger.warning("monthly backup is not saved: %s", type(error).__name__)
@@ -94,9 +106,9 @@ class MonthlyBackup:
             else:
                 self._failure = None
 
-    def _is_done(self, month: str) -> bool:
+    def _taken(self, month: str) -> Backup | None:
         # 証憑の無いものは、ZIP から戻したデータベースだけの写しなので、数えない
-        return any(b.has_objects for b in self._backups.list(f"{month}*-{MONTHLY}"))
+        return next((b for b in self._backups.list(f"{month}*-{MONTHLY}") if b.has_objects), None)
 
 
 def _reason(error: Exception) -> str:

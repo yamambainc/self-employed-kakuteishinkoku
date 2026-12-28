@@ -26,5 +26,9 @@ npm --prefix web run e2e -- closing.spec.ts
 npm --prefix web run e2e -- filing.spec.ts
 scripts/check-restore.sh
 TESTS=full scripts/check-zip-restore.sh
+docker compose up --wait --wait-timeout 120
+npm --prefix web run e2e -- books.spec.ts
+TESTS=full scripts/check-persistence.sh
+TESTS=full scripts/check-export.sh
 
 [ -n "${VERSITYGW:-}" ] || echo "注意: VERSITYGW が無いので、実物の保管場所を使うテストは飛ばしました"

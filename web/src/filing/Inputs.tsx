@@ -657,6 +657,7 @@ function Files({
           {...(d.can_preview && { target: '_blank', rel: 'noreferrer' })}
         >
           {d.file_name}
+          {d.file_lost_at && '（ファイルなし）'}
         </a>
       ))}
       {documents.length === 0 && (
