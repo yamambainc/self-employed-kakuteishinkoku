@@ -228,7 +228,7 @@ def _deemed_credit(
         weights = {high: part, low: total - part}
     else:
         weights = own
-    # 付表 5-3 の注意に従い、事業区分ごとの税額も 1 円未満を切り捨てる
+    # 国税庁の計算の注意に従い、事業区分ごとの税額も 1 円未満を切り捨てる
     ratios = {c: rule.ratio(f"TYPE_{c}") for c in weights}
     deemed = sum(rounding.round(tax * ratios[c].num, ratios[c].den) for c, tax in weights.items())
     return rounding.round(column.basis * deemed, total)

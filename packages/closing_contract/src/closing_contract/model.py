@@ -10,7 +10,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from closing_contract.report_lines import REPORT_LINES, ReturnType
 
-VERSION: Final = "1.1"
+VERSION: Final = "2.0"
 
 
 def _known_line(value: str) -> str:
@@ -257,6 +257,123 @@ class AssetDisposal(Part):
     business_den: int
 
 
+class TaxRate(Part):
+    """税率。1 万分の 1 を単位とする。"""
+
+    # 国税の率と、地方消費税を合わせた率
+    national_rate: int
+    total_rate: int
+
+
+class RateAmount(TaxRate):
+    amount: int
+
+
+class RateTotals(TaxRate):
+    """税率ごとの、売上の税額と控除の額。"""
+
+    # 課税資産の譲渡等の対価の額（税抜）と、千円未満を切り捨てた課税標準額
+    consideration_amount: int
+    base_amount: int
+    # 課税標準額に対する消費税額
+    tax_amount: int
+    # 控除対象仕入税額。負になる分は、控除過大調整税額として正の額にする
+    credit_amount: int
+    excess_credit_amount: int
+    # 返還等対価、貸倒れ、貸倒れの回収に係る税額
+    returns_amount: int
+    bad_debt_amount: int
+    recovery_amount: int
+    # みなし仕入率と特例の割合を掛ける、基礎となる消費税額
+    credit_basis_amount: int
+
+
+class TaxTotals(Part):
+    """すべての税率の合計と、国税と地方消費税の額。"""
+
+    base_amount: int
+    tax_amount: int
+    # 控除過大調整税額と、貸倒れの回収に係る税額の合計
+    excess_amount: int
+    credit_amount: int
+    returns_amount: int
+    bad_debt_amount: int
+    # 中間納付を引く前の額。納付か還付の、どちらかが 0 になる
+    national_amount: int
+    national_refund_amount: int
+    local_amount: int
+    local_refund_amount: int
+    interim_national_amount: int
+    interim_local_amount: int
+    # 中間納付を引いた後に納める額と、中間納付のうち戻る額
+    national_payable_amount: int
+    interim_national_refund_amount: int
+    local_payable_amount: int
+    interim_local_refund_amount: int
+
+
+class PurchaseTotals(TaxRate):
+    """税率ごとの、課税仕入れの額。"""
+
+    gross_amount: int
+    tax_amount: int
+    # 適格請求書の無い仕入れの、経過措置の対象
+    transitional_gross_amount: int
+    transitional_tax_amount: int
+    # 免税と課税が切り替わるときの、棚卸資産の調整
+    inventory_tax_amount: int
+    total_tax_amount: int
+
+
+class StandardTax(Part):
+    """本則課税の、売上の区分と仕入れの額。"""
+
+    # 返品と値引きを引いた後の、税抜の課税売上
+    net_sales: list[RateAmount]
+    export_sales_amount: int
+    exempt_sales_amount: int
+    # 課税売上割合の、分子と分母
+    taxable_sales_amount: int
+    total_sales_amount: int
+    purchases: list[PurchaseTotals]
+
+
+class CategorySales(TaxRate):
+    """簡易課税の事業区分ごとの、税抜の課税売上と税額。"""
+
+    category: Annotated[int, Field(ge=1, le=6)]
+    sales_amount: int
+    tax_amount: int
+
+
+class DeemedCredit(Part):
+    """みなし仕入率の計算式 1 つと、税率ごとの控除額。"""
+
+    # 空なら原則の計算。1 つか 2 つなら、その事業が 75% 以上のときの計算
+    categories: list[int]
+    credits: list[RateAmount]
+
+
+class SimplifiedTax(Part):
+    """簡易課税の、事業区分ごとの売上と計算式。"""
+
+    net_sales: list[RateAmount]
+    export_sales_amount: int
+    categories: list[CategorySales]
+    # 使える計算式と、そのうち使ったもの
+    formulas: list[DeemedCredit]
+    chosen: DeemedCredit
+
+
+class ConsumptionTaxResult(Part):
+    """消費税の計算の結果。特例を使う年分では、standard と simplified のどちらも空。"""
+
+    rates: list[RateTotals]
+    totals: TaxTotals
+    standard: StandardTax | None
+    simplified: SimplifiedTax | None
+
+
 class ConsumptionTax(Part):
     status: Literal["EXEMPT", "CALCULATED", "NOT_CALCULATED"]
     # 計算や判定をしていない理由
@@ -266,17 +383,20 @@ class ConsumptionTax(Part):
     base_period_sales_amount: int | None
     interim_national_amount: int | None
     interim_local_amount: int | None
-    # 1.1 から。計算した年分だけが持つ
-    form: Literal["GENERAL", "SIMPLIFIED"] | None = None
-    special_code: str | None = None
+    # ここから下は、計算した年分だけが持つ
+    method: Literal["STANDARD", "SIMPLIFIED"] | None
+    special_code: str | None
     # 中間納付を引く前の年税額と、引いた後の納付額。還付は負
-    annual_amount: int | None = None
-    balance_amount: int | None = None
-    # 帳票の ID とページごとの、欄の項目コードと値。様式が定まっていない年分では空
-    values: dict[str, dict[str, int | str]] = Field(default_factory=dict)
+    annual_amount: int | None
+    balance_amount: int | None
+    result: ConsumptionTaxResult | None
+    # 1.x の決算が result の代わりに持つ値。中身を解釈せずに、受け取る側へそのまま渡す。
+    # 今の版の決算には書き出さない
+    v1_values: dict[str, dict[str, int | str]] = Field(default_factory=dict, exclude=True)
 
 
 class ClosingContent(Part):
+    # 作ったときの版。古い版の内容を今の形に直しても、変えない
     contract_version: str
     year: int
     kind: Literal["FINAL", "TRIAL"]

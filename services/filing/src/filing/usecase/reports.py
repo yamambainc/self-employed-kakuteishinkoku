@@ -207,8 +207,7 @@ def _consumption_tax(
         if problem
         else [],
         not_made=[
-            NotMade(name=name, reason=reason)
-            for name, reason in consumption_tax.not_made(content.consumption_tax)
+            NotMade(name=name, reason=reason) for name, reason in consumption_tax.not_made(content)
         ],
     )
 
@@ -274,7 +273,11 @@ def saved_etax(ctx: Context, year: int, kind: Kind) -> Row[Any] | None:
 def etax_status(ctx: Context, year: int, kind: Kind) -> EtaxStatus:
     saved = saved_etax(ctx, year, kind)
     found = closings.active(ctx, year)
-    form = found[1].consumption_tax.form if found and kind == "consumption-tax" else None
+    form = (
+        consumption_tax.closing_form(found[1].consumption_tax)
+        if found and kind == "consumption-tax"
+        else None
+    )
     procedure = procedures.find(kind, year, today_jst(), form)
     return EtaxStatus(
         document_id=saved.id if saved else None,

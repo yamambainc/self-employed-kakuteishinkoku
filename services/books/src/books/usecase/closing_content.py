@@ -17,6 +17,7 @@ from books.usecase import (
     balances,
     confirmations,
     consumption_tax,
+    consumption_tax_result,
     details,
     receivables,
     reports,
@@ -431,9 +432,6 @@ def _consumption_tax(ctx: Context, year: FiscalYear) -> tuple[m.ConsumptionTax, 
         reason = _unchecked_reason(ctx, year, judged)
     else:
         reason = "。".join((*outcome.errors, *outcome.stopped)) or None
-    values: dict[str, dict[str, int | str]] = {}
-    if result and result.year <= tax.LAST_SHEET_YEAR:
-        values = tax.sheets(result)
     return m.ConsumptionTax(
         status="EXEMPT" if outcome is None else "CALCULATED" if result else "NOT_CALCULATED",
         reason=reason,
@@ -441,15 +439,13 @@ def _consumption_tax(ctx: Context, year: FiscalYear) -> tuple[m.ConsumptionTax, 
         base_period_sales_amount=judged.past.base,
         interim_national_amount=s.interim_national_amount,
         interim_local_amount=s.interim_local_amount,
-        form=("SIMPLIFIED" if result.method is tax.Method.SIMPLIFIED else "GENERAL")
-        if result
-        else None,
+        method=result.method.value if result else None,
         special_code=result.detail.code
         if result and isinstance(result.detail, tax.SpecialDetail)
         else None,
         annual_amount=result.totals.annual if result else None,
         balance_amount=result.totals.balance if result else None,
-        values=values,
+        result=consumption_tax_result.to_contract(result) if result else None,
     ), result.steps if result else ()
 
 
