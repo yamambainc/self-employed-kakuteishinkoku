@@ -11,7 +11,6 @@ from taxrules import RuleMissingError
 
 from books.domain import depreciation as calc
 from books.store import assets as store
-from books.store.tax import DatabaseRules
 from books.types.assets import (
     AssetFields,
     AssetInput,
@@ -103,7 +102,7 @@ def preview(ctx: Context, data: AssetInput) -> Schedule:
     results = calc.schedule(
         to_model(ctx, made),
         made.service_started_on.year + SCHEDULE_YEARS,
-        DatabaseRules(ctx.connection),
+        ctx.rules,
     )
     # 償却を終えた後の、0 円の年は示さない
     while results and results[-1].depreciation == 0:
@@ -190,7 +189,7 @@ def _check(ctx: Context, data: AssetFields, asset_id: str | None) -> int:
             data.useful_life_years,
             data.acquired_on,
             data.service_started_on,
-            DatabaseRules(ctx.connection),
+            ctx.rules,
         ).result
     except calc.DepreciationInputError as error:
         raise fail(error.code, str(error)) from error
@@ -263,9 +262,7 @@ def _check_calculation(ctx: Context, asset: FixedAsset) -> None:
     """使い始めた年分から計算できること。"""
     model = to_model(ctx, asset)
     try:
-        calc.schedule(
-            model, max(y.year for y in list_years(ctx).items), DatabaseRules(ctx.connection)
-        )
+        calc.schedule(model, max(y.year for y in list_years(ctx).items), ctx.rules)
     except calc.DepreciationInputError as error:
         raise unprocessable(
             "invalid_asset",

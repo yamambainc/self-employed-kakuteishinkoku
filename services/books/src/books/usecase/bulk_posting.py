@@ -25,6 +25,7 @@ from books.types.bulk_posting import (
 )
 from books.types.journal import EntryContent, EntryRef, LineInput
 from books.types.posting_rules import PostingRule, PostingRuleInput
+from books.types.screening import Obstacle
 from books.types.transactions import Transaction, TransactionQuery
 from books.usecase import (
     accounts,
@@ -100,7 +101,9 @@ def get_group(
     unposted = transactions.search_all(ctx, _query(date_from, date_to, direction))
     found = [t for t in unposted if _key(t) == (by, name)]
     facts = screening.read_facts(ctx)
-    items = [_grouped(ctx, facts, t) for t in found[:MAX_TRANSACTIONS]]
+    shown = found[:MAX_TRANSACTIONS]
+    obstacles = screening.find_obstacles(ctx, facts, shown)
+    items = [_grouped(ctx, t, obstacles.get(t.id)) for t in shown]
     if not found:
         return GroupDetail(items=[], total=0, template=None, partner_id=None)
     partners = settlements.partners_of(facts.book, found[-1])
@@ -112,14 +115,14 @@ def get_group(
     )
 
 
-def _grouped(ctx: Context, facts: screening.Facts, t: Transaction) -> GroupedTransaction:
+def _grouped(ctx: Context, t: Transaction, obstacle: Obstacle | None) -> GroupedTransaction:
     return GroupedTransaction(
         id=t.id,
         line_date=t.line_date,
         amount=t.amount,
         description=t.description,
         source_name=t.ledger_lines[0].source_name,
-        obstacle=screening.find_obstacle(ctx, facts, t),
+        obstacle=obstacle,
         withholding=guess_withholding(ctx, t),
     )
 
@@ -152,7 +155,8 @@ def post(ctx: Context, data: BulkPostingInput) -> BulkPostingResult:
     found = _targets(ctx, data)
     account = accounts.check_account_code(ctx, data.account_code, "/account_code")
     _check_ratio(ctx, data, account, found)
-    entry_ids = [_post_one(ctx, data, t) for t in found]
+    basis, shares = journal.read_facts(ctx), suggestions.read_shares(ctx)
+    entry_ids = [_post_one(ctx, data, t, basis, shares) for t in found]
     _check_assets(ctx, data, found, entry_ids)
     rule = _create_rule(ctx, data, found[-1]) if data.rule else None
     entries = journal.load_entries(ctx, entry_ids)
@@ -189,11 +193,9 @@ def _targets(ctx: Context, data: BulkPostingInput) -> list[Transaction]:
             "相手の名前か摘要と、入金か出金かが同じ取引だけを、まとめて仕訳できます",
             [("/transaction_ids", "同じ相手の取引を選んでください")],
         )
-    facts = screening.read_facts(ctx)
+    obstacles = screening.find_obstacles(ctx, screening.read_facts(ctx), found)
     blocked = [
-        {"transaction_id": t.id, **obstacle.model_dump()}
-        for t in found
-        if (obstacle := screening.find_obstacle(ctx, facts, t))
+        {"transaction_id": t.id, **obstacles[t.id].model_dump()} for t in found if t.id in obstacles
     ]
     if blocked:
         raise conflict(
@@ -260,7 +262,13 @@ def _check_ratio(
         )
 
 
-def _post_one(ctx: Context, data: BulkPostingInput, transaction: Transaction) -> str:
+def _post_one(
+    ctx: Context,
+    data: BulkPostingInput,
+    transaction: Transaction,
+    basis: journal.Facts,
+    shares: suggestions.Shares,
+) -> str:
     lines = suggestions.posting_lines(
         ctx,
         transaction,
@@ -269,6 +277,7 @@ def _post_one(ctx: Context, data: BulkPostingInput, transaction: Transaction) ->
         data.tax_category_code,
         ratio=data.ratio,
         invoice_status=data.invoice_status,
+        shares=shares,
     )
     with _errors_of(transaction):
         transactions.check_ledger_amounts(
@@ -282,6 +291,7 @@ def _post_one(ctx: Context, data: BulkPostingInput, transaction: Transaction) ->
                 lines=[LineInput(**x.model_dump()) for x in lines],
             ),
             kind="NORMAL",
+            facts=basis,
         )
     transactions.attach(ctx, transaction.id, entry_id, created=True)
     return entry_id
@@ -320,7 +330,8 @@ def _create_rule(ctx: Context, data: BulkPostingInput, transaction: Transaction)
                 "仕訳ルールには、按分の割合と控除の根拠を入れられません",
                 [("/rule/auto_post", "割合と根拠を指定した相手では、自動で確定できません")],
             )
-        others = [r for r in suggestions.matching_rules(ctx, transaction) if r.auto_post]
+        rules = suggestions.matching_rules(suggestions.active_rules(ctx), transaction)
+        others = [r for r in rules if r.auto_post]
         if others:
             raise conflict(
                 "rule_overlap",

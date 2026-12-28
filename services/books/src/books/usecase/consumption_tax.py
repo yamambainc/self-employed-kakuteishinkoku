@@ -6,7 +6,6 @@ from datetime import date
 from taxrules import RuleMissingError
 
 from books.domain import consumption_tax as tax
-from books.store.tax import DatabaseRules
 from books.types.years import FiscalYear
 from books.usecase import (
     confirmations,
@@ -57,7 +56,7 @@ def calculate(ctx: Context, year: FiscalYear) -> Outcome | None:
         return Outcome(None, errors=(f"設定の「{question}」に答えてください",), is_unanswered=True)
     try:
         data = tax_input(ctx, year, past_sales(ctx, year))
-        result = tax.calculate(data, DatabaseRules(ctx.connection))
+        result = tax.calculate(data, ctx.rules)
     except tax.ConsumptionTaxInputError as error:
         return Outcome(None, errors=(_INPUT_ERRORS.get(error.code, str(error)),))
     except RuleMissingError as error:

@@ -2,7 +2,7 @@
 
 from taxrules.basis import AcquisitionDate, Basis, PaymentDate, TaxYear, TransactionDate
 from taxrules.codes import RULES, RuleCode
-from taxrules.lookup import find, find_optional, list_rules
+from taxrules.lookup import StoredRules, find, find_optional, list_rules
 from taxrules.model import (
     Rule,
     RuleBook,
@@ -31,6 +31,7 @@ __all__ = [
     "RuleRowMissingError",
     "RuleSet",
     "RuleTables",
+    "StoredRules",
     "TaxYear",
     "TransactionDate",
     "define_tables",

@@ -15,7 +15,6 @@ from taxrules import AcquisitionDate, codes
 from books.domain.apportionment import business_share
 from books.domain.chart import ACCOUNTS, PURCHASE_OUT
 from books.store import asset_candidates as store
-from books.store.tax import DatabaseRules
 from books.types.asset_candidates import (
     AssetCandidate,
     AssetCandidateList,
@@ -57,7 +56,7 @@ def _find(
     )
     private = store.private_parts(ctx.connection, {x.entry_id for x in lines})
     counts = Counter(x.entry_id for x in lines)
-    rules = DatabaseRules(ctx.connection)
+    rules = ctx.rules
     found = []
     for x in lines:
         limit = rules.find(codes.SMALL_ASSET_LIMIT, AcquisitionDate(x.entry_date)).amount("EXPENSE")

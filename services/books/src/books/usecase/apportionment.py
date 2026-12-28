@@ -13,7 +13,7 @@ from taxrules import TransactionDate, codes
 from books.domain.apportionment import business_part
 from books.store import accounts as stored_accounts
 from books.store import apportionment as store
-from books.store import partners, tax
+from books.store import partners
 from books.types.adjustments import (
     AdjustmentPlan,
     ApplyInput,
@@ -174,7 +174,7 @@ def _tax_note(ctx: Context, line: store.ExpenseLine, categories: dict[str, str])
     notes = [categories.get(line.tax_category_code or "", "")]
     if line.invoice_status == "TRANSITIONAL" and line.tax_date:
         day = TransactionDate(line.tax_date)
-        ratio = tax.DatabaseRules(ctx.connection).find(codes.TRANSITIONAL_CREDIT_RATIO, day).ratio()
+        ratio = ctx.rules.find(codes.TRANSITIONAL_CREDIT_RATIO, day).ratio()
         notes.append(f"経過措置 {ratio.num * 100 // ratio.den}%")
     elif line.invoice_status:
         notes.append(_CREDITS[line.invoice_status])
@@ -193,7 +193,7 @@ def plan(ctx: Context, year: int) -> AdjustmentPlan:
             continue
         tax_day = row.tax_date
         period = (
-            tax.transitional_period(ctx.connection, tax_day)
+            ctx.rules.transitional_period(tax_day)
             if tax_day and row.invoice_status == "TRANSITIONAL"
             else None
         )

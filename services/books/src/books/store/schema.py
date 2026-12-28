@@ -1168,7 +1168,8 @@ TRIGGERS = [
         "JOIN source_line b ON b.id = NEW.source_line_id "
         "JOIN import_source s ON s.id = a.source_id "
         "WHERE l.transaction_id = NEW.transaction_id AND l.unlinked_at IS NULL "
-        "AND s.nature = 'LEDGER' AND a.source_id = b.source_id)",
+        # + は、口座の明細をすべて調べる索引を選ばせないため
+        "AND s.nature = 'LEDGER' AND +a.source_id = b.source_id)",
     ),
     *(
         sql
