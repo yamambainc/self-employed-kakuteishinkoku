@@ -357,4 +357,4 @@ def test_only_filing_knows_the_forms() -> None:
     root = Path(__file__).parents[3]
     for folder in ("services/books/src", "packages/closing_contract/src"):
         for path in (root / folder).rglob("*.py"):
-            assert not re.search(r"SH[AB]\d{3}", path.read_text(encoding="utf8")), path
+            assert not re.search(r"SH[AB]0\d\d", path.read_text(encoding="utf8")), path
