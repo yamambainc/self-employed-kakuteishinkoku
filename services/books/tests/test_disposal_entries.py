@@ -3,7 +3,11 @@
 from typing import Any
 
 import pytest
+from arithmetic import Ratio
+from books.domain.asset_disposal import Accounts, Disposal, Kind, entries
 from conftest import SETTINGS, Api
+from hypothesis import given
+from hypothesis import strategies as st
 
 EXCLUDED = {
     "consumption_tax_method": "STANDARD",
@@ -294,3 +298,33 @@ def _dispose(
 def test_disposal_entries(api: Api, name: str) -> None:
     asset, ratio, settings, body, expected = CASES[name]
     assert _dispose(api, asset, ratio, settings, body) == expected
+
+
+@given(
+    kind=st.sampled_from(["RETIRED", "SOLD", "PRIVATE_USE"]),
+    treatment=st.sampled_from(["STRAIGHT_LINE", "LUMP_SUM_3Y", "EXPENSE"]),
+    amounts=st.lists(st.integers(0, 10**7), min_size=4, max_size=4),
+    num=st.integers(0, 7),
+)
+def test_every_entry_balances(kind: Kind, treatment: str, amounts: list[int], num: int) -> None:
+    rest, proceeds, insurance, expense = amounts
+    # 除却で受け取れるのは、帳簿価額まで
+    found = Disposal(
+        kind=kind,
+        treatment=treatment,
+        book=rest + proceeds + insurance,
+        ratio=Ratio(num, 7),
+        proceeds=proceeds,
+        insurance=insurance,
+        expense=expense,
+        tax_category_code="sale_taxable_standard",
+    )
+    if kind == "RETIRED" and proceeds + insurance > found.removed:
+        return
+    for entry in entries(found, Accounts("tools", "cash", "draw", "contribution")):
+        sides = {
+            side: sum(x.amount for x in entry.lines if x.side == side)
+            for side in ("DEBIT", "CREDIT")
+        }
+        assert sides["DEBIT"] == sides["CREDIT"] > 0
+        assert all(x.amount > 0 for x in entry.lines)

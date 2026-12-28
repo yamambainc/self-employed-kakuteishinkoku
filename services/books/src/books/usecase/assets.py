@@ -33,8 +33,6 @@ from books.usecase.depreciation import (
 )
 from books.usecase.years import first_book_day, get_year, list_years, year_closed
 
-# 売ると事業所得になる処理。ほかは譲渡所得になる
-BUSINESS_INCOME_TREATMENTS = {"EXPENSE", "LUMP_SUM_3Y"}
 SCHEDULE_YEARS = 60
 # 参照
 

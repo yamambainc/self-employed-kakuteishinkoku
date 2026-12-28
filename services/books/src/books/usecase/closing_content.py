@@ -10,6 +10,7 @@ from closing_contract import REPORT_LINES, VERSION, ClosingContent
 from closing_contract import model as m
 
 from books.domain import consumption_tax as tax
+from books.domain.asset_disposal import BUSINESS_INCOME_TREATMENTS
 from books.store import balances as stored_balances
 from books.store import journal, tax_lines
 from books.store import partners as stored_partners
@@ -368,7 +369,7 @@ def _disposals(ctx: Context, year: int) -> list[m.AssetDisposal]:
             sold is None
             or sold.kind != "SOLD"
             or sold.disposed_on.year != year
-            or asset.treatment in assets.BUSINESS_INCOME_TREATMENTS
+            or asset.treatment in BUSINESS_INCOME_TREATMENTS
         ):
             continue
         ratio = depreciation.ratio_at_disposal(ctx, asset)
