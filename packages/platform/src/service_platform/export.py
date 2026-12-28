@@ -211,7 +211,7 @@ def _read(file: File, prepared: Prepared, store: ObjectStore) -> bytes | Reason:
             content = _limited(store.read(file.object_key), file.byte_size)
     except FileNotFoundError:
         return "MISSING"
-    except (OSError, ObjectDamaged):
+    except OSError, ObjectDamaged:
         return "DAMAGED"
     is_same = len(content) == file.byte_size and hashlib.sha256(content).hexdigest() == file.sha256
     return content if is_same else "DAMAGED"
