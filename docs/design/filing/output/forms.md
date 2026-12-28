@@ -47,6 +47,8 @@
 
 ## 値の割り当て
 
+欄の値は、様式に合わせて `filing/forms` で作る。`.xtx` に直す側へは、値を入れた様式を渡す。`.xtx` だけの書き方（率の桁数、共通の項目への参照など）は、[e-Tax データの出力](etax-data.md)で決める。
+
 - 所得税の書類の値は、[`calculation_run`](../data-model/calculation-run.md) と取り込んだ決算から作る。
 - 消費税の申告書の値は、[消費税の欄の割り当て](consumption-tax-fields.md)に従って作る。
 - 氏名や納税地などの見出しは、[申告情報](../data-model/filing-inputs.md)から作る。

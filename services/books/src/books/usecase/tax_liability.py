@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Literal
 
 from taxrules import RuleMissingError, TaxYear, codes
 
@@ -72,9 +71,8 @@ def liability_input(year: FiscalYear, past: PastSales) -> tax.LiabilityInput:
 
 def is_registered(settings: Settings, year: int) -> bool:
     """その年に、適格請求書発行事業者の登録を受けているか。登録日が空なら、受けているとみなす。"""
-    return settings.invoice_registration_no is not None and (
-        settings.invoice_registered_on is None
-        or settings.invoice_registered_on <= date(year, 12, 31)
+    return settings.invoice_registration_no is not None and tax.is_registered_in(
+        year, settings.invoice_registered_on
     )
 
 
@@ -100,22 +98,33 @@ def judge(ctx: Context, year: FiscalYear) -> Judgement:
     except RuleMissingError:
         # 税マスタに値の無い年分は、判定しない
         return Judgement(past, None, (), ())
-    is_taxable, is_exempt = liability.is_taxable, s.consumption_tax_method == "EXEMPT"
-    findings = []
-    if is_exempt and is_taxable:
-        findings.append("課税事業者になる条件に当たるのに、免税の設定です")
-    if not is_exempt and is_taxable is False:
-        findings.append("課税事業者になる条件に当たらないのに、課税事業者の設定です")
-    if s.consumption_tax_special_code and tax.can_use_special(data, rules) is False:
-        findings.append("2 割特例などは、インボイスの登録をしなければ免税だった年分だけで使えます")
-    if (
-        s.consumption_tax_method == "SIMPLIFIED"
-        and tax.can_use_simplified(year.year, past.base, rules, has_notice=True) is False
-    ):
-        findings.append("基準期間の課税売上高が 5,000 万円を超えるので、簡易課税を使えません")
-    return Judgement(past, is_taxable, liability.reasons, tuple(findings))
+    problems = tax.find_setting_problems(
+        data,
+        liability,
+        rules,
+        method=s.consumption_tax_method,
+        uses_special=s.consumption_tax_special_code is not None,
+    )
+    return Judgement(
+        past,
+        liability.is_taxable,
+        liability.reasons,
+        tuple(SETTING_PROBLEMS[x] for x in problems),
+    )
 
 
+SETTING_PROBLEMS = {
+    tax.SettingProblem.TAXABLE_BUT_EXEMPT: ("課税事業者になる条件に当たるのに、免税の設定です"),
+    tax.SettingProblem.EXEMPT_BUT_TAXABLE: (
+        "課税事業者になる条件に当たらないのに、課税事業者の設定です"
+    ),
+    tax.SettingProblem.SPECIAL_NOT_AVAILABLE: (
+        "2 割特例などは、インボイスの登録をしなければ免税だった年分だけで使えます"
+    ),
+    tax.SettingProblem.SIMPLIFIED_NOT_AVAILABLE: (
+        "基準期間の課税売上高が 5,000 万円を超えるので、簡易課税を使えません"
+    ),
+}
 LIABILITY_REASONS = {
     tax.LiabilityReason.REGISTERED: "インボイスの登録を受けている",
     tax.LiabilityReason.ELECTED: "課税事業者選択届出書の効力がある",
@@ -132,43 +141,29 @@ def options(ctx: Context, year: int) -> TaxOptions:
 def status(ctx: Context, q: TaxStatusQuery) -> TaxStatus:
     """最初の年分の設定を選ぶための、納税義務の判定。"""
     rules = ctx.rules
-    last_day = date(q.year, 12, 31)
     data = tax.LiabilityInput(
         year=q.year,
-        is_registered=q.is_registered and (q.registered_on is None or q.registered_on <= last_day),
+        is_registered=q.is_registered and tax.is_registered_in(q.year, q.registered_on),
         has_elected=q.has_taxable_election,
         base_period_sales=q.base_period_sales_amount,
         specified_period_sales=q.specified_period_sales_amount,
         specified_period_salary=q.specified_period_salary_amount,
         is_restricted=q.is_exemption_restricted,
     )
-    found = tax.judge_liability(data, rules)
+    found = tax.recommend(
+        data,
+        rules,
+        registered_on=q.registered_on,
+        has_simplified_notice=q.has_simplified_notice,
+    )
     limits = rules.find(codes.CONSUMPTION_TAX_LIABILITY_LIMIT, TaxYear(q.year))
-    special = tax.can_use_special(data, rules)
-    method: Literal["EXEMPT", "SIMPLIFIED", "STANDARD"] | None = None
-    if found.is_taxable:
-        simplified = tax.can_use_simplified(
-            q.year, q.base_period_sales_amount, rules, has_notice=q.has_simplified_notice
-        )
-        # 届出があって売上が分からないときは、届出のとおりとする
-        method = "STANDARD" if simplified is False else "SIMPLIFIED"
-    elif found.is_taxable is False:
-        method = "EXEMPT"
     return TaxStatus(
-        is_taxable=found.is_taxable,
-        reasons=[LIABILITY_REASONS[r] for r in found.reasons],
-        consumption_tax_method=method,
-        taxable_from=_taxable_from(q, found) if found.is_taxable else None,
-        special_code=None if special is False else tax.special_code(q.year, rules),
-        is_special_available=special,
-        missing=[r.value for r in found.unknown],
+        is_taxable=found.liability.is_taxable,
+        reasons=[LIABILITY_REASONS[r] for r in found.liability.reasons],
+        consumption_tax_method=found.method,
+        taxable_from=found.taxable_from,
+        special_code=found.special_code,
+        is_special_available=found.is_special_available,
+        missing=[r.value for r in found.liability.unknown],
         sales_limit_amount=limits.amount("BASE_PERIOD_SALES"),
     )
-
-
-def _taxable_from(q: TaxStatusQuery, found: tax.Liability) -> date:
-    """登録だけで課税事業者になる年は登録日、ほかは 1 月 1 日。"""
-    first = date(q.year, 1, 1)
-    if found.reasons == (tax.LiabilityReason.REGISTERED,) and q.registered_on:
-        return max(first, q.registered_on)
-    return first
