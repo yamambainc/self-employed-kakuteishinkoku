@@ -1,6 +1,6 @@
 """起動の確認とバックアップの API。どのサービスにも同じものを付ける。"""
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from typing import Annotated, Any, Literal, Protocol
 
 from export_contract import File, Reason
@@ -110,7 +110,7 @@ def _broken(found: Inspectable) -> BrokenDocuments:
                 amount=f.amount,
                 counterparty=f.counterparty,
                 reason=reasons[f.key],
-                is_repaired=_is_intact(found.store, f),
+                is_repaired=_is_repaired(found.store, f),
             )
             for f in found.documents()
             if f.key in reasons and not f.lost_at
@@ -118,12 +118,11 @@ def _broken(found: Inspectable) -> BrokenDocuments:
     )
 
 
-def _is_intact(store: ObjectStore, file: File) -> bool:
+def _is_repaired(store: ObjectStore, file: File) -> bool:
     try:
-        store.load(file.object_key or "", file.sha256)
-    except FileNotFoundError, ObjectDamaged, ObjectStoreUnavailable:
+        return store.is_intact(file.object_key or "", file.sha256)
+    except ObjectStoreUnavailable:
         return False
-    return True
 
 
 def _fields(backup: StoredBackup) -> Backup:
@@ -148,6 +147,7 @@ class Inspectable(Protocol):
 
     def inspect(self) -> dict[str, int]: ...
     def documents(self) -> list[File]: ...
+    def finish_repair(self, object_keys: Collection[str]) -> None: ...
 
 
 def create_router(services: Callable[..., Any]) -> APIRouter:
@@ -170,7 +170,6 @@ def create_router(services: Callable[..., Any]) -> APIRouter:
         "/backups", operation_id="createBackup", summary="バックアップの取得", status_code=201
     )
     def create_backup(body: BackupInput, found: Found) -> BackupResult:
-        problems = found.problems = found.inspect()
         try:
             backup = found.backups.create(
                 found.database.path, found.store, body.name or found.backups.unused_name()
@@ -185,7 +184,7 @@ def create_router(services: Callable[..., Any]) -> APIRouter:
             ) from error
         return BackupResult(
             **_fields(backup).model_dump(),
-            problems=[IntegrityProblem(code=c, count=n) for c, n in problems.items()],
+            problems=[IntegrityProblem(code=c, count=n) for c, n in found.problems.items()],
         )
 
     @router.get(
@@ -222,16 +221,13 @@ def create_router(services: Callable[..., Any]) -> APIRouter:
     def repair_document(file: Annotated[UploadFile, FormFile()], found: Found) -> BrokenDocuments:
         """証憑の行は増やさない。登録したときと同じ内容のファイルだけを受け付ける。"""
         with receive(file.file, file.filename) as received:
-            known = {f.sha256 for f in found.documents()}
-            if received.sha256 not in known:
+            if received.sha256 not in {f.sha256 for f in found.documents()}:
                 raise unprocessable(
                     "document_not_matched",
                     "登録したときのファイルと、内容が違います。別のファイルを選んでください",
                 )
             found.store.put(received.object_key, received.body)
-            with found.database.write() as connection:
-                losses.close(connection, found.metadata, received.object_key)
-        found.problems = found.inspect()
+        found.finish_repair([received.object_key])
         return _broken(found)
 
     @router.post(

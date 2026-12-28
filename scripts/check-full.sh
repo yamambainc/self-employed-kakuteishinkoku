@@ -3,6 +3,14 @@
 # 復元、マイグレーション、API の入出力を変えたときに使う。8080 番のポートを使うので、ツールを止めてから実行する。
 set -eu
 cd "$(dirname "$0")/.."
+# 長い検査の途中ではなく、最初に分かるようにする
+missing=
+for tool in curl docker git jq npm npx od python3 sha256sum uv; do
+  command -v "$tool" > /dev/null || missing="$missing $tool"
+done
+docker compose version > /dev/null 2>&1 || missing="$missing docker-compose"
+[ -z "$missing" ] || { echo "次の道具が要ります:$missing" >&2; exit 1; }
+
 if curl -s -o /dev/null http://127.0.0.1:8080; then
   echo "8080 番のポートが使われています。docker compose down で止めてから実行してください" >&2
   exit 1

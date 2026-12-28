@@ -74,6 +74,13 @@ class ObjectStore:
             raise ObjectDamaged
         return content
 
+    def is_intact(self, key: str, sha256: str) -> bool:
+        try:
+            self.load(key, sha256)
+        except FileNotFoundError, ObjectDamaged:
+            return False
+        return True
+
     def _write(self, key: str, body: IO[bytes]) -> None:
         self._ensure_bucket()
         body.seek(0)

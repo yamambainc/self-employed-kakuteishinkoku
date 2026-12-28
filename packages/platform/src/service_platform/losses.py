@@ -1,9 +1,15 @@
 """証憑のファイルが、手元にも無いことを確かめた記録。"""
 
+import logging
+from collections.abc import Iterable
+
 from sqlalchemy import Connection, MetaData, Table, select
 
 from service_platform.clock import now_utc
+from service_platform.database import Database
 from service_platform.ids import new_id
+
+logger = logging.getLogger(__name__)
 
 
 def _tables(metadata: MetaData) -> tuple[Table, Table]:
@@ -32,3 +38,13 @@ def close(connection: Connection, metadata: MetaData, object_key: str) -> None:
         .where(x.c.document_id.in_(documents), x.c.found_at.is_(None))
         .values(found_at=now_utc())
     )
+
+
+def finish_repair(database: Database, metadata: MetaData, object_keys: Iterable[str]) -> None:
+    """直した証憑を ID でログに残し、無いと確かめた記録があれば終える。"""
+    d, _ = _tables(metadata)
+    with database.write() as connection:
+        for key in object_keys:
+            ids = connection.execute(select(d.c.id).where(d.c.object_key == key)).scalars().all()
+            logger.warning("repaired document files: %s", ", ".join(ids))
+            close(connection, metadata, key)

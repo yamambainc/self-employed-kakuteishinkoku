@@ -13,7 +13,7 @@ import sqlite3
 import time
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any, BinaryIO
@@ -21,7 +21,7 @@ from typing import Any, BinaryIO
 from export_contract import Reason
 
 from service_platform.clock import JST, now_utc
-from service_platform.objectstore import ObjectDamaged, ObjectStore
+from service_platform.objectstore import ObjectDamaged, ObjectStore, ObjectStoreUnavailable
 
 NAME = re.compile(r"[0-9]{8}-[0-9]{6}(?:-[a-z][a-z-]*)?")
 DATABASE = "database.sqlite"
@@ -62,6 +62,8 @@ class Backup:
     has_objects: bool
     byte_size: int
     excluded: tuple[ExcludedObject, ...] = ()
+    # このときに保管場所のファイルを直した、証憑の object_key。取った直後だけ分かる
+    repaired: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -109,6 +111,8 @@ class BackupDirectory:
         self._root = root
         self._service = service
         self._partial = f".{service}.partial"
+        # 証憑も含めて取った後の処理。どの経路で取っても動くように、ここで受け取る
+        self.after: Callable[[Backup], None] | None = None
 
     @property
     def service(self) -> str:
@@ -154,6 +158,10 @@ class BackupDirectory:
         excluded = _describe(name, manifest).excluded
         return [*excluded_lines(self._path(name), excluded)] if excluded else []
 
+    def object_directories(self) -> list[Path]:
+        """証憑も含むバックアップの、証憑の置き場。新しい順。"""
+        return [self._path(b.name) / "objects" for b in self._with_objects()]
+
     def list(self, names: str = "*") -> list[Backup]:
         """新しい順。names は、名前を絞り込む glob のパターン。"""
         found = []
@@ -169,8 +177,18 @@ class BackupDirectory:
                 found.append(_describe(name, manifest))
         return found
 
-    def create(self, database: Path, store: ObjectStore | None, name: str) -> Backup:
-        """store を省くと、データベースだけを写す。"""
+    def create(
+        self,
+        database: Path,
+        store: ObjectStore | None,
+        name: str,
+        *,
+        is_thorough: bool = False,
+    ) -> Backup:
+        """store を省くと、データベースだけを写す。
+
+        is_thorough では、前回から写した証憑も、保管場所のファイルを読んで確かめる。
+        """
         target = self._path(name)
         if target.exists():
             raise BackupError("同じ名前のバックアップがあります")
@@ -191,8 +209,11 @@ class BackupDirectory:
             revision, objects = inspect(copy)
             files = {DATABASE: _sha256(copy)}
             excluded: tuple[ExcludedObject, ...] = ()
+            repaired: tuple[str, ...] = ()
             if store is not None:
-                excluded = self._copy_objects(store, objects, partial)
+                excluded, repaired = self._copy_objects(
+                    store, objects, partial, is_thorough=is_thorough
+                )
                 left_out = {x.object_key for x in excluded}
                 files |= {f"objects/{k}": h for k, h in objects.items() if k not in left_out}
             manifest = {
@@ -212,7 +233,14 @@ class BackupDirectory:
             shutil.rmtree(partial, ignore_errors=True)
             _remove_if_empty(target.parent)
             raise
-        return _describe(name, manifest)
+        made = replace(_describe(name, manifest), repaired=repaired)
+        if store is not None and self.after:
+            try:
+                self.after(made)
+            except Exception as error:
+                # バックアップは取れているので、失敗にしない
+                logger.warning("could not finish after the backup: %s", type(error).__name__)
+        return made
 
     def has(self, name: str) -> bool:
         return self._path(name).exists()
@@ -275,9 +303,11 @@ class BackupDirectory:
             yield from (b for b in self.list(path.parent.parent.name) if b.has_objects)
 
     def _copy_objects(
-        self, store: ObjectStore, objects: dict[str, str], partial: Path
-    ) -> tuple[ExcludedObject, ...]:
-        """証憑を写し、どこにも正しいファイルが無いものを返す。"""
+        self, store: ObjectStore, objects: dict[str, str], partial: Path, *, is_thorough: bool
+    ) -> tuple[tuple[ExcludedObject, ...], tuple[str, ...]]:
+        """証憑を写し、どこにも正しいファイルが無いものと、保管場所を直したものを返す。"""
+        stored = _stored_keys(store)
+        repairer = Repairer(self, store)
         latest = self.latest_with_objects()
         previous = self._path(latest.name) / "objects" if latest else None
         broken: dict[str, Reason] = {}
@@ -286,29 +316,20 @@ class BackupDirectory:
             target.parent.mkdir(parents=True, exist_ok=True)
             if previous and _is_same(previous / key, sha256):
                 _link(previous / key, target)
+                is_missing = stored is not None and key not in stored
+                if is_missing or (is_thorough and not store.is_intact(key, sha256)):
+                    repairer.write(key, target)
                 continue
             try:
                 _write(target, store.load(key, sha256))
-            except FileNotFoundError:
-                broken[key] = "MISSING"
-            except ObjectDamaged:
-                broken[key] = "DAMAGED"
-        if not broken:
-            return ()
-        # 前のバックアップを全部探すのは、壊れたものがあるときだけにする
-        older = [self._path(b.name) / "objects" for b in self._with_objects()]
+            except (FileNotFoundError, ObjectDamaged) as error:
+                if source := repairer.repair(key, sha256):
+                    _link(source, target)
+                else:
+                    broken[key] = reason_of(error)
         ids = _document_ids(partial / DATABASE, broken)
-        excluded = []
-        for key, reason in broken.items():
-            source = next((p / key for p in older if _is_same(p / key, objects[key])), None)
-            if source:
-                _link(source, partial / "objects" / key)
-                with source.open("rb") as body:
-                    store.put(key, body)
-                logger.warning("used the file in an older backup for documents: %s", ids[key])
-            else:
-                excluded.append(ExcludedObject(key, reason, ids[key]))
-        return tuple(excluded)
+        excluded = tuple(ExcludedObject(key, reason, ids[key]) for key, reason in broken.items())
+        return excluded, tuple(repairer.repaired)
 
     def verify(self, name: str, known_revisions: Iterable[str]) -> dict[str, Any]:
         """何も変えずに、復元できるバックアップであることを確かめる。"""
@@ -415,6 +436,44 @@ def excluded_lines(directory: Path, excluded: Iterable[ExcludedObject]) -> Itera
                 yield f"{known}（取ったときに、{reasons[item.reason]}）"
     finally:
         connection.close()
+
+
+class Repairer:
+    """壊れた証憑の、保管場所のファイルを、バックアップの正しいファイルで直す。"""
+
+    def __init__(self, backups: BackupDirectory, store: ObjectStore) -> None:
+        self._backups = backups
+        self._store = store
+        self._sources: list[Path] | None = None
+        # 直した証憑の object_key
+        self.repaired: list[str] = []
+
+    def repair(self, key: str, sha256: str) -> Path | None:
+        """新しいバックアップから順に探す。どこにも無ければ None。"""
+        if self._sources is None:
+            # 一覧は、壊れたものが見つかったときに、1 回だけ読む
+            self._sources = self._backups.object_directories()
+        source = next((p / key for p in self._sources if _is_same(p / key, sha256)), None)
+        if source:
+            self.write(key, source)
+        return source
+
+    def write(self, key: str, source: Path) -> None:
+        with source.open("rb") as body:
+            self._store.put(key, body)
+        self.repaired.append(key)
+
+
+def reason_of(error: FileNotFoundError | ObjectDamaged) -> Reason:
+    return "MISSING" if isinstance(error, FileNotFoundError) else "DAMAGED"
+
+
+def _stored_keys(store: ObjectStore) -> set[str] | None:
+    """接続できなければ None。新しい証憑が無ければ、保管場所を読まずに取れるため。"""
+    try:
+        return store.keys()
+    except ObjectStoreUnavailable:
+        return None
 
 
 def _document_ids(copy: Path, keys: Iterable[str]) -> dict[str, tuple[str, ...]]:

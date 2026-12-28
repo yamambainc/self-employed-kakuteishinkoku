@@ -94,7 +94,12 @@ curl -fsS -X POST -H 'X-Actor: ui' -o /dev/null "$books/backups/broken-documents
 made=$(create '{}')
 expect "記録した後の準備" "$(echo "$made" | jq -r .state)" READY
 receive "$(echo "$made" | jq -r .id)" lost.zip
-expect "除いた証憑の数" "$(verify lost.zip | awk '{print $NF}')" 1
+verify lost.zip
+expect "除いた証憑の数" "$(python3 -I -c '
+import json, sys, zipfile
+m = json.loads(zipfile.ZipFile(sys.argv[1]).read("manifest.json"))
+print(sum(len(p["excluded"]) for p in m["parts"]))
+' "$work/lost.zip")" 1
 curl -fsS -F "file=@$work/good.pdf" -o /dev/null "$books/backups/broken-documents"
 
 rm -rf "$work"

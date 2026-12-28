@@ -88,7 +88,96 @@ def test_file_is_taken_from_an_older_backup_and_repaired(
     assert {store.objects[_key(t)] for t in "ab"} == {_pdf("a"), _pdf("b")}
     assert all(id_ in caplog.text for id_ in ids.values())
     assert "a.pdf" not in caplog.text
+    # 直した後の状態で、検査の結果を決める
+    assert made["problems"] == api.get("/health")["problems"] == []
     assert api.get(BROKEN)["items"] == []
+
+
+def test_file_missing_from_the_store_returns_from_the_last_backup(
+    api: Api, store: MemoryStore, caplog: pytest.LogCaptureFixture
+) -> None:
+    document = _document(api, "a")
+    api.post("/backups", {"name": "20260101-000000"})
+    del store.objects[_key("a")]
+    assert api.services.inspect() == {"missing_document_file": 1}
+    with caplog.at_level(logging.WARNING):
+        made = api.post("/backups", {"name": "20260102-000000"})
+    # 検査の結果は、直した後のもの
+    assert (made["excluded_count"], made["problems"]) == (0, [])
+    assert api.get("/health")["problems"] == []
+    assert store.objects[_key("a")] == _pdf("a")
+    assert document in caplog.text
+
+
+def test_unchanged_documents_are_backed_up_while_the_store_is_stopped(
+    api: Api, store: MemoryStore
+) -> None:
+    _document(api, "a")
+    api.post("/backups", {"name": "20260101-000000"})
+    store.is_down = True
+    assert api.post("/backups", {"name": "20260102-000000"})["excluded_count"] == 0
+
+
+def test_automatic_repair_ends_the_lost_record(
+    api: Api, store: MemoryStore, tmp_path: Path
+) -> None:
+    broken = _document(api, "a")
+    api.post("/backups", {"name": "20260101-000000"})
+    moved = tmp_path / "moved"
+    root = api.settings.backup_dir
+    (root / "20260101-000000").rename(moved)
+    del store.objects[_key("a")]
+    _lost(api, broken)
+    moved.rename(root / "20260101-000000")
+    made = api.post("/backups/monthly")
+    assert (made["state"], made["excluded_count"]) == ("DONE", 0)
+    assert api.get("/documents")["items"][0]["file_lost_at"] is None
+
+
+def test_monthly_backup_reads_the_whole_store_and_repairs_it(
+    api: Api, store: MemoryStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in "ab":
+        _document(api, name)
+    api.post("/backups", {"name": "20260101-000000"})
+    store.objects[_key("a")] = b"x"
+    read: list[str] = []
+    original = store.read
+
+    def watch(key: str) -> Any:
+        read.append(key)
+        return original(key)
+
+    monkeypatch.setattr(store, "read", watch)
+    # 手動などのバックアップでは、前と同じ証憑を読まない
+    api.post("/backups", {"name": "20260102-000000"})
+    assert read == []
+    assert api.post("/backups/monthly")["excluded_count"] == 0
+    assert set(read) == {_key("a"), _key("b")}
+    assert store.objects[_key("a")] == _pdf("a")
+
+
+@pytest.mark.parametrize("broken", [None, b"x"])
+def test_export_repairs_from_a_backup_before_asking(
+    api: Api, store: MemoryStore, caplog: pytest.LogCaptureFixture, broken: bytes | None
+) -> None:
+    document = _document(api, "a")
+    api.post("/backups", {})
+    if broken is None:
+        del store.objects[_key("a")]
+        assert api.services.inspect()
+        api.services.problems = api.services.inspect()
+    else:
+        store.objects[_key("a")] = broken
+    with caplog.at_level(logging.WARNING):
+        assert api.client.get("/internal/export").json()["problems"] == []
+        files, part = api.export()
+    assert part.excluded == ()  # type: ignore[union-attr]
+    assert files["other/books/日付なし/a.pdf"] == _pdf("a")
+    assert store.objects[_key("a")] == _pdf("a")
+    # 次の検査を待たずに、画面の誤りも消える
+    assert api.get("/health")["problems"] == []
+    assert document in caplog.text
 
 
 def test_older_backups_are_read_only_when_something_is_broken(
@@ -121,13 +210,18 @@ def test_stopped_store_is_not_a_broken_document(api: Api, store: MemoryStore, pa
     assert api.get("/backups")["items"] == []
 
 
-def test_same_file_repairs_the_document(api: Api, store: MemoryStore) -> None:
-    _document(api, "a")
+def test_same_file_repairs_the_document(
+    api: Api, store: MemoryStore, caplog: pytest.LogCaptureFixture
+) -> None:
+    document = _document(api, "a")
     store.objects[_key("a")] = b"x"
     api.post("/backups", {})
     assert _repair(api, _pdf("other"), 422)["code"] == "document_not_matched"
     assert store.objects[_key("a")] == b"x"
-    [item] = _repair(api, _pdf("a"))["items"]
+    del store.objects[_key("a")]
+    with caplog.at_level(logging.WARNING):
+        [item] = _repair(api, _pdf("a"))["items"]
+    assert document in caplog.text
     assert store.objects[_key("a")] == _pdf("a")
     # 直っても、バックアップを取り直すまでは知らせる
     assert item["is_repaired"]
