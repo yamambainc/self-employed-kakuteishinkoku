@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from service_platform.api import create_api
 from service_platform.objectstore import ObjectStore
 
-from filing.api import closings, documents, finalization, inputs, system, tax_rules, years
+from filing.api import closings, documents, exports, finalization, inputs, system, tax_rules, years
 from filing.books_client import BooksClient
 from filing.forms import definition
 from filing.services import Services
@@ -44,4 +44,5 @@ def create_app(
     app = create_api(title="申告サービス", prefix=PREFIX, lifespan=lifespan)
     for module in ROUTERS:
         app.include_router(module.router, prefix=PREFIX)
+    app.include_router(exports.router)
     return app

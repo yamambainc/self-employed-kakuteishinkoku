@@ -7,6 +7,7 @@ members = [
     "arithmetic",
     "books",
     "closing-contract",
+    "export-contract",
     "filing",
     "kakuteishinkoku",
     "service-platform",
@@ -133,6 +134,7 @@ source = { editable = "services/books" }
 dependencies = [
     { name = "arithmetic" },
     { name = "closing-contract" },
+    { name = "export-contract" },
     { name = "fastapi" },
     { name = "python-multipart" },
     { name = "service-platform" },
@@ -144,6 +146,7 @@ dependencies = [
 requires-dist = [
     { name = "arithmetic", editable = "packages/arithmetic" },
     { name = "closing-contract", editable = "packages/closing_contract" },
+    { name = "export-contract", editable = "packages/export_contract" },
     { name = "fastapi", specifier = "==0.168.5" },
     { name = "python-multipart", specifier = ">=0.0.37" },
     { name = "service-platform", editable = "packages/platform" },
@@ -280,6 +283,17 @@ wheels = [
 ]
 
 [[package]]
+name = "export-contract"
+version = "0.0.0"
+source = { editable = "packages/export_contract" }
+dependencies = [
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pydantic", specifier = ">=2.13" }]
+
+[[package]]
 name = "fastapi"
 version = "0.168.5"
 source = { registry = "https://pypi.org/simple" }
@@ -304,6 +318,7 @@ source = { editable = "services/filing" }
 dependencies = [
     { name = "arithmetic" },
     { name = "closing-contract" },
+    { name = "export-contract" },
     { name = "fastapi" },
     { name = "lxml" },
     { name = "python-multipart" },
@@ -317,6 +332,7 @@ dependencies = [
 requires-dist = [
     { name = "arithmetic", editable = "packages/arithmetic" },
     { name = "closing-contract", editable = "packages/closing_contract" },
+    { name = "export-contract", editable = "packages/export_contract" },
     { name = "fastapi", specifier = "==0.168.5" },
     { name = "lxml", specifier = ">=6.2.1,<7" },
     { name = "python-multipart", specifier = ">=0.0.37" },
@@ -606,6 +622,7 @@ dev = [
     { name = "arithmetic" },
     { name = "books" },
     { name = "closing-contract" },
+    { name = "export-contract" },
     { name = "filing" },
     { name = "httpx2" },
     { name = "hypothesis" },
@@ -628,6 +645,7 @@ dev = [
     { name = "arithmetic", editable = "packages/arithmetic" },
     { name = "books", editable = "services/books" },
     { name = "closing-contract", editable = "packages/closing_contract" },
+    { name = "export-contract", editable = "packages/export_contract" },
     { name = "filing", editable = "services/filing" },
     { name = "httpx2" },
     { name = "hypothesis" },
@@ -1177,6 +1195,7 @@ source = { editable = "packages/platform" }
 dependencies = [
     { name = "alembic" },
     { name = "boto3" },
+    { name = "export-contract" },
     { name = "fastapi" },
     { name = "reportlab" },
     { name = "sqlalchemy" },
@@ -1187,6 +1206,7 @@ dependencies = [
 requires-dist = [
     { name = "alembic", specifier = ">=1.20" },
     { name = "boto3", specifier = ">=1.45" },
+    { name = "export-contract", editable = "packages/export_contract" },
     { name = "fastapi", specifier = "==0.168.5" },
     { name = "reportlab", specifier = ">=4.4" },
     { name = "sqlalchemy", specifier = ">=2.1.10,<2.2" },

@@ -105,6 +105,9 @@ def test_finalizing_keeps_the_return(api: Any, books: Any) -> None:
     api.post(f"{YEAR}/finalize", {"acknowledged": []})
     listed = api.get(f"{YEAR}/reports")
     assert listed["consumption_tax"]["document_id"]
+    # ZIP に無い .xtx を、所得税とは別に示す
+    _, part = api.export()
+    assert any("消費税の .xtx を作っていない" in note for note in part.notes)
     assert all(r["document_id"] for r in listed["reports"])
     assert "292,600" in _text(_pdf(api))
     assert api.services.inspect() == {}

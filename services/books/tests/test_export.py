@@ -1,0 +1,205 @@
+"""ZIP の材料の出力。"""
+
+import hashlib
+import json
+import sqlite3
+from pathlib import Path
+from typing import Any
+
+import pytest
+from books.app import create_app
+from books.settings import Settings
+from conftest import Api, MemoryStore
+from export_contract import Failure, Part
+from fastapi.testclient import TestClient
+
+INTERNAL = "/internal/export"
+
+
+def _pdf(text: str) -> bytes:
+    return f"%PDF-1.7 fictional {text}".encode()
+
+
+def _receipt(api: Api, text: str, partner: str, **extra: Any) -> str:
+    fields = {"transaction_date": "2026-12-05", "amount": 11000, "partner_id": partner}
+    found: str = api.document(_pdf(text), **fields, **extra)["id"]
+    return found
+
+
+def _partner(api: Api, name: str) -> str:
+    found: str = api.post("/partners", {"name": name})["id"]
+    return found
+
+
+def _part(api: Api, *allowed: str) -> tuple[dict[str, bytes], Part]:
+    files, part = api.export(*allowed)
+    assert isinstance(part, Part)
+    assert set(files) == {f.path for f in part.files}
+    for file in part.files:
+        assert hashlib.sha256(files[file.path]).hexdigest() == file.sha256
+        assert len(files[file.path]) == file.byte_size
+    return files, part
+
+
+def test_documents_are_placed_by_kind_month_and_partner(api: Api, tmp_path: Path) -> None:
+    shop = _partner(api, "架空/商店")
+    same = _partner(api, "架空／商店")
+    first = _receipt(api, "a", shop)
+    _receipt(api, "b", shop, received_as="PAPER_COPY")
+    _receipt(api, "c", same)
+    _receipt(api, "d", shop, kind="INVOICE_ISSUED")
+    api.document(_pdf("e"), kind="OTHER", file_name="メモ.pdf")
+    api.entry("supplies", "cash", 11000, "2026-12-05", description="文具", document_ids=[first])
+    files, part = _part(api)
+    assert {name: files[name] for name in files if not name.startswith("db-")} == {
+        "receipt/2026-12/架空／商店/2026-12-05_11000.pdf": _pdf("a"),
+        "receipt/2026-12/架空／商店/2026-12-05_11000_2.pdf": _pdf("b"),
+        "receipt/2026-12/架空／商店_2/2026-12-05_11000.pdf": _pdf("c"),
+        "invoice-issued/2026-12/架空／商店/2026-12-05_11000.pdf": _pdf("d"),
+        "other/books/日付なし/メモ.pdf": _pdf("e"),
+    }
+    by_key = {f.key: f for f in part.files}
+    assert by_key[first].links == ("2026-12-05 仕訳 1 文具",)
+    assert by_key[first].counterparty == "架空/商店"
+    assert [f.is_paper_copy for f in part.files].count(True) == 1
+    copy = tmp_path / "copy.sqlite"
+    copy.write_bytes(files["db-snapshot/latest/books.sqlite"])
+    with sqlite3.connect(copy) as connection:
+        assert connection.execute("SELECT count(*) FROM document").fetchone() == (5,)
+
+
+def test_registered_again_after_voiding_appears_in_both(api: Api) -> None:
+    shop = _partner(api, "架空商店")
+    wrong = _receipt(api, "a", shop)
+    api.post(f"/documents/{wrong}/void", {"reason": "日付の誤り"})
+    _receipt(api, "a", shop)
+    files, part = _part(api)
+    name = "receipt/2026-12/架空商店/2026-12-05_11000.pdf"
+    assert files[name] == files[f"voided/{name}"] == _pdf("a")
+    assert {f.path: f.void_reason for f in part.files if f.role == "DOCUMENT"} == {
+        name: None,
+        f"voided/{name}": "日付の誤り",
+    }
+
+
+def test_statements_and_ledgers(api: Api, source: Any, april: bytes) -> None:
+    api.upload(april)
+    files, part = _part(api)
+    [statement] = [n for n in files if n.startswith("statements/")]
+    assert statement == "statements/事業用口座/2026-04-01_2026-04-30.csv"
+    assert files[statement] == april
+    assert part.notes == ("2026 年分は、決算を締めていないので、帳簿が入っていません。",)
+
+
+def test_ledgers_of_the_current_closing_are_apart_from_old_ones(api: Api) -> None:
+    api.entry("ordinary_deposit", "sales", 3_000_000, "2026-04-10")
+    api.answer_all()
+    api.close()
+    api.post("/fiscal-years/2026/reopen", {"reason": "直すため"})
+    files, part = _part(api)
+    old = "superseded/ledgers/2026/revision-1/2026年分_仕訳帳.pdf"
+    assert old in files
+    assert not [n for n in files if n.startswith("ledgers/")]
+    api.close()
+    files, part = _part(api)
+    assert len([n for n in files if n.startswith("ledgers/2026/")]) == 8
+    assert {old, "ledgers/2026/2026年分_仕訳帳.csv"} <= set(files)
+    assert part.notes == ()
+
+
+def test_monthly_database_is_included(api: Api) -> None:
+    api.post("/backups/monthly")
+    api.entry("supplies", "cash", 100, "2026-04-10")
+    files, part = _part(api)
+    [monthly] = [f for f in part.files if f.role == "MONTHLY"]
+    assert monthly.path == f"db-snapshot/{monthly.key[:4]}-{monthly.key[4:6]}/books.sqlite"
+    path = api.settings.backup_dir / monthly.key / "books" / "database.sqlite"
+    assert files[monthly.path] == path.read_bytes()
+    assert api.client.get(INTERNAL).json()["file_count"] == 2
+    path.write_bytes(b"x")
+    _, failed = api.export()
+    assert isinstance(failed, Failure)
+    assert [(p.file.key, p.reason) for p in failed.problems] == [(monthly.key, "DAMAGED")]
+    path.unlink()
+    [problem] = api.client.get(INTERNAL).json()["problems"]
+    assert (problem["file"]["key"], problem["reason"]) == (monthly.key, "MISSING")
+
+
+def test_broken_documents_are_told_together_and_can_be_left_out(
+    api: Api, store: MemoryStore
+) -> None:
+    shop = _partner(api, "架空商店")
+    ids = [_receipt(api, text, shop) for text in "abc"]
+    keys = [f"documents/{h[:2]}/{h}" for h in (hashlib.sha256(_pdf(t)).hexdigest() for t in "abc")]
+    del store.objects[keys[0]]
+    store.objects[keys[1]] += b"x"
+    # 無いことは、写す前に分かる
+    checked = api.client.get(INTERNAL).json()
+    assert [(p["file"]["key"], p["reason"]) for p in checked["problems"]] == [(ids[0], "MISSING")]
+    _, failed = api.export(ids[0])
+    assert isinstance(failed, Failure)
+    assert [p.file.key for p in failed.problems] == [ids[1]]
+    _, failed = api.export()
+    assert isinstance(failed, Failure)
+    assert [(p.file.key, p.reason) for p in failed.problems] == [
+        (ids[0], "MISSING"),
+        (ids[1], "DAMAGED"),
+    ]
+    # 除いてよいとしたものでも、壊れていなければ入れる
+    _, part = _part(api, *ids)
+    assert [f.key for f in part.files if f.role == "DOCUMENT"] == [ids[2]]
+    assert [p.file.key for p in part.excluded] == ids[:2]
+
+
+def test_stopped_store_is_told_at_the_end(api: Api, store: MemoryStore) -> None:
+    _receipt(api, "a", _partner(api, "架空商店"))
+    store.is_down = True
+    assert api.client.get(INTERNAL).json()["code"] == "object_store_unavailable"
+    _, failed = api.export()
+    assert failed == Failure(title="証憑の保管場所に接続できません")
+
+
+def test_copies_are_not_left(api: Api, settings: Settings, store: MemoryStore) -> None:
+    before = {p.name for p in settings.database_path.parent.iterdir()}
+    api.export()
+    # 受け取る前に切れても、残らない
+    with api.client.stream("POST", INTERNAL, json={}):
+        assert {p.name for p in settings.database_path.parent.iterdir()} == before
+    api.client.__exit__()
+    left = settings.database_path.with_name(".export-killed.sqlite")
+    left.write_bytes(b"x")
+    with TestClient(create_app(settings, store)):
+        assert not left.exists()
+    assert settings.database_path.exists()
+
+
+def _sqlite_error(code: int) -> sqlite3.DatabaseError:
+    error = sqlite3.DatabaseError()
+    error.sqlite_errorcode = code
+    return error
+
+
+@pytest.mark.parametrize(
+    ("error", "title"),
+    [
+        (OSError(), "空き容量"),
+        (_sqlite_error(sqlite3.SQLITE_FULL), "空き容量"),
+        (_sqlite_error(sqlite3.SQLITE_BUSY), "少し待って"),
+        (_sqlite_error(sqlite3.SQLITE_CORRUPT), "壊れています"),
+    ],
+)
+def test_failure_to_copy_is_told(
+    api: Api, monkeypatch: pytest.MonkeyPatch, error: Exception, title: str
+) -> None:
+    def fail(*_: object) -> None:
+        raise error
+
+    monkeypatch.setattr("service_platform.export.vacuum_into", fail)
+    response = api.client.post(INTERNAL, json={})
+    assert (response.status_code, response.json()["code"]) == (500, "export_failed")
+    assert title in response.json()["title"]
+
+
+def test_export_is_not_in_the_public_api(api: Api) -> None:
+    assert INTERNAL not in json.dumps(api.get("/openapi.json"))
+    assert api.client.get(f"/api/books/v1{INTERNAL}").status_code == 404

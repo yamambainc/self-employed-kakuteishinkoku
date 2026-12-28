@@ -105,13 +105,13 @@ def test_newer_backup_is_rejected(api: Api) -> None:
 def test_backup_is_dated_before_the_copy(api: Api, monkeypatch: pytest.MonkeyPatch) -> None:
     """写している間に締めたら、締めた後のバックアップとは数えない。"""
     during: list[str] = []
-    copy = backup._vacuum_into
+    copy = backup.vacuum_into
 
     def slow(database: Path, target: Path) -> None:
         copy(database, target)
         during.append(now_utc())
 
-    monkeypatch.setattr(backup, "_vacuum_into", slow)
+    monkeypatch.setattr(backup, "vacuum_into", slow)
     assert api.post("/backups", {})["created_at"] < during[0]
 
 

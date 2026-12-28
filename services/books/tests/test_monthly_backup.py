@@ -48,13 +48,13 @@ def test_startup_takes_the_backup_of_this_month_once(
 
 def test_status_while_taking(api: Api, monkeypatch: pytest.MonkeyPatch) -> None:
     during: list[str] = []
-    copy = backup._vacuum_into
+    copy = backup.vacuum_into
 
     def slow(database: Path, target: Path) -> None:
         during.append(api.get(MONTHLY)["state"])
         copy(database, target)
 
-    monkeypatch.setattr(backup, "_vacuum_into", slow)
+    monkeypatch.setattr(backup, "vacuum_into", slow)
     assert api.post(MONTHLY)["state"] == "DONE"
     assert during == ["RUNNING"]
 
@@ -136,7 +136,7 @@ def test_failure_reason_does_not_show_values(
     def fail(*_: object) -> None:
         raise error
 
-    monkeypatch.setattr(backup, "_vacuum_into", fail)
+    monkeypatch.setattr(backup, "vacuum_into", fail)
     shown = api.post(MONTHLY)["reason"]
     assert reason in shown
     assert "5500" not in shown
