@@ -149,6 +149,8 @@ class HeaderCsv(Adapter):
         columns = {name: i for i, name in enumerate(self.header)}
         errors: list[tuple[int, str]] = []
         lines = [self.read_line(Row(no, r, columns, errors)) for no, r in enumerate(rows[1:], 2)]
+        if not errors:
+            errors += [(x.row_no, "金額が 0 以下です") for x in lines if x.amount <= 0]
         if self.has_balance and not errors:
             errors += [(x.row_no, "残高がありません") for x in lines if x.balance_amount is None]
         if errors:

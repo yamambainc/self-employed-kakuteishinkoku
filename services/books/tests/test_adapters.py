@@ -20,16 +20,18 @@ from typing import Any
 import pytest
 from books.adapters import registry
 from books.adapters.adapter import Adapter, Match
-from books.adapters.csv_file import ENCODING
+from books.adapters.csv_file import ENCODING, HeaderCsv, Row
 from books.adapters.errors import InvalidFile
 from books.adapters.registry import StatementFormat
-from books.domain.statement import KindCode, LineState, Nature, Statement, StatementLine
+from books.domain.statement import Direction, KindCode, LineState, Nature, Statement, StatementLine
 from conftest import Api
 
 ROOT = Path(__file__).parents[3]
 FORMATS = ROOT / "testdata" / "formats"
 SYNTHETIC = ROOT / "testdata" / "synthetic"
 ADAPTERS = Path(registry.__file__).parent
+# 形式ではない、共通の部品
+SHARED = {"__init__", "adapter", "csv_file", "errors", "registry"}
 README = (ADAPTERS / "README.md").read_text()
 
 
@@ -115,12 +117,9 @@ def _content(statement: Statement) -> dict[str, Any]:
 
 
 def test_every_adapter_is_registered_under_its_file_name() -> None:
-    modules = [p.stem for p in ADAPTERS.glob("*.py") if p.stem != "__init__"]
-    written = {
-        name: module.ADAPTER
-        for name in modules
-        if hasattr(module := import_module(f"books.adapters.{name}"), "ADAPTER")
-    }
+    names = {p.stem for p in ADAPTERS.glob("*.py")} - SHARED
+    # 変数の名前が ADAPTER でなければ、ここで止まる
+    written = {name: import_module(f"books.adapters.{name}").ADAPTER for name in names}
     registered = {f.value: f.adapter for f in StatementFormat}
     assert written.keys() == registered.keys(), "registry.py の StatementFormat と合いません"
     assert all(written[name] is adapter for name, adapter in registered.items())
@@ -238,7 +237,8 @@ def test_any_value_gives_lines_or_errors(example: Example) -> None:
                 changed = [list(r) for r in rows]
                 changed[y][x] = value
                 with suppress(InvalidFile):
-                    example.adapter.parse(_dump(changed))
+                    lines = example.adapter.parse(_dump(changed)).lines
+                    assert all(line.amount > 0 for line in lines)
 
 
 # API
@@ -276,3 +276,31 @@ def test_readme_describes_every_item() -> None:
     names = re.compile(r"^\| `(\w+)` \|", re.M)
     assert names.findall(items) == [f.name for f in fields(StatementLine)]
     assert set(names.findall(kinds)) - {"KindCode"} == set(KindCode)
+
+
+# 共通の部品
+
+
+@pytest.mark.parametrize("amount", ["0", "-500"])
+def test_amount_must_be_positive_whatever_the_format_checks(amount: str) -> None:
+    """金額と区分が別の列の形式で、額の確認を書き忘れても、行の番号つきの誤りになる。"""
+
+    def read_line(row: Row) -> StatementLine:
+        return StatementLine(
+            row_no=row.no,
+            line_date=row.day("日付"),
+            direction=row.choice("区分", {"入": Direction.IN, "出": Direction.OUT}, Direction.IN),
+            amount=row.required_number("金額") or 0,
+            kind_code=KindCode.OTHER,
+            raw=tuple(row.values),
+        )
+
+    adapter = HeaderCsv(
+        label="架空",
+        nature=Nature.LEDGER,
+        header=("日付", "区分", "金額"),
+        has_balance=False,
+        read_line=read_line,
+    )
+    content = _dump([["日付", "区分", "金額"], ["20260410", "出", "1"], ["20260411", "出", amount]])
+    assert _errors(adapter, content) == [(3, "金額が 0 以下です")]

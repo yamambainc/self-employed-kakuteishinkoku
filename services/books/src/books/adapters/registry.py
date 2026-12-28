@@ -3,7 +3,11 @@
 from enum import Enum, unique
 from typing import Self
 
-from books.adapters import gmo_aozora_csv, gmo_aozora_debit_csv, gmo_aozora_zengin_csv
+from books.adapters import (
+    gmo_aozora_csv,
+    gmo_aozora_debit_csv,
+    gmo_aozora_zengin_csv,
+)
 from books.adapters.adapter import Adapter
 
 
