@@ -87,7 +87,7 @@ def by_partner(connection: Connection, year: int, report_line: str) -> dict[str 
 
 
 def by_partner_before(connection: Connection, year: int, account_code: str) -> dict[str, int]:
-    """year より前の年分の、取引先ごとの合計。取引先の無い行を除く。"""
+    """year より前の年分の、取引先ごとの合計。開始仕訳も数え、取引先の無い行を除く。"""
     x = schema.posted_line
     rows = connection.execute(
         select(x.c.partner_id, func.sum(x.c.signed_amount))
