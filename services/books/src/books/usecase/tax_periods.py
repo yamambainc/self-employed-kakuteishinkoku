@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from datetime import date, timedelta
 
 from books.domain.consumption_tax import Period
-from books.store import years as store
+from books.store import confirmations as store
 from books.usecase.context import Context
 from books.usecase.years import list_years
 

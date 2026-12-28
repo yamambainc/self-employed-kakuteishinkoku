@@ -1,117 +1,45 @@
-"""締めの前の検査、締め、締めの解除、決算スナップショット。"""
+"""締めの前の検査。"""
 
 from collections.abc import Callable
 from datetime import date
-from typing import Any, Literal
 
 import closing_contract as contract
-from pydantic import Field
-from service_platform.api import Input, Output
-from service_platform.checks import CheckItem, Checks
-from service_platform.clock import now_utc, today_jst
-from service_platform.ids import new_id
-from service_platform.problems import Problem, conflict, not_found
-from sqlalchemy import Row, exists, func, select
-from taxrules import RuleMissingError
+from service_platform.checks import Checks
+from service_platform.clock import today_jst
+from service_platform.problems import Problem
 
-from books.store import schema
-from books.types.adjustments import ApplyInput
+from books.store import journal
+from books.types.closing import (
+    ClosingCheck,
+    SettingsCheck,
+)
+from books.types.details import AllowanceInput
 from books.types.sources import SourceLineQuery, StatementGapList
 from books.types.transactions import TransactionQuery
 from books.types.years import FiscalYear
 from books.usecase import (
+    accounts,
     apportionment,
     asset_candidates,
     assets,
     balances,
-    closing_content,
     confirmations,
     consumption_tax,
+    consumption_tax_settlement,
     depreciation,
     details,
     integrity,
-    receivables,
     reports,
     sources,
     statement_periods,
+    tax_liability,
     transactions,
 )
 from books.usecase.context import Context
-from books.usecase.years import get_year, list_years, year_closed
-
-
-class ClosingCheck(Output):
-    year: int
-    can_close: bool
-    items: list[CheckItem]
-
-
-class CloseInput(Input):
-    pass
-
-
-class ReopenInput(Input):
-    reason: str = Field(min_length=1, max_length=200)
-
-
-class SnapshotInfo(Output):
-    # TRIAL では、id、revision、created_at を空にする
-    id: str | None
-    year: int
-    kind: Literal["FINAL", "TRIAL"]
-    revision: int | None
-    contract_version: str
-    content_sha256: str
-    created_at: str | None
-    withdrawn_at: str | None
-    # 控除前の所得
-    income_before_deductions_amount: int
-
-
-class SavedLedger(Output):
-    name: str
-    format: Literal["pdf", "csv"]
-    document_id: str
-
-
-class SnapshotVersion(SnapshotInfo):
-    # 締めを解除した理由
-    withdrawn_reason: str | None
-    ledgers: list[SavedLedger]
-
-
-class SnapshotList(Output):
-    items: list[SnapshotVersion]
-    # 締めた後に、源泉徴収された額が決算と変わった
-    withholding_difference_amount: int
-
-
-class TrialSnapshot(SnapshotInfo):
-    # 計算の結果を登録したものとみなした仕訳と、残っている作業
-    trial_notes: list[str]
-
-
-class CloseResult(Output):
-    snapshot: SnapshotInfo
-
-
-class ReopenResult(Output):
-    year: int
-    message: str
-
+from books.usecase.years import get_year, list_years
 
 # 設定と合わない仕訳の一覧
 _MISMATCHED = "/books/journal-entries?mismatched=1"
-
-
-class SettingsCheck(Output):
-    """年分の設定が、税制の条件や、登録済みのものと合うか。"""
-
-    year: int
-    # 合わないものと、判定できないもの。無ければ空
-    items: list[CheckItem]
-    # 直す仕訳の数
-    mismatched_entry_count: int
 
 
 def check_settings(ctx: Context, year: int) -> SettingsCheck:
@@ -139,18 +67,8 @@ def mismatched_entries(ctx: Context, year: int) -> set[str]:
         for code, x in accounts.items()
         if contract.destination(x.report_line, fiscal_year.settings.return_type) is None
     ]
-    x, undone = schema.posted_line, schema.journal_entry.alias()
-    found = ctx.connection.execute(
-        select(x.c.entry_id)
-        .outerjoin(undone, undone.c.reverses_entry_id == x.c.entry_id)
-        .where(
-            x.c.year == year,
-            x.c.kind.in_(("NORMAL", "ADJUSTMENT")),
-            x.c.account_code.in_(unusable),
-            undone.c.id.is_(None),
-        )
-    ).scalars()
-    return {*found, *consumption_tax.unmatched_entries(ctx, fiscal_year)}
+    found = journal.using_accounts(ctx.connection, year, unusable)
+    return {*found, *consumption_tax_settlement.unmatched_entries(ctx, fiscal_year)}
 
 
 # 締めの前の検査
@@ -311,7 +229,7 @@ def _consumption_tax(ctx: Context, year: FiscalYear, found: Checks) -> None:
         passed="ありません",
         is_notice=True,
     )
-    plan = consumption_tax.plan(ctx, year.year)
+    plan = consumption_tax_settlement.plan(ctx, year.year)
     found.add(
         "consumption_tax_not_registered",
         "消費税の精算の仕訳",
@@ -331,7 +249,7 @@ def _consumption_tax(ctx: Context, year: FiscalYear, found: Checks) -> None:
     _consumption_tax_entries(ctx, year, found, link)
     s = year.settings
     due = (s.interim_national_amount or 0) + (s.interim_local_amount or 0)
-    paid = consumption_tax.interim_paid(ctx, year)
+    paid = consumption_tax_settlement.interim_paid(ctx, year)
     found.add(
         "interim_tax_mismatch",
         "消費税の中間納付",
@@ -345,7 +263,7 @@ def _consumption_tax(ctx: Context, year: FiscalYear, found: Checks) -> None:
 
 def _consumption_tax_entries(ctx: Context, year: FiscalYear, found: Checks, link: str) -> None:
     """設定を変えた後に残った仕訳。免税に変えた年分でも確かめる。"""
-    plan = consumption_tax.plan(ctx, year.year)
+    plan = consumption_tax_settlement.plan(ctx, year.year)
     found.add(
         "consumption_tax_outdated",
         "消費税の精算の仕訳の作り直し",
@@ -354,7 +272,7 @@ def _consumption_tax_entries(ctx: Context, year: FiscalYear, found: Checks, link
         link,
         passed="要りません",
     )
-    count = len(consumption_tax.unmatched_entries(ctx, year))
+    count = len(consumption_tax_settlement.unmatched_entries(ctx, year))
     found.add(
         "tax_lines_mismatch",
         "経理方式と仕訳の消費税の行",
@@ -365,7 +283,9 @@ def _consumption_tax_entries(ctx: Context, year: FiscalYear, found: Checks, link
     )
     # 登録や作り直しで 0 になるものは、上の項目で示す
     rest = (
-        [] if plan.status in ("MISSING", "STALE") else consumption_tax.remaining_balances(ctx, year)
+        []
+        if plan.status in ("MISSING", "STALE")
+        else consumption_tax_settlement.remaining_balances(ctx, year)
     )
     found.add(
         "consumption_tax_accounts_remain",
@@ -443,11 +363,7 @@ def _allowance(ctx: Context, year: FiscalYear, found: Checks) -> None:
         passed="済み" if of(opening, "BAD_DEBT_ALLOWANCE") else "対象なし",
     )
     data = next(
-        (
-            x.detail
-            for x in details.load(ctx, year.year)
-            if isinstance(x.detail, details.AllowanceInput)
-        ),
+        (x.detail for x in details.load(ctx, year.year) if isinstance(x.detail, AllowanceInput)),
         None,
     )
     over = of(current, "BAD_DEBT_ALLOWANCE_COLLECTIVE") - details.allowance_limit(
@@ -644,8 +560,6 @@ def _integrity(ctx: Context, year: FiscalYear, found: Checks) -> None:
 
 
 def _notices(ctx: Context, year: FiscalYear, found: Checks) -> None:
-    c = ctx.connection
-    first, last = f"{year.year}-01-01", f"{year.year}-12-31"
     lines = sources.search_lines(
         ctx,
         SourceLineQuery(
@@ -666,30 +580,7 @@ def _notices(ctx: Context, year: FiscalYear, found: Checks) -> None:
         passed="0 件",
         is_notice=True,
     )
-    x, a, k, d = (
-        schema.posted_line,
-        schema.account,
-        schema.document_link,
-        schema.document,
-    )
-    r = schema.journal_entry.alias()
-    count = c.execute(
-        select(func.count(x.c.entry_id.distinct()))
-        .join(a, a.c.code == x.c.account_code)
-        .outerjoin(r, r.c.reverses_entry_id == x.c.entry_id)
-        .where(
-            a.c.category == "EXPENSE",
-            x.c.kind == "NORMAL",
-            x.c.entry_date.between(first, last),
-            r.c.id.is_(None),
-            ~exists().where(
-                k.c.journal_entry_id == x.c.entry_id,
-                k.c.unlinked_at.is_(None),
-                d.c.id == k.c.document_id,
-                d.c.voided_at.is_(None),
-            ),
-        )
-    ).scalar_one()
+    count = journal.undocumented_expenses(ctx.connection, year.year)
     found.add(
         "expenses_without_document",
         "証憑の無い経費",
@@ -711,9 +602,7 @@ def _notices(ctx: Context, year: FiscalYear, found: Checks) -> None:
         passed="ありません",
         is_notice=True,
     )
-    clearing = c.execute(
-        select(a.c.code).where(a.c.system_role == "TRANSFER_CLEARING")
-    ).scalar_one()
+    clearing = accounts.role_account(ctx, "TRANSFER_CLEARING").code
     current = balances.at(ctx, date(year.year, 12, 31), balances.openings(ctx)[year.year])
     rest = current.get(clearing, 0)
     found.add(
@@ -739,7 +628,7 @@ def _notices(ctx: Context, year: FiscalYear, found: Checks) -> None:
 
 def _liability(ctx: Context, year: FiscalYear, found: Checks) -> None:
     """設定と、過去の課税売上高からの判定が合うか。"""
-    judged = consumption_tax.judge(ctx, year)
+    judged = tax_liability.judge(ctx, year)
     is_unknown = year.settings.consumption_tax_method == "EXEMPT" and judged.is_taxable is None
     found.add(
         "tax_liability_suspected",
@@ -769,224 +658,3 @@ def _files(found: Checks, missing_files: Callable[[], int]) -> None:
         passed="そろっています",
         is_notice=True,
     )
-
-
-# 決算スナップショット
-
-
-def _content(
-    ctx: Context,
-    year: int,
-    kind: Literal["FINAL", "TRIAL"],
-    posted: Any,
-) -> contract.ClosingContent:
-    """作る側の検査に合わない内容は、作らない。"""
-    content = closing_content.build(ctx, year, kind, posted)
-    problems = contract.find_problems(content)
-    if kind == "FINAL":
-        problems += contract.find_final_problems(content)
-    if problems:
-        code = "trial_not_available" if kind == "TRIAL" else "closing_blocked"
-        raise conflict(code, "決算の金額が食い違っています", reasons=problems)
-    return content
-
-
-def _info(
-    content: contract.ClosingContent, raw: bytes, row: Row[Any] | None = None
-) -> SnapshotInfo:
-    return SnapshotInfo(
-        id=row.id if row else None,
-        year=content.year,
-        kind=content.kind,
-        revision=row.revision if row else None,
-        contract_version=content.contract_version,
-        content_sha256=contract.digest(raw),
-        created_at=row.created_at if row else None,
-        withdrawn_at=row.withdrawn_at if row else None,
-        income_before_deductions_amount=(content.income_statement.income_before_deductions_amount),
-    )
-
-
-def trial(ctx: Context, year: int) -> tuple[TrialSnapshot, bytes]:
-    """登録していない決算の仕訳を、登録したものとみなして作る。書き込みは、呼ぶ側で取り消す。"""
-    fiscal_year = get_year(ctx, year)
-    if fiscal_year.state == "CLOSED":
-        raise conflict(
-            "trial_not_available",
-            "締めた年分です。確定した決算を使ってください",
-            reasons=["締めてある"],
-        )
-    if unusable := unusable_lines(ctx, fiscal_year):
-        raise conflict(
-            "trial_not_available",
-            "申告の種類で使えない科目に、残高があります",
-            reasons=unusable,
-        )
-    before = check(ctx, year)
-    posted = closing_content.bookkeeping(ctx, year)
-    notes = []
-    for name, plan, apply in (
-        ("減価償却", depreciation.plan, depreciation.apply),
-        ("家事按分", apportionment.plan, apportionment.apply),
-        # 按分の後の仕入から計算するので、最後にする
-        ("消費税", consumption_tax.plan, consumption_tax.apply),
-    ):
-        planned = plan(ctx, year)
-        if any(p.code == "consumption_tax_stopped" for p in planned.problems):
-            continue
-        if planned.problems:
-            raise conflict(
-                "trial_not_available",
-                f"{name}を計算できません",
-                reasons=[p.message for p in planned.problems],
-            )
-        if planned.status in ("MISSING", "STALE"):
-            apply(ctx, year, ApplyInput(expected_input_hash=planned.input_hash))
-            notes.append(f"{name}の仕訳を、計算どおりに登録したものとして含めた")
-    notes += [f"{x.name}：{x.message}" for x in before.items if x.status == "BLOCKER"]
-    try:
-        content = _content(ctx, year, "TRIAL", posted)
-    except RuleMissingError as error:
-        raise conflict(
-            "trial_not_available", "税マスタの値が足りません", reasons=[str(error)]
-        ) from error
-    raw = contract.encode(content)
-    return TrialSnapshot(**_info(content, raw).model_dump(), trial_notes=notes), raw
-
-
-def close(ctx: Context, year: int) -> CloseResult:
-    if get_year(ctx, year).state == "CLOSED":
-        raise year_closed(year)
-    result = check(ctx, year)
-    if not result.can_close:
-        blockers = [x for x in result.items if x.status == "BLOCKER"]
-        raise conflict(
-            "closing_blocked",
-            f"締められない条件が {len(blockers)} 件残っています",
-            blockers=[x.model_dump() for x in blockers],
-        )
-    content = _content(ctx, year, "FINAL", closing_content.bookkeeping(ctx, year))
-    raw = contract.encode(content)
-    c, s, y = ctx.connection, schema.closing_snapshot, schema.fiscal_year
-    last = c.execute(select(func.max(s.c.revision)).where(s.c.year == year)).scalar()
-    snapshot_id = new_id()
-    c.execute(
-        s.insert().values(
-            id=snapshot_id,
-            year=year,
-            revision=(last or 0) + 1,
-            contract_version=content.contract_version,
-            content=raw,
-            content_sha256=contract.digest(raw),
-            created_at=now_utc(),
-            actor=ctx.actor,
-        )
-    )
-    c.execute(y.update().where(y.c.year == year).values(state="CLOSED"))
-    _event(ctx, year, "CLOSE", None)
-    row = c.execute(select(s).where(s.c.id == snapshot_id)).one()
-    return CloseResult(snapshot=_info(content, raw, row))
-
-
-def reopen(ctx: Context, year: int, data: ReopenInput) -> ReopenResult:
-    if get_year(ctx, year).state == "OPEN":
-        raise conflict("year_open", f"{year} 年分は締めていません")
-    later = [y.year for y in list_years(ctx).items if y.year > year and y.state == "CLOSED"]
-    if later:
-        raise conflict(
-            "later_year_closed",
-            f"先に、{max(later)} 年分の締めを解除してください",
-            years=later,
-        )
-    c, s, y = ctx.connection, schema.closing_snapshot, schema.fiscal_year
-    c.execute(
-        s.update()
-        .where(s.c.year == year, s.c.withdrawn_at.is_(None))
-        .values(withdrawn_at=now_utc())
-    )
-    c.execute(y.update().where(y.c.year == year).values(state="OPEN"))
-    _event(ctx, year, "REOPEN", data.reason)
-    return ReopenResult(
-        year=year, message="この決算をもとに作った申告の書類は、作り直す必要があります"
-    )
-
-
-def _event(ctx: Context, year: int, kind: str, reason: str | None) -> None:
-    ctx.connection.execute(
-        schema.fiscal_year_event.insert().values(
-            id=new_id(),
-            year=year,
-            kind=kind,
-            reason=reason,
-            actor=ctx.actor,
-            occurred_at=now_utc(),
-        )
-    )
-
-
-def list_snapshots(ctx: Context, year: int) -> SnapshotList:
-    """新しい版から順に返す。"""
-    get_year(ctx, year)
-    s, g, e = schema.closing_snapshot, schema.closing_ledger, schema.fiscal_year_event
-    c = ctx.connection
-    rows = c.execute(select(s).where(s.c.year == year).order_by(s.c.revision.desc())).all()
-    reasons = {
-        r.occurred_at: r.reason
-        for r in c.execute(select(e).where(e.c.year == year, e.c.kind == "REOPEN"))
-    }
-    difference = 0
-    items = []
-    for row in rows:
-        content = contract.decode(row.content)
-        if row.withdrawn_at is None:
-            saved = sum(x.withheld_amount for x in content.withholdings)
-            difference = receivables.withholdings(ctx, year).withheld_total - saved
-        ledgers = c.execute(
-            select(g).where(g.c.snapshot_id == row.id).order_by(g.c.name, g.c.format)
-        )
-        items.append(
-            SnapshotVersion(
-                **_info(content, row.content, row).model_dump(),
-                withdrawn_reason=next(
-                    (
-                        reason
-                        for at, reason in sorted(reasons.items())
-                        if row.withdrawn_at and at >= row.withdrawn_at
-                    ),
-                    None,
-                ),
-                ledgers=[
-                    SavedLedger(name=x.name, format=x.format, document_id=x.document_id)
-                    for x in ledgers
-                ],
-            )
-        )
-    return SnapshotList(items=items, withholding_difference_amount=difference)
-
-
-def current_snapshot(ctx: Context, year: int) -> SnapshotInfo:
-    get_year(ctx, year)
-    s = schema.closing_snapshot
-    row = ctx.connection.execute(
-        select(s).where(s.c.year == year, s.c.withdrawn_at.is_(None))
-    ).one_or_none()
-    if row is None:
-        raise Problem(404, "no_current_snapshot", f"{year} 年分は締めていません")
-    return _info(contract.decode(row.content), row.content, row)
-
-
-def get_snapshot(ctx: Context, snapshot_id: str) -> SnapshotInfo:
-    row = _snapshot(ctx, snapshot_id)
-    return _info(contract.decode(row.content), row.content, row)
-
-
-def get_content(ctx: Context, snapshot_id: str) -> bytes:
-    return bytes(_snapshot(ctx, snapshot_id).content)
-
-
-def _snapshot(ctx: Context, snapshot_id: str) -> Row[Any]:
-    s = schema.closing_snapshot
-    row = ctx.connection.execute(select(s).where(s.c.id == snapshot_id)).one_or_none()
-    if row is None:
-        raise not_found("決算スナップショット")
-    return row

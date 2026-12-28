@@ -8,10 +8,19 @@ from typing import Literal
 from arithmetic import Step
 from closing_contract import REPORT_LINES, VERSION, ClosingContent
 from closing_contract import model as m
-from sqlalchemy import func, select
 
 from books.domain import consumption_tax as tax
-from books.store import schema
+from books.store import balances as stored_balances
+from books.store import journal, tax_lines
+from books.store import partners as stored_partners
+from books.types.details import (
+    AllowanceInput,
+    InterestInput,
+    ProfessionalFeeInput,
+    RentInput,
+    WageInput,
+)
+from books.types.reports import IncomeStatement
 from books.types.years import FiscalYear
 from books.usecase import (
     assets,
@@ -23,22 +32,15 @@ from books.usecase import (
     details,
     receivables,
     reports,
+    tax_liability,
 )
 from books.usecase.context import Context
 from books.usecase.years import get_year
 
-# 軽減税率の税区分
-REDUCED = ("REDUCED_FOOD", "REDUCED_NEWSPAPER")
-
 
 def bookkeeping(ctx: Context, year: int) -> m.Bookkeeping:
     """最初と最後の仕訳の入力日時。"""
-    e = schema.journal_entry
-    first, last = ctx.connection.execute(
-        select(func.min(e.c.posted_at), func.max(e.c.posted_at)).where(
-            e.c.year == year, e.c.state == "POSTED"
-        )
-    ).one()
+    first, last = journal.posted_span(ctx.connection, year)
     return m.Bookkeeping(is_double_entry=True, first_posted_at=first, last_posted_at=last)
 
 
@@ -106,9 +108,7 @@ def _settings(ctx: Context, year: FiscalYear) -> m.Settings:
 # 損益と貸借
 
 
-def _income_statement(
-    ctx: Context, year: int, statement: reports.IncomeStatement
-) -> m.IncomeStatement:
+def _income_statement(ctx: Context, year: int, statement: IncomeStatement) -> m.IncomeStatement:
     rows = [
         r
         for r in statement.rows
@@ -116,7 +116,6 @@ def _income_statement(
         if not r.is_total and (r.amount or not REPORT_LINES[r.key].is_blue_only)
     ]
     monthly = {r.key: r.monthly for r in rows}
-    reduced = _reduced_rate(ctx, year)
     return m.IncomeStatement(
         rows=[
             m.StatementRow(
@@ -137,24 +136,11 @@ def _income_statement(
             )
             for i in range(12)
         ],
-        reduced_rate_sales_amount=reduced["SALES"],
-        reduced_rate_purchases_amount=reduced["PURCHASES"],
+        reduced_rate_sales_amount=-stored_balances.reduced_rate(ctx.connection, year, "SALES"),
+        reduced_rate_purchases_amount=stored_balances.reduced_rate(
+            ctx.connection, year, "PURCHASES"
+        ),
     )
-
-
-def _reduced_rate(ctx: Context, year: int) -> dict[str, int]:
-    """売上と仕入のうち、軽減税率の税区分の額。"""
-    x, a, t = schema.posted_line, schema.account, schema.tax_category
-    found = {"SALES": 0, "PURCHASES": 0}
-    for line, amount in ctx.connection.execute(
-        select(a.c.report_line, func.sum(x.c.signed_amount))
-        .join(a, a.c.code == x.c.account_code)
-        .join(t, t.c.code == x.c.tax_category_code)
-        .where(x.c.year == year, a.c.report_line.in_(list(found)), t.c.rate_kind.in_(REDUCED))
-        .group_by(a.c.report_line)
-    ):
-        found[line] = -amount if line == "SALES" else amount
-    return found
 
 
 def _balance_sheet(ctx: Context, year: FiscalYear, income: int) -> m.BalanceSheet:
@@ -193,25 +179,22 @@ class _Partners:
     """作った時点の、取引先の名前と番号。"""
 
     def __init__(self, ctx: Context, year: int) -> None:
-        p, r = schema.partner, schema.partner_invoice_registration
-        c = ctx.connection
-        end = date(year, 12, 31).isoformat()
-        numbers = {
-            row.partner_id: row.registration_no
-            for row in c.execute(
-                select(r)
-                .where(r.c.valid_from <= end, r.c.valid_to >= f"{year}-01-01")
-                .order_by(r.c.valid_from)
-            )
-        }
+        start, end = date(year, 1, 1), date(year, 12, 31)
         self._found = {
-            row.id: m.Partner(
-                name=row.name,
-                address=row.address,
-                registration_no=numbers.get(row.id),
-                corporate_number=row.corporate_number,
+            x.id: m.Partner(
+                name=x.name,
+                address=x.address,
+                registration_no=next(
+                    (
+                        r.registration_no
+                        for r in reversed(x.invoice_registrations)
+                        if r.valid_from <= end and r.valid_to >= start
+                    ),
+                    None,
+                ),
+                corporate_number=x.corporate_number,
             )
-            for row in c.execute(select(p))
+            for x in stored_partners.registered(ctx.connection)
         }
 
     def __call__(self, partner_id: str) -> m.Partner:
@@ -222,7 +205,7 @@ def _breakdowns(
     ctx: Context, year: int, partners: _Partners, items: list[m.DepreciationRow]
 ) -> m.Breakdowns:
     found = [x.detail for x in details.load(ctx, year)]
-    allowance = next((x for x in found if isinstance(x, details.AllowanceInput)), None)
+    allowance = next((x for x in found if isinstance(x, AllowanceInput)), None)
     return m.Breakdowns(
         sales_by_partner=_by_partner(ctx, year, "SALES", partners),
         purchases_by_partner=_by_partner(ctx, year, "PURCHASES", partners),
@@ -237,7 +220,7 @@ def _breakdowns(
                 withheld_amount=x.withheld_amount,
             )
             for x in found
-            if isinstance(x, details.WageInput)
+            if isinstance(x, WageInput)
         ],
         rents=[
             m.RentRow(
@@ -248,7 +231,7 @@ def _breakdowns(
                 expense_amount=x.expense_amount,
             )
             for x in found
-            if isinstance(x, details.RentInput)
+            if isinstance(x, RentInput)
         ],
         interests=[
             m.InterestRow(
@@ -258,7 +241,7 @@ def _breakdowns(
                 expense_amount=x.expense_amount,
             )
             for x in found
-            if isinstance(x, details.InterestInput)
+            if isinstance(x, InterestInput)
         ],
         professional_fees=[
             m.ProfessionalFeeRow(
@@ -268,7 +251,7 @@ def _breakdowns(
                 withheld_amount=x.withheld_amount,
             )
             for x in found
-            if isinstance(x, details.ProfessionalFeeInput)
+            if isinstance(x, ProfessionalFeeInput)
         ],
         bad_debt_allowance=m.BadDebtAllowance(
             individual_amount=allowance.individual_amount,
@@ -285,16 +268,10 @@ def _by_partner(
     ctx: Context, year: int, line: Literal["SALES", "PURCHASES"], partners: _Partners
 ) -> list[m.PartnerAmount]:
     """金額の大きい順。取引先の無い仕訳は、最後の 1 行にまとめる。"""
-    x, a = schema.posted_line, schema.account
     sign = -1 if line == "SALES" else 1
     totals = {
         partner_id: amount * sign
-        for partner_id, amount in ctx.connection.execute(
-            select(x.c.partner_id, func.sum(x.c.signed_amount))
-            .join(a, a.c.code == x.c.account_code)
-            .where(x.c.year == year, a.c.report_line == line, x.c.base_kind != "OPENING")
-            .group_by(x.c.partner_id)
-        )
+        for partner_id, amount in stored_balances.by_partner(ctx.connection, year, line).items()
         if amount
     }
     named = [
@@ -414,20 +391,16 @@ def _disposals(ctx: Context, year: int) -> list[m.AssetDisposal]:
     return found
 
 
-def _without_tax(ctx: Context, entry_ids: list[str], side: str, amount: int) -> int:
+def _without_tax(
+    ctx: Context, entry_ids: list[str], side: Literal["SALE", "PURCHASE"], amount: int
+) -> int:
     """税抜経理で分けた消費税を、資産全体の額から除く。家事の分には、消費税が無い。"""
-    x, t = schema.posted_line, schema.tax_category
-    gross, net = ctx.connection.execute(
-        select(func.sum(x.c.gross_amount), func.sum(x.c.amount))
-        .join(t, t.c.code == x.c.tax_category_code)
-        .where(x.c.entry_id.in_(entry_ids), t.c.side == side)
-    ).one()
-    return amount - ((gross or 0) - (net or 0))
+    return amount - tax_lines.separated_tax(ctx.connection, entry_ids, side)
 
 
 def _consumption_tax(ctx: Context, year: FiscalYear) -> tuple[m.ConsumptionTax, Sequence[Step]]:
     s = year.settings
-    judged = consumption_tax.judge(ctx, year)
+    judged = tax_liability.judge(ctx, year)
     outcome = consumption_tax.calculate(ctx, year)
     result = outcome.result if outcome else None
     if outcome is None:
@@ -452,7 +425,7 @@ def _consumption_tax(ctx: Context, year: FiscalYear) -> tuple[m.ConsumptionTax, 
 
 
 def _unchecked_reason(
-    ctx: Context, year: FiscalYear, judged: consumption_tax.Judgement
+    ctx: Context, year: FiscalYear, judged: tax_liability.Judgement
 ) -> str | None:
     """免税でよいかを、判定できていない理由。"""
     other = confirmations.answer(ctx, year.year, "OTHER_TAXABLE_SALES")

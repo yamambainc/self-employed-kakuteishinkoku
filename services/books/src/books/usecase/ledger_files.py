@@ -11,11 +11,12 @@ from service_platform.problems import conflict
 from service_platform.sheets import to_csv, to_pdf
 
 from books.store import snapshots as store
+from books.types.ledgers import LedgerName
 from books.usecase import documents, ledgers
 from books.usecase.context import Context
 
 Format = Literal["pdf", "csv"]
-NAMES: Final[tuple[ledgers.LedgerName, ...]] = (
+NAMES: Final[tuple[LedgerName, ...]] = (
     "journal",
     "ledger",
     "receivable-ledger",
@@ -24,7 +25,7 @@ NAMES: Final[tuple[ledgers.LedgerName, ...]] = (
 FORMATS: Final[tuple[Format, ...]] = ("pdf", "csv")
 
 
-def render(ctx: Context, year: int, name: ledgers.LedgerName, kind: Format) -> tuple[str, bytes]:
+def render(ctx: Context, year: int, name: LedgerName, kind: Format) -> tuple[str, bytes]:
     """ファイル名と内容。"""
     sheet = ledgers.sheet(ctx, year, name)
     raw = to_pdf(sheet) if kind == "pdf" else to_csv(sheet)
@@ -62,8 +63,6 @@ def save(database: Database, files_store: ObjectStore, actor: str, year: int) ->
                 )
 
 
-def saved_document(
-    ctx: Context, year: int, name: ledgers.LedgerName, kind: Format
-) -> StoredFile | None:
+def saved_document(ctx: Context, year: int, name: LedgerName, kind: Format) -> StoredFile | None:
     """締めたときに保存した帳簿。"""
     return store.ledger_file(ctx.connection, year, name=name, file_format=kind)

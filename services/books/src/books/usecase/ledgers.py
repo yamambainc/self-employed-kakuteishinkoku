@@ -3,19 +3,20 @@
 from collections import defaultdict
 from collections.abc import Callable, Mapping
 from datetime import date, datetime
-from typing import Final, Literal
+from typing import Final
 
 from service_platform.clock import JST
 from service_platform.sheets import Cell, Column, Section, Sheet
-from sqlalchemy import func, select
 
-from books.store import schema
+from books.store import balances as stored_balances
+from books.store import journal as stored_journal
+from books.store import ledgers as store
+from books.store import partners
+from books.types.ledgers import LedgerName
 from books.usecase import accounts, assets, balances, journal, reports
 from books.usecase.asset_treatments import TREATMENT_NAMES
 from books.usecase.context import Context
 from books.usecase.years import get_year
-
-LedgerName = Literal["journal", "ledger", "receivable-ledger", "fixed-asset-register"]
 
 DISPOSALS: Final[Mapping[str, str]] = {
     "RETIRED": "除却",
@@ -52,16 +53,7 @@ def local_time(value: str) -> str:
 
 
 def _journal(ctx: Context, year: int) -> list[Section]:
-    e = schema.journal_entry
-    ids = (
-        ctx.connection.execute(
-            select(e.c.id)
-            .where(e.c.year == year, e.c.state == "POSTED")
-            .order_by(e.c.entry_date, e.c.entry_no)
-        )
-        .scalars()
-        .all()
-    )
+    ids = stored_journal.posted_in(ctx.connection, year)
     rows: list[list[Cell]] = []
     for start in range(0, len(ids), 500):
         for entry in journal.load_entries(ctx, ids[start : start + 500]):
@@ -126,54 +118,32 @@ def _ledger(ctx: Context, year: int) -> list[Section]:
 
 def _receivable(ctx: Context, year: int) -> list[Section]:
     """取引先ごとの売掛金。売掛金の科目の、すべての仕訳行から作る。"""
-    x, p, v = schema.posted_line, schema.partner, schema.invoice
-    s, a, r = schema.settlement, schema.settlement_allocation, schema.journal_entry.alias()
     c = ctx.connection
     account = accounts.role_account(ctx, "RECEIVABLE").code
-    names = {r.id: r.name for r in c.execute(select(p.c.id, p.c.name).order_by(p.c.name, p.c.id))}
     opening: dict[str | None, int] = defaultdict(int)
     # 帳簿の開始日より前から残る請求は、開始仕訳の売掛金の内訳になる
-    for row in c.execute(
-        select(v.c.partner_id, func.sum(v.c.total_amount))
-        .where(v.c.journal_entry_id.is_(None), v.c.voided_at.is_(None))
-        .group_by(v.c.partner_id)
+    for found in (
+        store.unposted_invoices(c),
+        stored_balances.by_partner_before(c, year, account),
     ):
-        opening[row[0]] += row[1]
-    for row in c.execute(
-        select(x.c.partner_id, func.sum(x.c.signed_amount))
-        .where(x.c.account_code == account, x.c.year < year, x.c.partner_id.is_not(None))
-        .group_by(x.c.partner_id)
-    ):
-        opening[row[0]] += row[1]
+        for partner_id, amount in found.items():
+            opening[partner_id] += amount
     whole = balances.openings(ctx)[year].get(account, 0)
     opening[None] = whole - sum(opening.values())
 
-    numbers: dict[tuple[str, str], list[str]] = defaultdict(list)
+    numbers: dict[tuple[str, str], list[str | None]] = defaultdict(list)
     kinds: dict[str, str] = {}
-    for entry_id, partner_id, number in c.execute(
-        select(v.c.journal_entry_id, v.c.partner_id, v.c.invoice_no).where(
-            v.c.journal_entry_id.is_not(None)
-        )
+    for kind, entries in (
+        ("請求", store.invoice_entries(c)),
+        ("消込", store.settlement_entries(c)),
     ):
-        kinds[entry_id] = "請求"
-        numbers[entry_id, partner_id].append(number)
-    for entry_id, partner_id, number in c.execute(
-        select(s.c.journal_entry_id, v.c.partner_id, v.c.invoice_no)
-        .join(a, a.c.settlement_id == s.c.id)
-        .join(v, v.c.id == a.c.invoice_id)
-        .order_by(v.c.accrual_date, v.c.id)
-    ):
-        kinds[entry_id] = "消込"
-        numbers[entry_id, partner_id].append(number)
+        for entry_id, partner_id, number in entries:
+            kinds[entry_id] = kind
+            numbers[entry_id, partner_id].append(number)
 
     rows: dict[str | None, list[list[Cell]]] = defaultdict(list)
     current = dict(opening)
-    for row in c.execute(
-        select(x, r.c.entry_no.label("reverses_entry_no"))
-        .outerjoin(r, r.c.id == x.c.reverses_entry_id)
-        .where(x.c.account_code == account, x.c.year == year, x.c.base_kind != "OPENING")
-        .order_by(x.c.entry_date, x.c.entry_no, x.c.line_no)
-    ):
+    for row in store.lines(c, account, date(year, 1, 1), date(year, 12, 31)):
         key = row.partner_id
         current[key] = current.get(key, 0) + row.signed_amount
         source = row.reverses_entry_id or row.entry_id
@@ -181,7 +151,7 @@ def _receivable(ctx: Context, year: int) -> list[Section]:
             [
                 row.entry_no,
                 row.entry_date,
-                "、".join(filter(None, numbers.get((source, key), []))),
+                "、".join(filter(None, numbers.get((source, key or ""), []))),
                 "反対仕訳" if row.reverses_entry_id else kinds.get(row.entry_id, ""),
                 row.description,
                 row.amount if row.side == "DEBIT" else None,
@@ -192,6 +162,7 @@ def _receivable(ctx: Context, year: int) -> list[Section]:
             ]
         )
     first = _first_day(ctx, year)
+    names = partners.names(c, {key for key in current if key})
     return [
         Section(
             names[key] if key else "取引先なし",

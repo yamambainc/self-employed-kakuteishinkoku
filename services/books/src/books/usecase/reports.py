@@ -2,125 +2,32 @@
 
 from collections import defaultdict
 from datetime import date, timedelta
-from typing import Literal
 
 from closing_contract import Category, destination
-from service_platform.api import Output
 from service_platform.problems import not_found, unprocessable
-from sqlalchemy import select
 
 from books.domain import income_statement
-from books.store import schema
-from books.types.journal import EntryKind, EntryRef
-from books.types.years import FiscalYear, ReturnType
+from books.store import ledgers as store
+from books.types.balances import AccountInfo
+from books.types.journal import EntryRef
+from books.types.reports import (
+    AccountAmount,
+    AssetTrend,
+    BalanceSheet,
+    IncomeStatement,
+    Ledger,
+    LedgerRow,
+    StatementAccount,
+    StatementRow,
+    TrendAccount,
+    TrendPoint,
+)
+from books.types.years import FiscalYear
 from books.usecase import balances, journal
-from books.usecase.balances import AccountInfo
 from books.usecase.context import Context
 from books.usecase.years import first_book_day, get_year, list_years
 
 MAX_MONTHS = 120
-
-
-class AccountAmount(Output):
-    account_code: str
-    account_name: str
-    category: Category
-    report_line: str
-    # 科目の残高がふつう出る側を正とする
-    amount: int
-
-
-class BalanceSheet(Output):
-    date: date
-    year: int
-    # 資産と事業主貸
-    debits: list[AccountAmount]
-    # 負債、元入金、事業主借
-    credits: list[AccountAmount]
-    # その年の、控除前の所得
-    income_amount: int
-    debit_total: int
-    credit_total: int
-    is_balanced: bool
-    # 前の年分を締めていないので、期首残高が変わりうる
-    is_opening_provisional: bool
-
-
-class StatementRow(Output):
-    key: str
-    name: str
-    is_total: bool
-    amount: int
-    monthly: list[int]
-    accounts: list[StatementAccount]
-
-
-class StatementAccount(Output):
-    account_code: str
-    account_name: str
-    amount: int
-    monthly: list[int]
-
-
-class IncomeStatement(Output):
-    year: int
-    return_type: ReturnType
-    include_adjustments: bool
-    months: list[str]
-    rows: list[StatementRow]
-    # 収益の合計、費用の合計、控除前の所得
-    revenue_amount: int
-    expense_amount: int
-    income_amount: int
-
-
-class TrendPoint(Output):
-    month: str
-    # 事業主貸は、事業に残っている資産ではないので含めない
-    asset_amount: int
-    liability_amount: int
-    net_amount: int
-
-
-class TrendAccount(Output):
-    account_code: str
-    account_name: str
-    category: Category
-    amounts: list[int]
-
-
-class AssetTrend(Output):
-    include_adjustments: bool
-    points: list[TrendPoint]
-    accounts: list[TrendAccount]
-
-
-class LedgerRow(Output):
-    entry: EntryRef
-    entry_date: date
-    kind: EntryKind
-    description: str
-    partner_name: str | None
-    counter_accounts: list[str]
-    side: Literal["DEBIT", "CREDIT"]
-    amount: int
-    balance_amount: int
-    posted_at: str
-    # この仕訳が打ち消した仕訳
-    reverses_entry_no: int | None
-
-
-class Ledger(Output):
-    account_code: str
-    account_name: str
-    category: Category
-    # 残高がふつう出る側。balance_amount は、この側を正とする
-    normal_side: Literal["DEBIT", "CREDIT"]
-    opening_amount: int
-    rows: list[LedgerRow]
-    debit_total: int
-    credit_total: int
-    closing_amount: int
 
 
 def period_year(ctx: Context, start: date, end: date) -> FiscalYear:
@@ -367,38 +274,8 @@ def _ledger(
     if start > date(start.year, 1, 1):
         before = balances.at(ctx, start - timedelta(days=1), opening)
     balance = before.get(info.code, 0) * info.sign
-    x, other, a = schema.posted_line, schema.posted_line.alias(), schema.account
-    p, r = schema.partner, schema.journal_entry.alias()
-    lines = ctx.connection.execute(
-        select(x, p.c.name.label("partner_name"), r.c.entry_no.label("reverses_entry_no"))
-        .outerjoin(p, p.c.id == x.c.partner_id)
-        .outerjoin(r, r.c.id == x.c.reverses_entry_id)
-        .where(
-            x.c.account_code == info.code,
-            x.c.entry_date >= start.isoformat(),
-            x.c.entry_date <= end.isoformat(),
-            x.c.base_kind != "OPENING",
-        )
-        .order_by(x.c.entry_date, x.c.entry_no, x.c.line_no)
-    ).all()
-    counters: dict[tuple[str, str], list[str]] = defaultdict(list)
-    for row in ctx.connection.execute(
-        select(other.c.entry_id, other.c.side, a.c.name)
-        .join(a, a.c.code == other.c.account_code)
-        .where(
-            other.c.entry_id.in_(
-                select(x.c.entry_id).where(
-                    x.c.account_code == info.code,
-                    x.c.entry_date >= start.isoformat(),
-                    x.c.entry_date <= end.isoformat(),
-                )
-            )
-        )
-        .order_by(other.c.entry_id, other.c.line_no)
-    ):
-        names = counters[row.entry_id, row.side]
-        if row.name not in names:
-            names.append(row.name)
+    lines = store.lines(ctx.connection, info.code, start, end)
+    counters = store.account_names(ctx.connection, info.code, start, end)
 
     opening_amount = balance
     rows = []
@@ -409,11 +286,11 @@ def _ledger(
         rows.append(
             LedgerRow(
                 entry=EntryRef(id=line.entry_id, entry_no=line.entry_no),
-                entry_date=line.entry_date,
+                entry_date=date.fromisoformat(line.entry_date),
                 kind=line.kind,
                 description=line.description,
                 partner_name=line.partner_name,
-                counter_accounts=counters[line.entry_id, journal.OPPOSITE[line.side]],
+                counter_accounts=counters.get((line.entry_id, journal.OPPOSITE[line.side]), []),
                 side=line.side,
                 amount=line.amount,
                 balance_amount=balance,

@@ -1,26 +1,22 @@
 """利用者だけが判断できる条件への答え。"""
 
-from typing import Final, Literal
+from typing import Final
 
-from service_platform.api import Input, Output
 from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import unprocessable
-from sqlalchemy import select
 
-from books.store import schema
+from books.store import confirmations as store
+from books.types.confirmations import (
+    Answer,
+    Code,
+    Confirmation,
+    ConfirmationInput,
+    ConfirmationList,
+)
 from books.types.years import FiscalYear, Settings
 from books.usecase.context import Context
 from books.usecase.years import get_year, year_closed
-
-Code = Literal[
-    "COPIED_SETTINGS",
-    "PRIOR_TAXABLE_PERIOD",
-    "OTHER_TAXABLE_SALES",
-    "BLUE_RETURN_APPROVAL",
-    "CONSUMPTION_TAX_NOTICE",
-]
-Answer = Literal["YES", "NO", "NONE", "EXISTS"]
 
 QUESTIONS: Final[dict[Code, str]] = {
     "COPIED_SETTINGS": "前の年分から写した設定を確かめましたか",
@@ -42,32 +38,8 @@ _AFFECTED: Final[dict[str, Code]] = {
 }
 
 
-class Confirmation(Output):
-    code: Code
-    question: str
-    answer: Answer | None
-    confirmed_at: str | None
-    # 締めるために、答えが要るか
-    is_required: bool
-
-
-class ConfirmationList(Output):
-    items: list[Confirmation]
-
-
-class ConfirmationInput(Input):
-    code: Code
-    answer: Answer
-
-
 def list_confirmations(ctx: Context, year: int) -> ConfirmationList:
-    t = schema.fiscal_year_confirmation
-    found = {
-        r.code: r
-        for r in ctx.connection.execute(
-            select(t).where(t.c.year == year, t.c.invalidated_at.is_(None))
-        )
-    }
+    found = store.answers(ctx.connection, year)
     fiscal_year = get_year(ctx, year)
     is_taxable = fiscal_year.settings.consumption_tax_method != "EXEMPT"
     return ConfirmationList(
@@ -108,36 +80,25 @@ def confirm(ctx: Context, year: int, data: ConfirmationInput) -> ConfirmationLis
             "この年分で確かめることではないか、答えが正しくありません",
             [("/answer", f"{'、'.join(allowed)} のどれかにしてください")],
         )
-    _invalidate(ctx, year, {data.code})
-    ctx.connection.execute(
-        schema.fiscal_year_confirmation.insert().values(
-            id=new_id(),
-            year=year,
-            code=data.code,
-            answer=data.answer,
-            confirmed_at=now_utc(),
-            actor=ctx.actor,
-        )
+    store.invalidate(ctx.connection, year, {data.code}, invalidated_at=now_utc())
+    store.insert(
+        ctx.connection,
+        new_id(),
+        year,
+        data.code,
+        data.answer,
+        confirmed_at=now_utc(),
+        actor=ctx.actor,
     )
     return list_confirmations(ctx, year)
 
 
 def settings_changed(ctx: Context, year: int, before: Settings, after: Settings) -> None:
     """確認の対象にした設定が変わったら、もう一度確かめてもらう。"""
-    _invalidate(
-        ctx,
-        year,
-        {code for name, code in _AFFECTED.items() if getattr(before, name) != getattr(after, name)},
-    )
-
-
-def _invalidate(ctx: Context, year: int, codes: set[Code]) -> None:
-    t = schema.fiscal_year_confirmation
-    ctx.connection.execute(
-        t.update()
-        .where(t.c.year == year, t.c.code.in_(codes), t.c.invalidated_at.is_(None))
-        .values(invalidated_at=now_utc())
-    )
+    codes = {
+        code for name, code in _AFFECTED.items() if getattr(before, name) != getattr(after, name)
+    }
+    store.invalidate(ctx.connection, year, codes, invalidated_at=now_utc())
 
 
 def answer(ctx: Context, year: int, code: Code) -> Answer | None:

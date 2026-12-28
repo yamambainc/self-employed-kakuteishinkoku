@@ -1,7 +1,7 @@
 """年分と設定。"""
 
 from datetime import date
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import Connection, Row, func, select
 
@@ -81,10 +81,43 @@ def setting_columns(settings: Settings) -> dict[str, Any]:
     return values
 
 
-def was_taxable_before(connection: Connection) -> bool:
-    """帳簿の開始より前に課税事業者だった期間が、あると答えたか。取り消した答えを除く。"""
-    t = schema.fiscal_year_confirmation
-    answer = connection.execute(
-        select(t.c.answer).where(t.c.code == "PRIOR_TAXABLE_PERIOD", t.c.invalidated_at.is_(None))
-    ).scalar()
-    return answer == "YES"
+def numbers(connection: Connection) -> list[int]:
+    """登録した年分。古い順。"""
+    y = schema.fiscal_year
+    return list(connection.execute(select(y.c.year).order_by(y.c.year)).scalars())
+
+
+def update_state(connection: Connection, year: int, state: Literal["OPEN", "CLOSED"]) -> None:
+    t = schema.fiscal_year
+    connection.execute(t.update().where(t.c.year == year).values(state=state))
+
+
+# 締めと解除の記録
+
+
+def insert_event(
+    connection: Connection,
+    event_id: str,
+    year: int,
+    kind: Literal["CLOSE", "REOPEN"],
+    *,
+    reason: str | None,
+    actor: str,
+    occurred_at: str,
+) -> None:
+    connection.execute(
+        schema.fiscal_year_event.insert().values(
+            id=event_id, year=year, kind=kind, reason=reason, actor=actor, occurred_at=occurred_at
+        )
+    )
+
+
+def reopen_reasons(connection: Connection, year: int) -> list[tuple[str, str]]:
+    """締めを解除した日時と、理由。古い順。"""
+    e = schema.fiscal_year_event
+    rows = connection.execute(
+        select(e.c.occurred_at, e.c.reason)
+        .where(e.c.year == year, e.c.kind == "REOPEN")
+        .order_by(e.c.occurred_at)
+    )
+    return [(occurred_at, reason) for occurred_at, reason in rows]
