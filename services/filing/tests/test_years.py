@@ -3,7 +3,7 @@
 from typing import Any
 
 import pytest
-from filing.usecase.values import has_my_number
+from filing.types.values import has_my_number
 
 CONFIRM = "/filing-years/2026/confirmations"
 

@@ -8,29 +8,35 @@ from service_platform.problems import Problem
 
 from filing.api.deps import Commands, CommandsDep, DryRun, IdempotencyKey, ReadContext, Year
 from filing.books_client import BooksUnavailable
-from filing.etax.procedures import Kind
-from filing.forms.definition import Report
+from filing.types.closings import Status
+from filing.types.etax import EtaxCheck, Kind
+from filing.types.finalization import (
+    FinalizationCheck,
+    FinalizeInput,
+    FinalizeResult,
+    Statuses,
+    UnfinalizeInput,
+)
+from filing.types.reports import EtaxStatus, Report, ReportList, Transcription
 from filing.usecase import closings, etax, finalization, reports
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["確定と書類"])
 STATUS_HEADER = "X-Closing-Status"
-Acknowledged = Annotated[
-    closings.Status | None, Query(description="確認した、決算サービスとの照合の結果")
-]
+Acknowledged = Annotated[Status | None, Query(description="確認した、決算サービスとの照合の結果")]
 
 
-def _status(commands: Commands, year: int) -> closings.Status:
+def _status(commands: Commands, year: int) -> Status:
     with commands.services.database.read() as connection:
         imported = closings.imported(commands.context(connection), year)
     return closings.compare(commands.services.books, year, imported).status
 
 
-def _statuses(commands: Commands, year: int) -> finalization.Statuses:
+def _statuses(commands: Commands, year: int) -> Statuses:
     """決算サービスへの問い合わせは、トランザクションの外で行う。"""
     with commands.services.database.read() as connection:
         previous = finalization.previous_year(commands.context(connection), year)
-    return finalization.Statuses(
+    return Statuses(
         current=_status(commands, year),
         previous=_status(commands, previous) if previous else None,
     )
@@ -41,7 +47,7 @@ def _statuses(commands: Commands, year: int) -> finalization.Statuses:
     operation_id="checkFinalization",
     summary="確定の前の検査",
 )
-def check(year: Year, commands: CommandsDep) -> finalization.FinalizationCheck:
+def check(year: Year, commands: CommandsDep) -> FinalizationCheck:
     statuses = _statuses(commands, year)
     with commands.services.database.read() as connection:
         return finalization.check(commands.context(connection), year, statuses)
@@ -52,16 +58,16 @@ def check(year: Year, commands: CommandsDep) -> finalization.FinalizationCheck:
     operation_id="finalizeFiling",
     summary="申告の確定",
     status_code=201,
-    response_model=finalization.FinalizeResult,
+    response_model=FinalizeResult,
 )
 def finalize(
     year: Year,
-    body: finalization.FinalizeInput,
+    body: FinalizeInput,
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
 ) -> Any:
     if commands.is_replay(idempotency_key):
-        statuses = finalization.Statuses(current="UNKNOWN", previous=None)
+        statuses = Statuses(current="UNKNOWN", previous=None)
     else:
         statuses = _statuses(commands, year)
         if statuses.current == "UNKNOWN":
@@ -105,11 +111,11 @@ def _save(commands: Commands, year: int) -> None:
     "/filing-years/{year}/unfinalize",
     operation_id="unfinalizeFiling",
     summary="確定の解除",
-    response_model=finalization.FinalizeResult,
+    response_model=FinalizeResult,
 )
 def unfinalize(
     year: Year,
-    body: finalization.UnfinalizeInput,
+    body: UnfinalizeInput,
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
 ) -> Any:
@@ -122,7 +128,7 @@ def unfinalize(
 
 
 @router.get("/filing-years/{year}/reports", operation_id="listReports", summary="書類の一覧と状態")
-def list_reports(year: Year, ctx: ReadContext) -> reports.ReportList:
+def list_reports(year: Year, ctx: ReadContext) -> ReportList:
     return reports.list_reports(ctx, year)
 
 
@@ -132,15 +138,13 @@ def list_reports(year: Year, ctx: ReadContext) -> reports.ReportList:
     summary="確定した書類の保存のやり直し",
     status_code=201,
 )
-def save_reports(year: Year, commands: CommandsDep) -> reports.ReportList:
+def save_reports(year: Year, commands: CommandsDep) -> ReportList:
     reports.save(commands.services, commands.actor, year)
     with commands.services.database.read() as connection:
         return reports.list_reports(commands.context(connection), year)
 
 
-def _passable_status(
-    commands: Commands, year: int, acknowledged: closings.Status | None
-) -> closings.Status:
+def _passable_status(commands: Commands, year: int, acknowledged: Status | None) -> Status:
     """確定した年分なら、もとの決算が今も最新かを確かめる。"""
     status = _status(commands, year)
     with commands.services.database.read() as connection:
@@ -205,7 +209,7 @@ def transcription(
     commands: CommandsDep,
     response: Response,
     acknowledged_closing_status: Acknowledged = None,
-) -> reports.Transcription:
+) -> Transcription:
     status = _passable_status(commands, year, acknowledged_closing_status)
     response.headers[STATUS_HEADER] = status
     with commands.services.database.read() as connection:
@@ -223,7 +227,7 @@ def transcription(
     response_class=Response,
     responses={
         200: {
-            "model": etax.EtaxCheck,
+            "model": EtaxCheck,
             "content": {etax.MEDIA_TYPE: {"schema": {"type": "string", "format": "binary"}}},
             "headers": {
                 STATUS_HEADER: {
@@ -265,7 +269,7 @@ def etax_data(
     description="所得税は申告を確定した年分だけ、消費税は締めた最新の決算があれば作れる。",
     status_code=201,
 )
-def save_etax_data(year: Year, kind: Kind, commands: CommandsDep) -> reports.EtaxStatus:
+def save_etax_data(year: Year, kind: Kind, commands: CommandsDep) -> EtaxStatus:
     status = _status(commands, year) if kind == "consumption-tax" else None
     etax.save(commands.services, commands.actor, year, kind, status)
     with commands.services.database.read() as connection:

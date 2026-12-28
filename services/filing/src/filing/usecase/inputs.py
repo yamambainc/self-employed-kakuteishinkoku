@@ -6,60 +6,31 @@ from typing import Any
 
 import closing_contract as contract
 from pydantic import TypeAdapter
-from service_platform.api import Output
 from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import conflict, not_found, unprocessable
 from sqlalchemy import Row, select
 
 from filing.store import schema
-from filing.usecase import closings, confirmations, documents
-from filing.usecase.context import Context
-from filing.usecase.input_types import (
+from filing.types.inputs import (
     SINGLE_DEDUCTIONS,
+    ClosingWithholding,
     DeductionInput,
+    DisposalSuggestion,
     FilingInput,
+    InputList,
     OtherIncomeInput,
     RefundAccount,
+    RegisteredInput,
     SourceAsset,
     TaxpayerInput,
     UnpaidWithholdingInput,
 )
+from filing.usecase import closings, confirmations, documents
+from filing.usecase.context import Context
 from filing.usecase.years import get_year, open_year
 
 _ADAPTER: TypeAdapter[FilingInput] = TypeAdapter(FilingInput)
-
-
-class RegisteredInput(Output):
-    id: str
-    input: FilingInput
-    documents: list[documents.DocumentRef]
-
-
-class DisposalSuggestion(Output):
-    """決算の固定資産の売却から作る、譲渡所得の案。"""
-
-    input: OtherIncomeInput
-    # 登録した後に、決算の売却が変わったか、無くなった
-    changed_input_id: str | None
-
-
-class ClosingWithholding(Output):
-    """決算の、源泉徴収された支払者ごとの額。"""
-
-    partner_ref: str
-    partner_name: str
-    revenue_amount: int
-    withheld_amount: int
-    unpaid_amount: int
-
-
-class InputList(Output):
-    items: list[RegisteredInput]
-    suggestions: list[DisposalSuggestion]
-    # 元の売却が、今の決算に無い譲渡所得
-    outdated_input_ids: list[str]
-    withholdings: list[ClosingWithholding]
 
 
 def list_inputs(ctx: Context, year: int) -> InputList:

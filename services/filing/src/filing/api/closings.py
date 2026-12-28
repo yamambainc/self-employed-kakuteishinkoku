@@ -9,6 +9,7 @@ from filing.api.deps import (
     ServicesDep,
     Year,
 )
+from filing.types.closings import ClosingStatus, ImportInput, ImportResult
 from filing.usecase import closings
 from filing.usecase.context import Context
 
@@ -20,7 +21,7 @@ router = APIRouter(tags=["決算の取込"])
     operation_id="getClosingStatus",
     summary="取り込んだ決算と、決算サービスとの照合",
 )
-def closing_status(year: Year, commands: CommandsDep, found: ServicesDep) -> closings.ClosingStatus:
+def closing_status(year: Year, commands: CommandsDep, found: ServicesDep) -> ClosingStatus:
     with found.database.read() as connection:
         imported = closings.imported(commands.context(connection), year)
     # 接続を待つ間、データベースの読み取りを続けない
@@ -32,11 +33,11 @@ def closing_status(year: Year, commands: CommandsDep, found: ServicesDep) -> clo
     operation_id="importClosing",
     summary="決算の取込",
     status_code=201,
-    response_model=closings.ImportResult,
+    response_model=ImportResult,
 )
 def import_closing(
     year: Year,
-    body: closings.ImportInput,
+    body: ImportInput,
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
     dry_run: DryRun = False,
@@ -46,7 +47,7 @@ def import_closing(
         commands.rehearse(lambda ctx: closings.check_open(ctx, year))
         fetched = closings.fetch(commands.services.books, year, body)
 
-    def save(ctx: Context) -> closings.ImportResult:
+    def save(ctx: Context) -> ImportResult:
         assert fetched is not None
         return closings.save(ctx, year, fetched)
 

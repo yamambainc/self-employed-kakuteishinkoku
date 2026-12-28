@@ -12,10 +12,9 @@ import closing_contract as contract
 import yaml
 from pydantic import BaseModel, ConfigDict, model_validator
 
+from filing.types.reports import Report
+
 DIRECTORY = Path(__file__).parent / "definitions"
-Report = Literal[
-    "blue-return", "income-expense-statement", "income-tax-return", "consumption-tax-return"
-]
 Format = Literal["AMOUNT", "TEXT", "CODE", "NUMBER", "RATE", "DATE", "YEAR", "MONTH", "DAY"]
 
 

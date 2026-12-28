@@ -6,9 +6,10 @@ from service_platform.problems import conflict
 from sqlalchemy import select
 
 from filing.store import schema
+from filing.types.years import FilingYear, YearSettings
 from filing.usecase import confirmations
 from filing.usecase.context import Context
-from filing.usecase.years import FilingYear, YearSettings, get_year, open_year, write_kinds
+from filing.usecase.years import get_year, open_year, write_kinds
 
 
 def update_settings(ctx: Context, year: int, settings: YearSettings) -> FilingYear:

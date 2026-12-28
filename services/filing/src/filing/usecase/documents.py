@@ -1,11 +1,9 @@
 """控除証明書や、前年までの申告書の控えの、登録と結び付け。"""
 
 from collections import defaultdict
-from typing import Any, Literal, Self
+from typing import Any
 
-from pydantic import model_validator
 from service_platform import documents as stored
-from service_platform.api import Input, Output
 from service_platform.clock import now_utc
 from service_platform.files import INLINE_TYPES, Received
 from service_platform.ids import new_id
@@ -13,54 +11,17 @@ from service_platform.problems import conflict, not_found
 from sqlalchemy import Row, select
 
 from filing.store import schema
+from filing.types.documents import (
+    Document,
+    DocumentFields,
+    DocumentLink,
+    DocumentList,
+    DocumentRef,
+    LinkInput,
+)
+from filing.types.values import ReasonInput
 from filing.usecase.context import Context
-from filing.usecase.values import ReasonInput
 from filing.usecase.years import open_year
-
-
-class DocumentRef(Output):
-    id: str
-    file_name: str
-    can_preview: bool
-
-
-class DocumentLink(Output):
-    id: str
-    filing_input_id: str | None
-    loss_carryover_id: str | None
-
-
-class Document(DocumentRef):
-    kind: Literal["CERTIFICATE", "OTHER", "GENERATED"]
-    received_as: Literal["ELECTRONIC", "PAPER_COPY"]
-    media_type: str
-    byte_size: int
-    created_at: str
-    voided_at: str | None
-    links: list[DocumentLink]
-
-
-class DocumentList(Output):
-    items: list[Document]
-
-
-class LinkInput(Input):
-    """申告情報か繰越損失の、どちらか 1 つを指す。"""
-
-    filing_input_id: str | None = None
-    loss_carryover_id: str | None = None
-
-    @model_validator(mode="after")
-    def _one_target(self) -> Self:
-        if (self.filing_input_id is None) == (self.loss_carryover_id is None):
-            raise ValueError("結び付ける先を 1 つ指定してください")
-        return self
-
-
-class DocumentFields(Input):
-    kind: Literal["CERTIFICATE", "OTHER"]
-    received_as: Literal["ELECTRONIC", "PAPER_COPY"]
-    link: LinkInput | None = None
 
 
 def list_documents(ctx: Context) -> DocumentList:

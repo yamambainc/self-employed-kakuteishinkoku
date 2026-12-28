@@ -1,28 +1,16 @@
 """利用者だけが判断できる条件への答え。"""
 
-from typing import Final, Literal
+from typing import Final
 
-from service_platform.api import Input, Output
 from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import unprocessable
 from sqlalchemy import exists, func, select
 
 from filing.store import schema
+from filing.types.confirmations import Code, Confirmation, ConfirmationInput, ConfirmationList
 from filing.usecase.context import Context
 from filing.usecase.years import get_year, open_year
-
-Code = Literal[
-    "COPIED_SETTINGS",
-    "UNSUPPORTED_INCOME",
-    "UNSUPPORTED_TAX_CREDIT",
-    "UNSUPPORTED_DEDUCTION",
-    "UNSUPPORTED_LOSS",
-    "ELECTRONIC_BOOKS_KEPT",
-    "ELECTRONIC_BOOKS_NOTICE",
-    "UNPAID_WITHHOLDING",
-]
-Answer = Literal["YES", "NO", "NONE", "EXISTS"]
 
 QUESTIONS: Final[dict[Code, str]] = {
     "COPIED_SETTINGS": "前の年分から写した設定と申告情報を確かめましたか",
@@ -39,23 +27,6 @@ QUESTIONS: Final[dict[Code, str]] = {
     "ELECTRONIC_BOOKS_NOTICE": "電子帳簿の届出書を出しましたか。または、期限までに出しますか",
     "UNPAID_WITHHOLDING": "未納付の源泉徴収税額を、直した額で確かめましたか",
 }
-
-
-class Confirmation(Output):
-    code: Code
-    question: str
-    answer: Answer | None
-    # この答えだと、所得税の書類を出力できない
-    is_blocking: bool
-
-
-class ConfirmationList(Output):
-    items: list[Confirmation]
-
-
-class ConfirmationInput(Input):
-    code: Code
-    answer: Answer
 
 
 def is_unsupported(code: Code) -> bool:

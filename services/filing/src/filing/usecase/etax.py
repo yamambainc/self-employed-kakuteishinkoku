@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any, Final
 
 from service_platform import documents as stored
-from service_platform.api import Output
 from service_platform.clock import now_utc, today_jst
 from service_platform.files import receive
 from service_platform.ids import new_id
@@ -18,16 +17,18 @@ from filing.etax import cross_checks, procedures
 from filing.etax import values as v
 from filing.etax.builder import FieldError, Form, Submission, build, read_fields
 from filing.etax.characters import ForbiddenCharacterError, convert
-from filing.etax.procedures import ClosingForm, Kind, Procedure
+from filing.etax.procedures import Procedure
 from filing.etax.schema import Node, find_violations, load_form, tax_offices
 from filing.forms.definition import Cell, Rows
 from filing.forms.definition import Form as Definition
 from filing.forms.render import cell_value, used_pages
 from filing.services import Services
 from filing.store import schema
+from filing.types.closings import Status
+from filing.types.etax import ClosingForm, EtaxCheck, EtaxProblem, Kind
+from filing.types.inputs import RefundAccount
 from filing.usecase import calculation, closings, consumption_tax, form_values, reports
 from filing.usecase.context import Context
-from filing.usecase.input_types import RefundAccount
 from filing.usecase.years import get_year
 
 SOFTWARE: Final = "self-employed-kakuteishinkoku"
@@ -61,25 +62,6 @@ _IT_LABELS: Final = {
     "KANPU_KINYUKIKAN": "還付金の受取口座",
     "DAIRI_NM": "依頼している税理士",
 }
-
-
-class EtaxProblem(Output):
-    """データを作れない理由。field は、直す欄の名前。"""
-
-    code: str
-    field: str | None
-    message: str
-
-
-class EtaxCheck(Output):
-    file_name: str
-    procedure_version: str
-    can_export: bool
-    problems: list[EtaxProblem]
-    # データに入れていない項目。e-Tax ソフトなどで入力する
-    empty_fields: list[str]
-    # 画面の値と違う形で入る欄
-    notes: list[str]
 
 
 @dataclass(frozen=True)
@@ -544,7 +526,7 @@ def check(ctx: Context, root: Path, year: int, kind: Kind) -> EtaxCheck:
     )
 
 
-def require_final(ctx: Context, year: int, kind: Kind, status: closings.Status | None) -> None:
+def require_final(ctx: Context, year: int, kind: Kind, status: Status | None) -> None:
     """保存と取り出しができる状態であること。status は、決算サービスとの照合の結果。"""
     if get_year(ctx, year).state == "FINALIZED":
         return
@@ -564,7 +546,7 @@ def save(
     actor: str,
     year: int,
     kind: Kind,
-    status: closings.Status | None = None,
+    status: Status | None = None,
 ) -> None:
     """データを作って保存する。今の版と内容で保存済みなら、何もしない。"""
     with services.database.read() as connection:

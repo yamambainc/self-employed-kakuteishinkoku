@@ -7,8 +7,9 @@ from service_platform.files import receive
 from service_platform.problems import unprocessable
 
 from filing.api.deps import CommandsDep, IdempotencyKey, ReadContext, ServicesDep
+from filing.types.documents import Document, DocumentFields, DocumentList, LinkInput
+from filing.types.values import ReasonInput
 from filing.usecase import documents
-from filing.usecase.values import ReasonInput
 
 router = APIRouter(prefix="/documents", tags=["証憑"])
 
@@ -18,7 +19,7 @@ router = APIRouter(prefix="/documents", tags=["証憑"])
     operation_id="createDocument",
     summary="証憑の登録。申告情報か繰越損失を指定すると、結び付けも行う",
     status_code=201,
-    response_model=documents.Document,
+    response_model=Document,
 )
 def create(
     commands: CommandsDep,
@@ -32,11 +33,11 @@ def create(
     if filing_input_id and loss_carryover_id:
         raise unprocessable("invalid_link", "結び付ける先は、1 つだけ指定してください")
     target = (
-        documents.LinkInput(filing_input_id=filing_input_id, loss_carryover_id=loss_carryover_id)
+        LinkInput(filing_input_id=filing_input_id, loss_carryover_id=loss_carryover_id)
         if filing_input_id or loss_carryover_id
         else None
     )
-    fields = documents.DocumentFields(kind=kind, received_as=received_as, link=target)
+    fields = DocumentFields(kind=kind, received_as=received_as, link=target)
     with receive(file.file, file.filename) as received:
         if not commands.is_replay(idempotency_key):
             commands.rehearse(lambda ctx: documents.create(ctx, received, fields))
@@ -50,7 +51,7 @@ def create(
 
 
 @router.get("", operation_id="listDocuments", summary="証憑の一覧")
-def list_documents(ctx: ReadContext) -> documents.DocumentList:
+def list_documents(ctx: ReadContext) -> DocumentList:
     return documents.list_documents(ctx)
 
 
@@ -70,11 +71,11 @@ def content(document_id: str, ctx: ReadContext, found: ServicesDep) -> Streaming
     operation_id="linkDocument",
     summary="申告情報か繰越損失への結び付け",
     status_code=201,
-    response_model=documents.Document,
+    response_model=Document,
 )
 def link(
     document_id: str,
-    body: documents.LinkInput,
+    body: LinkInput,
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
 ) -> Any:
@@ -84,7 +85,7 @@ def link(
 @router.delete(
     "/{document_id}/links/{link_id}", operation_id="unlinkDocument", summary="結び付けの取り消し"
 )
-def unlink(document_id: str, link_id: str, commands: CommandsDep) -> documents.Document:
+def unlink(document_id: str, link_id: str, commands: CommandsDep) -> Document:
     return commands.write(lambda ctx: documents.unlink(ctx, document_id, link_id))
 
 
@@ -92,7 +93,7 @@ def unlink(document_id: str, link_id: str, commands: CommandsDep) -> documents.D
     "/{document_id}/void",
     operation_id="voidDocument",
     summary="証憑を無効にする",
-    response_model=documents.Document,
+    response_model=Document,
 )
 def void(
     document_id: str, body: ReasonInput, commands: CommandsDep, idempotency_key: IdempotencyKey

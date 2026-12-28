@@ -1,55 +1,16 @@
 """申告の年分、設定、所得の種類。"""
 
 import json
-from typing import Any, Literal
+from typing import Any
 
-from pydantic import Field
-from service_platform.api import Input, Output
 from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import Problem, conflict, not_found
 from sqlalchemy import func, select
 
 from filing.store import schema
+from filing.types.years import FilingYear, FilingYearList, IncomeKind, YearInput, YearSettings
 from filing.usecase.context import Context
-
-ElectronicBooks = Literal["NONE", "SUPERIOR", "SEAMLESS"]
-IncomeKind = Literal[
-    "REAL_ESTATE",
-    "INTEREST",
-    "DIVIDEND",
-    "SALARY",
-    "PUBLIC_PENSION",
-    "MISC_BUSINESS",
-    "MISC_OTHER",
-    "TRANSFER",
-    "OCCASIONAL",
-    "GENERAL_STOCK",
-    "LISTED_STOCK",
-    "LISTED_DIVIDEND",
-    "FUTURES",
-]
-
-
-class YearSettings(Input):
-    electronic_books: ElectronicBooks = "NONE"
-    # その年にある、事業以外の所得
-    income_kinds: list[IncomeKind] = Field(default=[], max_length=20)
-
-
-class YearInput(Input):
-    year: int = Field(ge=2025, le=2100)
-
-
-class FilingYear(Output):
-    year: int
-    state: Literal["OPEN", "FINALIZED"]
-    active_import_id: str | None
-    settings: YearSettings
-
-
-class FilingYearList(Output):
-    items: list[FilingYear]
 
 
 def list_years(ctx: Context) -> FilingYearList:

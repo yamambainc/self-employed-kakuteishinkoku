@@ -10,10 +10,11 @@ import closing_contract as contract
 from closing_contract import model as m
 from service_platform.problems import Problem, conflict, unprocessable
 
-from filing.etax.procedures import ClosingForm
 from filing.forms import consumption_tax as fields
-from filing.forms.definition import Form, Report, find
-from filing.forms.render import Rendered, RenderedPage, render
+from filing.forms.definition import Form, find
+from filing.forms.render import Rendered, render
+from filing.types.etax import ClosingForm
+from filing.types.reports import RenderedPage, Report
 from filing.usecase import closings, form_values, inputs
 from filing.usecase.calculation import Inputs
 from filing.usecase.context import Context

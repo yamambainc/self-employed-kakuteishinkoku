@@ -3,23 +3,28 @@
 from collections.abc import Iterator
 from datetime import timedelta
 
-from pydantic import Field
-from service_platform.api import Input, Output
-from service_platform.checks import CheckItem, Checks
+from service_platform.checks import Checks
 from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import Problem, conflict
 from sqlalchemy import select
 
 from filing.store import schema
+from filing.types.closings import Status
+from filing.types.finalization import (
+    FinalizationCheck,
+    FinalizeInput,
+    FinalizeResult,
+    Statuses,
+    UnfinalizeInput,
+)
 from filing.usecase import calculation, closings, form_values, inputs, reports
 from filing.usecase.context import Context
-from filing.usecase.values import ReasonInput
-from filing.usecase.years import FilingYear, finalized, get_year, list_years
+from filing.usecase.years import finalized, get_year, list_years
 
 # 利用者が確認しなければ、確定できない条件
 PREVIOUS_CLOSING = "previous_closing_outdated"
-STATUS_NAMES: dict[closings.Status, str] = {
+STATUS_NAMES: dict[Status, str] = {
     "NOT_IMPORTED": "取り込んでいない",
     "UP_TO_DATE": "最新",
     "UP_TO_DATE_SAME_CONTENT": "最新（締め直したが内容は同じ）",
@@ -34,35 +39,6 @@ STATUS_NAMES: dict[closings.Status, str] = {
 # 優良な電子帳簿で、取引から入力までに通常かかる期間（2 か月と 7 営業日）を、長めに見た日数
 _ENTRY_DAYS = 75
 _WITHOUT_CERTIFICATE = ("SINGLE_PARENT", "WIDOW", "WORKING_STUDENT", "DISABLED")
-
-
-class FinalizationCheck(Output):
-    year: int
-    can_finalize: bool
-    items: list[CheckItem]
-    # 利用者が確認すれば、確定できるもの
-    acknowledgements: list[CheckItem]
-
-
-class FinalizeInput(Input):
-    # 確認した acknowledgements の code
-    acknowledged: list[str] = Field(default=[], max_length=10)
-
-
-class UnfinalizeInput(ReasonInput):
-    pass
-
-
-class FinalizeResult(Output):
-    filing_year: FilingYear
-
-
-class Statuses(Output):
-    """決算サービスに問い合わせた、照合の結果。"""
-
-    current: closings.Status
-    # 前の年分。無ければ空
-    previous: closings.Status | None
 
 
 def previous_year(ctx: Context, year: int) -> int | None:
