@@ -5,6 +5,7 @@ from datetime import date
 
 from sqlalchemy import Connection, func, select
 
+from books.domain.statement import Nature
 from books.store import schema
 from books.types.liabilities import OpenLiability
 
@@ -27,7 +28,7 @@ def open_liabilities(
     """
     x, a, p = schema.posted_line, schema.account, schema.partner
     i, r = schema.import_source, schema.journal_entry.alias()
-    ledger_accounts = select(i.c.ledger_account_code).where(i.c.nature == "LEDGER")
+    ledger_accounts = select(i.c.ledger_account_code).where(i.c.nature == Nature.LEDGER)
     query = (
         select(x, a.c.name.label("account_name"), p.c.name.label("partner_name"))
         .join(a, a.c.code == x.c.account_code)

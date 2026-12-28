@@ -8,6 +8,8 @@ export default defineConfig({
   timeout: 60_000,
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
+    // CI では、実行環境に入っている Chrome を使い、ブラウザの取得を待たない
+    ...(process.env.E2E_CHANNEL && { channel: process.env.E2E_CHANNEL }),
     baseURL: process.env.E2E_BASE ?? 'http://127.0.0.1:8080',
     locale: 'ja-JP',
     timezoneId: 'Asia/Tokyo',

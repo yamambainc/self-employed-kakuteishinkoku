@@ -1,10 +1,9 @@
 """取込の型。"""
 
-from typing import Literal
-
 from service_platform import paging
 from service_platform.api import Output
 
+from books.domain.statement import Check
 from books.types.sources import Period
 
 
@@ -17,7 +16,7 @@ class ImportResult(Output):
     source_id: str
     source_name: str
     period: Period
-    checks: list[Literal["BALANCE", "COUNT", "TOTAL"]]
+    checks: list[Check]
     new_count: int
     duplicate_count: int
     # 取り込み済みの明細のうち、空だった店名や摘要を補ったもの

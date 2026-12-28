@@ -12,8 +12,8 @@ from books.types.values import MAX_AMOUNT
 class PostingRuleInput(Input):
     name: str = Field(min_length=1, max_length=100)
     source_id: str | None = None
-    direction: Direction | None = None
-    kind_code: KindCode | None = None
+    direction: Direction | None = Field(default=None, strict=False)
+    kind_code: KindCode | None = Field(default=None, strict=False)
     counterparty_pattern: str | None = Field(default=None, max_length=100)
     min_amount: int | None = Field(default=None, gt=0, le=MAX_AMOUNT)
     max_amount: int | None = Field(default=None, gt=0, le=MAX_AMOUNT)
@@ -35,8 +35,8 @@ class PostingRuleInput(Input):
 class PostingRulePatch(Input):
     name: str | None = Field(default=None, min_length=1, max_length=100)
     source_id: str | None = None
-    direction: Direction | None = None
-    kind_code: KindCode | None = None
+    direction: Direction | None = Field(default=None, strict=False)
+    kind_code: KindCode | None = Field(default=None, strict=False)
     counterparty_pattern: str | None = Field(default=None, max_length=100)
     min_amount: int | None = Field(default=None, gt=0, le=MAX_AMOUNT)
     max_amount: int | None = Field(default=None, gt=0, le=MAX_AMOUNT)

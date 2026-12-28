@@ -2418,6 +2418,12 @@ export interface components {
             candidates: components["schemas"]["Candidate"][];
         };
         /**
+         * Check
+         * @description ファイルの中の値と、明細の計算の結果が一致することの検証。
+         * @enum {string}
+         */
+        Check: "BALANCE" | "COUNT" | "TOTAL";
+        /**
          * CheckItem
          * @description 1 つの条件。BLOCKER があると締められない。NOTICE は、示すだけで締めを妨げない。
          */
@@ -2631,6 +2637,12 @@ export interface components {
             /** Amount */
             amount: number;
         };
+        /**
+         * Direction
+         * @description お金の向き。
+         * @enum {string}
+         */
+        Direction: "IN" | "OUT";
         /** Disposal */
         Disposal: {
             /**
@@ -3095,7 +3107,7 @@ export interface components {
             source_name: string;
             period: components["schemas"]["Period"];
             /** Checks */
-            checks: ("BALANCE" | "COUNT" | "TOTAL")[];
+            checks: components["schemas"]["Check"][];
             /** New Count */
             new_count: number;
             /** Duplicate Count */
@@ -3119,11 +3131,7 @@ export interface components {
             id: string;
             /** Name */
             name: string;
-            /**
-             * Nature
-             * @enum {string}
-             */
-            nature: "LEDGER" | "DETAIL";
+            nature: components["schemas"]["Nature"];
             /** Ledger Account Code */
             ledger_account_code: string | null;
             /** Ledger Account Name */
@@ -3151,11 +3159,7 @@ export interface components {
         ImportSourceInput: {
             /** Name */
             name: string;
-            /**
-             * Nature
-             * @enum {string}
-             */
-            nature: "LEDGER" | "DETAIL";
+            nature: components["schemas"]["Nature"];
             /** Ledger Account Code */
             ledger_account_code?: string | null;
             /** Parent Source Id */
@@ -3504,6 +3508,12 @@ export interface components {
             /** Memo */
             memo: string | null;
         };
+        /**
+         * KindCode
+         * @description 取引区分。
+         * @enum {string}
+         */
+        KindCode: "CASH" | "TRANSFER" | "DIRECT_DEBIT" | "OTHER" | "CORRECTION";
         /** Ledger */
         Ledger: {
             /** Account Code */
@@ -3551,18 +3561,10 @@ export interface components {
              * Format: date
              */
             line_date: string;
-            /**
-             * Direction
-             * @enum {string}
-             */
-            direction: "IN" | "OUT";
+            direction: components["schemas"]["Direction"];
             /** Amount */
             amount: number;
-            /**
-             * Kind Code
-             * @enum {string}
-             */
-            kind_code: "CASH" | "TRANSFER" | "DIRECT_DEBIT" | "OTHER" | "CORRECTION";
+            kind_code: components["schemas"]["KindCode"];
             /** Counterparty */
             counterparty: string | null;
             /** Description */
@@ -3738,6 +3740,12 @@ export interface components {
             /** Reason */
             reason: string | null;
         };
+        /**
+         * Nature
+         * @description 明細の性質。
+         * @enum {string}
+         */
+        Nature: "LEDGER" | "DETAIL";
         /**
          * Obstacle
          * @description 1 件ずつ確かめて仕訳する理由。
@@ -3986,10 +3994,8 @@ export interface components {
             name: string;
             /** Source Id */
             source_id?: string | null;
-            /** Direction */
-            direction?: ("IN" | "OUT") | null;
-            /** Kind Code */
-            kind_code?: ("CASH" | "TRANSFER" | "DIRECT_DEBIT" | "OTHER" | "CORRECTION") | null;
+            direction?: components["schemas"]["Direction"] | null;
+            kind_code?: components["schemas"]["KindCode"] | null;
             /** Counterparty Pattern */
             counterparty_pattern?: string | null;
             /** Min Amount */
@@ -4028,10 +4034,8 @@ export interface components {
             name: string;
             /** Source Id */
             source_id?: string | null;
-            /** Direction */
-            direction?: ("IN" | "OUT") | null;
-            /** Kind Code */
-            kind_code?: ("CASH" | "TRANSFER" | "DIRECT_DEBIT" | "OTHER" | "CORRECTION") | null;
+            direction?: components["schemas"]["Direction"] | null;
+            kind_code?: components["schemas"]["KindCode"] | null;
             /** Counterparty Pattern */
             counterparty_pattern?: string | null;
             /** Min Amount */
@@ -4073,10 +4077,8 @@ export interface components {
             name?: string | null;
             /** Source Id */
             source_id?: string | null;
-            /** Direction */
-            direction?: ("IN" | "OUT") | null;
-            /** Kind Code */
-            kind_code?: ("CASH" | "TRANSFER" | "DIRECT_DEBIT" | "OTHER" | "CORRECTION") | null;
+            direction?: components["schemas"]["Direction"] | null;
+            kind_code?: components["schemas"]["KindCode"] | null;
             /** Counterparty Pattern */
             counterparty_pattern?: string | null;
             /** Min Amount */
@@ -4476,30 +4478,18 @@ export interface components {
             source_id: string;
             /** Source Name */
             source_name: string;
-            /**
-             * Nature
-             * @enum {string}
-             */
-            nature: "LEDGER" | "DETAIL";
+            nature: components["schemas"]["Nature"];
             /**
              * Line Date
              * Format: date
              */
             line_date: string;
-            /**
-             * Direction
-             * @enum {string}
-             */
-            direction: "IN" | "OUT";
+            direction: components["schemas"]["Direction"];
             /** Amount */
             amount: number;
             /** Balance Amount */
             balance_amount: number | null;
-            /**
-             * Kind Code
-             * @enum {string}
-             */
-            kind_code: "CASH" | "TRANSFER" | "DIRECT_DEBIT" | "OTHER" | "CORRECTION";
+            kind_code: components["schemas"]["KindCode"];
             /** Counterparty */
             counterparty: string | null;
             /** Description */
@@ -4842,11 +4832,7 @@ export interface components {
              * Format: date
              */
             line_date: string;
-            /**
-             * Direction
-             * @enum {string}
-             */
-            direction: "IN" | "OUT";
+            direction: components["schemas"]["Direction"];
             /** Amount */
             amount: number;
             /** Counterparty */
@@ -4881,11 +4867,7 @@ export interface components {
             name: string;
             /** Title */
             title: string;
-            /**
-             * Direction
-             * @enum {string}
-             */
-            direction: "IN" | "OUT";
+            direction: components["schemas"]["Direction"];
             /** Count */
             count: number;
             /** Total Amount */
@@ -6352,7 +6334,7 @@ export interface operations {
     listSourceLines: {
         parameters: {
             query?: {
-                nature?: ("LEDGER" | "DETAIL") | null;
+                nature?: components["schemas"]["Nature"] | null;
                 source_id?: string | null;
                 link?: ("unlinked" | "linked" | "excluded") | null;
                 from?: string | null;
@@ -6677,7 +6659,7 @@ export interface operations {
         parameters: {
             query: {
                 name: string;
-                direction: "IN" | "OUT";
+                direction: components["schemas"]["Direction"];
                 by?: "NAME" | "DESCRIPTION";
                 from?: string | null;
                 to?: string | null;

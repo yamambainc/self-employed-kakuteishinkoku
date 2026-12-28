@@ -14,6 +14,7 @@ from books.domain.coverage import (
     outside,
 )
 from books.domain.coverage import Period as Gap
+from books.domain.statement import Nature
 from books.store import sources as store
 from books.types.sources import Period, StatementGap
 from books.usecase.context import Context
@@ -82,7 +83,7 @@ def year_ends(ctx: Context, year: int, signs: Mapping[str, int]) -> list[YearEnd
     c = ctx.connection
     found = []
     for source in store.registered(c):
-        if source.nature != "LEDGER":
+        if source.nature != Nature.LEDGER:
             continue
         # 口座とカードには、必ず科目と、取引を作り始める日がある
         assert source.ledger_account_code is not None

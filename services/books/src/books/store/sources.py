@@ -8,8 +8,9 @@ from typing import Any
 from sqlalchemy import Connection, Row, exists, func, select
 
 from books.domain.coverage import Coverage
+from books.domain.statement import Direction, LineState, Nature
 from books.store import schema
-from books.types.sources import BalanceConfirmation, BalanceConfirmationInput, Nature
+from books.types.sources import BalanceConfirmation, BalanceConfirmationInput
 
 # 取込元
 
@@ -125,9 +126,11 @@ def daily_totals(connection: Connection, source_id: str) -> dict[date, int]:
         for r in connection.execute(
             select(
                 x.c.line_date,
-                func.sum(func.iif(x.c.direction == "IN", x.c.amount, -x.c.amount)).label("total"),
+                func.sum(func.iif(x.c.direction == Direction.IN, x.c.amount, -x.c.amount)).label(
+                    "total"
+                ),
             )
-            .where(x.c.source_id == source_id, x.c.state == "CONFIRMED")
+            .where(x.c.source_id == source_id, x.c.state == LineState.CONFIRMED)
             .group_by(x.c.line_date)
         )
     }
@@ -149,8 +152,8 @@ def unbooked_lines(connection: Connection, source_id: str) -> list[str]:
             .join(i, i.c.id == x.c.source_id)
             .where(
                 i.c.id == source_id,
-                i.c.nature == "LEDGER",
-                x.c.state == "CONFIRMED",
+                i.c.nature == Nature.LEDGER,
+                x.c.state == LineState.CONFIRMED,
                 x.c.line_date >= i.c.booking_started_on,
                 ~exists().where(k.c.source_line_id == x.c.id, k.c.unlinked_at.is_(None)),
             )

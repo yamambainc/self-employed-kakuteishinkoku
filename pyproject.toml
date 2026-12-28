@@ -33,6 +33,7 @@ dev = [
   "hypothesis",
   "mypy",
   "pytest",
+  "pytest-xdist",
   "ruff",
   "schemathesis",
   "service-platform",
