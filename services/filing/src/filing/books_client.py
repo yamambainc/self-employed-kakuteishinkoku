@@ -23,6 +23,19 @@ class BooksUnavailable(Problem):
         )
 
 
+class BooksTimeout(BooksUnavailable):
+    """接続はできたが、時間内に応答が返らなかった。"""
+
+    def __init__(self) -> None:
+        Problem.__init__(
+            self,
+            504,
+            "books_timeout",
+            "決算サービスは動いていますが、応答に時間がかかっています。"
+            "ほかの処理が終わるのを少し待ってから、もう一度試してください",
+        )
+
+
 @dataclass(frozen=True)
 class Reply:
     status: int
@@ -37,7 +50,7 @@ class Reply:
 
 
 class Transport(Protocol):
-    """GET だけをする。接続できなければ BooksUnavailable にする。"""
+    """GET だけをする。接続できなければ BooksUnavailable、遅ければ BooksTimeout にする。"""
 
     def get(self, path: str) -> Reply: ...
 
@@ -63,7 +76,10 @@ class HttpTransport:
                 if error.code >= 500:
                     raise BooksUnavailable from error
                 return Reply(error.code, error.read(MAX_BYTES))
-        except (OSError, urllib.error.URLError) as error:
+        except TimeoutError as error:
+            # 接続するまでの時間切れは URLError になるので、ここには来ない
+            raise BooksTimeout from error
+        except OSError as error:
             raise BooksUnavailable from error
 
 

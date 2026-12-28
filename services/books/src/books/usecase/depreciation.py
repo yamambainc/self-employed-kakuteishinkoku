@@ -13,7 +13,6 @@ from taxrules import RuleMissingError
 from books.domain import depreciation as calc
 from books.domain.depreciation.periods import ratio_on
 from books.store import assets as store
-from books.store.tax import DatabaseRules
 from books.types.adjustments import (
     AdjustmentPlan,
     ApplyInput,
@@ -79,7 +78,7 @@ def to_model(ctx: Context, asset: FixedAsset) -> calc.Asset:
 def calculate_year(ctx: Context, asset: FixedAsset, year: int) -> calc.YearResult | None:
     """保存した前の年分の結果から、1 つの年分を計算する。"""
     previous = store.previous_result(ctx.connection, asset.id, year)
-    return calc.calculate_year(to_model(ctx, asset), year, previous, DatabaseRules(ctx.connection))
+    return calc.calculate_year(to_model(ctx, asset), year, previous, ctx.rules)
 
 
 def _steps(steps: Sequence[Step]) -> list[CalculationStep]:

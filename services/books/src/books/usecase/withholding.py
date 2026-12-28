@@ -3,7 +3,6 @@
 from taxrules import PaymentDate, codes
 
 from books.domain.withholding import find_bill
-from books.store.tax import DatabaseRules
 from books.types.transactions import Transaction
 from books.types.withholding import WithholdingGuess
 from books.usecase.context import Context
@@ -19,7 +18,7 @@ def guess_withholding(ctx: Context, transaction: Transaction) -> WithholdingGues
     ):
         return None
     day = transaction.line_date
-    rule = DatabaseRules(ctx.connection).find_optional(codes.WITHHOLDING_TAX, PaymentDate(day))
+    rule = ctx.rules.find_optional(codes.WITHHOLDING_TAX, PaymentDate(day))
     if rule is None:
         return None
     found = find_bill(transaction.amount, consumption_rate(ctx, day, "STANDARD").ratio, rule)

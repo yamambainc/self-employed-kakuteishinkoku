@@ -18,6 +18,7 @@ from taxrules import (
     RuleBook,
     RuleCode,
     RuleMissingError,
+    StoredRules,
     TaxYear,
     TransactionDate,
     codes,
@@ -87,6 +88,20 @@ def test_period_boundaries(database: Database) -> None:
                     assert (after and after.valid_from) == (
                         s.valid_to + one if s.valid_to + one in starts else None
                     )
+
+
+def test_reused_rules_follow_the_day(database: Database) -> None:
+    """1 つを使い回しても、期間の境目の前後で、その日の値になる。"""
+    with database.write() as c:
+        load(c, ALL)
+        rules = StoredRules(c)
+        for rule in read_rules():
+            code = RULES[rule.code]
+            days = {s.valid_from for s in rule.sets} | {s.valid_to for s in rule.sets}
+            days |= {s.valid_from - timedelta(days=1) for s in rule.sets}
+            for day in (*sorted(days), *sorted(days, reverse=True)):
+                on = code.basis.of(day)
+                assert rules.find_optional(code, on) == find_optional(c, code, on)
 
 
 def test_second_load_changes_nothing(database: Database) -> None:

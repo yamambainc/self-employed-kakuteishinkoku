@@ -4,7 +4,6 @@ from datetime import date
 
 from service_platform.problems import Problem, conflict, not_found, unprocessable
 
-from books.store import tax
 from books.store import years as store
 from books.types.years import FiscalYear, FiscalYearList, Settings, YearInput, YearPatch
 from books.usecase.context import Context
@@ -71,7 +70,7 @@ def _next_year(ctx: Context, settings: Settings, year: int) -> Settings:
     values: dict[str, object] = {}
     if settings.taxable_from is not None:
         values["taxable_from"] = date(year, 1, 1)
-    if settings.consumption_tax_special_code not in tax.special_codes(ctx.connection, year):
+    if settings.consumption_tax_special_code not in ctx.rules.special_codes(year):
         values["consumption_tax_special_code"] = None
     return settings.model_copy(update=values)
 
@@ -127,10 +126,10 @@ def _check_settings(ctx: Context, settings: Settings, year: int) -> None:
     special = settings.consumption_tax_special_code
     if special and exempt:
         errors.append(("/consumption_tax_special_code", "免税の年は選べません"))
-    elif special and special not in tax.special_codes(ctx.connection, year):
+    elif special and special not in ctx.rules.special_codes(year):
         errors.append(("/consumption_tax_special_code", "この年分に使える特例ではありません"))
     category = settings.simplified_category
-    if category and category not in tax.simplified_categories(ctx.connection, year):
+    if category and category not in ctx.rules.simplified_categories(year):
         errors.append(("/simplified_category", "事業区分を選んでください"))
     if exempt and settings.tax_accounting == "EXCLUDED":
         errors.append(("/tax_accounting", "免税の年は、税込経理だけを使えます"))

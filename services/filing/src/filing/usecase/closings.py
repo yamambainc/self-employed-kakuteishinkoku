@@ -96,10 +96,17 @@ def imported(ctx: Context, year: int) -> ImportedClosing | None:
 def compare(books: BooksClient, year: int, imported: ImportedClosing | None) -> ClosingStatus:
     """取り込んだ決算と、決算サービスの今の状態を比べる。"""
     try:
-        current = books.current(year)
-        found = _status(books, year, imported, current)
+        return compare_strictly(books, year, imported)
     except BooksUnavailable:
         return ClosingStatus(imported=imported, status="UNKNOWN", available=None)
+
+
+def compare_strictly(
+    books: BooksClient, year: int, imported: ImportedClosing | None
+) -> ClosingStatus:
+    """決算サービスに確かめられなければ、結果を UNKNOWN にせず、その理由のエラーにする。"""
+    current = books.current(year)
+    found = _status(books, year, imported, current)
     return ClosingStatus(
         imported=imported,
         status=found,

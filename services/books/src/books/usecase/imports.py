@@ -1,7 +1,7 @@
 """明細のファイルの検証、重複の照合、取込。"""
 
 import hashlib
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
@@ -28,7 +28,7 @@ from books.store import documents as stored_documents
 from books.store import imports as store
 from books.store import source_lines
 from books.store import sources as stored_sources
-from books.store.source_lines import KnownLine
+from books.store.source_lines import KnownLine, NewLine
 from books.store.sources import StoredSource
 from books.types.imports import ImportPage, ImportResult
 from books.types.sources import ImportSource, ImportSourcePatch, Period
@@ -123,7 +123,7 @@ def run(
     linked = transactions.auto_link(ctx, source.parent_source_id or source.id)
     # 店名が分かった取引にも、ルールを使う。仕訳済みの取引は変えない
     renamed = transactions.unposted_of(ctx, stored.renamed)
-    posted = sum(suggestions.auto_post(ctx, t) for t in (*stored.created, *renamed))
+    posted = suggestions.auto_post(ctx, [*stored.created, *renamed])
     return ImportResult(
         import_id=None if dry_run else file_id,
         format=statement.format,
@@ -148,8 +148,8 @@ def run(
 def change_source(ctx: Context, source_id: str, patch: ImportSourcePatch) -> ImportSource:
     """取込元を変える。取引を作り始める日を早めたら、抜けていた取引を作る。"""
     sources.update_source(ctx, source_id, patch)
-    for line_id in sources.unbooked_lines(ctx, source_id):
-        suggestions.auto_post(ctx, transactions.create_for_line(ctx, line_id))
+    created = transactions.create_for_lines(ctx, sources.unbooked_lines(ctx, source_id))
+    suggestions.auto_post(ctx, created)
     return sources.get_source(ctx, source_id)
 
 
@@ -316,7 +316,9 @@ def _store_lines(
 ) -> _Stored:
     c = ctx.connection
     stored = _Stored()
-    fresh: list[tuple[str, StatementLine]] = []
+    fresh: list[NewLine] = []
+    booked: list[str] = []
+    origins: list[tuple[int, str, Sequence[str]]] = []
     for line, key in zip(lines, keys, strict=True):
         existing = known.get((key.identity_key, key.occurrence_no))
         texts = {
@@ -350,18 +352,25 @@ def _store_lines(
                 _restore(ctx, existing)
         else:
             line_id = new_id()
-            source_lines.insert(c, line_id, source.id, line, key, texts)
-            fresh.append((line_id, line))
+            fresh.append(NewLine(line_id, line, key, texts))
             if source.nature == "LEDGER":
                 # 口座とカードには、必ず取引を作り始める日がある
                 assert source.booking_started_on is not None
                 if line.line_date >= source.booking_started_on:
-                    stored.created.append(transactions.create_for_line(ctx, line_id))
+                    booked.append(line_id)
                 else:
                     stored.before_booking += 1
-        store.insert_origin(c, file_id, row_no=line.row_no, line_id=line_id, raw=line.raw)
-    for line_id, line in fresh:
-        _supersede(ctx, source.id, line_id, line)
+        origins.append((line.row_no, line_id, line.raw))
+    if fresh:
+        source_lines.insert(c, source.id, fresh)
+    store.insert_origins(c, file_id, origins)
+    stored.created = transactions.create_for_lines(ctx, booked)
+    # 同じ承認番号の明細がほかに無ければ、置き換える相手も無い
+    numbers = Counter(x.approval_no for x in lines)
+    numbers.update({x.texts["approval_no"] for x in known.values()})
+    for new in fresh:
+        if numbers[new.line.approval_no] > 1:
+            _supersede(ctx, source.id, new.id, new.line)
     return stored
 
 

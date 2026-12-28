@@ -44,8 +44,10 @@ def registered(connection: Connection) -> list[Partner]:
 
 def known_ids(connection: Connection, partner_ids: Iterable[str]) -> set[str]:
     """partner_ids のうち、登録してあるもの。"""
-    p = schema.partner
-    return set(connection.execute(select(p.c.id).where(p.c.id.in_(list(partner_ids)))).scalars())
+    p, wanted = schema.partner, list(partner_ids)
+    if not wanted:
+        return set()
+    return set(connection.execute(select(p.c.id).where(p.c.id.in_(wanted))).scalars())
 
 
 def names(connection: Connection, partner_ids: Iterable[str]) -> dict[str, str]:
