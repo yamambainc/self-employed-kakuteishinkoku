@@ -2496,6 +2496,8 @@ export interface components {
             is_taxable: boolean | null;
             /** Findings */
             findings: string[];
+            /** Notices */
+            notices: string[];
             /** Interim Paid Amount */
             interim_paid_amount: number;
         };

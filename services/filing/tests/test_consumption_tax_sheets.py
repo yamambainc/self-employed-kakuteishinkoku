@@ -12,6 +12,7 @@ import pytest
 from books.domain.consumption_tax import InventoryAdjustment, Method, Stopped, TaxInput, calculate
 from books.usecase.consumption_tax_result import to_contract
 from closing_contract import model as m
+from closing_contract import simplified_tax_notices
 from consumption_tax_examples import (
     BOOK,
     GENERAL,
@@ -53,6 +54,14 @@ def closed(source: TaxInput) -> m.ConsumptionTax:
     )
 
 
+# 返品などが売上を超えた事業区分のある入力。保存した値は、超えた分を負のまま計算したもの
+RETURNS_OVER_SALES = {f"varied-{n}" for n in (5, 27, 34, 50, 60, 68, 75, 76)}
+
+
+def run_contract(source: TaxInput) -> m.ConsumptionTaxResult:
+    return to_contract(run(source))
+
+
 def sheets(source: TaxInput) -> dict[str, Any]:
     # 保存した決算を読んだときと同じ形にする
     saved = closed(source).model_dump_json()
@@ -77,7 +86,17 @@ def _saved_inputs() -> dict[str, TaxInput]:
 
 @pytest.mark.parametrize(("name", "source"), _saved_inputs().items(), ids=_saved_inputs())
 def test_sheets_are_the_same_as_before(name: str, source: TaxInput) -> None:
-    assert sheets(source) == SAVED[name]
+    found = sheets(source)
+    if name not in RETURNS_OVER_SALES:
+        assert found == SAVED[name]
+        return
+    # 超えた分を 0 円とするので、控除と、その区分の税額が変わる。売上の欄は変わらない
+    [notice, *_] = simplified_tax_notices(run_contract(source))
+    assert "売上を超えています" in notice
+    assert found != SAVED[name]
+    sales = [f"G{n}" for n in range(17, 38)]
+    before, after = (x["SHB067-1"] for x in (SAVED[name], found))
+    assert [after.get(k) for k in sales] == [before.get(k) for k in sales]
 
 
 def test_every_saved_sheet_is_compared() -> None:

@@ -75,6 +75,8 @@ class ConsumptionTax(Output):
     specified_period_sales_amount: int | None
     is_taxable: bool | None
     findings: list[str]
+    # 税務署に確かめる点
+    notices: list[str]
     # 帳簿の中間納付の額
     interim_paid_amount: int
 

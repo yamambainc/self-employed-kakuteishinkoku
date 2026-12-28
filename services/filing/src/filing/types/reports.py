@@ -43,6 +43,8 @@ class ConsumptionTaxReport(Output):
     # 作れない理由
     blocked: list[FilingNotice]
     not_made: list[NotMade]
+    # 税務署に確かめる点
+    notices: list[str]
 
 
 class ReportList(Output):

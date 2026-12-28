@@ -11,6 +11,7 @@ from closing_contract.report_lines import (
     ReturnType,
     destination,
 )
+from closing_contract.simplified_tax import simplified_tax_notices
 from closing_contract.verify import find_final_problems, find_problems
 
 __all__ = [
@@ -29,4 +30,5 @@ __all__ = [
     "encode",
     "find_final_problems",
     "find_problems",
+    "simplified_tax_notices",
 ]

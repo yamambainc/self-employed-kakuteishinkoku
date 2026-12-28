@@ -40,6 +40,11 @@ export function ConsumptionTax() {
           {x}。設定を確かめてください。
         </div>
       ))}
+      {data?.notices.map((x) => (
+        <div key={x} className="note wa">
+          {x}。
+        </div>
+      ))}
       {data?.totals && <Totals data={data} totals={data.totals} />}
       {s.consumption_tax_method === 'STANDARD' && !s.consumption_tax_special_code && <Inventory />}
     </>

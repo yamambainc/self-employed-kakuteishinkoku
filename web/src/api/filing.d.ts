@@ -775,6 +775,8 @@ export interface components {
             blocked: components["schemas"]["FilingNotice"][];
             /** Not Made */
             not_made: components["schemas"]["NotMade"][];
+            /** Notices */
+            notices: string[];
         };
         /** DeductionInput */
         DeductionInput: {

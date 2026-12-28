@@ -3736,6 +3736,13 @@
             },
             "type": "array",
             "title": "Not Made"
+          },
+          "notices": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notices"
           }
         },
         "additionalProperties": false,
@@ -3745,7 +3752,8 @@
           "document_id",
           "etax",
           "blocked",
-          "not_made"
+          "not_made",
+          "notices"
         ],
         "title": "ConsumptionTaxReport",
         "description": "消費税の申告書と付表。所得税の書類とは別に、出力できるかを決める。"
