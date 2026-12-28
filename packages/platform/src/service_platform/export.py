@@ -31,7 +31,7 @@ from service_platform.backup import (
 from service_platform.clock import now_utc
 from service_platform.database import Database
 from service_platform.ids import new_id
-from service_platform.objectstore import ObjectStore
+from service_platform.objectstore import ObjectDamaged, ObjectStore
 from service_platform.problems import Problem
 
 logger = logging.getLogger(__name__)
@@ -211,7 +211,7 @@ def _read(file: File, prepared: Prepared, store: ObjectStore) -> bytes | Reason:
             content = _limited(store.read(file.object_key), file.byte_size)
     except FileNotFoundError:
         return "MISSING"
-    except OSError:
+    except (OSError, ObjectDamaged):
         return "DAMAGED"
     is_same = len(content) == file.byte_size and hashlib.sha256(content).hexdigest() == file.sha256
     return content if is_same else "DAMAGED"

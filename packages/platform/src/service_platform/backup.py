@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 from service_platform.clock import JST, now_utc
-from service_platform.objectstore import ObjectStore
+from service_platform.objectstore import ObjectDamaged, ObjectStore
 
 NAME = re.compile(r"[0-9]{8}-[0-9]{6}(?:-[a-z][a-z-]*)?")
 DATABASE = "database.sqlite"
@@ -332,6 +332,8 @@ def _copy_object(
             os.fsync(out.fileno())
     except FileNotFoundError as error:
         raise BackupError("証憑のファイルが、保管場所にありません") from error
+    except ObjectDamaged as error:
+        raise BackupError("証憑のファイルが、保管場所で壊れています") from error
 
 
 def _verify(directory: Path, manifest: dict[str, Any]) -> None:

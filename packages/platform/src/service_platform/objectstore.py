@@ -5,7 +5,7 @@ from typing import IO, Any
 
 import boto3
 from botocore.config import Config
-from botocore.exceptions import BotoCoreError, ClientError
+from botocore.exceptions import BotoCoreError, ClientError, FlexibleChecksumError
 
 from service_platform.problems import Problem
 
@@ -17,6 +17,10 @@ class ObjectStoreUnavailable(Problem):
             "object_store_unavailable",
             "証憑の保管場所に接続できません",
         )
+
+
+class ObjectDamaged(Exception):
+    """保管場所のチェックサムと、読んだ内容が合わない。"""
 
 
 class ObjectStore:
@@ -58,7 +62,7 @@ class ObjectStore:
         return True
 
     def read(self, key: str) -> Iterator[bytes]:
-        """内容を少しずつ返す。オブジェクトが無ければ FileNotFoundError。"""
+        """内容を少しずつ返す。無ければ FileNotFoundError、壊れていれば途中で ObjectDamaged。"""
         try:
             body = self._client.get_object(Bucket=self._bucket, Key=key)["Body"]
         except ClientError as error:
@@ -109,6 +113,8 @@ class _translate:  # noqa: N801
 def _chunks(body: Any) -> Iterator[bytes]:
     try:
         yield from body.iter_chunks(1 << 20)
+    except FlexibleChecksumError as error:
+        raise ObjectDamaged from error
     except BotoCoreError as error:
         raise ObjectStoreUnavailable from error
     finally:
