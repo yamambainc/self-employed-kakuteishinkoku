@@ -581,7 +581,7 @@ def test_balances_agree_after_any_operations(api: Api, steps: list[Any]) -> None
     """請求の残高の合計が、いつも帳簿の売掛金と一致する。"""
     from datetime import date
 
-    from books.usecase import masters
+    from books.usecase import partners as masters
     from service_platform.problems import Problem
 
     with api.services.database.rehearse() as connection:

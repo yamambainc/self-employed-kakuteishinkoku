@@ -69,7 +69,6 @@ ALLOWED = {
 # まだ層に分けていないファイル。直したら消す。増やさない
 PENDING: dict[str, set[str]] = {
     "books": {
-        "usecase/adjustments.py",
         "usecase/apportionment.py",
         "usecase/asset_candidates.py",
         "usecase/balances.py",
@@ -82,21 +81,15 @@ PENDING: dict[str, set[str]] = {
         "usecase/documents.py",
         "usecase/imports.py",
         "usecase/integrity.py",
-        "usecase/journal.py",
         "usecase/ledger_files.py",
         "usecase/ledgers.py",
-        "usecase/liabilities.py",
-        "usecase/masters.py",
-        "usecase/opening.py",
         "usecase/receivables.py",
         "usecase/reports.py",
         "usecase/screening.py",
         "usecase/settlements.py",
         "usecase/sources.py",
         "usecase/suggestions.py",
-        "usecase/tax_periods.py",
         "usecase/transactions.py",
-        "usecase/years.py",
     },
     "filing": {
         "api/finalization.py",
@@ -128,6 +121,7 @@ REEXPORTED: dict[str, set[str]] = {
         "usecase.assets.results",
         "usecase.journal.AdjustmentType",
         "usecase.masters.ReadOnlyRole",
+        "usecase.masters.role_account",
         "usecase.values.MAX_AMOUNT",
         "usecase.years.FiscalYear",
         "usecase.years.Settings",

@@ -1,14 +1,10 @@
 """勘定科目と税区分の登録と変更。"""
 
-from typing import Any
-
 from closing_contract import REPORT_LINES, Category
 from service_platform.problems import conflict, not_found, unprocessable
-from sqlalchemy import Row, select
 
 from books.domain.chart import ACCOUNTS, TAX_CATEGORIES
 from books.store import accounts as store
-from books.store import schema
 from books.types.accounts import (
     Account,
     AccountInput,
@@ -131,14 +127,13 @@ def check_tax_category(ctx: Context, code: str, pointer: str) -> None:
         )
 
 
-def check_account_code(ctx: Context, code: str, pointer: str) -> Row[Any]:
-    t = schema.account
-    row = ctx.connection.execute(select(t).where(t.c.code == code)).one_or_none()
-    if row is None or not row.is_active:
+def check_account_code(ctx: Context, code: str, pointer: str) -> Account:
+    found = store.find(ctx.connection, code)
+    if found is None or not found.is_active:
         raise unprocessable(
             "unknown_account", "科目を選んでください", [(pointer, "使えない科目です")]
         )
-    return row
+    return found
 
 
 def role_account(ctx: Context, role: ReadOnlyRole) -> Account:

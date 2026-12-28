@@ -3,9 +3,8 @@
 from typing import Literal
 
 from service_platform.problems import unprocessable
-from sqlalchemy import exists, select
 
-from books.store import schema
+from books.store import journal as store
 from books.types.journal import EntryContent, EntryRef, JournalEntry, LineInput
 from books.types.opening import OpeningBalances, OpeningInput, OpeningLine
 from books.usecase import accounts, journal
@@ -92,14 +91,5 @@ def _line(side: Literal["DEBIT", "CREDIT"], account: str, amount: int) -> LineIn
 
 
 def _current(ctx: Context, year: int) -> JournalEntry | None:
-    e = schema.journal_entry
-    other = e.alias()
-    found = ctx.connection.execute(
-        select(e.c.id).where(
-            e.c.year == year,
-            e.c.kind == "OPENING",
-            e.c.state == "POSTED",
-            ~exists().where(other.c.reverses_entry_id == e.c.id),
-        )
-    ).scalar()
+    found = store.find_opening(ctx.connection, year)
     return journal.get_entry(ctx, found) if found else None

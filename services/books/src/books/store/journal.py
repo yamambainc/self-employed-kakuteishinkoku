@@ -1,0 +1,404 @@
+"""仕訳と、仕訳に関係するもの。"""
+
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
+from datetime import date
+from typing import Any
+
+from service_platform import paging
+from sqlalchemy import ColumnElement, Connection, Row, and_, exists, func, or_, select
+
+from books.store import schema
+from books.types.journal import (
+    AdjustmentType,
+    EntryKind,
+    EntryManager,
+    EntryPage,
+    EntryQuery,
+    EntryRef,
+    JournalEntry,
+    JournalLine,
+    LinkedDocument,
+    LinkedTransaction,
+    ManagerKind,
+)
+
+# 参照
+
+
+def load(connection: Connection, ids: Sequence[str]) -> list[JournalEntry]:
+    """ids の順に、関係するデータと一緒に読む。"""
+    if not ids:
+        return []
+    e, x = schema.journal_entry, schema.journal_line
+    a, p, t = schema.account, schema.partner, schema.tax_category
+    entries = {
+        r.id: r for r in connection.execute(select(e).where(e.c.id.in_(ids), e.c.state == "POSTED"))
+    }
+    lines: dict[str, list[JournalLine]] = defaultdict(list)
+    query = (
+        select(
+            x,
+            a.c.name.label("account_name"),
+            p.c.name.label("partner_name"),
+            t.c.name.label("tax_category_name"),
+            x.c.amount.label("gross_amount"),
+        )
+        .join(a, a.c.code == x.c.account_code)
+        .outerjoin(p, p.c.id == x.c.partner_id)
+        .outerjoin(t, t.c.code == x.c.tax_category_code)
+        .where(x.c.entry_id.in_(ids))
+        .order_by(x.c.entry_id, x.c.line_no)
+    )
+    for r in connection.execute(query):
+        lines[r.entry_id].append(
+            JournalLine.model_validate({n: r._mapping[n] for n in JournalLine.model_fields})
+        )
+    for found in lines.values():
+        taxes = {n.tax_parent_line_no: n.amount for n in found if n.tax_parent_line_no}
+        for n in found:
+            n.gross_amount += taxes.get(n.line_no, 0)
+    related = {i for r in entries.values() for i in (r.reverses_entry_id, r.corrects_entry_id) if i}
+    refs = {
+        r.id: EntryRef(id=r.id, entry_no=r.entry_no)
+        for r in connection.execute(select(e.c.id, e.c.entry_no).where(e.c.id.in_(related)))
+    }
+    pointing = connection.execute(
+        select(e.c.id, e.c.entry_no, e.c.reverses_entry_id, e.c.corrects_entry_id).where(
+            or_(e.c.reverses_entry_id.in_(ids), e.c.corrects_entry_id.in_(ids))
+        )
+    ).all()
+    reversed_by = {r.reverses_entry_id: EntryRef(id=r.id, entry_no=r.entry_no) for r in pointing}
+    corrected_by = {r.corrects_entry_id: EntryRef(id=r.id, entry_no=r.entry_no) for r in pointing}
+    documents = _documents(connection, ids)
+    transactions = _transactions(connection, ids)
+    managers = _managers(connection, entries)
+    return [
+        JournalEntry(
+            id=r.id,
+            year=r.year,
+            entry_no=r.entry_no,
+            entry_date=r.entry_date,
+            kind=r.kind,
+            adjustment_type=r.adjustment_type,
+            target_year=r.target_year,
+            description=r.description,
+            amount=sum(x.amount for x in lines[r.id] if x.side == "DEBIT"),
+            lines=lines[r.id],
+            reason=r.reason,
+            actor=r.actor,
+            posted_at=r.posted_at,
+            reverses=refs.get(r.reverses_entry_id),
+            reversed_by=reversed_by.get(r.id),
+            corrects=refs.get(r.corrects_entry_id),
+            corrected_by=corrected_by.get(r.id),
+            documents=documents[r.id],
+            transactions=transactions[r.id],
+            managed_by=managers.get(r.id),
+            is_changeable=r.kind != "REVERSAL" and r.id not in reversed_by and r.id not in managers,
+        )
+        for r in (entries[i] for i in ids if i in entries)
+    ]
+
+
+def _managers(connection: Connection, entries: Mapping[str, Row[Any]]) -> dict[str, EntryManager]:
+    found = {
+        r.id: EntryManager(kind="OPENING", id=str(r.year))
+        for r in entries.values()
+        if r.kind == "OPENING"
+    }
+    for row in entries.values():
+        if row.adjustment_type in ("DEPRECIATION", "APPORTIONMENT"):
+            found[row.id] = EntryManager(kind=row.adjustment_type, id=str(row.target_year))
+    a, d, x = schema.fixed_asset, schema.fixed_asset_disposal, schema.fixed_asset_disposal_entry
+    v, s = schema.invoice, schema.settlement
+    ids = list(entries)
+    queries: tuple[tuple[ManagerKind, Any], ...] = (
+        ("INVOICE", select(v.c.journal_entry_id, v.c.id).where(v.c.journal_entry_id.in_(ids))),
+        ("SETTLEMENT", select(s.c.journal_entry_id, s.c.id).where(s.c.journal_entry_id.in_(ids))),
+        (
+            "ASSET",
+            select(a.c.acquisition_entry_id, a.c.id).where(
+                a.c.acquisition_entry_id.in_(ids), a.c.is_converted == 1
+            ),
+        ),
+        (
+            "DISPOSAL",
+            select(x.c.journal_entry_id, d.c.asset_id)
+            .join(d, d.c.id == x.c.disposal_id)
+            .where(x.c.journal_entry_id.in_(ids)),
+        ),
+    )
+    for kind, query in queries:
+        for entry_id, owner in connection.execute(query):
+            found[entry_id] = EntryManager(kind=kind, id=owner)
+    return found
+
+
+def _documents(connection: Connection, ids: Sequence[str]) -> Mapping[str, list[LinkedDocument]]:
+    d, k = schema.document, schema.document_link
+    found: dict[str, list[LinkedDocument]] = defaultdict(list)
+    for r in connection.execute(
+        select(k.c.journal_entry_id, d.c.id, d.c.file_name, d.c.media_type)
+        .join(d, d.c.id == k.c.document_id)
+        .where(k.c.journal_entry_id.in_(ids), k.c.unlinked_at.is_(None), d.c.voided_at.is_(None))
+        .order_by(k.c.linked_at, k.c.id)
+    ):
+        found[r.journal_entry_id].append(
+            LinkedDocument(id=r.id, file_name=r.file_name, media_type=r.media_type)
+        )
+    return found
+
+
+def _transactions(
+    connection: Connection, ids: Sequence[str]
+) -> Mapping[str, list[LinkedTransaction]]:
+    g, k, s, i = (
+        schema.transaction_posting,
+        schema.transaction_link,
+        schema.source_line,
+        schema.import_source,
+    )
+    t = schema.transaction
+    found: dict[str, list[LinkedTransaction]] = defaultdict(list)
+    for r in connection.execute(
+        select(g.c.journal_entry_id, t.c.id, i.c.name, s.c.line_date, s.c.direction, s.c.amount)
+        .join(t, or_(t.c.id == g.c.transaction_id, t.c.merged_into_id == g.c.transaction_id))
+        .join(k, and_(k.c.transaction_id == t.c.id, k.c.unlinked_at.is_(None)))
+        .join(s, s.c.id == k.c.source_line_id)
+        .join(i, and_(i.c.id == s.c.source_id, i.c.nature == "LEDGER"))
+        .where(g.c.journal_entry_id.in_(ids), g.c.released_at.is_(None))
+        .order_by(s.c.line_date, s.c.id)
+    ):
+        found[r.journal_entry_id].append(
+            LinkedTransaction(
+                id=r.id,
+                source_name=r.name,
+                line_date=r.line_date,
+                signed_amount=r.amount if r.direction == "IN" else -r.amount,
+            )
+        )
+    return found
+
+
+def search(connection: Connection, query: EntryQuery, cursor: str | None, limit: int) -> EntryPage:
+    e, x, a = schema.journal_entry, schema.journal_line, schema.account
+    where: list[ColumnElement[bool]] = [e.c.state == "POSTED"]
+    if query.date_from:
+        where.append(e.c.entry_date >= query.date_from.isoformat())
+    if query.date_to:
+        where.append(e.c.entry_date <= query.date_to.isoformat())
+    # 入力日時は UTC で持つので、日本時間の日付の境目に直して比べる
+    if query.posted_from:
+        where.append(func.date(e.c.posted_at, "+9 hours") >= query.posted_from.isoformat())
+    if query.posted_to:
+        where.append(func.date(e.c.posted_at, "+9 hours") <= query.posted_to.isoformat())
+    if query.actor:
+        where.append(e.c.actor == query.actor)
+    if query.q:
+        where.append(e.c.description.contains(query.q, autoescape=True))
+    on_line: list[ColumnElement[bool]] = []
+    if query.min_amount is not None:
+        on_line.append(x.c.amount >= query.min_amount)
+    if query.max_amount is not None:
+        on_line.append(x.c.amount <= query.max_amount)
+    if query.partner_id:
+        on_line.append(x.c.partner_id == query.partner_id)
+    if query.account_code:
+        on_line.append(x.c.account_code == query.account_code)
+    if query.account_category:
+        on_line.append(a.c.category == query.account_category)
+    if on_line:
+        where.append(exists().where(x.c.entry_id == e.c.id, a.c.code == x.c.account_code, *on_line))
+    if query.has_document is not None:
+        k, d = schema.document_link, schema.document
+        linked = exists().where(
+            k.c.journal_entry_id == e.c.id,
+            k.c.unlinked_at.is_(None),
+            d.c.id == k.c.document_id,
+            d.c.voided_at.is_(None),
+        )
+        where.append(linked if query.has_document else ~linked)
+    if query.ids is not None:
+        where.append(e.c.id.in_(query.ids))
+    if query.effective_only:
+        other = e.alias()
+        where += [e.c.kind != "REVERSAL", ~exists().where(other.c.reverses_entry_id == e.c.id)]
+
+    total = connection.execute(select(func.count()).select_from(e).where(*where)).scalar_one()
+    order = (e.c.entry_date, e.c.entry_no, e.c.id)
+    if (following := paging.after(cursor, order)) is not None:
+        where.append(following)
+    rows = connection.execute(select(*order).where(*where).order_by(*order).limit(limit + 1)).all()
+    page = rows[:limit]
+    return EntryPage(
+        items=load(connection, [r.id for r in page]),
+        total=total,
+        next_cursor=paging.encode(tuple(page[-1])) if len(rows) > limit else None,
+    )
+
+
+def find_opening(connection: Connection, year: int) -> str | None:
+    """打ち消していない、開始仕訳の ID。"""
+    e = schema.journal_entry
+    other = e.alias()
+    return connection.execute(
+        select(e.c.id).where(
+            e.c.year == year,
+            e.c.kind == "OPENING",
+            e.c.state == "POSTED",
+            ~exists().where(other.c.reverses_entry_id == e.c.id),
+        )
+    ).scalar()
+
+
+def active_adjustments(connection: Connection, year: int, kind: AdjustmentType) -> list[str]:
+    """year 年分の計算から作った、打ち消していない決算の仕訳の ID。日付と番号の順。"""
+    e = schema.journal_entry
+    r = e.alias()
+    return list(
+        connection.execute(
+            select(e.c.id)
+            .outerjoin(r, r.c.reverses_entry_id == e.c.id)
+            .where(
+                e.c.target_year == year,
+                e.c.adjustment_type == kind,
+                e.c.state == "POSTED",
+                r.c.id.is_(None),
+            )
+            .order_by(e.c.entry_date, e.c.entry_no)
+        ).scalars()
+    )
+
+
+# 登録
+
+
+def insert(
+    connection: Connection,
+    entry_id: str,
+    lines: Sequence[tuple[str, Mapping[str, Any]]],
+    *,
+    entry_date: date,
+    kind: EntryKind,
+    description: str,
+    actor: str,
+    posted_at: str,
+    corrects_entry_id: str | None = None,
+    reverses_entry_id: str | None = None,
+    reason: str | None = None,
+    adjustment_type: AdjustmentType | None = None,
+    target_year: int | None = None,
+) -> None:
+    """行を ID と列の値の組で受け取り、年分の次の番号を付けて確定する。"""
+    e = schema.journal_entry
+    connection.execute(
+        e.insert().values(
+            id=entry_id,
+            year=entry_date.year,
+            entry_date=entry_date.isoformat(),
+            kind=kind,
+            state="BUILDING",
+            description=description,
+            actor=actor,
+            corrects_entry_id=corrects_entry_id,
+            reverses_entry_id=reverses_entry_id,
+            reason=reason,
+            adjustment_type=adjustment_type,
+            target_year=target_year,
+        )
+    )
+    for no, (line_id, line) in enumerate(lines, 1):
+        connection.execute(
+            schema.journal_line.insert().values(id=line_id, entry_id=entry_id, line_no=no, **line)
+        )
+    last = connection.execute(
+        select(func.coalesce(func.max(e.c.entry_no), 0)).where(e.c.year == entry_date.year)
+    ).scalar_one()
+    connection.execute(
+        e.update()
+        .where(e.c.id == entry_id)
+        .values(state="POSTED", entry_no=last + 1, posted_at=posted_at)
+    )
+
+
+def reversed_lines(connection: Connection, entry_id: str) -> list[dict[str, Any]]:
+    """反対仕訳の行。貸借を入れ替え、ほかの列は写す。支払う計上は指さない。"""
+    x = schema.journal_line
+    opposite = {"DEBIT": "CREDIT", "CREDIT": "DEBIT"}
+    copied = [
+        c.name
+        for c in x.columns
+        if c.name not in ("id", "entry_id", "line_no", "side", "settles_line_id")
+    ]
+    return [
+        {"side": opposite[row.side], **{n: row._mapping[n] for n in copied}}
+        for row in connection.execute(
+            select(x).where(x.c.entry_id == entry_id).order_by(x.c.line_no)
+        )
+    ]
+
+
+def active_payments(connection: Connection, entry_id: str) -> list[str]:
+    """この仕訳の計上を支払った仕訳の ID。打ち消した仕訳を除く。"""
+    e, x = schema.journal_entry, schema.journal_line
+    lines = select(x.c.id).where(x.c.entry_id == entry_id)
+    settled = connection.execute(
+        select(x.c.entry_id)
+        .where(
+            x.c.settles_line_id.in_(lines),
+            ~exists().where(e.c.reverses_entry_id == x.c.entry_id),
+        )
+        .distinct()
+    ).scalars()
+    return list(settled)
+
+
+def release_postings(connection: Connection, entry_id: str, released_at: str) -> None:
+    """取引との対応を外す。"""
+    p = schema.transaction_posting
+    connection.execute(
+        p.update()
+        .where(p.c.journal_entry_id == entry_id, p.c.released_at.is_(None))
+        .values(released_at=released_at)
+    )
+
+
+# 証憑
+
+
+def is_linkable_document(connection: Connection, document_id: str) -> bool:
+    """登録済みで、無効にしていない証憑か。取り込んだ明細のファイルを除く。"""
+    d = schema.document
+    row = connection.execute(select(d).where(d.c.id == document_id)).one_or_none()
+    return row is not None and not row.voided_at and row.kind != "IMPORT_FILE"
+
+
+def is_document_linked(connection: Connection, entry_id: str, document_id: str) -> bool:
+    k = schema.document_link
+    linked = select(k.c.id).where(
+        k.c.document_id == document_id,
+        k.c.journal_entry_id == entry_id,
+        k.c.unlinked_at.is_(None),
+    )
+    return connection.execute(linked).first() is not None
+
+
+def insert_document_link(
+    connection: Connection,
+    link_id: str,
+    entry_id: str,
+    document_id: str,
+    *,
+    linked_at: str,
+    linked_by: str,
+) -> None:
+    connection.execute(
+        schema.document_link.insert().values(
+            id=link_id,
+            document_id=document_id,
+            journal_entry_id=entry_id,
+            linked_at=linked_at,
+            linked_by=linked_by,
+        )
+    )
