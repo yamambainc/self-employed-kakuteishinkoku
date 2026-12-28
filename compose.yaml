@@ -9,6 +9,7 @@ services:
       - "127.0.0.1:8080:8080"
     depends_on:
       - books
+      - export
     restart: unless-stopped
 
   books:
@@ -58,6 +59,22 @@ services:
       - objectstore
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/api/filing/v1/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 1s
+    restart: unless-stopped
+
+  # 2 つのサービスの出力を、1 つの ZIP にする。データは持たず、起動も待たない
+  export:
+    build:
+      context: .
+      dockerfile: services/export/Dockerfile
+    environment:
+      BOOKS_URL: http://books:8000
+      FILING_URL: http://filing:8000
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/api/export/v1/health', timeout=3)"]
       interval: 10s
       timeout: 5s
       start_period: 30s

@@ -1,0 +1,500 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ZIP 出力サービス",
+    "version": "1"
+  },
+  "paths": {
+    "/api/export/v1/health": {
+      "get": {
+        "summary": "起動の確認",
+        "operationId": "getHealth",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/export/v1/exports": {
+      "post": {
+        "summary": "出力の準備",
+        "operationId": "createExport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Export"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/export/v1/exports/{export_id}": {
+      "get": {
+        "summary": "出力の状態",
+        "operationId": "getExport",
+        "parameters": [
+          {
+            "name": "export_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Export Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Export"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/export/v1/exports/{export_id}/download": {
+      "get": {
+        "summary": "ZIP のダウンロード。1 つの出力で 1 回だけ使える",
+        "operationId": "downloadExport",
+        "parameters": [
+          {
+            "name": "export_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Export Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AllowedFile": {
+        "properties": {
+          "service": {
+            "type": "string",
+            "enum": [
+              "books",
+              "filing"
+            ],
+            "title": "Service"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "service",
+          "key"
+        ],
+        "title": "AllowedFile"
+      },
+      "BrokenFile": {
+        "properties": {
+          "service": {
+            "type": "string",
+            "enum": [
+              "books",
+              "filing"
+            ],
+            "title": "Service"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "MISSING",
+              "DAMAGED"
+            ],
+            "title": "Reason"
+          },
+          "file_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Name"
+          },
+          "transaction_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Date"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "counterparty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counterparty"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "service",
+          "key",
+          "label",
+          "reason",
+          "file_name",
+          "transaction_date",
+          "amount",
+          "counterparty"
+        ],
+        "title": "BrokenFile",
+        "description": "壊れているか、保管場所に無いファイル。"
+      },
+      "Export": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "NEEDS_CONFIRMATION",
+              "READY",
+              "RUNNING",
+              "DONE",
+              "FAILED"
+            ],
+            "title": "State"
+          },
+          "services": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "books",
+                "filing"
+              ]
+            },
+            "type": "array",
+            "title": "Services"
+          },
+          "unavailable": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "books",
+                "filing"
+              ]
+            },
+            "type": "array",
+            "title": "Unavailable"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/BrokenFile"
+            },
+            "type": "array",
+            "title": "Problems"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          },
+          "file_name": {
+            "type": "string",
+            "title": "File Name"
+          },
+          "byte_size": {
+            "type": "integer",
+            "title": "Byte Size"
+          },
+          "sent_bytes": {
+            "type": "integer",
+            "title": "Sent Bytes"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "state",
+          "services",
+          "unavailable",
+          "problems",
+          "notes",
+          "file_name",
+          "byte_size",
+          "sent_bytes",
+          "reason"
+        ],
+        "title": "Export",
+        "description": "1 回の出力。\n\nNEEDS_CONFIRMATION では、unavailable のサービスを services から外し、problems のファイルを\nallowed に入れて、もう一度作る。FAILED で problems があるときも同じ。"
+      },
+      "ExportInput": {
+        "properties": {
+          "services": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "books",
+                "filing"
+              ]
+            },
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 1,
+            "title": "Services",
+            "default": [
+              "books",
+              "filing"
+            ]
+          },
+          "allowed": {
+            "items": {
+              "$ref": "#/components/schemas/AllowedFile"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "title": "Allowed",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ExportInput"
+      },
+      "Health": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "Health"
+      },
+      "ProblemItem": {
+        "properties": {
+          "pointer": {
+            "title": "Pointer",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pointer",
+          "detail"
+        ],
+        "title": "ProblemItem",
+        "type": "object"
+      },
+      "ProblemBody": {
+        "additionalProperties": true,
+        "description": "エラーの応答。項目を足す API は、足した項目も同じ階層に入れる。",
+        "properties": {
+          "type": {
+            "title": "Type",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "errors": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ProblemItem"
+            },
+            "title": "Errors",
+            "type": "array"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code"
+        ],
+        "title": "ProblemBody",
+        "type": "object"
+      }
+    }
+  }
+}

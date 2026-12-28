@@ -7,6 +7,7 @@ COPY packages ./packages
 COPY services/filing ./services/filing
 # ロックファイルとの一致の確認に、ワークスペースの全員の定義が要る
 COPY services/books/pyproject.toml ./services/books/
+COPY services/export/pyproject.toml ./services/export/
 RUN uv sync --locked --no-dev --no-editable --package filing
 
 FROM python:3.14.11-slim-trixie
@@ -18,4 +19,4 @@ RUN mkdir -m 0777 /data /backup /etax-schema
 ENV PATH=/venv/bin:$PATH PYTHONUNBUFFERED=1
 USER 1000:1000
 EXPOSE 8000
-CMD ["uvicorn", "filing.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log"]
+CMD ["uvicorn", "filing.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log", "--timeout-graceful-shutdown", "5"]

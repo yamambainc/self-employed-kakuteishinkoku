@@ -10,6 +10,7 @@ import sqlite3
 import tarfile
 from collections.abc import Callable, Collection, Iterable, Iterator
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import IO, Annotated, Any, Protocol
 
@@ -30,7 +31,7 @@ from service_platform.backup import (
 from service_platform.clock import now_utc
 from service_platform.database import Database
 from service_platform.ids import new_id
-from service_platform.objectstore import ObjectStore
+from service_platform.objectstore import ObjectDamaged, ObjectStore
 from service_platform.problems import Problem
 
 logger = logging.getLogger(__name__)
@@ -210,7 +211,7 @@ def _read(file: File, prepared: Prepared, store: ObjectStore) -> bytes | Reason:
             content = _limited(store.read(file.object_key), file.byte_size)
     except FileNotFoundError:
         return "MISSING"
-    except OSError:
+    except OSError, ObjectDamaged:
         return "DAMAGED"
     is_same = len(content) == file.byte_size and hashlib.sha256(content).hexdigest() == file.sha256
     return content if is_same else "DAMAGED"
@@ -227,20 +228,21 @@ def _limited(chunks: Iterable[bytes], limit: int) -> bytes:
 
 
 def _member(file: File, content: Iterable[bytes]) -> Iterator[bytes]:
-    yield _header(file.path, file.byte_size)
+    yield _header(file.path, file.byte_size, file.created_at)
     yield from content
     yield b"\0" * (-file.byte_size % tarfile.BLOCKSIZE)
 
 
-def _header(name: str, size: int) -> bytes:
+def _header(name: str, size: int, created_at: str) -> bytes:
     info = tarfile.TarInfo(name)
     info.size = size
+    info.mtime = int(datetime.fromisoformat(created_at).timestamp())
     return info.tobuf(tarfile.PAX_FORMAT, "utf-8")
 
 
 def _last(name: str, body: BaseModel) -> Iterator[bytes]:
     content = body.model_dump_json().encode()
-    yield _header(name, len(content))
+    yield _header(name, len(content), now_utc())
     yield content
     yield b"\0" * (-len(content) % tarfile.BLOCKSIZE)
     yield b"\0" * tarfile.BLOCKSIZE * 2

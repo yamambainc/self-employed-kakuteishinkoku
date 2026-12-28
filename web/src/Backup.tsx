@@ -3,6 +3,7 @@ import { useBackups, useCommand, useMonthlyBackup, type Service } from './api/ho
 import { takeBackup } from './components/BackupNotice'
 import { Dialog, Loading } from './components/ui'
 import { dateTime } from './format'
+import { ZipExport } from './ZipExport'
 
 const size = (bytes: number) =>
   bytes < 1_000_000 ? `${Math.ceil(bytes / 1000)} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`
@@ -49,6 +50,8 @@ export function BackupDialog({ onClose }: { onClose: () => void }) {
   const isLoading = SERVICES.some(([service]) => lists[service].isPending)
   return (
     <Dialog title="バックアップ" onClose={onClose}>
+      <ZipExport />
+      <h2 style={{ fontSize: 15, marginTop: 18 }}>このパソコンに保存する</h2>
       <p>帳簿、申告、証憑を、このツールを置いた場所の backup フォルダに保存します。</p>
       <div className="note wa">
         バックアップは暗号化されません。名前や金額がそのまま入るので、保管場所に注意してください。帳簿の保存期間の間は、バックアップも残してください。

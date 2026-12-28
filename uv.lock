@@ -8,6 +8,7 @@ members = [
     "books",
     "closing-contract",
     "export-contract",
+    "exporter",
     "filing",
     "kakuteishinkoku",
     "service-platform",
@@ -292,6 +293,25 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "pydantic", specifier = ">=2.13" }]
+
+[[package]]
+name = "exporter"
+version = "0.0.0"
+source = { editable = "services/export" }
+dependencies = [
+    { name = "export-contract" },
+    { name = "fastapi" },
+    { name = "service-platform" },
+    { name = "uvicorn" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "export-contract", editable = "packages/export_contract" },
+    { name = "fastapi", specifier = "==0.168.5" },
+    { name = "service-platform", editable = "packages/platform" },
+    { name = "uvicorn", specifier = ">=0.58" },
+]
 
 [[package]]
 name = "fastapi"
@@ -623,6 +643,7 @@ dev = [
     { name = "books" },
     { name = "closing-contract" },
     { name = "export-contract" },
+    { name = "exporter" },
     { name = "filing" },
     { name = "httpx2" },
     { name = "hypothesis" },
@@ -646,6 +667,7 @@ dev = [
     { name = "books", editable = "services/books" },
     { name = "closing-contract", editable = "packages/closing_contract" },
     { name = "export-contract", editable = "packages/export_contract" },
+    { name = "exporter", editable = "services/export" },
     { name = "filing", editable = "services/filing" },
     { name = "httpx2" },
     { name = "hypothesis" },
