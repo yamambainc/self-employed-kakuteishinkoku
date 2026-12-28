@@ -60,7 +60,7 @@
 
 - 締められない条件が残っていれば `closing_blocked`（409）とし、`blockers` を返す。
 - `close` の応答には、作った決算スナップショットの `id` と `revision` を含める。
-- 帳簿とバックアップを保存できなくても、`close` は成功とする。`POST /fiscal-years/{year}/closing-files` で、足りない帳簿だけを保存し直す。
+- 帳簿とバックアップを保存できなくても、`close` は成功とする。`POST /fiscal-years/{year}/closing-files` で、足りない帳簿だけを保存し直す。バックアップが取れたかは `GET /backups` の `created_at` で分かり、`POST /backups` で取り直す。
 - `reopen` は `reason` を必須とする。後の年分が締められていれば `later_year_closed`（409）とする。
 
 ## 決算スナップショット

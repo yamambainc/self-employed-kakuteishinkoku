@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef } from 'react'
 
-import { api, ApiError, unwrap, type Schemas } from './client'
+import { api, ApiError, filingApi, unwrap, type Schemas } from './client'
 
 type Query<P extends keyof import('./books').paths> = import('./books').paths[P] extends {
   get: { parameters: { query?: infer Q } }
@@ -462,6 +462,20 @@ export const useClosingCheck = (year: number, enabled = true) =>
       unwrap(
         api.GET('/api/books/v1/fiscal-years/{year}/closing-check', { params: { path: { year } } }),
       ),
+  })
+
+export type Service = 'books' | 'filing'
+
+/** そのサービスの、保存してあるバックアップ。新しい順。 */
+export const useBackups = (service: Service) =>
+  useQuery({
+    queryKey: ['backups', service],
+    queryFn: async () =>
+      (
+        await (service === 'books'
+          ? unwrap(api.GET('/api/books/v1/backups'))
+          : unwrap(filingApi.GET('/api/filing/v1/backups')))
+      ).items,
   })
 
 export const useSnapshots = (year: number) =>

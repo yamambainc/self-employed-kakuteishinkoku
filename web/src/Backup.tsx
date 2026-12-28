@@ -1,8 +1,7 @@
-import { useQuery } from '@tanstack/react-query'
-
-import { api, ApiError, filingApi, unwrap } from './api/client'
-import { useCommand } from './api/hooks'
-import { Dialog, ErrorNote, Loading } from './components/ui'
+import { toApiError } from './api/client'
+import { useBackups, useCommand, type Service } from './api/hooks'
+import { takeBackup } from './components/BackupNotice'
+import { Dialog, Loading } from './components/ui'
 import { dateTime } from './format'
 
 const size = (bytes: number) =>
@@ -15,73 +14,75 @@ interface Backup {
   byte_size: number
 }
 
-/** サービスが止まっていれば null。 */
-async function orNull<T>(call: Promise<T>): Promise<T | null> {
+const SERVICES = [
+  ['books', '決算'],
+  ['filing', '申告'],
+] as const
+
+type Result = { name: string; hasProblem: boolean } | { error: unknown }
+
+async function take(service: Service, name?: string): Promise<Result> {
   try {
-    return await call
+    const saved = await takeBackup(service, name)
+    return { name: saved.name, hasProblem: saved.problems.length > 0 }
   } catch (error) {
-    if (error instanceof ApiError && error.body.status < 500) throw error
-    return null
+    return { error }
   }
 }
 
-/**
- * 2 つのサービスのバックアップを、同じ名前で順に取る。
- *
- * 申告が取り込んだ決算が必ず決算の分に入るように、申告を先に取る。
- */
-async function createPair() {
-  const filing = await orNull(unwrap(filingApi.POST('/api/filing/v1/backups', { body: {} })))
-  const books = await orNull(
-    unwrap(api.POST('/api/books/v1/backups', { body: filing ? { name: filing.name } : {} })),
-  )
-  const saved = [filing, books].filter((x) => x !== null)
-  if (saved.length === 0) return null
-  return {
-    name: saved[0]?.name ?? '',
-    missing: filing === null ? '申告' : books === null ? '決算' : null,
-    hasProblem: saved.some((x) => x.problems.length > 0),
-  }
-}
-
-async function readBackups() {
-  const [books, filing] = await Promise.all([
-    orNull(unwrap(api.GET('/api/books/v1/backups'))),
-    orNull(unwrap(filingApi.GET('/api/filing/v1/backups'))),
-  ])
-  const names = new Map<string, { books?: Backup; filing?: Backup }>()
-  for (const b of books?.items ?? []) names.set(b.name, { books: b })
-  for (const b of filing?.items ?? []) names.set(b.name, { ...names.get(b.name), filing: b })
-  return [...names.entries()].sort(([a], [b]) => b.localeCompare(a))
+/** 2 つのサービスの分を、続けて取る。片方に失敗しても、もう片方は取る。 */
+async function takeBoth(): Promise<Record<Service, Result>> {
+  const books = await take('books')
+  // 一覧で 1 行に並ぶように、同じ名前にする
+  const filing = await take('filing', 'name' in books ? books.name : undefined)
+  return { books, filing }
 }
 
 export function BackupDialog({ onClose }: { onClose: () => void }) {
-  const { data } = useQuery({ queryKey: ['backups'], queryFn: readBackups })
-  const create = useCommand((_: Record<string, never>) => createPair())
+  const lists = { books: useBackups('books'), filing: useBackups('filing') }
+  const create = useCommand((_: null) => takeBoth())
+  const names = new Map<string, Partial<Record<Service, Backup>>>()
+  for (const [service] of SERVICES)
+    for (const x of lists[service].data ?? [])
+      names.set(x.name, { ...names.get(x.name), [service]: x })
+  const rows = [...names.entries()].sort(([a], [b]) => b.localeCompare(a))
+  const isLoading = SERVICES.some(([service]) => lists[service].isPending)
   return (
     <Dialog title="バックアップ" onClose={onClose}>
       <p>帳簿、申告、証憑を、このツールを置いた場所の backup フォルダに保存します。</p>
       <div className="note wa">
         バックアップは暗号化されません。名前や金額がそのまま入るので、保管場所に注意してください。帳簿の保存期間の間は、バックアップも残してください。
       </div>
-      <ErrorNote error={create.error} />
-      {create.isSuccess && !create.data && (
-        <div className="note bad" role="alert">
-          保存できませんでした。サービスに接続できません。
-        </div>
-      )}
-      {create.data && (
-        <div className={`note ${create.data.missing ? 'wa' : 'in2'}`} role="status">
-          保存しました：{create.data.name}
-          {create.data.missing &&
-            `。${create.data.missing}のサービスに接続できないので、${create.data.missing}の分は保存していません`}
-          {create.data.hasProblem && '（データの検査で誤りが見つかっています）'}
-        </div>
-      )}
+      {SERVICES.map(([service, label]) => {
+        const result = create.data?.[service]
+        if (!result) return null
+        return 'error' in result ? (
+          <div key={service} className="note bad" role="alert">
+            <b>{label}の分は、保存できませんでした。</b>
+            {toApiError(result.error).body.title}
+          </div>
+        ) : (
+          <div key={service} className="note in2" role="status">
+            {label}の分を保存しました：{result.name}
+            {result.hasProblem && '（データの検査で誤りが見つかっています）'}
+          </div>
+        )
+      })}
       <h2 style={{ fontSize: 15, marginTop: 18 }}>保存したバックアップ</h2>
-      {!data && <Loading />}
-      {data?.length === 0 && <p className="sub">まだありません</p>}
-      {data && data.length > 0 && (
+      {SERVICES.map(
+        ([service, label]) =>
+          lists[service].error && (
+            <div key={service} className="note bad" role="alert">
+              <b>{label}のバックアップの一覧を読めません。</b>
+              {toApiError(lists[service].error).body.title}
+            </div>
+          ),
+      )}
+      {isLoading && <Loading />}
+      {!isLoading && rows.length === 0 && !SERVICES.some(([x]) => lists[x].error) && (
+        <p className="sub">まだありません</p>
+      )}
+      {rows.length > 0 && (
         <div style={{ maxHeight: 220, overflowY: 'auto' }}>
           <table>
             <thead>
@@ -93,7 +94,7 @@ export function BackupDialog({ onClose }: { onClose: () => void }) {
               </tr>
             </thead>
             <tbody>
-              {data.map(([name, { books, filing }]) => (
+              {rows.map(([name, { books, filing }]) => (
                 <tr key={name}>
                   <td>{name}</td>
                   <td>{dateTime((books ?? filing)?.created_at ?? '')}</td>
@@ -108,7 +109,10 @@ export function BackupDialog({ onClose }: { onClose: () => void }) {
           </table>
         </div>
       )}
-      <p className="sub sm">戻すときは、./restore.sh にバックアップの名前を付けて実行します。</p>
+      <p className="sub sm">
+        戻すときは、./restore.sh
+        にバックアップの名前を付けて実行します。決算と申告は、片方だけでも戻せます。
+      </p>
       <div className="row end" style={{ marginTop: 14 }}>
         <button type="button" className="btn" onClick={onClose}>
           閉じる
@@ -117,7 +121,7 @@ export function BackupDialog({ onClose }: { onClose: () => void }) {
           type="button"
           className="btn pri"
           disabled={create.isPending}
-          onClick={() => create.mutate({})}
+          onClick={() => create.mutate(null)}
         >
           {create.isPending ? '保存しています' : '今の内容を保存する'}
         </button>

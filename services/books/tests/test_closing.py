@@ -591,6 +591,25 @@ def test_unexpected_failure_after_closing_is_not_an_error(
     assert len(ready.get("/backups")["items"]) == 1
 
 
+def test_files_and_backup_can_be_saved_after_a_failure(ready: Api, store: MemoryStore) -> None:
+    """保管場所が止まっていても締めは有効で、足りないものが一覧に出ないので、画面が知らせる。"""
+    ready.document(b"%PDF-1.7 fictional", kind="OTHER")
+    store.is_down = True
+    closed = ready.close()["snapshot"]
+    assert ready.get(f"{YEAR}/snapshots")["items"][0]["ledgers"] == []
+    assert ready.get("/backups")["items"] == []
+    # やり直しの失敗は、理由を返す
+    assert ready.post("/backups", {}, 503)["code"] == "object_store_unavailable"
+    store.is_down = False
+    assert len(ready.post(f"{YEAR}/closing-files", {})["items"][0]["ledgers"]) == 8
+    ready.post("/backups", {})
+    [backup] = ready.get("/backups")["items"]
+    assert backup["has_objects"]
+    # 画面は、この 2 つの日時を文字列のまま比べる
+    assert backup["created_at"] > closed["created_at"]
+    assert len(backup["created_at"]) == len(closed["created_at"])
+
+
 def test_missing_depreciation_of_the_previous_year(ready: Api) -> None:
     ready.post("/fiscal-years", {"year": 2027})
     ready.post("/fiscal-years", {"year": 2028})

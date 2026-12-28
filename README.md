@@ -51,11 +51,12 @@ docker compose up --build -d
 | ログの確認 | `docker compose logs -f` |
 | 新しい版への更新 | `git pull`、`docker compose up --build -d` |
 | バックアップの一覧 | `./restore.sh` |
-| バックアップから戻す | `./restore.sh <バックアップの名前>` |
+| バックアップから戻す | `./restore.sh <バックアップの名前>`。片方だけなら、後ろに `books`（決算）か `filing`（申告）を付ける |
 | e-Tax のスキーマの取込 | `docker compose run --rm filing python -m filing.schemas install` |
 
 - 帳簿と証憑は Docker のボリュームにあり、停止や更新では消えない。`docker compose down -v` だけは、すべて消す。
-- バックアップは画面の「バックアップ」で取り、`./backup` に置かれる。更新の前に取っておく。
+- バックアップは画面の「バックアップ」で取り、`./backup` に置かれる。更新の前に取っておく。決算を締めたときと、申告を確定したときは、そのサービスの分を自動で取る。
+- 決算と申告は、別々に戻せる。片方が古くなって合わなくなったときは、申告の画面の「1 決算」に、照合の結果と直し方が出る。
 - e-Tax のスキーマは、e-Tax ソフトに組み込むファイル（`.xtx`）を作るときだけ要る。国税庁のサイトから約 126 MB をダウンロードする。1 回だけ実行すればよい。
 - 決算だけを使うときは、`docker compose up -d gateway books` で起動できる。
 
