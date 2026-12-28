@@ -93,7 +93,7 @@ export function HandlingButtons({
       </button>
       {(has('PAPER') || has('NONE')) && (
         <button type="button" className="btn s" disabled={isOff} onClick={() => send(null)}>
-          未決に戻す
+          決まっていない状態に戻す
         </button>
       )}
       {!asking && <ErrorNote error={decide.error} />}
@@ -126,14 +126,14 @@ export function HandlingState({ entry }: { entry: Entry }) {
     case 'NONE':
       return <span>領収書は無い（理由: {entry.no_document_reason}）</span>
     case 'UNDECIDED':
-      return <span className="tag wa">未決</span>
+      return <span className="tag wa">決まっていない</span>
   }
 }
 
 /** 一覧の証憑の列。 */
 export function documentMark(entry: Entry): string {
   if (entry.documents.length > 0) return String(entry.documents.length)
-  return { ATTACHED: '', NOT_REQUIRED: '', PAPER: '紙', NONE: '無し', UNDECIDED: '未決' }[
+  return { ATTACHED: '', NOT_REQUIRED: '', PAPER: '紙', NONE: '無し', UNDECIDED: '決まっていない' }[
     entry.document_status
   ]
 }

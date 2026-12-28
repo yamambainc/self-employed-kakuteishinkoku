@@ -25,7 +25,7 @@ type Entry = Schemas['JournalEntry']
 
 // 証憑の無い経費の一覧で、切り替えて見る扱い
 const HANDLINGS = [
-  ['UNDECIDED', '未決'],
+  ['UNDECIDED', '決まっていない'],
   ['PAPER', '紙で保管している'],
   ['NONE', '領収書は無い'],
 ] as const
@@ -215,7 +215,7 @@ export function JournalPage() {
       {undocumented && (
         <>
           <p className="sub">
-            経費ごとに、ファイルを付けるか、紙で保管しているか、領収書が無いかを決めます。未決の経費が残っていると、決算を締められません。
+            経費ごとに、ファイルを付けるか、紙で保管しているか、領収書が無いかを決めます。決まっていない経費が残っていると、決算を締められません。
           </p>
           <div
             className="row"
