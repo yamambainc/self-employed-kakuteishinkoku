@@ -90,7 +90,7 @@ docker compose up --build -d
 | 画面からの一連の操作 | 帳簿が空の環境を起動して、`npm --prefix web run e2e -- books.spec.ts`。1 年分は、空の環境で `closing.spec.ts`、`filing.spec.ts` の順に実行する。`tax.spec.ts`（課税事業者の年分）と `first-use.spec.ts`（初めて使う人が間違えやすい所）も、それぞれ空の環境で実行する |
 | API の型の作り直し | `scripts/generate-api.sh` |
 | ZIP の展開の確認 | ZIP を作るコードを変えたら、`uv run python scripts/sample_zip.py make sample.zip 4400` で 4 GB を超える架空の ZIP を作り、Windows か macOS で展開して、`sample_zip.py check sample.zip <展開した場所>` で名前と内容を比べる |
-| CI に入れていない長い検査 | `scripts/check-full.sh`。復元、マイグレーション、API の入出力を変えたときに、ツールを止めてから実行する。今の帳簿には触らない |
+| CI に入れていない長い検査 | `scripts/check-full.sh`。約 15 分かかる。復元、マイグレーション、API の入出力を変えたときに、ツールを止めてから実行する。今の帳簿には触らない |
 
 - 取り込める明細の形式を増やすには、[明細の形式の足し方](services/books/src/books/adapters/README.md)に従う。
 - API の入出力を変えたら、型を作り直して一緒に commit する。CI が差を検査する。

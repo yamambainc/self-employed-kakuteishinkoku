@@ -1,9 +1,9 @@
 #!/bin/sh
 # 決算と申告を、別々にも一緒にも戻せることと、ずれが照合で分かることを確かめる。
-# 画面のテスト（filing.spec.ts）の後に実行する。帳簿を消すので、CI だけで使う。
+# 画面のテスト（filing.spec.ts）の後に実行する。帳簿を消すので、CI か check-full.sh で使う。
 set -eu
 cd "$(dirname "$0")/.."
-[ "${CI:-}" = true ] || { echo "帳簿を消すので、CI だけで実行してください" >&2; exit 1; }
+. scripts/disposable.sh
 api=http://127.0.0.1:8080/api
 
 fetch() { curl -fsS "$api/$1"; }

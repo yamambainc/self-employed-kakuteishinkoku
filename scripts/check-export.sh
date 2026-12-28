@@ -1,9 +1,9 @@
 #!/bin/sh
 # 画面と同じ手順で ZIP を受け取り、壊れた証憑と、止まったサービスを、入口を通して示すことを確かめる。
-# 画面のテスト（books.spec.ts）の後に実行する。証憑を壊すので、CI だけで使う。
+# 画面のテスト（books.spec.ts）の後に実行する。証憑を壊すので、CI か check-full.sh で使う。
 set -eu
 cd "$(dirname "$0")/.."
-[ "${CI:-}" = true ] || { echo "証憑を壊すので、CI だけで実行してください" >&2; exit 1; }
+. scripts/disposable.sh
 api=http://127.0.0.1:8080/api/export/v1/exports
 work=$(mktemp -d)
 # 名指しにすると、別の名前の環境で動かしたときに、本物の証憑を壊す

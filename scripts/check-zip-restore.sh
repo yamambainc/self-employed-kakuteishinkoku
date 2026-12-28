@@ -1,10 +1,10 @@
 #!/bin/sh
 # ダウンロードした ZIP だけから、ボリュームも backup フォルダも無い環境に戻せることを確かめる。
-# 申告の画面のテスト（filing.spec.ts）の後に実行する。帳簿を消すので、CI だけで使う。
+# 申告の画面のテスト（filing.spec.ts）の後に実行する。帳簿を消すので、CI か check-full.sh で使う。
 # TESTS=full（scripts/check-full.sh）では、片方だけの ZIP からも戻す。
 set -eu
 cd "$(dirname "$0")/.."
-[ "${CI:-}" = true ] || { echo "帳簿を消すので、CI だけで実行してください" >&2; exit 1; }
+. scripts/disposable.sh
 api=http://127.0.0.1:8080/api
 work=$(mktemp -d)
 
