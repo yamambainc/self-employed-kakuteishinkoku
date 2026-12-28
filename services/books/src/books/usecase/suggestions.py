@@ -9,6 +9,7 @@ from service_platform.problems import Problem
 
 from books.domain.apportionment import business_part
 from books.domain.names import normalize_or_none
+from books.domain.statement import Direction
 from books.store import documents as stored_documents
 from books.store import transactions as stored_transactions
 from books.types.accounts import Account
@@ -100,7 +101,7 @@ def posting_lines(
     """
     shares = shares or read_shares(ctx)
     base = transaction.ledger_lines[0]
-    side: Side = "CREDIT" if base.direction == "IN" else "DEBIT"
+    side: Side = "CREDIT" if base.direction == Direction.IN else "DEBIT"
     if ratio is None:
         rule = apportionment.find(shares.rules, "ENTRY", account_code, partner_id, base.line_date)
         ratio = Ratio(rule.business_num, rule.business_den) if rule else Ratio(1, 1)
@@ -294,7 +295,7 @@ def _documents(ctx: Context, transaction: Transaction) -> list[Suggestion]:
     base = transaction.ledger_lines[0]
     rows = stored_documents.unlinked_near(
         ctx.connection,
-        kinds=OUT_DOCUMENTS if base.direction == "OUT" else IN_DOCUMENTS,
+        kinds=OUT_DOCUMENTS if base.direction == Direction.OUT else IN_DOCUMENTS,
         amount=base.amount,
         day=base.line_date,
         within_days=transactions.NEAR_DAYS,
@@ -324,7 +325,7 @@ def _default_account(ctx: Context, transaction: Transaction, partner: Partner) -
     if transaction.is_card_refund or transaction.is_merged or not partner.is_active:
         return None
     # 入金を経費に、出金を収益にすると、返品や値引きの仕訳になる
-    opposite = "EXPENSE" if transaction.direction == "IN" else "REVENUE"
+    opposite = "EXPENSE" if transaction.direction == Direction.IN else "REVENUE"
     return next(
         (
             a
@@ -382,7 +383,7 @@ def by_history(ctx: Context, transaction: Transaction) -> list[Suggestion]:
     if entry_id is None:
         return []
     entry = journal.get_entry(ctx, entry_id)
-    side = "CREDIT" if base.direction == "IN" else "DEBIT"
+    side = "CREDIT" if base.direction == Direction.IN else "DEBIT"
     line = next((n for n in entry.lines if n.side == side), None)
     active = {a.code for a in accounts.list_accounts(ctx).items if a.is_active}
     if line is None or line.account_code not in active:
@@ -407,10 +408,10 @@ def by_wording(ctx: Context, transaction: Transaction) -> list[Suggestion]:
     text = transaction.description or ""
     if transaction.counterparty or transaction.is_merged:
         return []
-    if transaction.direction == "IN" and text.endswith("利息"):
+    if transaction.direction == Direction.IN and text.endswith("利息"):
         code = accounts.role_account(ctx, "OWNER_CONTRIBUTION").code
         detail = "預金の利息は、税金が引かれて入金されるので、事業の売上や収入にしません"
-    elif transaction.direction == "OUT" and text.endswith("振込手数料"):
+    elif transaction.direction == Direction.OUT and text.endswith("振込手数料"):
         code, detail = "fees", "摘要が「振込手数料」"
     else:
         return []

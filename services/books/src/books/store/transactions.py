@@ -9,6 +9,7 @@ from typing import Any
 from service_platform import paging
 from sqlalchemy import ColumnElement, Connection, and_, exists, func, or_, select
 
+from books.domain.statement import Direction, Nature
 from books.store import schema, source_lines
 from books.types.journal import EntryRef
 from books.types.transactions import (
@@ -39,7 +40,7 @@ def search(
         k.c.unlinked_at.is_(None),
         x.c.id == k.c.source_line_id,
         i.c.id == x.c.source_id,
-        i.c.nature == "LEDGER",
+        i.c.nature == Nature.LEDGER,
     ]
     if query.source_id:
         where.append(x.c.source_id == query.source_id)
@@ -113,9 +114,11 @@ def load(connection: Connection, ids: Sequence[str]) -> list[Transaction]:
         .where(or_(t.c.id.in_(ids), t.c.merged_into_id.in_(ids)))
         .order_by(x.c.line_date, x.c.id)
     ).all()
-    origins = source_lines.load_origins(connection, [r.id for r in rows if r.nature != "DETAIL"])
+    origins = source_lines.load_origins(
+        connection, [r.id for r in rows if r.nature != Nature.DETAIL]
+    )
     for r in rows:
-        if r.nature == "DETAIL":
+        if r.nature == Nature.DETAIL:
             detail_ids[r.root].append(r.id)
             continue
         line = LedgerLine(
@@ -165,7 +168,8 @@ def load(connection: Connection, ids: Sequence[str]) -> list[Transaction]:
                 ledger_lines=lines,
                 detail_lines=own,
                 is_merged=len(lines) > 1,
-                is_card_refund=lines[0].direction == "IN" and lines[0].approval_no is not None,
+                is_card_refund=lines[0].direction == Direction.IN
+                and lines[0].approval_no is not None,
                 related=related.get(n),
             )
         )
@@ -199,7 +203,7 @@ def _entries(connection: Connection, ids: Sequence[str]) -> dict[str, tuple[Entr
     """取引ごとの有効な仕訳と、口座のほかの科目の名前。"""
     g, e = schema.transaction_posting, schema.journal_entry
     x, a, i = schema.journal_line, schema.account, schema.import_source
-    ledger_accounts = select(i.c.ledger_account_code).where(i.c.nature == "LEDGER")
+    ledger_accounts = select(i.c.ledger_account_code).where(i.c.nature == Nature.LEDGER)
     found: dict[str, tuple[EntryRef, list[str]]] = {}
     for r in connection.execute(
         select(
@@ -238,7 +242,7 @@ def unposted_of(connection: Connection, line_ids: Sequence[str]) -> list[str]:
             select(t.c.id)
             .join(k, and_(k.c.transaction_id == t.c.id, k.c.unlinked_at.is_(None)))
             .join(x, x.c.id == k.c.source_line_id)
-            .join(i, and_(i.c.id == x.c.source_id, i.c.nature == "LEDGER"))
+            .join(i, and_(i.c.id == x.c.source_id, i.c.nature == Nature.LEDGER))
             .where(x.c.id.in_(line_ids), t.c.merged_into_id.is_(None), ~_posted(t.c.id))
             .order_by(x.c.line_date, x.c.id)
         ).scalars()
@@ -282,7 +286,7 @@ def possible_entry_ids(
         for n in transactions
         for line in n.ledger_lines
         for day, entry_id in entries.get(
-            (line.account_code, line.amount if line.direction == "IN" else -line.amount), ()
+            (line.account_code, line.amount if line.direction == Direction.IN else -line.amount), ()
         )
         if abs(day - line.line_date) <= near
     ]
@@ -337,7 +341,7 @@ def possible_transfer_ids(
             t.c.merged_into_id.is_(None),
             ~exists().where(child.c.merged_into_id == t.c.id),
             k.c.unlinked_at.is_(None),
-            i.c.nature == "LEDGER",
+            i.c.nature == Nature.LEDGER,
             x.c.line_date >= (min(n.line_date for n in lines) - near).isoformat(),
             x.c.line_date <= (max(n.line_date for n in lines) + near).isoformat(),
             x.c.amount.in_({n.amount for n in lines}),
@@ -347,7 +351,7 @@ def possible_transfer_ids(
         others[direction, amount].append((transaction_id, source_id, date.fromisoformat(line_date)))
     found: dict[str, list[str]] = {}
     for n in lines:
-        side = "OUT" if n.direction == "IN" else "IN"
+        side = Direction.OUT if n.direction == Direction.IN else Direction.IN
         for transaction_id, source_id, day in others.get((side, n.amount), ()):
             if (
                 source_id != n.source_id
@@ -464,7 +468,7 @@ def possible_originals(
         .where(
             k.c.unlinked_at.is_(None),
             x.c.source_id == refund.source_id,
-            x.c.direction == "OUT",
+            x.c.direction == Direction.OUT,
             x.c.amount >= refund.amount,
             x.c.line_date <= day,
             func.julianday(day) - func.julianday(x.c.line_date) <= within_days,

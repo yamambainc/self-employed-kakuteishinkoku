@@ -13,6 +13,7 @@ from service_platform.problems import conflict, not_found, unprocessable
 from books.domain import settlement as domain
 from books.domain.chart import STANDARD
 from books.domain.names import normalize_or_none
+from books.domain.statement import Direction
 from books.store import accounts as stored_accounts
 from books.store import partners as stored_partners
 from books.store import settlements as store
@@ -123,7 +124,7 @@ def _received(ctx: Context, data: SettlementInput) -> tuple[str | None, int | No
         raise conflict(
             "already_posted", "この取引には仕訳があります", entry_id=transaction.entry.id
         )
-    if transaction.is_merged or transaction.direction != "IN":
+    if transaction.is_merged or transaction.direction != Direction.IN:
         raise unprocessable(
             "not_a_receipt",
             "入金の取引ではありません",
@@ -428,7 +429,7 @@ def suggest_allocation(
 
 
 def _matches(book: Book, transaction: Transaction, matched: set[str]) -> Iterable[_Match]:
-    if transaction.entry or transaction.direction != "IN" or transaction.is_merged:
+    if transaction.entry or transaction.direction != Direction.IN or transaction.is_merged:
         return
     by_partner: dict[str, list[Invoice]] = defaultdict(list)
     for invoice in book.invoices:
@@ -475,7 +476,7 @@ def receipts(ctx: Context) -> ReceiptList:
     book = read_book(ctx)
     if not book.invoices:
         return ReceiptList(items=[])
-    query = TransactionQuery(status="unposted", direction="IN")
+    query = TransactionQuery(status="unposted", direction=Direction.IN)
     return ReceiptList(
         items=[x for x in transactions.search_all(ctx, query) if is_receipt(book, x)]
     )
@@ -491,6 +492,6 @@ def has_open_invoice(book: Book, transaction: Transaction) -> bool:
 
 def is_receipt(book: Book, transaction: Transaction) -> bool:
     """残高のある請求への入金と思われるか。額が合うか、相手が請求先のとき。"""
-    return transaction.direction == "IN" and (
+    return transaction.direction == Direction.IN and (
         has_open_invoice(book, transaction) or any(True for _ in _matches(book, transaction, set()))
     )

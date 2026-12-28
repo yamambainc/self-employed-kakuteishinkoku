@@ -1,6 +1,7 @@
 # 取引データと証憑は commit しない
 *.csv
 !**/testdata/synthetic/*.csv
+!**/testdata/formats/*.csv
 /data/
 /backup/*
 !/backup/.gitkeep

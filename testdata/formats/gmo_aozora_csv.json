@@ -1,0 +1,23 @@
+{
+  "account_label": null,
+  "period": ["2026-04-10", "2026-04-30"],
+  "exported_on": "2026-04-30",
+  "opening_amount": 105000,
+  "closing_amount": 190730,
+  "checks": ["BALANCE"],
+  "lines": [
+    {"row_no": 7, "line_date": "2026-04-10", "direction": "OUT", "amount": 100, "kind_code": "TRANSFER", "balance_amount": 104900, "description": "振込"},
+    {"row_no": 6, "line_date": "2026-04-10", "direction": "OUT", "amount": 5500, "kind_code": "OTHER", "balance_amount": 99400, "counterparty": "架空文具", "description": "Visaデビット利用", "approval_no": "100001", "terminal_id": "000000000000000"},
+    {"row_no": 5, "line_date": "2026-04-12", "direction": "OUT", "amount": 4320, "kind_code": "OTHER", "balance_amount": 95080, "counterparty": "KAKU CLOUD", "description": "Visaデビット利用　海外", "approval_no": "100002", "terminal_id": "000000000000000"},
+    {"row_no": 4, "line_date": "2026-04-20", "direction": "IN", "amount": 5500, "kind_code": "OTHER", "balance_amount": 100580, "counterparty": "架空文具", "description": "Visaデビット取消", "approval_no": "100001", "terminal_id": "000000000000000"},
+    {"row_no": 3, "line_date": "2026-04-25", "direction": "OUT", "amount": 8640, "kind_code": "OTHER", "balance_amount": 91940, "description": "口座振替"},
+    {"row_no": 2, "line_date": "2026-04-30", "direction": "IN", "amount": 98790, "kind_code": "TRANSFER", "balance_amount": 190730, "counterparty": "カ)カクウシヨウジ"}
+  ],
+  "broken": [
+    {"row_no": 3, "replace": "20260425", "with": "20260431", "reason": "日付が日付ではありません"},
+    {"row_no": 3, "replace": "\"8640\"", "with": "\"8,640\"", "reason": "出金金額が数字ではありません"},
+    {"row_no": 3, "replace": "\"\",\"8640\"", "with": "\"1\",\"8640\"", "reason": "どちらか 1 つ"},
+    {"row_no": 3, "replace": "91940", "with": "", "reason": "残高がありません"},
+    {"row_no": 3, "replace": "91940", "with": "91941", "reason": "残高と一致しません"}
+  ]
+}

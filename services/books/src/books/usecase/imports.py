@@ -12,8 +12,9 @@ from service_platform.files import Received
 from service_platform.ids import new_id
 from service_platform.problems import conflict, unprocessable
 
-from books.adapters import ADAPTERS, Adapter
+from books.adapters.adapter import Match
 from books.adapters.errors import InvalidFile
+from books.adapters.registry import StatementFormat
 from books.domain.coverage import (
     DAY,
     Coverage,
@@ -23,7 +24,15 @@ from books.domain.coverage import (
     missing_periods,
 )
 from books.domain.names import normalize_or_none
-from books.domain.statement import LineKey, Statement, StatementLine, line_keys
+from books.domain.statement import (
+    Direction,
+    LineKey,
+    LineState,
+    Nature,
+    Statement,
+    StatementLine,
+    line_keys,
+)
 from books.store import documents as stored_documents
 from books.store import imports as store
 from books.store import source_lines
@@ -44,11 +53,11 @@ type Known = dict[tuple[str, int], KnownLine]
 _NAMES = ("counterparty_raw", "counterparty_norm", "description")
 
 
-def read(content: bytes, format_name: str | None) -> tuple[Adapter, Statement]:
+def read(content: bytes, code: str | None) -> tuple[StatementFormat, Statement]:
     """形式を決めて読む。データベースは見ない。"""
-    adapter = _choose(content, format_name)
+    chosen = _choose(content, code)
     try:
-        return adapter, adapter.parse(content)
+        return chosen, chosen.adapter.parse(content)
     except InvalidFile as error:
         raise unprocessable(
             "invalid_file",
@@ -57,22 +66,22 @@ def read(content: bytes, format_name: str | None) -> tuple[Adapter, Statement]:
         ) from None
 
 
-def _choose(content: bytes, name: str | None) -> Adapter:
-    if name is not None:
-        for adapter in ADAPTERS:
-            if name == adapter.NAME:
-                return adapter
-        raise unprocessable("unsupported_format", "対応していない形式です")
-    matches = [(a, a.detect(content)) for a in ADAPTERS]
-    certain = [a for a, m in matches if m == "YES"]
+def _choose(content: bytes, code: str | None) -> StatementFormat:
+    if code is not None:
+        found = StatementFormat.find(code)
+        if found is None:
+            raise unprocessable("unsupported_format", "対応していない形式です")
+        return found
+    matches = {f: f.adapter.detect(content) for f in StatementFormat}
+    certain = [f for f, m in matches.items() if m == Match.YES]
     if len(certain) == 1:
         return certain[0]
-    possible = [a for a, m in matches if m != "NO"]
+    possible = [f for f, m in matches.items() if m != Match.NO]
     if possible:
         raise unprocessable(
             "ambiguous_format",
             "形式を 1 つに決められません。形式を選んでください",
-            formats=[{"code": a.NAME, "name": a.LABEL} for a in possible],
+            formats=[{"code": f.value, "name": f.adapter.label} for f in possible],
         )
     raise unprocessable("unsupported_format", "対応していない形式のファイルです")
 
@@ -80,13 +89,13 @@ def _choose(content: bytes, name: str | None) -> Adapter:
 def run(
     ctx: Context,
     received: Received,
-    adapter: Adapter,
+    statement_format: StatementFormat,
     statement: Statement,
     source_id: str | None,
     *,
     dry_run: bool,
 ) -> ImportResult:
-    source = _find_source(ctx, statement, adapter, source_id)
+    source = _find_source(ctx, statement, statement_format, source_id)
     if stored_documents.is_imported(ctx.connection, received.sha256):
         raise conflict("file_already_imported", "同じ内容のファイルを取り込み済みです")
 
@@ -100,7 +109,7 @@ def run(
         statement.opening_amount,
         statement.closing_amount,
     )
-    if source.nature == "LEDGER":
+    if source.nature == Nature.LEDGER:
         # 利用明細は、後から行が増えたり、確定で額が変わったりする。残高も動かさない
         _check_conflicts(covered, known, new, keys)
         _check_continuity(covered, known, new, statement)
@@ -112,6 +121,7 @@ def run(
         ctx.connection,
         file_id,
         statement,
+        format_code=statement_format.value,
         source_id=source.id,
         document_id=document_id,
         new_count=new_count,
@@ -126,8 +136,8 @@ def run(
     posted = suggestions.auto_post(ctx, [*stored.created, *renamed])
     return ImportResult(
         import_id=None if dry_run else file_id,
-        format=statement.format,
-        format_name=adapter.LABEL,
+        format=statement_format.value,
+        format_name=statement_format.adapter.label,
         source_id=source.id,
         source_name=source.name,
         period=Period(start=statement.period_from, end=statement.period_to),
@@ -137,10 +147,10 @@ def run(
         filled_count=len(stored.filled),
         auto_posted_count=posted,
         auto_linked_count=linked,
-        pending_count=sum(x.state == "PENDING" for x in statement.lines),
+        pending_count=sum(x.state == LineState.PENDING for x in statement.lines),
         before_booking_count=stored.before_booking,
         missing_periods=periods(
-            missing_periods(bridged([*covered, new])) if source.nature == "LEDGER" else []
+            missing_periods(bridged([*covered, new])) if source.nature == Nature.LEDGER else []
         ),
     )
 
@@ -154,8 +164,9 @@ def change_source(ctx: Context, source_id: str, patch: ImportSourcePatch) -> Imp
 
 
 def _find_source(
-    ctx: Context, statement: Statement, adapter: Adapter, source_id: str | None
+    ctx: Context, statement: Statement, statement_format: StatementFormat, source_id: str | None
 ) -> StoredSource:
+    adapter = statement_format.adapter
     c = ctx.connection
     account_hash = (
         hashlib.sha256(statement.account_identity.encode()).hexdigest()
@@ -171,11 +182,11 @@ def _find_source(
                 "取込元を選んでください",
                 [("/source_id", "登録していない取込元です")],
             )
-        if chosen.nature != statement.nature:
+        if chosen.nature != adapter.nature:
             raise unprocessable(
                 "source_nature_mismatch",
                 "選んだ取込元の種類が、このファイルと合いません",
-                [("/source_id", _NATURES[statement.nature])],
+                [("/source_id", _NATURES[adapter.nature])],
             )
         if account_hash and chosen.external_account_hash is None and found is None:
             # 口座番号の無い形式で登録した取込元。残高のつながりは、この後の検査で確かめる
@@ -196,11 +207,13 @@ def _find_source(
             "この口座の取込元が登録されていません"
             if account_hash
             else "このファイルには口座番号がありません。取込元を選んでください",
-            candidates=_candidates(ctx, statement, has_account=account_hash is not None),
+            candidates=_candidates(
+                ctx, statement, adapter.nature, has_account=account_hash is not None
+            ),
             detected={
-                "format": statement.format,
-                "nature": statement.nature,
-                "format_name": adapter.LABEL,
+                "format": statement_format.value,
+                "nature": adapter.nature,
+                "format_name": adapter.label,
                 "external_account_hash": account_hash,
                 "account_label": statement.account_label,
                 "period": {
@@ -213,20 +226,20 @@ def _find_source(
 
 
 _NATURES = {
-    "LEDGER": "口座の取込元を選んでください",
-    "DETAIL": "利用明細の取込元を選んでください",
+    Nature.LEDGER: "口座の取込元を選んでください",
+    Nature.DETAIL: "利用明細の取込元を選んでください",
 }
 
 
 def _candidates(
-    ctx: Context, statement: Statement, *, has_account: bool
+    ctx: Context, statement: Statement, nature: Nature, *, has_account: bool
 ) -> list[dict[str, object]]:
     """このファイルの取込元になり得るものと、同じ明細の件数。件数の多い順に並べる。"""
     c = ctx.connection
     found = [
         x.id
         for x in stored_sources.registered(c)
-        if x.nature == statement.nature and not (has_account and x.external_account_hash)
+        if x.nature == nature and not (has_account and x.external_account_hash)
     ]
     keys = {k.identity_key for k in line_keys(statement.lines)}
     start, end = statement.period_from, statement.period_to
@@ -272,7 +285,7 @@ def _check_continuity(
         return
     old_totals: dict[date, int] = defaultdict(int)
     for r in known.values():
-        old_totals[r.line_date] += r.amount if r.direction == "IN" else -r.amount
+        old_totals[r.line_date] += r.amount if r.direction == Direction.IN else -r.amount
     before = new.period_from - DAY
     expected = balance_after(before, covered, old_totals)
     wrong = [before] if expected is not None and expected != statement.opening_amount else []
@@ -344,16 +357,16 @@ def _store_lines(
                 stored.filled.append(line_id)
             if "counterparty_norm" in filled:
                 stored.renamed.append(line_id)
-            if existing.state == "PENDING" and line.state == "CONFIRMED":
-                filled["state"] = "CONFIRMED"
+            if existing.state == LineState.PENDING and line.state == LineState.CONFIRMED:
+                filled["state"] = LineState.CONFIRMED
             if filled:
                 source_lines.update(c, line_id, filled)
-            if existing.state == "SUPERSEDED" and line.state == "CONFIRMED":
+            if existing.state == "SUPERSEDED" and line.state == LineState.CONFIRMED:
                 _restore(ctx, existing)
         else:
             line_id = new_id()
             fresh.append(NewLine(line_id, line, key, texts))
-            if source.nature == "LEDGER":
+            if source.nature == Nature.LEDGER:
                 # 口座とカードには、必ず取引を作り始める日がある
                 assert source.booking_started_on is not None
                 if line.line_date >= source.booking_started_on:
@@ -393,7 +406,9 @@ def _supersede(ctx: Context, source_id: str, line_id: str, line: StatementLine) 
     )
     if len(found) != 1:
         return
-    old_id, new_id_ = (line_id, found[0]) if line.state == "PENDING" else (found[0], line_id)
+    old_id, new_id_ = (
+        (line_id, found[0]) if line.state == LineState.PENDING else (found[0], line_id)
+    )
     source_lines.update(c, old_id, {"state": "SUPERSEDED", "superseded_by_id": new_id_})
     transactions.move_link(ctx, old_id, new_id_)
 
@@ -403,7 +418,9 @@ def _restore(ctx: Context, line: KnownLine) -> None:
     # 置き換えられた明細は、必ず置き換えた明細を指す
     assert line.superseded_by_id is not None
     other = source_lines.find_known(ctx.connection, line.superseded_by_id)
-    source_lines.update(ctx.connection, line.id, {"state": "CONFIRMED", "superseded_by_id": None})
+    source_lines.update(
+        ctx.connection, line.id, {"state": LineState.CONFIRMED, "superseded_by_id": None}
+    )
     if other.amount != line.amount:
         # 金額の合う支払いへの結び付けも、一緒に移してあった
         transactions.return_link(ctx, other.id, line.id)

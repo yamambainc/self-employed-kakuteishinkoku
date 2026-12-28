@@ -10,7 +10,7 @@ from service_platform import paging
 from sqlalchemy import ColumnElement, Connection, Row, and_, exists, func, or_, select
 
 from books.domain.names import normalize
-from books.domain.statement import LineKey, StatementLine
+from books.domain.statement import LineKey, LineState, StatementLine
 from books.store import schema
 from books.types.sources import LineOrigin, SourceLine, SourceLinePage, SourceLineQuery
 
@@ -114,7 +114,7 @@ def load(connection: Connection, ids: Sequence[str]) -> list[SourceLine]:
             approval_no=r.approval_no,
             original_amount=r.original_amount,
             original_currency=r.original_currency,
-            is_pending=r.state == "PENDING",
+            is_pending=r.state == LineState.PENDING,
             transaction_id=r.transaction_id,
             is_auto_linked=r.linked_by == AUTO_LINK_ACTOR,
             excluded_reason=r.excluded_reason,
@@ -249,7 +249,7 @@ def counterparts(
     """
     x = schema.source_line
     newer = x.alias()
-    is_pending = line.state == "PENDING"
+    is_pending = line.state == LineState.PENDING
     replaced = select(newer.c.superseded_by_id).where(newer.c.superseded_by_id.is_not(None))
     # 確定した日から、確定の前の日を引いた日数
     days = func.julianday(x.c.line_date) - func.julianday(line.line_date.isoformat())
@@ -261,7 +261,7 @@ def counterparts(
             x.c.counterparty_norm.is_not_distinct_from(name),
             x.c.approval_no == line.approval_no,
             x.c.direction == line.direction,
-            x.c.state == ("CONFIRMED" if is_pending else "PENDING"),
+            x.c.state == (LineState.CONFIRMED if is_pending else LineState.PENDING),
             x.c.id.not_in(replaced),
             passed.between(-earlier_days, settlement_days),
         )

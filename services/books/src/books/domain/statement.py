@@ -3,11 +3,51 @@
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Literal
+from enum import StrEnum
 
-Direction = Literal["IN", "OUT"]
-LineState = Literal["CONFIRMED", "PENDING"]
-KindCode = Literal["CASH", "TRANSFER", "DIRECT_DEBIT", "OTHER", "CORRECTION"]
+# 値は、データベースと API でも同じ文字列を使う
+
+
+class Direction(StrEnum):
+    """お金の向き。"""
+
+    # 入金、返金
+    IN = "IN"
+    # 出金、利用
+    OUT = "OUT"
+
+
+class LineState(StrEnum):
+    CONFIRMED = "CONFIRMED"
+    # 後で日付や額が変わり得る利用
+    PENDING = "PENDING"
+
+
+class KindCode(StrEnum):
+    """取引区分。"""
+
+    CASH = "CASH"
+    TRANSFER = "TRANSFER"
+    DIRECT_DEBIT = "DIRECT_DEBIT"
+    OTHER = "OTHER"
+    CORRECTION = "CORRECTION"
+
+
+class Nature(StrEnum):
+    """明細の性質。"""
+
+    # 科目の残高を動かす明細
+    LEDGER = "LEDGER"
+    # 別の口座の支払いの内訳を示す明細
+    DETAIL = "DETAIL"
+
+
+class Check(StrEnum):
+    """ファイルの中の値と、明細の計算の結果が一致することの検証。"""
+
+    BALANCE = "BALANCE"
+    COUNT = "COUNT"
+    TOTAL = "TOTAL"
 
 
 @dataclass(frozen=True)
@@ -26,16 +66,15 @@ class StatementLine:
     terminal_id: str | None = field(default=None, repr=False)
     original_amount: str | None = field(default=None, repr=False)
     original_currency: str | None = None
-    state: LineState = "CONFIRMED"
+    state: LineState = LineState.CONFIRMED
 
     @property
     def signed_amount(self) -> int:
-        return self.amount if self.direction == "IN" else -self.amount
+        return self.amount if self.direction == Direction.IN else -self.amount
 
 
 @dataclass(frozen=True)
 class Statement:
-    format: str
     # 口座を見分ける値。無い形式では空
     account_identity: str | None = field(repr=False)
     account_label: str | None = field(repr=False)
@@ -46,9 +85,7 @@ class Statement:
     closing_amount: int | None
     lines: Sequence[StatementLine]
     # 通った検証の名前
-    checks: Sequence[Literal["BALANCE", "COUNT", "TOTAL"]]
-    # 残高を動かす明細か、別の口座の支払いの内訳か
-    nature: Literal["LEDGER", "DETAIL"] = "LEDGER"
+    checks: Sequence[Check]
 
 
 @dataclass(frozen=True)

@@ -1,0 +1,22 @@
+{
+  "account_label": null,
+  "period": ["2026-04-10", "2026-04-20"],
+  "exported_on": "2026-04-20",
+  "opening_amount": null,
+  "closing_amount": null,
+  "checks": [],
+  "lines": [
+    {"row_no": 4, "line_date": "2026-04-10", "direction": "OUT", "amount": 5500, "kind_code": "OTHER", "counterparty": "架空文具", "approval_no": "100001"},
+    {"row_no": 3, "line_date": "2026-04-11", "direction": "OUT", "amount": 4320, "kind_code": "OTHER", "counterparty": "KAKU CLOUD", "approval_no": "100002", "original_amount": "28.80", "original_currency": "USD", "state": "PENDING"},
+    {"row_no": 2, "line_date": "2026-04-20", "direction": "IN", "amount": 5500, "kind_code": "OTHER", "counterparty": "架空文具", "approval_no": "100003"}
+  ],
+  "broken": [
+    {"row_no": 3, "replace": "20260411", "with": "2026-04-11", "reason": "利用日が日付ではありません"},
+    {"row_no": 3, "replace": "\"4320\"", "with": "\"\"", "reason": "金額がありません"},
+    {"row_no": 3, "replace": "\"4320\"", "with": "\"0\"", "reason": "金額が 0 です"},
+    {"row_no": 3, "replace": "100002", "with": "", "reason": "承認番号が正しくありません"},
+    {"row_no": 3, "replace": "USD", "with": "ドル", "reason": "通貨コードが正しくありません"},
+    {"row_no": 3, "replace": "28.80", "with": "", "reason": "現地通貨の額が数字ではありません"},
+    {"row_no": 3, "replace": "未確定", "with": "保留", "reason": "ステータスの値に対応していません"}
+  ]
+}

@@ -8,6 +8,7 @@ from typing import Any
 from service_platform import paging
 from sqlalchemy import ColumnElement, Connection, Row, and_, exists, func, or_, select
 
+from books.domain.statement import Direction, Nature
 from books.store import document_handling, schema
 from books.types.document_handling import DocumentStatus
 from books.types.journal import (
@@ -184,7 +185,7 @@ def _transactions(
         .join(t, or_(t.c.id == g.c.transaction_id, t.c.merged_into_id == g.c.transaction_id))
         .join(k, and_(k.c.transaction_id == t.c.id, k.c.unlinked_at.is_(None)))
         .join(s, s.c.id == k.c.source_line_id)
-        .join(i, and_(i.c.id == s.c.source_id, i.c.nature == "LEDGER"))
+        .join(i, and_(i.c.id == s.c.source_id, i.c.nature == Nature.LEDGER))
         .where(g.c.journal_entry_id.in_(ids), g.c.released_at.is_(None))
         .order_by(s.c.line_date, s.c.id)
     ):
@@ -193,7 +194,7 @@ def _transactions(
                 id=r.id,
                 source_name=r.name,
                 line_date=r.line_date,
-                signed_amount=r.amount if r.direction == "IN" else -r.amount,
+                signed_amount=r.amount if r.direction == Direction.IN else -r.amount,
             )
         )
     return found
