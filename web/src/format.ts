@@ -58,6 +58,11 @@ export function dayInYear(year: number, now = new Date()): string {
   return today.startsWith(`${year}-`) ? today : `${year}-12-31`
 }
 
+/** 帳票などの初めの日付。締めた年分では、決算の仕訳をすべて含む年末とする。 */
+export function reportDay(year: { year: number; state: string }, now = new Date()): string {
+  return year.state === 'CLOSED' ? `${year.year}-12-31` : dayInYear(year.year, now)
+}
+
 /** 「2026-04」の終わりの日。 */
 export function monthEnd(month: string): string {
   const [year = 0, no = 0] = month.split('-').map(Number)

@@ -6,7 +6,7 @@ import { useAssetTrend, useBalanceSheet, useIncomeStatement, useLedger } from '.
 import { AccountSelect } from '../components/selects'
 import { COLORS, TrendChart } from '../components/TrendChart'
 import { DateRange, ErrorNote, Loading, Tabs } from '../components/ui'
-import { dayInYear, monthEnd, yen } from '../format'
+import { monthEnd, reportDay, yen } from '../format'
 import { useYear } from '../year'
 
 type Tab = 'balance' | 'income' | 'trend' | 'ledger'
@@ -37,7 +37,7 @@ const ledgerPath = (account: string, from: string, to: string) =>
 
 function BalanceTab() {
   const { year } = useYear()
-  const [day, setDay] = useState(dayInYear(year.year))
+  const [day, setDay] = useState(reportDay(year))
   const { data, error } = useBalanceSheet(day)
   const ledger = (code: string) => ledgerPath(code, `${year.year}-01-01`, day)
   const income = [
@@ -142,7 +142,7 @@ const isPlain = (row: Schemas['StatementRow']) =>
 function IncomeTab() {
   const { year } = useYear()
   const [from, setFrom] = useState(`${year.year}-01-01`)
-  const [to, setTo] = useState(dayInYear(year.year))
+  const [to, setTo] = useState(reportDay(year))
   const [adjusted, setAdjusted] = useState(true)
   const [monthly, setMonthly] = useState(false)
   const { data, error } = useIncomeStatement({ from, to, include_adjustments: adjusted })
@@ -251,9 +251,10 @@ function Adjustments({ value, onChange }: { value: boolean; onChange: (value: bo
 function TrendTab() {
   const { year } = useYear()
   const [from, setFrom] = useState(`${year.year}-01`)
-  const [to, setTo] = useState(dayInYear(year.year).slice(0, 7))
+  const [to, setTo] = useState(reportDay(year).slice(0, 7))
   const [show, setShow] = useState('')
-  const [adjusted, setAdjusted] = useState(false)
+  // 締めた年分では、締めた決算の額に合わせる
+  const [adjusted, setAdjusted] = useState(year.state === 'CLOSED')
   const { data, error } = useAssetTrend({ from, to, include_adjustments: adjusted })
   const account = data?.accounts.find((a) => a.account_code === show)
   const months = data?.points.map((p) => p.month) ?? []
