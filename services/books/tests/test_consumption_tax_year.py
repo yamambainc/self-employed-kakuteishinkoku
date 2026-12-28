@@ -1,9 +1,11 @@
 """課税事業者の年分の、消費税の計算、精算の仕訳、締め。計算の細部は test_consumption_tax.py。"""
 
+from dataclasses import replace
 from typing import Any
 
 import closing_contract as contract
 import pytest
+from books.domain import consumption_tax as tax
 from conftest import SETTINGS, SYNTHETIC, Api
 
 YEAR = "/fiscal-years/2026"
@@ -126,6 +128,64 @@ def test_tax_can_be_accrued_in_the_next_year(api: Api) -> None:
     content = _content(api)
     assert content.income_statement.income_before_deductions_amount == 880_000
     assert content.consumption_tax.annual_amount == 80_000
+
+
+def _difference(api: Api) -> Any:
+    return api.get(f"{YEAR}/snapshots")["consumption_tax_difference"]
+
+
+def _change_calculation(monkeypatch: pytest.MonkeyPatch) -> None:
+    """国税の額が 1,000 円増える、別の計算にする。"""
+    before = tax.calculate
+
+    def calculate(*args: Any) -> Any:
+        result = before(*args)
+        return replace(result, totals=replace(result.totals, national=63_400))
+
+    monkeypatch.setattr(tax, "calculate", calculate)
+
+
+def test_changed_calculation_is_shown_after_closing(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _books(api)
+    api.adjust("consumption-tax")
+    assert _difference(api) is None
+    closed = _content(api)
+    assert _difference(api) is None
+
+    _change_calculation(monkeypatch)
+    # 地方消費税は 17,600 円のまま
+    shown = {"closed_annual_amount": 80_000, "current_annual_amount": 81_000}
+    assert _difference(api) == shown
+    assert api.get(PLAN)["status"] == "STALE"
+    current = api.get(f"{YEAR}/snapshots/current")
+    raw = api.client.get(f"{api.prefix}/snapshots/{current['id']}/content").content
+    assert contract.decode(raw) == closed
+
+    # 示した順に直すと、違いが無くなる
+    api.post(f"{YEAR}/reopen", {"reason": "計算が変わったため"})
+    assert _difference(api) is None
+    api.adjust("consumption-tax")
+    assert _content(api).consumption_tax.annual_amount == 81_000
+    assert _difference(api) is None
+
+
+def test_difference_is_shown_even_without_an_entry(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """翌年の経費にする年分では、作り直す仕訳が無いので、ほかでは気付けない。"""
+    _books(api, tax_accrued_in="NEXT_YEAR")
+    api.close()
+    _change_calculation(monkeypatch)
+    assert api.get(PLAN)["status"] == "NONE"
+    assert _difference(api)["current_annual_amount"] == 81_000
+
+
+def test_exempt_year_has_no_difference(api: Api) -> None:
+    api.answer_all()
+    api.close()
+    assert _difference(api) is None
 
 
 def test_stopped_calculation_needs_an_entry_by_hand(api: Api) -> None:

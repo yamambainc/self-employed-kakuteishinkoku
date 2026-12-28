@@ -14,6 +14,7 @@ from books.store.snapshots import StoredSnapshot
 from books.types.adjustments import ApplyInput
 from books.types.closing import (
     CloseResult,
+    ConsumptionTaxDifference,
     ReopenInput,
     ReopenResult,
     SnapshotInfo,
@@ -24,6 +25,7 @@ from books.types.closing import (
 from books.usecase import (
     apportionment,
     closing_content,
+    consumption_tax,
     consumption_tax_settlement,
     depreciation,
     receivables,
@@ -170,12 +172,14 @@ def list_snapshots(ctx: Context, year: int) -> SnapshotList:
     get_year(ctx, year)
     reasons = years.reopen_reasons(ctx.connection, year)
     difference = 0
+    tax_difference = None
     items = []
     for row in store.registered(ctx.connection, year):
         content = contract.decode(row.content)
         if row.withdrawn_at is None:
             saved = sum(x.withheld_amount for x in content.withholdings)
             difference = receivables.withholdings(ctx, year).withheld_total - saved
+            tax_difference = _tax_difference(ctx, content)
         items.append(
             SnapshotVersion(
                 **_info(content, row.content, row).model_dump(),
@@ -190,7 +194,27 @@ def list_snapshots(ctx: Context, year: int) -> SnapshotList:
                 ledgers=store.ledgers(ctx.connection, row.id),
             )
         )
-    return SnapshotList(items=items, withholding_difference_amount=difference)
+    return SnapshotList(
+        items=items,
+        withholding_difference_amount=difference,
+        consumption_tax_difference=tax_difference,
+    )
+
+
+def _tax_difference(
+    ctx: Context, content: contract.ClosingContent
+) -> ConsumptionTaxDifference | None:
+    """締めた額と、今の計算の額。どちらかの額が無いか、同じなら None。"""
+    closed = content.consumption_tax.annual_amount
+    if closed is None:
+        return None
+    outcome = consumption_tax.calculate(ctx, get_year(ctx, content.year))
+    if outcome is None or outcome.result is None:
+        return None
+    current = outcome.result.totals.annual
+    if current == closed:
+        return None
+    return ConsumptionTaxDifference(closed_annual_amount=closed, current_annual_amount=current)
 
 
 def current_snapshot(ctx: Context, year: int) -> SnapshotInfo:

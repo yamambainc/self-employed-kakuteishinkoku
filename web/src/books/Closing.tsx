@@ -221,6 +221,9 @@ function Closed() {
           なりました。申告に反映するには、締めを解除して、締め直してください。
         </div>
       )}
+      {data?.consumption_tax_difference && (
+        <TaxDifference found={data.consumption_tax_difference} />
+      )}
       {current?.created_at && (
         <BackupNotice service="books" after={current.created_at} event="締めた" />
       )}
@@ -273,6 +276,36 @@ function Closed() {
         />
       )}
     </>
+  )
+}
+
+/** 締めた消費税の額と、今の計算の額の違いと、直す順番。 */
+function TaxDifference({ found }: { found: Schemas['ConsumptionTaxDifference'] }) {
+  const { year } = useYear()
+  const s = year.settings
+  // 翌年の経費にする年分には、消費税の仕訳が無い
+  const hasEntry = s.tax_accounting === 'EXCLUDED' || s.tax_accrued_in !== 'NEXT_YEAR'
+  return (
+    <div className="note wa">
+      <b>締めた後に計算が変わったため、消費税の額が違います。</b>
+      <div>
+        締めた額 {yen(found.closed_annual_amount)} 円、今の計算の額{' '}
+        {yen(found.current_annual_amount)} 円（どちらも 1 年分の税額）
+      </div>
+      申告に反映するには、次の順に直してください。
+      <ol style={{ margin: '4px 0 0', paddingLeft: 22 }}>
+        <li>この画面で、締めを解除する</li>
+        {hasEntry && (
+          <li>
+            <Link to={`/books/years/${year.year}?tab=adjustments`}>消費税の仕訳</Link>を作り直す
+          </li>
+        )}
+        <li>この画面で、締め直す</li>
+        <li>
+          <Link to={`/filing/years/${year.year}`}>申告の画面</Link>で、決算を取り込み直す
+        </li>
+      </ol>
+    </div>
   )
 }
 

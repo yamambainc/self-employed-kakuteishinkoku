@@ -47,10 +47,19 @@ class SnapshotVersion(SnapshotInfo):
     ledgers: list[SavedLedger]
 
 
+class ConsumptionTaxDifference(Output):
+    """締めた決算と、今の計算の、1 年分の消費税の額。"""
+
+    closed_annual_amount: int
+    current_annual_amount: int
+
+
 class SnapshotList(Output):
     items: list[SnapshotVersion]
     # 締めた後に、源泉徴収された額が決算と変わった
     withholding_difference_amount: int
+    # 締めた後に、消費税の計算が変わった。額が同じなら空
+    consumption_tax_difference: ConsumptionTaxDifference | None
 
 
 class TrialSnapshot(SnapshotInfo):

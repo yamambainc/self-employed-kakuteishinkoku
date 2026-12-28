@@ -2501,6 +2501,16 @@ export interface components {
             /** Interim Paid Amount */
             interim_paid_amount: number;
         };
+        /**
+         * ConsumptionTaxDifference
+         * @description 締めた決算と、今の計算の、1 年分の消費税の額。
+         */
+        ConsumptionTaxDifference: {
+            /** Closed Annual Amount */
+            closed_annual_amount: number;
+            /** Current Annual Amount */
+            current_annual_amount: number;
+        };
         /** CorrectionInput */
         CorrectionInput: {
             /** Reason */
@@ -4376,6 +4386,7 @@ export interface components {
             items: components["schemas"]["SnapshotVersion"][];
             /** Withholding Difference Amount */
             withholding_difference_amount: number;
+            consumption_tax_difference: components["schemas"]["ConsumptionTaxDifference"] | null;
         };
         /** SnapshotVersion */
         SnapshotVersion: {

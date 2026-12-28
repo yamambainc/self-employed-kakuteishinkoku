@@ -12598,6 +12598,26 @@
         ],
         "title": "ConsumptionTax"
       },
+      "ConsumptionTaxDifference": {
+        "properties": {
+          "closed_annual_amount": {
+            "type": "integer",
+            "title": "Closed Annual Amount"
+          },
+          "current_annual_amount": {
+            "type": "integer",
+            "title": "Current Annual Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "closed_annual_amount",
+          "current_annual_amount"
+        ],
+        "title": "ConsumptionTaxDifference",
+        "description": "締めた決算と、今の計算の、1 年分の消費税の額。"
+      },
       "CorrectionInput": {
         "properties": {
           "reason": {
@@ -18408,13 +18428,24 @@
           "withholding_difference_amount": {
             "type": "integer",
             "title": "Withholding Difference Amount"
+          },
+          "consumption_tax_difference": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConsumptionTaxDifference"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "items",
-          "withholding_difference_amount"
+          "withholding_difference_amount",
+          "consumption_tax_difference"
         ],
         "title": "SnapshotList"
       },
