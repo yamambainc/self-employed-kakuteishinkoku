@@ -670,6 +670,28 @@ test('書類とデータの全体を、ZIP でダウンロードする', async (
   expect(asked[1]).toEqual({ services: ['books'], allowed: [{ service: 'books', key: 'a' }] })
   await expect(zip.getByRole('status')).toContainText('決算の分だけです')
   await page.unroute(EXPORTS)
+
+  // 途中で export が起動し直しても、進行中のまま止まらない
+  await page.route(`${EXPORTS}/*`, (route) =>
+    route.fulfill({
+      status: 404,
+      contentType: 'application/problem+json',
+      json: {
+        type: '/problems/not-found',
+        title: '出力がありません',
+        status: 404,
+        code: 'not_found',
+        errors: [],
+      },
+    }),
+  )
+  await zip.getByRole('button', { name: 'ZIP をダウンロード' }).click()
+  await expect(zip.getByText('ダウンロードが終わったかを確かめられません')).toBeVisible()
+  await expect(zip.getByRole('button', { name: 'ZIP をダウンロード' })).toBeEnabled()
+  await expect(zip.getByText('ダウンロードしています')).toHaveCount(0)
+  await page.unroute(`${EXPORTS}/*`)
+  // わざと返した 404 だけを、ブラウザの記録から除く
+  expect(problems.splice(0).filter((x) => !x.includes('404'))).toEqual([])
   await page.getByRole('dialog').getByRole('button', { name: '閉じる' }).click()
 })
 
