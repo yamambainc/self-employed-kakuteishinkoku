@@ -40,6 +40,14 @@ from books.domain.consumption_tax.model import (
     TaxResult,
     Totals,
 )
+from books.domain.consumption_tax.settings import (
+    MethodSetting,
+    Recommendation,
+    SettingProblem,
+    find_setting_problems,
+    is_registered_in,
+    recommend,
+)
 
 __all__ = [
     "Answer",
@@ -50,10 +58,13 @@ __all__ = [
     "LiabilityInput",
     "LiabilityReason",
     "Method",
+    "MethodSetting",
     "Period",
     "Rate",
     "RateKind",
+    "Recommendation",
     "Rules",
+    "SettingProblem",
     "SettlementLine",
     "SimplifiedDetail",
     "SpecialDetail",
@@ -69,7 +80,10 @@ __all__ = [
     "can_use_simplified",
     "can_use_special",
     "compare",
+    "find_setting_problems",
+    "is_registered_in",
     "judge_liability",
+    "recommend",
     "settlement_entry",
     "special_code",
     "split_line",
