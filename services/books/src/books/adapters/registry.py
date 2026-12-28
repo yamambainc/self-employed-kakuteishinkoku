@@ -3,7 +3,7 @@
 from enum import Enum, unique
 from typing import Self
 
-from books.adapters import gmo_aozora_csv, gmo_aozora_debit, gmo_aozora_zengin
+from books.adapters import gmo_aozora_csv, gmo_aozora_debit_csv, gmo_aozora_zengin_csv
 from books.adapters.adapter import Adapter
 
 
@@ -26,6 +26,6 @@ class StatementFormat(Enum):
     def find(cls, code: str) -> Self | None:
         return next((f for f in cls if f.value == code), None)
 
-    GMO_AOZORA_ZENGIN = "gmo_aozora_zengin_csv", gmo_aozora_zengin.ADAPTER
+    GMO_AOZORA_ZENGIN = "gmo_aozora_zengin_csv", gmo_aozora_zengin_csv.ADAPTER
     GMO_AOZORA_CSV = "gmo_aozora_csv", gmo_aozora_csv.ADAPTER
-    GMO_AOZORA_DEBIT = "gmo_aozora_debit_csv", gmo_aozora_debit.ADAPTER
+    GMO_AOZORA_DEBIT = "gmo_aozora_debit_csv", gmo_aozora_debit_csv.ADAPTER

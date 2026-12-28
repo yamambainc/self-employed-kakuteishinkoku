@@ -19,7 +19,8 @@
 
 ## 触るファイル
 
-形式を 1 つ足すときに触るのは、次の 4 つだけです。`<名前>` は、`gmo_aozora_csv` のような、銀行と形式が分かる英小文字の名前とします。
+形式を 1 つ足すときに触るのは、次の 4 つです。
+`<名前>` は、`gmo_aozora_csv` のような、銀行と形式が分かる英小文字の名前とします。登録する文字列も、これと同じにします。
 
 | ファイル | すること |
 |---|---|
@@ -28,7 +29,8 @@
 | `testdata/formats/<名前>.csv` | 作る。架空の明細 |
 | `testdata/formats/<名前>.json` | 作る。架空の明細を読んだときの、正しい結果 |
 
-画面、API、データベースは変えません。変えたくなったら、手順か設計のどちらかが足りないので、先に相談してください。
+- 日付や金額の書き方が、[共通の部品が対応していないもの](#共通の部品に足す)なら、`csv_file.py` にも足します。
+- 画面、API、データベースは変えません。変えたくなったら、手順か設計のどちらかが足りないので、先に相談してください。
 
 ## 手順
 
@@ -102,9 +104,12 @@ ADAPTER = HeaderCsv(
 | `fail(理由)` | 自分で見つけた誤りを記録する |
 
 - 値を読めないとき、これらは例外を出さず、誤りを記録して仮の値を返します。ファイルの中の誤りを、まとめて示すためです。1 つでも記録があれば、ファイルの全体を取り込みません。
-- 1 列で符号つきの金額は、[`gmo_aozora_debit.py`](gmo_aozora_debit.py) が例です。
-- 1 列から複数の項目を取り出すときは、[`gmo_aozora_csv.py`](gmo_aozora_csv.py) が例です。
-- 見出しが無い、行ごとに項目が違う、というファイルは、`Adapter` を継いで `detect` と `parse` を書きます。[`gmo_aozora_zengin.py`](gmo_aozora_zengin.py) が例です。
+- 1 列で符号つきの金額は、[`gmo_aozora_debit_csv.py`](gmo_aozora_debit_csv.py) が例です。
+- 摘要から、取引区分、相手、承認番号を取り出すときは、[`gmo_aozora_csv.py`](gmo_aozora_csv.py) が例です。
+- 相手の名前の列があれば、`counterparty=row.text("列の名前") or None` を足します。
+- 見出しが無い、行ごとに項目が違う、というファイルは、`Adapter` を継いで `detect` と `parse` を書きます。[`gmo_aozora_zengin_csv.py`](gmo_aozora_zengin_csv.py) が例です。
+
+#### 共通の部品に足す
 
 次のものは、使う形式がまだ無いので、共通の部品が対応していません。要る形式を足すときに、[`csv_file.py`](csv_file.py) に足します。
 
@@ -112,12 +117,17 @@ ADAPTER = HeaderCsv(
 - `20260410` でない形の日付と、`1,000` のような区切りのある金額
 - 見出しの前の余分な行と、合計などの明細でない行
 
+足すときは、今ある形式の読み方を変えません。
+
+- `HeaderCsv` に、省くと今と同じ動きになる項目を足し、要る形式だけで指定します。
+- 今ある読み方を緩めて、両方を読めるようにはしません。`8,640` のような値を誤りとする形式で、壊れたファイルに気付けなくなるためです。
+
 ### 3. 登録する
 
 [`registry.py`](registry.py) の `StatementFormat` に、1 行足します。先頭の `import` にも、作ったファイルを足します。
 
 ```diff
-     GMO_AOZORA_DEBIT = "gmo_aozora_debit_csv", gmo_aozora_debit.ADAPTER
+     GMO_AOZORA_DEBIT = "gmo_aozora_debit_csv", gmo_aozora_debit_csv.ADAPTER
 +    KAKU_BANK = "kaku_bank_csv", kaku_bank_csv.ADAPTER
 ```
 
@@ -136,7 +146,8 @@ ADAPTER = HeaderCsv(
 
 - 名前、番号、金額はすべて架空にします。実際のファイルの値を置き換えて作りません。置き換え漏れが、公開されてしまうためです。
 - 入金と出金、返金、値が空の列など、読み方が分かれる行を 1 つずつ入れます。
-- UTF-8 で書いてから、`iconv -f UTF-8 -t CP932 sample.csv > testdata/formats/<名前>.csv` で直します。
+- UTF-8 で書いてから、`iconv -f UTF-8 -t CP932 sample.csv > testdata/formats/<名前>.csv` で直します。改行は LF と CRLF のどちらでも読めます。
+- `git status` に、作った CSV が出ることを確かめます。
 
 `testdata/formats/<名前>.json` に、正しい結果を書きます。プログラムの出力を写さず、CSV を見て書きます。写すと、読み取りの誤りを見つけられないためです。
 
@@ -201,7 +212,7 @@ uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest
 | `line_date` | 必須 | 取引の日。いくつもあれば、口座の残高が動いた日。利用明細では、利用した日 |
 | `direction` | 必須 | `Direction.IN`（入金、返金）か `Direction.OUT`（出金、利用） |
 | `amount` | 必須 | 円の額。いつも正の整数 |
-| `kind_code` | 必須 | 取引区分。`KindCode` のどれか。分からなければ `OTHER`。`CORRECTION` は、金融機関の訂正だけに使う |
+| `kind_code` | 必須 | [取引区分](#取引区分)。`KindCode` のどれか |
 | `raw` | 必須 | 元の行のすべての値。`tuple(row.values)` を入れる |
 | `balance_amount` | 残高の列があれば必須 | その取引の後の残高 |
 | `counterparty` | 任意 | 相手の名前。仕訳のルールと、取引先との照合に使う |
@@ -211,6 +222,21 @@ uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest
 | `original_amount` | 任意 | 外貨の利用の、現地通貨の額。ファイルの文字列のまま入れる |
 | `original_currency` | 任意 | その通貨。`USD` など |
 | `state` | 任意 | 確定の状態。省くと確定。未確定なら `LineState.PENDING` |
+
+### 取引区分
+
+| `KindCode` | 意味 |
+|---|---|
+| `CASH` | 現金の預け入れと引き出し |
+| `TRANSFER` | 振込 |
+| `DIRECT_DEBIT` | 口座振替 |
+| `CORRECTION` | 金融機関による訂正。まとめて仕訳する対象から外れる |
+| `OTHER` | どれでもないか、ファイルから分からない |
+
+- 値が決まっている区分の列は、`choice` で読みます。知らない値は誤りになり、銀行が値を増やしたことに気付けます。
+- 摘要のような自由な文では、はっきり分かるものだけを区分にし、ほかは `OTHER` にします。
+
+### 値の入れ方
 
 - 無い項目は `None` にします。空の文字列を入れません。
 - 残高の無い形式では、日付、向き、額、相手、摘要、承認番号が同じ明細を、同じものとみなします。これらの入れ方を後から変えると、期間の重なるファイルで二重に計上します。main に入った形式では変えません。
@@ -243,7 +269,7 @@ uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest
 
 - 読めない行を、黙って読み飛ばしません。帳簿から取引が抜けても、気付けないためです。
 - 合計などの明細でない行を除くときは、その行だけに当てはまる条件を書きます。「日付として読めない行」のような条件にはしません。
-- 知らない区分や状態の値を、`OTHER` や確定とみなしません。`choice` で誤りにします。
+- 値が決まっている列（入出金の区分、確定の状態など）の、知らない値を、`OTHER` や確定とみなしません。`choice` で誤りにします。
 
 ### 判定
 

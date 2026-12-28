@@ -23,7 +23,7 @@ from books.adapters.adapter import Adapter, Match
 from books.adapters.csv_file import ENCODING
 from books.adapters.errors import InvalidFile
 from books.adapters.registry import StatementFormat
-from books.domain.statement import LineState, Nature, Statement, StatementLine
+from books.domain.statement import KindCode, LineState, Nature, Statement, StatementLine
 from conftest import Api
 
 ROOT = Path(__file__).parents[3]
@@ -114,19 +114,17 @@ def _content(statement: Statement) -> dict[str, Any]:
 # 登録
 
 
-def test_every_adapter_is_registered_once() -> None:
+def test_every_adapter_is_registered_under_its_file_name() -> None:
     modules = [p.stem for p in ADAPTERS.glob("*.py") if p.stem != "__init__"]
     written = {
         name: module.ADAPTER
         for name in modules
         if hasattr(module := import_module(f"books.adapters.{name}"), "ADAPTER")
     }
-    registered = [f.adapter for f in StatementFormat]
-    missing = [n for n, a in written.items() if not any(a is r for r in registered)]
-    assert missing == [], "registry.py の StatementFormat に足してください"
-    # 同じ形式を 2 つの名前で登録すると、どちらの形式か決められない
-    assert len({id(a) for a in registered}) == len(registered)
-    assert len({a.label for a in registered}) == len(registered)
+    registered = {f.value: f.adapter for f in StatementFormat}
+    assert written.keys() == registered.keys(), "registry.py の StatementFormat と合いません"
+    assert all(written[name] is adapter for name, adapter in registered.items())
+    assert len({a.label for a in registered.values()}) == len(registered)
 
 
 def test_codes_are_unique_and_kept() -> None:
@@ -271,6 +269,10 @@ def test_file_can_be_imported(api: Api, found: StatementFormat) -> None:
 
 
 def test_readme_describes_every_item() -> None:
-    """明細の項目を足したら、README の表も直す。"""
-    table = README.split("## 明細の項目")[1].split("\n## ")[0]
-    assert re.findall(r"^\| `(\w+)` \|", table, re.M) == [f.name for f in fields(StatementLine)]
+    """明細の項目か取引区分を足したら、README の表も直す。"""
+    items, kinds = (
+        README.split(f"# {name}\n")[1].split("\n#")[0] for name in ("明細の項目", "取引区分")
+    )
+    names = re.compile(r"^\| `(\w+)` \|", re.M)
+    assert names.findall(items) == [f.name for f in fields(StatementLine)]
+    assert set(names.findall(kinds)) - {"KindCode"} == set(KindCode)
