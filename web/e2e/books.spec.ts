@@ -480,7 +480,7 @@ test('支払いのときに、家事の分を分ける', async () => {
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('按分する科目').selectOption('utilities')
   await dialog.getByLabel('事業で使う割合').fill('80%')
-  await dialog.getByLabel('分ける時期').selectOption('ENTRY')
+  await dialog.getByLabel('分けるとき').selectOption('ENTRY')
   await dialog.getByLabel('割合の根拠').fill('使う時間')
   await dialog.getByLabel('始まりの日').fill('2026-01-01')
   await dialog.getByRole('button', { name: '保存する' }).click()
