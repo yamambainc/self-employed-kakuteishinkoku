@@ -105,7 +105,10 @@ def taxable_in(connection: Connection, year: int) -> list[StoredTaxLine]:
 
 
 def bad_debts(connection: Connection) -> list[tuple[str, date, date]]:
-    """課税売上げの貸倒れの行の、ID、仕訳の日付、もとの売上げの日。"""
+    """課税売上げの貸倒れの行の、ID、仕訳の日付、もとの売上げの日。
+
+    反対仕訳と、打ち消した仕訳の行も返す。
+    """
     x, t = schema.posted_line, schema.tax_category
     rows = connection.execute(
         select(x.c.id, x.c.entry_date, x.c.tax_date)
