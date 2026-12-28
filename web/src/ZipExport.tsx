@@ -45,8 +45,10 @@ export function ZipExport() {
     refetchInterval: (query) =>
       ['READY', 'RUNNING'].includes(query.state.data?.state ?? 'READY') ? 1000 : false,
   })
-  const made = create.isPending ? undefined : (status.data ?? create.data)
-  const isBusy = create.isPending || made?.state === 'READY' || made?.state === 'RUNNING'
+  // export が起動し直すと、状態が消える。前の状態のまま、進行中と示さない
+  const made = create.isPending || status.error ? undefined : (status.data ?? create.data)
+  // READY のままなら、ブラウザがダウンロードを始めていない。もう一度押せるようにする
+  const isBusy = create.isPending || made?.state === 'RUNNING'
   return (
     <section aria-label="ZIP のダウンロード">
       <h2 style={{ fontSize: 15 }}>ZIP でダウンロードする</h2>
@@ -71,6 +73,11 @@ export function ZipExport() {
         を付けると、壊れていないかだけを確かめます。
       </p>
       <ErrorNote error={create.error ?? status.error} />
+      {status.error && (
+        <p role="alert">
+          ダウンロードが終わったかを確かめられません。ブラウザのダウンロードの一覧で失敗していたら、もう一度出力してください。
+        </p>
+      )}
       {made && (
         <Progress
           made={made}
@@ -90,10 +97,17 @@ export function ZipExport() {
 }
 
 function Progress({ made, onExclude }: { made: Export; onExclude: () => void }) {
-  if (made.state === 'READY' || made.state === 'RUNNING')
+  if (made.state === 'READY')
     return (
       <p role="status">
-        ダウンロードしています：{megabytes(made.sent_bytes)}（証憑の合計は{' '}
+        ダウンロードを始めています。始まらないときは、もう一度「ZIP
+        をダウンロード」を押してください。
+      </p>
+    )
+  if (made.state === 'RUNNING')
+    return (
+      <p role="status">
+        ダウンロードしています：{megabytes(made.sent_bytes)}（ファイルの合計は約{' '}
         {megabytes(made.byte_size)}）
       </p>
     )
