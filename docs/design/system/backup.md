@@ -82,7 +82,7 @@ backup/
 |---|---|
 | `format` | この書式の版。整数 |
 | `service` | どのサービスの分か。`books` か `filing` |
-| `created_at` | 取った日時。UTC |
+| `created_at` | 写し始める直前の日時。UTC。この日時より前の変更は、必ず入っている |
 | `schema_revision` | データベースの、マイグレーションの版。サービスごとに数える |
 | `has_objects` | 証憑も写したか。復元とマイグレーションの直前の分では `false` |
 | `byte_size` | `files` にあるファイルの、大きさの合計。バイト |

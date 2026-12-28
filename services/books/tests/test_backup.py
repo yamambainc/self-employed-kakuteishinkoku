@@ -9,7 +9,9 @@ from books.services import MIGRATIONS
 from books.settings import Settings
 from conftest import SETTINGS, Api, MemoryStore
 from fastapi.testclient import TestClient
+from service_platform import backup
 from service_platform.backup import BackupError
+from service_platform.clock import now_utc
 from service_platform.migration import known_revisions
 from service_platform.objectstore import ObjectStore
 
@@ -100,12 +102,27 @@ def test_newer_backup_is_rejected(api: Api) -> None:
         _restore(api, name, api.store)
 
 
+def test_backup_is_dated_before_the_copy(api: Api, monkeypatch: pytest.MonkeyPatch) -> None:
+    """写している間に締めたら、締めた後のバックアップとは数えない。"""
+    during: list[str] = []
+    copy = backup._vacuum_into
+
+    def slow(database: Path, target: Path) -> None:
+        copy(database, target)
+        during.append(now_utc())
+
+    monkeypatch.setattr(backup, "_vacuum_into", slow)
+    assert api.post("/backups", {})["created_at"] < during[0]
+
+
 def test_unknown_format_is_rejected(api: Api) -> None:
     name = api.post("/backups", {})["name"]
     path = api.settings.backup_dir / name / "books" / "manifest.json"
     manifest = json.loads(path.read_text())
     assert manifest["format"] == 1
-    path.write_text(json.dumps({**manifest, "format": 2}))
+    path.write_text(json.dumps({"format": 2, "service": "books"}))
+    # 項目が違っても、一覧は読める
+    assert api.get("/backups")["items"] == []
     with pytest.raises(BackupError, match="新しい版"):
         _restore(api, name, api.store)
     path.write_text(json.dumps({**manifest, "service": "filing"}))

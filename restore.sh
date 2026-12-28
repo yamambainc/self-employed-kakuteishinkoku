@@ -55,8 +55,14 @@ docker compose up -d objectstore
 # サービスは独立しているので、1 つずつ戻す。片方に失敗しても、もう片方は戻す
 status=0
 for service in $services; do
-  docker compose stop "$service"
-  run "$service" restore "$1" || { status=$?; echo "$(label "$service")は、戻せませんでした" >&2; }
-  docker compose up -d "$service"
+  # 止められなければ、使っている途中のデータベースを書き換えないように、戻さない
+  if ! docker compose stop "$service" || ! run "$service" restore "$1"; then
+    status=1
+    echo "$(label "$service")は、戻せませんでした" >&2
+  fi
+  if ! docker compose up -d "$service"; then
+    status=1
+    echo "$(label "$service")を起動できませんでした。docker compose up -d で起動してください" >&2
+  fi
 done
 exit "$status"

@@ -67,8 +67,10 @@ class BackupDirectory:
         found = []
         for path in sorted(self._root.glob(f"*/{self._service}/{MANIFEST}"), reverse=True):
             name = path.parent.parent.name
-            if NAME.fullmatch(name):
-                found.append(_describe(name, json.loads(path.read_text())))
+            manifest = json.loads(path.read_text())
+            # 新しい版のツールで取ったものは、項目が違うことがあるので出さない
+            if NAME.fullmatch(name) and manifest.get("format") in READABLE_FORMATS:
+                found.append(_describe(name, manifest))
         return found
 
     def create(self, database: Path, store: ObjectStore | None, name: str) -> Backup:
@@ -79,6 +81,8 @@ class BackupDirectory:
         partial = target.with_name(f".{target.name}.partial")
         shutil.rmtree(partial, ignore_errors=True)
         partial.mkdir(parents=True)
+        # 写し始める前の日時とする。写している間の変更が、入ったように見えないようにするため
+        created_at = now_utc()
         try:
             copy = partial / DATABASE
             _vacuum_into(database, copy)
@@ -92,7 +96,7 @@ class BackupDirectory:
             manifest = {
                 "format": FORMAT,
                 "service": self._service,
-                "created_at": now_utc(),
+                "created_at": created_at,
                 "schema_revision": revision,
                 "has_objects": store is not None,
                 "byte_size": sum((partial / f).stat().st_size for f in files),
