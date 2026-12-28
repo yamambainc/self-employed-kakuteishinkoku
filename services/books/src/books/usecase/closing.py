@@ -8,6 +8,7 @@ from service_platform.checks import Checks
 from service_platform.clock import today_jst
 from service_platform.problems import Problem
 
+from books.domain.statement import Nature
 from books.store import document_handling, journal
 from books.types.closing import (
     ClosingCheck,
@@ -576,7 +577,7 @@ def _notices(ctx: Context, year: FiscalYear, found: Checks) -> None:
     lines = sources.search_lines(
         ctx,
         SourceLineQuery(
-            nature="DETAIL",
+            nature=Nature.DETAIL,
             link="unlinked",
             date_from=date(year.year, 1, 1),
             date_to=date(year.year, 12, 31),

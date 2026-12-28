@@ -7,10 +7,10 @@ from datetime import date, timedelta
 from typing import Any
 
 import pytest
-from books.adapters import ADAPTERS
+from books.adapters.registry import StatementFormat
 from books.domain.coverage import Coverage, missing_periods
 from books.domain.names import normalize
-from books.domain.statement import Statement, StatementLine
+from books.domain.statement import Check, Direction, KindCode, Statement, StatementLine
 from books.store import integrity
 from books.types.journal import CorrectionInput, EntryContent, LineInput, ReversalInput
 from books.types.transactions import TransactionQuery
@@ -56,15 +56,14 @@ def _statement(rows: list[Movement], first: int, last: int, delay: int) -> State
             StatementLine(
                 row_no=no,
                 line_date=START + timedelta(days=day),
-                direction="IN" if amount > 0 else "OUT",
+                direction=Direction.IN if amount > 0 else Direction.OUT,
                 amount=abs(amount),
-                kind_code="OTHER",
+                kind_code=KindCode.OTHER,
                 raw=(),
                 balance_amount=balance,
             )
         )
     return Statement(
-        format="test",
         account_identity="test",
         account_label="999",
         period_from=START + timedelta(days=first),
@@ -73,7 +72,7 @@ def _statement(rows: list[Movement], first: int, last: int, delay: int) -> State
         opening_amount=opening,
         closing_amount=balance,
         lines=lines,
-        checks=("BALANCE",),
+        checks=(Check.BALANCE,),
     )
 
 
@@ -102,7 +101,9 @@ def test_any_order_of_overlapping_files_gives_the_same_lines(
             digest = hashlib.sha256(str(no).encode()).hexdigest()
             received = Received(io.BytesIO(b"x"), "a.csv", digest, 1, "text/csv")
             statement = _statement(rows, first, last, delay)
-            imports.run(ctx, received, ADAPTERS[0], statement, None, dry_run=False)
+            imports.run(
+                ctx, received, StatementFormat.GMO_AOZORA_ZENGIN, statement, None, dry_run=False
+            )
         stored = connection.execute(
             text("SELECT line_date, direction, amount FROM source_line")
         ).all()

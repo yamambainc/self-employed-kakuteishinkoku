@@ -1985,11 +1985,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "enum": [
-                    "LEDGER",
-                    "DETAIL"
-                  ],
-                  "type": "string"
+                  "$ref": "#/components/schemas/Nature"
                 },
                 {
                   "type": "null"
@@ -2850,12 +2846,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "IN",
-                "OUT"
-              ],
-              "type": "string",
-              "title": "Direction"
+              "$ref": "#/components/schemas/Direction"
             }
           },
           {
@@ -12372,6 +12363,16 @@
         ],
         "title": "CandidateList"
       },
+      "Check": {
+        "type": "string",
+        "enum": [
+          "BALANCE",
+          "COUNT",
+          "TOTAL"
+        ],
+        "title": "Check",
+        "description": "ファイルの中の値と、明細の計算の結果が一致することの検証。"
+      },
       "CheckItem": {
         "properties": {
           "code": {
@@ -13007,6 +13008,15 @@
         ],
         "title": "DetailSuggestion",
         "description": "科目と取引先ごとの仕訳の合計から作った案。"
+      },
+      "Direction": {
+        "type": "string",
+        "enum": [
+          "IN",
+          "OUT"
+        ],
+        "title": "Direction",
+        "description": "お金の向き。"
       },
       "Disposal": {
         "properties": {
@@ -14344,12 +14354,7 @@
           },
           "checks": {
             "items": {
-              "type": "string",
-              "enum": [
-                "BALANCE",
-                "COUNT",
-                "TOTAL"
-              ]
+              "$ref": "#/components/schemas/Check"
             },
             "type": "array",
             "title": "Checks"
@@ -14423,12 +14428,7 @@
             "title": "Name"
           },
           "nature": {
-            "type": "string",
-            "enum": [
-              "LEDGER",
-              "DETAIL"
-            ],
-            "title": "Nature"
+            "$ref": "#/components/schemas/Nature"
           },
           "ledger_account_code": {
             "anyOf": [
@@ -14559,12 +14559,7 @@
             "title": "Name"
           },
           "nature": {
-            "type": "string",
-            "enum": [
-              "LEDGER",
-              "DETAIL"
-            ],
-            "title": "Nature"
+            "$ref": "#/components/schemas/Nature"
           },
           "ledger_account_code": {
             "anyOf": [
@@ -15710,6 +15705,18 @@
         ],
         "title": "JournalLine"
       },
+      "KindCode": {
+        "type": "string",
+        "enum": [
+          "CASH",
+          "TRANSFER",
+          "DIRECT_DEBIT",
+          "OTHER",
+          "CORRECTION"
+        ],
+        "title": "KindCode",
+        "description": "取引区分。"
+      },
       "Ledger": {
         "properties": {
           "account_code": {
@@ -15806,27 +15813,14 @@
             "title": "Line Date"
           },
           "direction": {
-            "type": "string",
-            "enum": [
-              "IN",
-              "OUT"
-            ],
-            "title": "Direction"
+            "$ref": "#/components/schemas/Direction"
           },
           "amount": {
             "type": "integer",
             "title": "Amount"
           },
           "kind_code": {
-            "type": "string",
-            "enum": [
-              "CASH",
-              "TRANSFER",
-              "DIRECT_DEBIT",
-              "OTHER",
-              "CORRECTION"
-            ],
-            "title": "Kind Code"
+            "$ref": "#/components/schemas/KindCode"
           },
           "counterparty": {
             "anyOf": [
@@ -16384,6 +16378,15 @@
         ],
         "title": "MonthlyStatus",
         "description": "今月の、自動のバックアップ。WAITING は、次の確認を待っているか、年分がまだ無い。"
+      },
+      "Nature": {
+        "type": "string",
+        "enum": [
+          "LEDGER",
+          "DETAIL"
+        ],
+        "title": "Nature",
+        "description": "明細の性質。"
       },
       "Obstacle": {
         "properties": {
@@ -17172,35 +17175,22 @@
           "direction": {
             "anyOf": [
               {
-                "type": "string",
-                "enum": [
-                  "IN",
-                  "OUT"
-                ]
+                "$ref": "#/components/schemas/Direction"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Direction"
+            ]
           },
           "kind_code": {
             "anyOf": [
               {
-                "type": "string",
-                "enum": [
-                  "CASH",
-                  "TRANSFER",
-                  "DIRECT_DEBIT",
-                  "OTHER",
-                  "CORRECTION"
-                ]
+                "$ref": "#/components/schemas/KindCode"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Kind Code"
+            ]
           },
           "counterparty_pattern": {
             "anyOf": [
@@ -17331,35 +17321,22 @@
           "direction": {
             "anyOf": [
               {
-                "type": "string",
-                "enum": [
-                  "IN",
-                  "OUT"
-                ]
+                "$ref": "#/components/schemas/Direction"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Direction"
+            ]
           },
           "kind_code": {
             "anyOf": [
               {
-                "type": "string",
-                "enum": [
-                  "CASH",
-                  "TRANSFER",
-                  "DIRECT_DEBIT",
-                  "OTHER",
-                  "CORRECTION"
-                ]
+                "$ref": "#/components/schemas/KindCode"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Kind Code"
+            ]
           },
           "counterparty_pattern": {
             "anyOf": [
@@ -17509,35 +17486,22 @@
           "direction": {
             "anyOf": [
               {
-                "type": "string",
-                "enum": [
-                  "IN",
-                  "OUT"
-                ]
+                "$ref": "#/components/schemas/Direction"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Direction"
+            ]
           },
           "kind_code": {
             "anyOf": [
               {
-                "type": "string",
-                "enum": [
-                  "CASH",
-                  "TRANSFER",
-                  "DIRECT_DEBIT",
-                  "OTHER",
-                  "CORRECTION"
-                ]
+                "$ref": "#/components/schemas/KindCode"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Kind Code"
+            ]
           },
           "counterparty_pattern": {
             "anyOf": [
@@ -18727,12 +18691,7 @@
             "title": "Source Name"
           },
           "nature": {
-            "type": "string",
-            "enum": [
-              "LEDGER",
-              "DETAIL"
-            ],
-            "title": "Nature"
+            "$ref": "#/components/schemas/Nature"
           },
           "line_date": {
             "type": "string",
@@ -18740,12 +18699,7 @@
             "title": "Line Date"
           },
           "direction": {
-            "type": "string",
-            "enum": [
-              "IN",
-              "OUT"
-            ],
-            "title": "Direction"
+            "$ref": "#/components/schemas/Direction"
           },
           "amount": {
             "type": "integer",
@@ -18763,15 +18717,7 @@
             "title": "Balance Amount"
           },
           "kind_code": {
-            "type": "string",
-            "enum": [
-              "CASH",
-              "TRANSFER",
-              "DIRECT_DEBIT",
-              "OTHER",
-              "CORRECTION"
-            ],
-            "title": "Kind Code"
+            "$ref": "#/components/schemas/KindCode"
           },
           "counterparty": {
             "anyOf": [
@@ -19930,12 +19876,7 @@
             "title": "Line Date"
           },
           "direction": {
-            "type": "string",
-            "enum": [
-              "IN",
-              "OUT"
-            ],
-            "title": "Direction"
+            "$ref": "#/components/schemas/Direction"
           },
           "amount": {
             "type": "integer",
@@ -20055,12 +19996,7 @@
             "title": "Title"
           },
           "direction": {
-            "type": "string",
-            "enum": [
-              "IN",
-              "OUT"
-            ],
-            "title": "Direction"
+            "$ref": "#/components/schemas/Direction"
           },
           "count": {
             "type": "integer",

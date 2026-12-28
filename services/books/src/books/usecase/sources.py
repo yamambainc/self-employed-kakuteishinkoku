@@ -9,6 +9,7 @@ from service_platform.problems import conflict, not_found, unprocessable
 from books.domain.coverage import (
     Coverage,
 )
+from books.domain.statement import Nature
 from books.store import source_lines
 from books.store import sources as store
 from books.types.sources import (
@@ -43,9 +44,9 @@ def _source(ctx: Context, source: store.StoredSource) -> ImportSource:
     if source.closed_on:
         end = min(end, source.closed_on)
     # 利用明細は残高を動かさず、期間の抜けを確かめる必要が無い
-    is_checked = has_imports and source.nature == "LEDGER"
+    is_checked = has_imports and source.nature == Nature.LEDGER
     before = 0
-    if source.nature == "LEDGER" and source.booking_started_on:
+    if source.nature == Nature.LEDGER and source.booking_started_on:
         before = store.count_lines_before(ctx.connection, source.id, source.booking_started_on)
     return ImportSource(
         id=source.id,
@@ -73,7 +74,7 @@ def list_balances(ctx: Context, source_id: str) -> BalanceConfirmationList:
 def confirm_balance(
     ctx: Context, source_id: str, data: BalanceConfirmationInput
 ) -> BalanceConfirmationList:
-    if get_source(ctx, source_id).nature != "LEDGER":
+    if get_source(ctx, source_id).nature != Nature.LEDGER:
         raise unprocessable("invalid_import_source", "残高のある口座やカードではありません")
     store.insert_confirmation(
         ctx.connection, new_id(), source_id, data, confirmed_at=now_utc(), actor=ctx.actor
@@ -124,7 +125,7 @@ def create_source(ctx: Context, data: ImportSourceInput) -> ImportSource:
                 [("/ledger_account_code", "資産か負債の科目を選んでください")],
             )
         start = _booking_start(ctx, account.category, data.booking_started_on)
-    if data.parent_source_id and get_source(ctx, data.parent_source_id).nature != "LEDGER":
+    if data.parent_source_id and get_source(ctx, data.parent_source_id).nature != Nature.LEDGER:
         raise unprocessable(
             "invalid_import_source",
             "親の取込元が正しくありません",
@@ -209,7 +210,7 @@ def get_line(ctx: Context, line_id: str) -> SourceLine:
 
 def exclude_line(ctx: Context, line_id: str, data: ExcludeInput) -> SourceLine:
     line = get_line(ctx, line_id)
-    if line.nature != "DETAIL":
+    if line.nature != Nature.DETAIL:
         raise unprocessable(
             "not_excludable", "口座やカードの明細は、残高を合わせるため対象外にできません"
         )

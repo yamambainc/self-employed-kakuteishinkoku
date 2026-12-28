@@ -131,7 +131,7 @@ def _template(
     ctx: Context, book: settlements.Book, transaction: Transaction
 ) -> GroupTemplate | None:
     """仕訳ルール、取引先の既定の科目、同じ相手か摘要の過去の仕訳、摘要の言葉から決めた内容。"""
-    side = journal.OPPOSITE["DEBIT" if transaction.direction == "IN" else "CREDIT"]
+    side = journal.OPPOSITE["DEBIT" if transaction.direction == Direction.IN else "CREDIT"]
     for found in (
         *suggestions.by_rule(ctx, transaction),
         *suggestions.by_partner(ctx, book, transaction),
