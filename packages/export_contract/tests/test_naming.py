@@ -24,6 +24,13 @@ def test_name_can_be_used_as_a_path(name: str, expected: str) -> None:
     assert clean(name) == expected
 
 
+def test_long_name_fits_in_bytes() -> None:
+    paths = Paths()
+    for _ in range(12):
+        name = paths.file("other", "😀" * 80, ".heic").removeprefix("other/")
+        assert len(name.encode()) <= 255
+
+
 def test_same_paths_are_numbered() -> None:
     paths = Paths()
     found = [paths.file("receipt", s, ".pdf") for s in ("A", "a", "Ａ", "A_2", "b")]

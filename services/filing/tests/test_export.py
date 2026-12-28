@@ -2,6 +2,7 @@
 
 from typing import Any
 
+import pytest
 from export_contract import Part
 
 YEAR = "/filing-years/2026"
@@ -44,6 +45,21 @@ def test_only_finalized_reports_are_current(filled: Any) -> None:
     paths, _ = _export(filled)
     assert not [p for p in paths if p.startswith("financial_statements/")]
     assert len([p for p in paths if p.startswith(f"superseded/{STATEMENTS}/")]) == 2
+
+
+def test_reports_that_were_not_saved_are_told(filled: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(*_: object) -> None:
+        raise OSError
+
+    monkeypatch.setattr("filing.usecase.reports.save", fail)
+    filled.post(f"{YEAR}/finalize", {"acknowledged": []})
+    monkeypatch.undo()
+    _, part = _export(filled)
+    for name in ("青色申告決算書", "確定申告書"):
+        assert any(f"{name}の控えを保存できていない" in note for note in part.notes)
+    filled.post(f"{YEAR}/reports", {})
+    _, part = _export(filled)
+    assert not any("控え" in note for note in part.notes)
 
 
 def test_certificates_are_placed_by_year(api: Any) -> None:

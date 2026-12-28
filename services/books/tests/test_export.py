@@ -115,10 +115,14 @@ def test_monthly_database_is_included(api: Api) -> None:
     assert monthly.path == f"db-snapshot/{monthly.key[:4]}-{monthly.key[4:6]}/books.sqlite"
     path = api.settings.backup_dir / monthly.key / "books" / "database.sqlite"
     assert files[monthly.path] == path.read_bytes()
+    assert api.client.get(INTERNAL).json()["file_count"] == 2
     path.write_bytes(b"x")
     _, failed = api.export()
     assert isinstance(failed, Failure)
     assert [(p.file.key, p.reason) for p in failed.problems] == [(monthly.key, "DAMAGED")]
+    path.unlink()
+    [problem] = api.client.get(INTERNAL).json()["problems"]
+    assert (problem["file"]["key"], problem["reason"]) == (monthly.key, "MISSING")
 
 
 def test_broken_documents_are_told_together_and_can_be_left_out(
@@ -169,13 +173,31 @@ def test_copies_are_not_left(api: Api, settings: Settings, store: MemoryStore) -
     assert settings.database_path.exists()
 
 
-def test_failure_to_copy_is_told(api: Api, monkeypatch: pytest.MonkeyPatch) -> None:
+def _sqlite_error(code: int) -> sqlite3.DatabaseError:
+    error = sqlite3.DatabaseError()
+    error.sqlite_errorcode = code
+    return error
+
+
+@pytest.mark.parametrize(
+    ("error", "title"),
+    [
+        (OSError(), "空き容量"),
+        (_sqlite_error(sqlite3.SQLITE_FULL), "空き容量"),
+        (_sqlite_error(sqlite3.SQLITE_BUSY), "少し待って"),
+        (_sqlite_error(sqlite3.SQLITE_CORRUPT), "壊れています"),
+    ],
+)
+def test_failure_to_copy_is_told(
+    api: Api, monkeypatch: pytest.MonkeyPatch, error: Exception, title: str
+) -> None:
     def fail(*_: object) -> None:
-        raise OSError
+        raise error
 
     monkeypatch.setattr("service_platform.export.vacuum_into", fail)
     response = api.client.post(INTERNAL, json={})
     assert (response.status_code, response.json()["code"]) == (500, "export_failed")
+    assert title in response.json()["title"]
 
 
 def test_export_is_not_in_the_public_api(api: Api) -> None:

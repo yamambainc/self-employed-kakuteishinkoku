@@ -1,5 +1,6 @@
 """ZIP に入れる、証憑と申告の書類のパスと説明。"""
 
+from collections.abc import Iterator
 from pathlib import PurePath
 from typing import Final
 
@@ -7,11 +8,13 @@ from export_contract import File, Paths
 from service_platform.export import Listing
 from service_platform.files import EXTENSIONS
 
+from filing.forms.reports import NAMES
 from filing.store import exports as store
 from filing.store import finalizations, years
 from filing.store import reports as saved
 from filing.store.exports import ExportedDocument, LinkedTarget
-from filing.usecase import reports
+from filing.types.reports import Report
+from filing.usecase import closings, reports
 from filing.usecase.context import Context
 
 DIRECTORIES: Final = {"CERTIFICATE": "certificates"}
@@ -57,10 +60,29 @@ def _current(ctx: Context) -> tuple[set[str], list[str]]:
         if event is None or event.kind != "FINALIZE":
             notes.append(f"{year} 年分は、申告を確定していないので、申告書の控えが入っていません。")
             continue
-        found |= set(saved.saved_pdfs(ctx.connection, event.calculation_run_id).values())
-        if reports.saved_etax(ctx, year, "income-tax") is None:
-            notes.append(f"{year} 年分は、所得税の .xtx を作っていないので、入っていません。")
+        pdfs = saved.saved_pdfs(ctx.connection, event.calculation_run_id)
+        found |= set(pdfs.values())
+        notes += _missing(ctx, year, set(pdfs))
     return found, notes
+
+
+def _missing(ctx: Context, year: int, pdfs: set[Report]) -> Iterator[str]:
+    """確定した年分で、保存できていない書類。保存に失敗しても、確定は有効なので起こる。"""
+    closing = closings.active(ctx, year)
+    assert closing is not None
+    for report in reports.to_save(ctx, year, closing[1]):
+        if report not in pdfs:
+            yield (
+                f"{year} 年分は、{NAMES[report]}の控えを保存できていないので、入っていません。"
+                "申告の画面の「5 確定と書類」で保存してから、もう一度出力してください。"
+            )
+    if reports.saved_etax(ctx, year, "income-tax") is None:
+        yield f"{year} 年分は、所得税の .xtx を作っていないので、入っていません。"
+    if (
+        reports.has_consumption_tax(ctx, year)
+        and reports.saved_etax(ctx, year, "consumption-tax") is None
+    ):
+        yield f"{year} 年分は、消費税の .xtx を作っていないので、入っていません。"
 
 
 def _path(d: ExportedDocument, targets: list[LinkedTarget], current: set[str], paths: Paths) -> str:

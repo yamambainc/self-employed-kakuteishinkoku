@@ -6,6 +6,8 @@ import unicodedata
 # Windows で使えない文字を、見た目の近い全角にする
 _FORBIDDEN = str.maketrans('\\/:*?"<>|', "＼／：＊？”＜＞｜")
 _RESERVED = re.compile(r"(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\..*)?", re.IGNORECASE | re.DOTALL)
+# 多くのファイルシステムは、1 段を 255 バイトまでとする。番号と拡張子の分を残す
+MAX_BYTES = 230
 UNNAMED = "名前なし"
 
 
@@ -15,7 +17,8 @@ def clean(name: str, limit: int = 40) -> str:
     # 制御文字と、文字の向きを変える文字などを除く
     text = "".join(c for c in text if unicodedata.category(c) not in ("Cc", "Cf", "Cs", "Zl", "Zp"))
     # 先頭の点は隠しファイルになり、末尾の点と空白は Windows で消える
-    text = text.strip().lstrip(". ")[:limit].rstrip(". ")
+    text = text.strip().lstrip(". ")[:limit]
+    text = text.encode()[:MAX_BYTES].decode(errors="ignore").rstrip(". ")
     if _RESERVED.fullmatch(text):
         text = f"_{text}"
     return text or UNNAMED

@@ -20,7 +20,13 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import Connection
 
-from service_platform.backup import BackupDirectory, BackupError, inspect, vacuum_into
+from service_platform.backup import (
+    BackupDirectory,
+    BackupError,
+    MonthlyDatabase,
+    inspect,
+    vacuum_into,
+)
 from service_platform.clock import now_utc
 from service_platform.database import Database
 from service_platform.ids import new_id
@@ -67,17 +73,21 @@ def remove_copies(database: Path) -> None:
 
 
 def check(found: Exportable, service: Service, listing: Callable[[Connection], Listing]) -> Check:
-    """写す前に、保管場所に無い証憑を見つける。"""
+    """写す前に、無いことが分かるファイルを見つける。"""
     with found.database.read() as connection:
         documents = listing(connection).documents
     keys = found.store.keys() if documents else set()
+    monthly = found.backups.monthly()
+    snapshots = _snapshots(service, monthly)
+    missing = [f for f, m in zip(snapshots, monthly, strict=True) if not m.path.is_file()]
+    missing += [f for f in documents if f.object_key not in keys]
+    files = [*snapshots, *documents]
     return Check(
         service=service,
-        file_count=len(documents),
-        byte_size=sum(f.byte_size for f in documents),
-        problems=tuple(
-            Excluded(file=f, reason="MISSING") for f in documents if f.object_key not in keys
-        ),
+        # 出力した時点のデータベースも数える
+        file_count=len(files) + 1,
+        byte_size=sum(f.byte_size for f in files) + found.database.path.stat().st_size,
+        problems=tuple(Excluded(file=f, reason="MISSING") for f in missing),
     )
 
 
@@ -110,14 +120,24 @@ def prepare(
     except BackupError as error:
         raise Problem(409, "export_failed", str(error)) from error
     except (OSError, sqlite3.Error) as error:
-        is_locked = getattr(error, "sqlite_errorcode", None) == sqlite3.SQLITE_BUSY
-        hint = "少し待って、もう一度試してください" if is_locked else "空き容量を確かめてください"
-        raise Problem(500, "export_failed", f"データベースを写せません。{hint}") from error
+        raise Problem(500, "export_failed", _copy_failure(error)) from error
     finally:
         # 開いたまま消すので、この後にどう終わっても残らない
         path.unlink(missing_ok=True)
     monthly = found.backups.monthly()
-    snapshots = [
+    return Prepared(
+        service=service,
+        created_at=created_at,
+        copy=copy,
+        database=database,
+        monthly={m.name: m.path for m in monthly},
+        files=[*_snapshots(service, monthly), *listed.documents],
+        notes=listed.notes,
+    )
+
+
+def _snapshots(service: Service, monthly: Iterable[MonthlyDatabase]) -> list[File]:
+    return [
         File(
             key=m.name,
             role="MONTHLY",
@@ -130,15 +150,17 @@ def prepare(
         )
         for m in monthly
     ]
-    return Prepared(
-        service=service,
-        created_at=created_at,
-        copy=copy,
-        database=database,
-        monthly={m.name: m.path for m in monthly},
-        files=[*snapshots, *listed.documents],
-        notes=listed.notes,
-    )
+
+
+def _copy_failure(error: OSError | sqlite3.Error) -> str:
+    code = getattr(error, "sqlite_errorcode", None)
+    if isinstance(error, OSError) or code == sqlite3.SQLITE_FULL:
+        return "データベースを写せません。空き容量を確かめてください"
+    if code == sqlite3.SQLITE_BUSY:
+        return "データベースを写せません。少し待って、もう一度試してください"
+    if code in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB):
+        return "データベースが壊れています"
+    return "データベースを写せません"
 
 
 def stream(prepared: Prepared, store: ObjectStore, allowed: Collection[str]) -> Iterator[bytes]:
