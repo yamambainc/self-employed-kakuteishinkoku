@@ -51,6 +51,9 @@ def test_registration_counts_from_its_year(registered_on: date | None, expected:
         # 前の年に登録していれば、年の初めから
         (LOW | {"is_registered": True}, date(2025, 4, 1), False, "STANDARD", date(2026, 1, 1),
          ("TWENTY_PERCENT", True)),
+        # 登録していて過去の売上が分からなければ、特例は示すが、使えるかは決めない
+        ({"is_registered": True}, date(2026, 4, 1), False, "STANDARD", date(2026, 4, 1),
+         ("TWENTY_PERCENT", None)),
         # 売上でも課税事業者になる年は、年の初めからで、特例は使えない
         ({"base_period_sales": 10_000_001, "is_registered": True}, date(2026, 4, 1), False,
          "STANDARD", date(2026, 1, 1), (None, False)),
