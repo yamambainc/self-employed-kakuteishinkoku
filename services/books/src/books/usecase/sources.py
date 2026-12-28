@@ -26,9 +26,9 @@ from books.domain.coverage import (
 from books.domain.names import normalize
 from books.domain.statement import Direction, KindCode
 from books.store import schema
+from books.types.values import MAX_AMOUNT
 from books.usecase import masters
 from books.usecase.context import Context
-from books.usecase.values import MAX_AMOUNT
 from books.usecase.years import first_book_day
 
 Nature = Literal["LEDGER", "DETAIL"]

@@ -13,9 +13,10 @@ from service_platform.problems import conflict, errors_under, not_found, unproce
 from sqlalchemy import ColumnElement, Row, and_, func, select
 
 from books.store import schema
+from books.types.journal import EntryContent, EntryRef, LineInput, LinkedDocument
+from books.types.values import MAX_AMOUNT, VoidInput
 from books.usecase import balances, journal, masters
 from books.usecase.context import Context
-from books.usecase.values import MAX_AMOUNT, VoidInput
 from books.usecase.years import first_book_day, get_year, year_closed
 
 
@@ -57,7 +58,7 @@ class Allocated(Output):
 
     settlement_id: str
     settled_on: date
-    entry: journal.EntryRef
+    entry: EntryRef
     cash_amount: int
     withholding_amount: int
     fee_amount: int
@@ -78,8 +79,8 @@ class Invoice(Output):
     description: str
     sales_lines: list[SalesLine]
     allocations: list[Allocated]
-    entry: journal.EntryRef | None
-    documents: list[journal.LinkedDocument]
+    entry: EntryRef | None
+    documents: list[LinkedDocument]
     # 帳簿の開始日より前から残る請求
     is_opening: bool
     # 入金を終えた請求で、源泉徴収された額が見込みと違う
@@ -197,7 +198,7 @@ def _load(ctx: Context, where: Sequence[ColumnElement[bool]], as_of: date) -> li
                 description=entry.description if entry else "",
                 sales_lines=sales.get(r.journal_entry_id, []),
                 allocations=found,
-                entry=journal.EntryRef(id=entry.id, entry_no=entry.entry_no) if entry else None,
+                entry=EntryRef(id=entry.id, entry_no=entry.entry_no) if entry else None,
                 documents=entry.documents if entry else [],
                 is_opening=entry is None,
                 has_withholding_difference=balance == 0 and withheld != r.withholding_amount,
@@ -229,7 +230,7 @@ def _allocations(ctx: Context, ids: Sequence[str], as_of: date) -> dict[str, lis
             Allocated(
                 settlement_id=r.settlement_id,
                 settled_on=r.settled_on,
-                entry=journal.EntryRef(id=r.journal_entry_id, entry_no=r.entry_no),
+                entry=EntryRef(id=r.journal_entry_id, entry_no=r.entry_no),
                 cash_amount=r.cash_amount,
                 withholding_amount=r.withholding_amount,
                 fee_amount=r.fee_amount,
@@ -336,19 +337,19 @@ def _post(
             raise year_closed(year.year)
         return None
     receivable = masters.role_account(ctx, "RECEIVABLE").code
-    content = journal.EntryContent(
+    content = EntryContent(
         entry_date=data.accrual_date,
         description=data.description or _title(ctx, data),
         document_ids=document_ids,
         lines=[
-            journal.LineInput(
+            LineInput(
                 side="DEBIT",
                 account_code=receivable,
                 amount=data.total_amount,
                 partner_id=data.partner_id,
             ),
             *(
-                journal.LineInput(side="CREDIT", partner_id=data.partner_id, **x.model_dump())
+                LineInput(side="CREDIT", partner_id=data.partner_id, **x.model_dump())
                 for x in data.sales_lines
             ),
         ],

@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 from books.domain.income_statement import LAYOUTS
+from books.types.journal import EntryContent, LineInput
 from books.usecase import balances, journal, reports, years
 from books.usecase.context import Context
 from closing_contract import REPORT_LINES
@@ -303,10 +304,10 @@ def test_reports_agree_with_each_other(api: Api, rows: list[Any]) -> None:
         for debit, credit, amount, month, year, kind in rows:
             journal.post(
                 ctx,
-                journal.EntryContent(
+                EntryContent(
                     entry_date=date(year, month, 15),
                     lines=[
-                        journal.LineInput(
+                        LineInput(
                             side=side,
                             account_code=code,
                             amount=amount,

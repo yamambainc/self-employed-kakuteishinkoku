@@ -5,8 +5,8 @@ from fastapi import APIRouter, Query
 from service_platform.clock import today_jst
 
 from books.api.deps import CommandsDep, DryRun, IdempotencyKey, ReadContext, Year
+from books.types.values import VoidInput
 from books.usecase import liabilities, receivables, settlements
-from books.usecase.values import VoidInput
 
 router = APIRouter(tags=["売掛金"])
 

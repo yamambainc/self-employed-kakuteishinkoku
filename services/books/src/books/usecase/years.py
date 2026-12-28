@@ -9,8 +9,8 @@ from service_platform.problems import Problem, conflict, not_found, unprocessabl
 from sqlalchemy import Row, func, select
 
 from books.store import schema, tax
+from books.types.values import MAX_AMOUNT, RegistrationNo
 from books.usecase.context import Context
-from books.usecase.values import MAX_AMOUNT, RegistrationNo
 
 ReturnType = Literal["BLUE", "WHITE"]
 ConsumptionTaxMethod = Literal["EXEMPT", "SIMPLIFIED", "STANDARD"]

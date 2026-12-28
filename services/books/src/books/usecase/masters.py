@@ -17,8 +17,8 @@ from books.domain.chart import ACCOUNTS, HINTS, TAX_CATEGORIES
 from books.domain.names import normalize
 from books.domain.statement import Direction, KindCode
 from books.store import schema
+from books.types.values import MAX_AMOUNT, CorporateNumber, RegistrationNo
 from books.usecase.context import Context
-from books.usecase.values import MAX_AMOUNT, CorporateNumber, RegistrationNo
 
 
 def load_initial_chart(ctx: Context) -> None:

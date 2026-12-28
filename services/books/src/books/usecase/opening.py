@@ -9,9 +9,10 @@ from service_platform.problems import unprocessable
 from sqlalchemy import exists, select
 
 from books.store import schema
+from books.types.journal import EntryContent, EntryRef, JournalEntry, LineInput
+from books.types.values import MAX_AMOUNT
 from books.usecase import journal, masters
 from books.usecase.context import Context
-from books.usecase.values import MAX_AMOUNT
 from books.usecase.years import get_year, year_closed
 
 DEBIT_CATEGORIES = {"ASSET"}
@@ -32,7 +33,7 @@ class OpeningBalances(Output):
     lines: list[OpeningLine]
     # 資産から負債を引いた元入金
     capital_amount: int
-    entry: journal.EntryRef | None
+    entry: EntryRef | None
 
 
 def get_opening(ctx: Context, year: int) -> OpeningBalances:
@@ -51,7 +52,7 @@ def get_opening(ctx: Context, year: int) -> OpeningBalances:
         book_start_date=fiscal_year.book_start_date,
         lines=lines,
         capital_amount=capital,
-        entry=journal.EntryRef(id=entry.id, entry_no=entry.entry_no) if entry else None,
+        entry=EntryRef(id=entry.id, entry_no=entry.entry_no) if entry else None,
     )
 
 
@@ -72,7 +73,7 @@ def put_opening(ctx: Context, year: int, data: OpeningInput) -> OpeningBalances:
     if lines:
         journal.post(
             ctx,
-            journal.EntryContent(
+            EntryContent(
                 entry_date=fiscal_year.book_start_date, description="期首残高", lines=lines
             ),
             kind="OPENING",
@@ -82,7 +83,7 @@ def put_opening(ctx: Context, year: int, data: OpeningInput) -> OpeningBalances:
     return get_opening(ctx, year)
 
 
-def _lines(ctx: Context, data: OpeningInput) -> list[journal.LineInput]:
+def _lines(ctx: Context, data: OpeningInput) -> list[LineInput]:
     errors = []
     lines = []
     seen = set()
@@ -107,11 +108,11 @@ def _lines(ctx: Context, data: OpeningInput) -> list[journal.LineInput]:
     return lines
 
 
-def _line(side: Literal["DEBIT", "CREDIT"], account: str, amount: int) -> journal.LineInput:
-    return journal.LineInput(side=side, account_code=account, amount=amount)
+def _line(side: Literal["DEBIT", "CREDIT"], account: str, amount: int) -> LineInput:
+    return LineInput(side=side, account_code=account, amount=amount)
 
 
-def _current(ctx: Context, year: int) -> journal.JournalEntry | None:
+def _current(ctx: Context, year: int) -> JournalEntry | None:
     e = schema.journal_entry
     other = e.alias()
     found = ctx.connection.execute(

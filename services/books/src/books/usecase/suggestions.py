@@ -10,6 +10,7 @@ from sqlalchemy import ColumnElement, func, select
 
 from books.domain.names import normalize_or_none
 from books.store import schema
+from books.types.journal import EntryContent, InvoiceStatus, JournalEntry, LineInput, Side
 from books.usecase import (
     apportionment,
     asset_candidates,
@@ -34,14 +35,14 @@ REFUND_CANDIDATES = 5
 
 
 class SuggestedLine(Output):
-    side: journal.Side
+    side: Side
     account_code: str
     amount: int
     partner_id: str | None = None
     tax_category_code: str | None = None
     settles_line_id: str | None = None
     tax_date: date | None = None
-    invoice_status: journal.InvoiceStatus | None = None
+    invoice_status: InvoiceStatus | None = None
 
 
 class Suggestion(Output):
@@ -65,7 +66,7 @@ class SuggestionList(Output):
     # 計上済みの未払金などのうち、額が一致するもの。経費にするには、確認が要る
     payable_entry_ids: list[str]
     # 登録済みで、この取引と同じ動きを表す可能性がある仕訳
-    existing_entry_candidates: list[journal.JournalEntry]
+    existing_entry_candidates: list[JournalEntry]
     suggestions: list[Suggestion]
     # 源泉徴収された後の報酬の額になりうるとき、もとの請求の額
     withholding: WithholdingGuess | None = None
@@ -104,14 +105,14 @@ def posting_lines(
     tax_category_code: str | None = None,
     *,
     ratio: Ratio | None = None,
-    invoice_status: journal.InvoiceStatus | None = None,
+    invoice_status: InvoiceStatus | None = None,
 ) -> list[SuggestedLine]:
     """口座の行と、相手の科目の仕訳。支払いのときに按分する科目では、家事の分を分ける。
 
     ratio は事業の割合で、省くと、登録してある割合を使う。
     """
     base = transaction.ledger_lines[0]
-    side: journal.Side = "CREDIT" if base.direction == "IN" else "DEBIT"
+    side: Side = "CREDIT" if base.direction == "IN" else "DEBIT"
     if ratio is None:
         rule = apportionment.find(
             apportionment.list_rules(ctx).items, "ENTRY", account_code, partner_id, base.line_date
@@ -470,10 +471,10 @@ def _post_by_rule(
     )
     return journal.post(
         Context(ctx.connection, f"rule:{rule.id}"),
-        journal.EntryContent(
+        EntryContent(
             entry_date=transaction.line_date,
             description=rule.description or transaction.counterparty or rule.name,
-            lines=[journal.LineInput(**x.model_dump()) for x in lines],
+            lines=[LineInput(**x.model_dump()) for x in lines],
         ),
         kind="NORMAL",
     )

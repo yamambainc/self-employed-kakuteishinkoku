@@ -15,9 +15,9 @@ from taxrules import TaxYear, codes
 
 from books.store import schema
 from books.store.tax import DatabaseRules
+from books.types.values import MAX_AMOUNT
 from books.usecase import balances
 from books.usecase.context import Context
-from books.usecase.values import MAX_AMOUNT
 from books.usecase.years import get_year, year_closed
 
 Yen = Annotated[int, Field(ge=0, le=MAX_AMOUNT)]

@@ -11,6 +11,7 @@ from sqlalchemy import select
 
 from books.domain import income_statement
 from books.store import schema
+from books.types.journal import EntryKind, EntryRef
 from books.usecase import balances, journal
 from books.usecase.balances import AccountInfo
 from books.usecase.context import Context
@@ -94,9 +95,9 @@ class AssetTrend(Output):
 
 
 class LedgerRow(Output):
-    entry: journal.EntryRef
+    entry: EntryRef
     entry_date: date
-    kind: journal.EntryKind
+    kind: EntryKind
     description: str
     partner_name: str | None
     counter_accounts: list[str]
@@ -406,7 +407,7 @@ def _ledger(
         totals[line.side] += line.amount
         rows.append(
             LedgerRow(
-                entry=journal.EntryRef(id=line.entry_id, entry_no=line.entry_no),
+                entry=EntryRef(id=line.entry_id, entry_no=line.entry_no),
                 entry_date=line.entry_date,
                 kind=line.kind,
                 description=line.description,

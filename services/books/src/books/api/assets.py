@@ -4,8 +4,8 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Query
 
 from books.api.deps import CommandsDep, DryRun, IdempotencyKey, ReadContext, Year
+from books.types.values import MAX_AMOUNT, VoidInput
 from books.usecase import asset_candidates, assets
-from books.usecase.values import MAX_AMOUNT, VoidInput
 
 router = APIRouter(tags=["固定資産"])
 
