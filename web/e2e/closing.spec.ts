@@ -336,6 +336,18 @@ test('決算を締め、解除して直し、締め直す', async ({ browser }) 
   ])
   expect(file.suggestedFilename()).toBe('2026年分_仕訳帳.pdf')
 
+  // 締めの後のバックアップが無いと、開き直しても知らせ、取り直せる
+  const NOTICE = '締めた後の、決算のバックアップがありません。'
+  await expect(page.getByText(NOTICE)).toHaveCount(0)
+  await page.route('**/api/books/v1/backups', (route) =>
+    route.request().method() === 'GET' ? route.fulfill({ json: { items: [] } }) : route.fallback(),
+  )
+  await page.reload()
+  await expect(page.getByText(NOTICE)).toBeVisible()
+  await page.unroute('**/api/books/v1/backups')
+  await page.getByRole('button', { name: '決算のバックアップを取る' }).click()
+  await expect(page.getByText(NOTICE)).toHaveCount(0)
+
   // 次は申告に進むことを、ホームにも示す
   await menu(page, 'ホーム')
   await expect(page.getByRole('link', { name: '申告へ進む' })).toBeVisible()
