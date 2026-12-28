@@ -135,7 +135,8 @@ def _relate(ctx: Context, transaction: Transaction, original_id: str) -> None:
 
 
 def check_duplicates(ctx: Context, transaction: Transaction, acknowledged: Sequence[str]) -> None:
-    duplicates = [i for i in existing_entry_ids(ctx, transaction) if i not in acknowledged]
+    existing = existing_entry_ids(ctx, [transaction]).get(transaction.id, [])
+    duplicates = [i for i in existing if i not in acknowledged]
     if duplicates:
         raise conflict(
             "possible_duplicate",
@@ -202,9 +203,9 @@ def check_ledger_amounts(transaction: Transaction, lines: Sequence[tuple[str, st
         )
 
 
-def existing_entry_ids(ctx: Context, transaction: Transaction) -> list[str]:
-    """この取引と同じ動きを表す可能性がある仕訳。"""
-    return store.possible_entry_ids(ctx.connection, transaction, NEAR_DAYS)
+def existing_entry_ids(ctx: Context, found: Sequence[Transaction]) -> dict[str, list[str]]:
+    """取引の ID ごとの、同じ動きを表す可能性がある仕訳。無ければ、ID も入れない。"""
+    return store.possible_entry_ids(ctx.connection, found, NEAR_DAYS)
 
 
 def release(ctx: Context, transaction_id: str) -> Transaction:
@@ -337,22 +338,26 @@ def return_link(ctx: Context, from_line_id: str, to_line_id: str) -> None:
         move_link(ctx, from_line_id, to_line_id)
 
 
-def create_for_line(ctx: Context, line_id: str) -> str:
-    """口座の明細 1 件から、取引を 1 つ作って結び付ける。"""
-    transaction_id = new_id()
-    store.insert(ctx.connection, transaction_id)
-    _link(ctx, transaction_id, line_id)
-    return transaction_id
+def create_for_lines(ctx: Context, line_ids: Sequence[str]) -> list[str]:
+    """口座の明細 1 件ごとに、取引を 1 つ作って結び付ける。"""
+    if not line_ids:
+        return []
+    created = [(new_id(), line_id) for line_id in line_ids]
+    store.insert(ctx.connection, [transaction_id for transaction_id, _ in created])
+    _link_all(ctx, created, ctx.actor)
+    return [transaction_id for transaction_id, _ in created]
 
 
 def _link(ctx: Context, transaction_id: str, line_id: str, *, actor: str | None = None) -> None:
-    store.insert_link(
+    _link_all(ctx, [(transaction_id, line_id)], actor or ctx.actor)
+
+
+def _link_all(ctx: Context, pairs: Sequence[tuple[str, str]], actor: str) -> None:
+    store.insert_links(
         ctx.connection,
-        new_id(),
-        transaction_id,
-        line_id,
+        [(new_id(), transaction_id, line_id) for transaction_id, line_id in pairs],
         linked_at=now_utc(),
-        linked_by=actor or ctx.actor,
+        linked_by=actor,
     )
 
 

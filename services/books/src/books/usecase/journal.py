@@ -1,6 +1,7 @@
 """仕訳の登録、訂正、取り消し、検索。"""
 
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date
 from typing import Any, Literal, cast
 
@@ -10,11 +11,11 @@ from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import conflict, not_found, unprocessable
 
-from books.domain.consumption_tax import RateKind, split_line
+from books.domain.consumption_tax import Period, RateKind, split_line
 from books.store import accounts as stored_accounts
 from books.store import journal as store
 from books.store import partners as stored_partners
-from books.store import tax
+from books.store.tax import DatabaseRules
 from books.types.accounts import Account, ReadOnlyRole, TaxCategory
 from books.types.journal import (
     AdjustmentType,
@@ -74,6 +75,32 @@ RETURNED = {
 # 登録
 
 
+@dataclass(frozen=True)
+class Facts:
+    """仕訳の検査と補完に使うデータ。たくさんの仕訳を登録するときは、1 回だけ読んで使い回す。
+
+    どれも、仕訳を登録しても変わらない。
+    """
+
+    years: Mapping[int, FiscalYear]
+    accounts: Mapping[str, Account]
+    tax_categories: Mapping[str, TaxCategory]
+    taxable_periods: Sequence[Period]
+
+    def account_of(self, role: ReadOnlyRole) -> str:
+        """自動で作る仕訳の行に使う科目。"""
+        return next(x.code for x in self.accounts.values() if x.system_role == role)
+
+
+def read_facts(ctx: Context) -> Facts:
+    return Facts(
+        years={y.year: y for y in list_years(ctx).items},
+        accounts={x.code: x for x in stored_accounts.registered(ctx.connection)},
+        tax_categories={x.code: x for x in stored_accounts.tax_categories(ctx.connection)},
+        taxable_periods=taxable_periods(ctx),
+    )
+
+
 def create_entry(ctx: Context, data: EntryInput) -> JournalEntry:
     entry_id = post(
         ctx,
@@ -94,9 +121,10 @@ def post(
     reason: str | None = None,
     adjustment_type: AdjustmentType | None = None,
     target_year: int | None = None,
+    facts: Facts | None = None,
 ) -> str:
     """検査して仕訳を確定し、ID を返す。"""
-    lines = _complete(ctx, data, with_tax=kind != "OPENING")
+    lines = _complete(ctx, facts or read_facts(ctx), data, with_tax=kind != "OPENING")
     liabilities.check(ctx, data)
     entry_id = new_id()
     store.insert(
@@ -119,7 +147,11 @@ def post(
 
 def open_year(ctx: Context, day: date) -> FiscalYear:
     """day の年分。作成していないか、締めてあればエラーにする。"""
-    year = next((y for y in list_years(ctx).items if y.year == day.year), None)
+    return _open_year({y.year: y for y in list_years(ctx).items}, day)
+
+
+def _open_year(years: Mapping[int, FiscalYear], day: date) -> FiscalYear:
+    year = years.get(day.year)
     if year is None:
         raise unprocessable(
             "year_not_found",
@@ -137,14 +169,15 @@ def open_year(ctx: Context, day: date) -> FiscalYear:
     return year
 
 
-def _complete(ctx: Context, data: EntryContent, *, with_tax: bool) -> list[dict[str, Any]]:
+def _complete(
+    ctx: Context, facts: Facts, data: EntryContent, *, with_tax: bool
+) -> list[dict[str, Any]]:
     """科目、取引先、税区分を検査し、省かれた項目を補う。"""
-    year = open_year(ctx, data.entry_date)
-    accounts = {a.code: a for a in stored_accounts.registered(ctx.connection)}
+    year = _open_year(facts.years, data.entry_date)
+    accounts, categories = facts.accounts, facts.tax_categories
     partners = stored_partners.known_ids(
         ctx.connection, {x.partner_id for x in data.lines if x.partner_id}
     )
-    categories = {t.code: t for t in stored_accounts.tax_categories(ctx.connection)}
 
     unknown: list[tuple[str, str]] = []
     by_setting: list[tuple[str, str]] = []
@@ -169,7 +202,7 @@ def _complete(ctx: Context, data: EntryContent, *, with_tax: bool) -> list[dict[
 
     completed: list[dict[str, Any]] = []
     undecided: list[tuple[str, str]] = []
-    splitter = _TaxSplitter(ctx, data.entry_date) if with_tax else None
+    splitter = _TaxSplitter(facts, ctx.rules, data.entry_date) if with_tax else None
     for i, line in enumerate(data.lines):
         account = accounts[line.account_code]
         code = line.tax_category_code
@@ -202,16 +235,15 @@ def _complete(ctx: Context, data: EntryContent, *, with_tax: bool) -> list[dict[
 class _TaxSplitter:
     """税抜経理の年分で、税込の行を、本体と消費税の行に分ける。"""
 
-    def __init__(self, ctx: Context, entry_date: date) -> None:
-        self._ctx = ctx
+    def __init__(self, facts: Facts, rules: DatabaseRules, entry_date: date) -> None:
+        self._facts = facts
+        self._rules = rules
         self._entry_date = entry_date
-        settings = get_year(ctx, entry_date.year).settings
+        settings = facts.years[entry_date.year].settings
         starts = settings.taxable_from
         self._is_on = (
             settings.tax_accounting == "EXCLUDED" and starts is not None and entry_date >= starts
         )
-        self._periods = taxable_periods(ctx) if self._is_on else ()
-        self._rules = tax.DatabaseRules(ctx.connection)
 
     def split(
         self, values: dict[str, Any], line: LineInput, category: TaxCategory
@@ -221,7 +253,7 @@ class _TaxSplitter:
             return None
         tax_date = line.tax_date or self._entry_date
         # 免税だった時の取引の返品や貸倒れでは、消費税を動かさない
-        if not covers(self._periods, tax_date):
+        if not covers(self._facts.taxable_periods, tax_date):
             return None
         is_purchase = category.side in ("PURCHASE", "PURCHASE_RETURN")
         parts = split_line(
@@ -236,10 +268,9 @@ class _TaxSplitter:
             return None
         values["amount"] = parts.net
         role: ReadOnlyRole = "INPUT_TAX" if is_purchase else "OUTPUT_TAX"
-        account = stored_accounts.by_role(self._ctx.connection, role).code
         return {
             "side": line.side,
-            "account_code": account,
+            "account_code": self._facts.account_of(role),
             "amount": parts.tax,
             "partner_id": line.partner_id,
         }
@@ -247,10 +278,11 @@ class _TaxSplitter:
 
 def output_tax(ctx: Context, amount: int, category_code: str, day: date) -> int:
     """売上の税込の額のうち、税抜経理で仮受消費税に分ける額。分けない年分では 0。"""
-    category = stored_accounts.find_tax_category(ctx.connection, category_code)
-    assert category is not None
+    get_year(ctx, day.year)
+    facts = read_facts(ctx)
+    category = facts.tax_categories[category_code]
     line = LineInput(side="CREDIT", account_code="", amount=amount) if amount else None
-    child = _TaxSplitter(ctx, day).split({}, line, category) if line else None
+    child = _TaxSplitter(facts, ctx.rules, day).split({}, line, category) if line else None
     return int(child["amount"]) if child else 0
 
 
@@ -335,9 +367,7 @@ def _tax(
                 "売上でない行に、簡易課税の事業区分があります",
                 [(f"{where}/simplified_category", "課税売上の行だけに指定できます")],
             )
-        if line.simplified_category not in tax.simplified_categories(
-            ctx.connection, entry_date.year
-        ):
+        if line.simplified_category not in ctx.rules.simplified_categories(entry_date.year):
             raise unprocessable(
                 "tax_not_applicable",
                 "簡易課税の事業区分が正しくありません",
@@ -369,7 +399,7 @@ def _tax(
 def default_invoice_status(ctx: Context, partner_id: str | None, day: date) -> InvoiceStatus:
     if partner_id and stored_partners.is_invoice_issuer(ctx.connection, partner_id, day):
         return "QUALIFIED"
-    return "TRANSITIONAL" if tax.has_transitional_credit(ctx.connection, day) else "NONE"
+    return "TRANSITIONAL" if ctx.rules.has_transitional_credit(day) else "NONE"
 
 
 # 訂正と取り消し

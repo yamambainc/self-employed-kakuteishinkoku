@@ -6,7 +6,7 @@ from datetime import date
 import taxrules
 from arithmetic import Ratio
 from sqlalchemy import Connection
-from taxrules import Basis, RuleCode, RuleSet, TaxYear, TransactionDate, codes
+from taxrules import StoredRules, TaxYear, TransactionDate, codes
 
 # このサービスが使う種類。ここに無い種類は取り込まない
 CODES = (
@@ -40,19 +40,6 @@ CODES = (
 
 
 @dataclass(frozen=True)
-class DatabaseRules:
-    """計算に渡す、データベースの税マスタ。"""
-
-    connection: Connection
-
-    def find[B: Basis](self, code: RuleCode[B], on: B) -> RuleSet:
-        return taxrules.find(self.connection, code, on)
-
-    def find_optional[B: Basis](self, code: RuleCode[B], on: B) -> RuleSet | None:
-        return taxrules.find_optional(self.connection, code, on)
-
-
-@dataclass(frozen=True)
 class ConsumptionRate:
     """消費税と地方消費税を合わせた率と、その出所。"""
 
@@ -60,39 +47,34 @@ class ConsumptionRate:
     ratio: Ratio
 
 
+class DatabaseRules(StoredRules):
+    """データベースの税マスタ。計算に渡すほか、仕訳に使う消費税の値を引く。"""
+
+    def consumption_rate(self, day: date, rate_kind: str) -> ConsumptionRate:
+        """day の率。税マスタに無ければ RuleMissingError にする。"""
+        found = self.find(codes.CONSUMPTION_TAX_RATE, TransactionDate(day))
+        assert found.id is not None
+        return ConsumptionRate(found.id, found.ratio(rate_kind, "TOTAL"))
+
+    def has_transitional_credit(self, day: date) -> bool:
+        found = self.find_optional(codes.TRANSITIONAL_CREDIT_RATIO, TransactionDate(day))
+        return found is not None and found.ratio().num > 0
+
+    def transitional_period(self, day: date) -> str | None:
+        """経過措置の割合が同じ期間を見分ける値。"""
+        found = self.find_optional(codes.TRANSITIONAL_CREDIT_RATIO, TransactionDate(day))
+        return found.id if found else None
+
+    def special_codes(self, year: int) -> set[str]:
+        """その年分に使える、2 割特例などの特例。"""
+        found = self.find_optional(codes.CONSUMPTION_TAX_SPECIAL_RATIO, TaxYear(year))
+        return {row.key1 for row in found.rows} if found else set()
+
+    def simplified_categories(self, year: int) -> set[str]:
+        """簡易課税の事業区分。"""
+        found = self.find(codes.DEEMED_PURCHASE_RATIO, TaxYear(year))
+        return {row.key1 for row in found.rows if row.key1.startswith("TYPE_")}
+
+
 def load(connection: Connection) -> None:
     taxrules.load(connection, CODES)
-
-
-def consumption_rate(connection: Connection, day: date, rate_kind: str) -> ConsumptionRate:
-    """day の率。税マスタに無ければ RuleMissingError にする。"""
-    found = taxrules.find(connection, codes.CONSUMPTION_TAX_RATE, TransactionDate(day))
-    assert found.id is not None
-    return ConsumptionRate(found.id, found.ratio(rate_kind, "TOTAL"))
-
-
-def has_transitional_credit(connection: Connection, day: date) -> bool:
-    found = taxrules.find_optional(
-        connection, codes.TRANSITIONAL_CREDIT_RATIO, TransactionDate(day)
-    )
-    return found is not None and found.ratio().num > 0
-
-
-def transitional_period(connection: Connection, day: date) -> str | None:
-    """経過措置の割合が同じ期間を見分ける値。"""
-    found = taxrules.find_optional(
-        connection, codes.TRANSITIONAL_CREDIT_RATIO, TransactionDate(day)
-    )
-    return found.id if found else None
-
-
-def special_codes(connection: Connection, year: int) -> set[str]:
-    """その年分に使える、2 割特例などの特例。"""
-    found = taxrules.find_optional(connection, codes.CONSUMPTION_TAX_SPECIAL_RATIO, TaxYear(year))
-    return {row.key1 for row in found.rows} if found else set()
-
-
-def simplified_categories(connection: Connection, year: int) -> set[str]:
-    """簡易課税の事業区分。"""
-    found = taxrules.find(connection, codes.DEEMED_PURCHASE_RATIO, TaxYear(year))
-    return {row.key1 for row in found.rows if row.key1.startswith("TYPE_")}

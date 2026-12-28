@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from arithmetic import Ratio, Rounding, divide
 from taxrules import PaymentDate, RuleSet, codes
 
-from books.store.tax import DatabaseRules
 from books.types.transactions import Transaction
 from books.types.withholding import WithholdingGuess
 from books.usecase.context import Context
@@ -42,7 +41,7 @@ def guess_withholding(ctx: Context, transaction: Transaction) -> WithholdingGues
     ):
         return None
     day, received = transaction.line_date, transaction.amount
-    rule = DatabaseRules(ctx.connection).find_optional(codes.WITHHOLDING_TAX, PaymentDate(day))
+    rule = ctx.rules.find_optional(codes.WITHHOLDING_TAX, PaymentDate(day))
     if rule is None:
         return None
     rate = consumption_rate(ctx, day, "STANDARD").ratio

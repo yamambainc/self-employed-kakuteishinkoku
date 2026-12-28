@@ -11,7 +11,7 @@ from books.usecase.context import Context
 
 def consumption_rate(ctx: Context, day: date, rate_kind: str) -> tax.ConsumptionRate:
     try:
-        return tax.consumption_rate(ctx.connection, day, rate_kind)
+        return ctx.rules.consumption_rate(day, rate_kind)
     except RuleMissingError as error:
         raise unprocessable(
             "tax_rule_missing",

@@ -381,3 +381,57 @@ def test_amount_after_withholding(
     [item] = members(api, "IN")
     found = item["withholding"]
     assert (found and (found["total_amount"], found["withholding_amount"])) == expected
+
+
+def test_each_transaction_uses_the_credit_ratio_of_its_day(api: Api, account: str) -> None:
+    """経過措置の割合が変わる日をまたいでも、1 件ずつ仕訳したときと同じ仕訳になる。"""
+    settings = {
+        "return_type": "BLUE",
+        "consumption_tax_method": "STANDARD",
+        "tax_accounting": "EXCLUDED",
+        "taxable_from": "2026-01-01",
+    }
+    api.put("/fiscal-years/2026/settings", settings)
+    days = ("20260929", "20260930", "20261001", "20261002")
+    api.upload(bank(*((d, card(SHOP, d[2:]), -11_000) for d in days)), source_id=account)
+    items = members(api)
+    result = api.post(BULK, body(items, invoice_status="TRANSITIONAL"))["items"]
+    amounts = [dict(lines(x)) for x in result]
+    # 消費税 1,000 円の 80%。10 月からは 70%
+    assert [x["仮払消費税"] for x in amounts] == [800, 800, 700, 700]
+    for item, day, amount in zip(result, days, amounts, strict=True):
+        single = api.post(
+            "/journal-entries",
+            {
+                "entry_date": f"{day[:4]}-{day[4:6]}-{day[6:]}",
+                "lines": [
+                    {
+                        "side": "DEBIT",
+                        "account_code": "supplies",
+                        "amount": 11_000,
+                        "invoice_status": "TRANSITIONAL",
+                    },
+                    {"side": "CREDIT", "account_code": "cash", "amount": 11_000},
+                ],
+            },
+        )
+        assert lines(single)[:2] == lines(item)[:2], amount
+
+
+def test_payable_made_by_a_rule_stops_a_later_payment(api: Api, account: str) -> None:
+    """同じ取込で計上した未払金の支払いを、もう一度経費にしない。"""
+    for name, pattern, code, direction in (
+        ("借りた分", "カクウカシ", "accrued_liabilities", "IN"),
+        ("店", "カクウブング", "supplies", "OUT"),
+    ):
+        rule = {"name": name, "counterparty_pattern": pattern, "account_code": code}
+        api.post("/posting-rules", {**rule, "direction": direction, "auto_post": True})
+    content = bank(
+        ("20260401", card(SHOP, "100001"), -1100),
+        ("20260402", "振込 カクウ　カシ", 1100),
+        ("20260403", card(SHOP, "100002"), -1100),
+        ("20260404", card(SHOP, "100003"), -2200),
+    )
+    assert api.upload(content, source_id=account)["auto_posted_count"] == 3
+    [left] = members(api)
+    assert (left["line_date"], left["obstacle"]["code"]) == ("2026-04-03", "PAYABLE")

@@ -69,6 +69,8 @@ def load_origins(connection: Connection, ids: Sequence[str]) -> dict[str, list[L
     """明細ごとの、取込元のファイルと行。取り込んだ順に並べる。"""
     o, f, d = schema.source_line_origin, schema.import_file, schema.document
     origins: dict[str, list[LineOrigin]] = defaultdict(list)
+    if not ids:
+        return origins
     for r in connection.execute(
         select(o.c.source_line_id, d.c.id, d.c.file_name, o.c.row_no)
         .join(f, f.c.id == o.c.import_file_id)
@@ -83,6 +85,8 @@ def load_origins(connection: Connection, ids: Sequence[str]) -> dict[str, list[L
 
 
 def load(connection: Connection, ids: Sequence[str]) -> list[SourceLine]:
+    if not ids:
+        return []
     x, i, k = schema.source_line, schema.import_source, schema.transaction_link
     origins = load_origins(connection, ids)
     rows = {
@@ -190,28 +194,36 @@ def identity_keys(connection: Connection, source_id: str, start: date, end: date
     )
 
 
-def insert(
-    connection: Connection,
-    line_id: str,
-    source_id: str,
-    line: StatementLine,
-    key: LineKey,
-    texts: Mapping[str, Any],
-) -> None:
+@dataclass(frozen=True)
+class NewLine:
+    """これから登録する明細。"""
+
+    id: str
+    line: StatementLine
+    key: LineKey
+    # 後のファイルで補える列
+    texts: Mapping[str, Any]
+
+
+def insert(connection: Connection, source_id: str, lines: Sequence[NewLine]) -> None:
     connection.execute(
-        schema.source_line.insert().values(
-            id=line_id,
-            source_id=source_id,
-            line_date=line.line_date.isoformat(),
-            direction=line.direction,
-            amount=line.amount,
-            balance_amount=line.balance_amount,
-            identity_key=key.identity_key,
-            occurrence_no=key.occurrence_no,
-            kind_code=line.kind_code,
-            state=line.state,
-            **texts,
-        )
+        schema.source_line.insert(),
+        [
+            {
+                "id": x.id,
+                "source_id": source_id,
+                "line_date": x.line.line_date.isoformat(),
+                "direction": x.line.direction,
+                "amount": x.line.amount,
+                "balance_amount": x.line.balance_amount,
+                "identity_key": x.key.identity_key,
+                "occurrence_no": x.key.occurrence_no,
+                "kind_code": x.line.kind_code,
+                "state": x.line.state,
+                **x.texts,
+            }
+            for x in lines
+        ],
     )
 
 

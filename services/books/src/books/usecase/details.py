@@ -13,7 +13,6 @@ from books.store import accounts as stored_accounts
 from books.store import balances as stored_balances
 from books.store import details as store
 from books.store import partners
-from books.store.tax import DatabaseRules
 from books.types.details import (
     AllowanceInput,
     Detail,
@@ -267,6 +266,6 @@ def allowance_limit(ctx: Context, year: int, data: AllowanceInput | None) -> int
     """一括評価の限度額。金融業のほかの率を使う。"""
     if data is None:
         return 0
-    rule = DatabaseRules(ctx.connection).find(codes.BAD_DEBT_ALLOWANCE_RATIO, TaxYear(year))
+    rule = ctx.rules.find(codes.BAD_DEBT_ALLOWANCE_RATIO, TaxYear(year))
     ratio = rule.ratio("GENERAL")
     return rule.round(data.collective_base_amount * ratio.num, ratio.den)

@@ -374,10 +374,20 @@ def insert(
             target_year=target_year,
         )
     )
-    for no, (line_id, line) in enumerate(lines, 1):
-        connection.execute(
-            schema.journal_line.insert().values(id=line_id, entry_id=entry_id, line_no=no, **line)
-        )
+    # 行ごとに違う列を、空で補ってそろえ、1 回で登録する
+    columns = {name for _, line in lines for name in line}
+    connection.execute(
+        schema.journal_line.insert(),
+        [
+            {
+                "id": line_id,
+                "entry_id": entry_id,
+                "line_no": no,
+                **{name: line.get(name) for name in columns},
+            }
+            for no, (line_id, line) in enumerate(lines, 1)
+        ],
+    )
     last = connection.execute(
         select(func.coalesce(func.max(e.c.entry_no), 0)).where(e.c.year == entry_date.year)
     ).scalar_one()

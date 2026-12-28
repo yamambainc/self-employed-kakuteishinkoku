@@ -3,6 +3,7 @@
 from collections import defaultdict
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
+from datetime import date, timedelta
 from typing import Any
 
 from service_platform import paging
@@ -108,7 +109,8 @@ def load(connection: Connection, ids: Sequence[str]) -> list[Transaction]:
         .join(x, x.c.id == k.c.source_line_id)
         .join(i, i.c.id == x.c.source_id)
         .outerjoin(a, a.c.code == i.c.ledger_account_code)
-        .where(root.in_(ids))
+        # まとめた取引の明細も、索引で探す
+        .where(or_(t.c.id.in_(ids), t.c.merged_into_id.in_(ids)))
         .order_by(x.c.line_date, x.c.id)
     ).all()
     origins = source_lines.load_origins(connection, [r.id for r in rows if r.nature != "DETAIL"])
@@ -244,77 +246,116 @@ def unposted_of(connection: Connection, line_ids: Sequence[str]) -> list[str]:
 
 
 def possible_entry_ids(
-    connection: Connection, transaction: Transaction, near_days: int
-) -> list[str]:
-    """この取引と同じ動きを表す可能性がある仕訳。
+    connection: Connection, transactions: Sequence[Transaction], near_days: int
+) -> dict[str, list[str]]:
+    """取引の ID ごとの、同じ動きを表す可能性がある仕訳。日付と番号の順。無ければ、ID も入れない。
 
     同じ科目の額が一致し、日付が近い仕訳のうち、この口座の明細にまだ対応していないもの。
     もう一方の口座の取引から作った、口座間の移動の仕訳も含む。
     期首残高の仕訳、決算の仕訳、反対仕訳と、打ち消した仕訳を除く。
     """
-    g, k = schema.transaction_posting, schema.transaction_link
-    t, s = schema.transaction, schema.source_line
+    lines = [line for x in transactions for line in x.ledger_lines]
+    if not lines:
+        return {}
+    near = timedelta(days=near_days)
     e, x = schema.journal_entry, schema.journal_line
     other = e.alias()
-    found: list[str] = []
-    for line in transaction.ledger_lines:
-        signed = func.sum(func.iif(x.c.side == "DEBIT", x.c.amount, -x.c.amount))
-        same_account = exists().where(
-            g.c.journal_entry_id == e.c.id,
-            g.c.released_at.is_(None),
-            or_(t.c.id == g.c.transaction_id, t.c.merged_into_id == g.c.transaction_id),
-            k.c.transaction_id == t.c.id,
-            k.c.unlinked_at.is_(None),
-            s.c.id == k.c.source_line_id,
-            s.c.source_id == line.source_id,
+    signed = func.sum(func.iif(x.c.side == "DEBIT", x.c.amount, -x.c.amount))
+    entries: dict[tuple[str, int], list[tuple[date, str]]] = defaultdict(list)
+    for entry_id, account, day, amount in connection.execute(
+        select(e.c.id, x.c.account_code, e.c.entry_date, signed)
+        .join(x, x.c.entry_id == e.c.id)
+        .where(
+            e.c.state == "POSTED",
+            e.c.kind == "NORMAL",
+            e.c.entry_date >= (min(n.line_date for n in lines) - near).isoformat(),
+            e.c.entry_date <= (max(n.line_date for n in lines) + near).isoformat(),
+            x.c.account_code.in_({n.account_code for n in lines}),
+            ~exists().where(other.c.reverses_entry_id == e.c.id),
         )
-        rows = connection.execute(
-            select(e.c.id)
-            .join(x, and_(x.c.entry_id == e.c.id, x.c.account_code == line.account_code))
-            .where(
-                e.c.state == "POSTED",
-                e.c.kind == "NORMAL",
-                func.abs(
-                    func.julianday(e.c.entry_date) - func.julianday(line.line_date.isoformat())
-                )
-                <= near_days,
-                ~exists().where(other.c.reverses_entry_id == e.c.id),
-                ~same_account,
-            )
-            .group_by(e.c.id)
-            .having(signed == (line.amount if line.direction == "IN" else -line.amount))
-            .order_by(e.c.entry_date, e.c.entry_no)
-        ).scalars()
-        found += [i for i in rows if i not in found]
+        .group_by(e.c.id, x.c.account_code)
+        .order_by(e.c.entry_date, e.c.entry_no)
+    ):
+        entries[account, amount].append((date.fromisoformat(day), entry_id))
+    matches = [
+        (n.id, line.source_id, entry_id)
+        for n in transactions
+        for line in n.ledger_lines
+        for day, entry_id in entries.get(
+            (line.account_code, line.amount if line.direction == "IN" else -line.amount), ()
+        )
+        if abs(day - line.line_date) <= near
+    ]
+    known = _sources_of_entries(connection, {entry_id for _, _, entry_id in matches})
+    found: dict[str, list[str]] = {}
+    for transaction_id, source_id, entry_id in matches:
+        if source_id not in known[entry_id]:
+            ids = found.setdefault(transaction_id, [])
+            if entry_id not in ids:
+                ids.append(entry_id)
     return found
 
 
-def possible_transfer_ids(connection: Connection, base: LedgerLine, near_days: int) -> list[str]:
-    """別の口座の、逆向きで同じ額の、同じ年で日付が近い取引。まとめた取引を除く。"""
+def _sources_of_entries(connection: Connection, entry_ids: Collection[str]) -> dict[str, set[str]]:
+    """仕訳ごとの、対応する取引の明細の取込元。まとめた取引の明細も数える。"""
+    g, t = schema.transaction_posting, schema.transaction
+    k, s = schema.transaction_link, schema.source_line
+    found: dict[str, set[str]] = defaultdict(set)
+    if not entry_ids:
+        return found
+    for entry_id, source_id in connection.execute(
+        select(g.c.journal_entry_id, s.c.source_id)
+        .join(t, or_(t.c.id == g.c.transaction_id, t.c.merged_into_id == g.c.transaction_id))
+        .join(k, and_(k.c.transaction_id == t.c.id, k.c.unlinked_at.is_(None)))
+        .join(s, s.c.id == k.c.source_line_id)
+        .where(g.c.journal_entry_id.in_(entry_ids), g.c.released_at.is_(None))
+    ):
+        found[entry_id].add(source_id)
+    return found
+
+
+def possible_transfer_ids(
+    connection: Connection, lines: Sequence[LedgerLine], near_days: int
+) -> dict[str, list[str]]:
+    """明細の ID ごとの、別の口座の、逆向きで同じ額の、同じ年で日付が近い取引。日付の順。
+
+    まとめた取引を除く。無ければ、ID も入れない。
+    """
+    if not lines:
+        return {}
+    near = timedelta(days=near_days)
     t, k = schema.transaction, schema.transaction_link
     x, i = schema.source_line, schema.import_source
     child = t.alias()
-    return list(
-        connection.execute(
-            select(t.c.id)
-            .join(k, k.c.transaction_id == t.c.id)
-            .join(x, x.c.id == k.c.source_line_id)
-            .join(i, i.c.id == x.c.source_id)
-            .where(
-                t.c.merged_into_id.is_(None),
-                ~exists().where(child.c.merged_into_id == t.c.id),
-                k.c.unlinked_at.is_(None),
-                i.c.nature == "LEDGER",
-                x.c.source_id != base.source_id,
-                x.c.direction != base.direction,
-                x.c.amount == base.amount,
-                func.substr(x.c.line_date, 1, 4) == str(base.line_date.year),
-                func.abs(func.julianday(x.c.line_date) - func.julianday(base.line_date.isoformat()))
-                <= near_days,
-            )
-            .order_by(x.c.line_date)
-        ).scalars()
-    )
+    others: dict[tuple[str, int], list[tuple[str, str, date]]] = defaultdict(list)
+    for transaction_id, source_id, direction, amount, line_date in connection.execute(
+        select(t.c.id, x.c.source_id, x.c.direction, x.c.amount, x.c.line_date)
+        .join(k, k.c.transaction_id == t.c.id)
+        .join(x, x.c.id == k.c.source_line_id)
+        .join(i, i.c.id == x.c.source_id)
+        .where(
+            t.c.merged_into_id.is_(None),
+            ~exists().where(child.c.merged_into_id == t.c.id),
+            k.c.unlinked_at.is_(None),
+            i.c.nature == "LEDGER",
+            x.c.line_date >= (min(n.line_date for n in lines) - near).isoformat(),
+            x.c.line_date <= (max(n.line_date for n in lines) + near).isoformat(),
+            x.c.amount.in_({n.amount for n in lines}),
+        )
+        .order_by(x.c.line_date)
+    ):
+        others[direction, amount].append((transaction_id, source_id, date.fromisoformat(line_date)))
+    found: dict[str, list[str]] = {}
+    for n in lines:
+        side = "OUT" if n.direction == "IN" else "IN"
+        for transaction_id, source_id, day in others.get((side, n.amount), ()):
+            if (
+                source_id != n.source_id
+                and day.year == n.line_date.year
+                and abs(day - n.line_date) <= near
+            ):
+                found.setdefault(n.id, []).append(transaction_id)
+    return found
 
 
 # 仕訳との対応
@@ -459,8 +500,8 @@ def count_refunds(
 # 登録と変更
 
 
-def insert(connection: Connection, transaction_id: str) -> None:
-    connection.execute(schema.transaction.insert().values(id=transaction_id))
+def insert(connection: Connection, transaction_ids: Sequence[str]) -> None:
+    connection.execute(schema.transaction.insert(), [{"id": n} for n in transaction_ids])
 
 
 def set_related(connection: Connection, transaction_id: str, original_id: str) -> None:
@@ -499,23 +540,26 @@ def link_of(connection: Connection, line_id: str) -> Link | None:
     return Link(row.transaction_id, row.linked_by) if row else None
 
 
-def insert_link(
+def insert_links(
     connection: Connection,
-    link_id: str,
-    transaction_id: str,
-    line_id: str,
+    links: Sequence[tuple[str, str, str]],
     *,
     linked_at: str,
     linked_by: str,
 ) -> None:
+    """links は、結び付けの ID、取引の ID、明細の ID の組。"""
     connection.execute(
-        schema.transaction_link.insert().values(
-            id=link_id,
-            transaction_id=transaction_id,
-            source_line_id=line_id,
-            linked_at=linked_at,
-            linked_by=linked_by,
-        )
+        schema.transaction_link.insert(),
+        [
+            {
+                "id": link_id,
+                "transaction_id": transaction_id,
+                "source_line_id": line_id,
+                "linked_at": linked_at,
+                "linked_by": linked_by,
+            }
+            for link_id, transaction_id, line_id in links
+        ],
     )
 
 
