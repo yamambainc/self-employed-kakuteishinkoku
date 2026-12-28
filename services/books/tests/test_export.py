@@ -203,3 +203,33 @@ def test_failure_to_copy_is_told(
 def test_export_is_not_in_the_public_api(api: Api) -> None:
     assert INTERNAL not in json.dumps(api.get("/openapi.json"))
     assert api.client.get(f"/api/books/v1{INTERNAL}").status_code == 404
+
+
+@pytest.mark.objectstore
+def test_file_damaged_in_the_real_store_is_told_apart(
+    gateway: str, gateway_root: Path, tmp_path: Path
+) -> None:
+    """保管場所が自分で気付く壊れ方も、接続できないことと取り違えない。"""
+    settings = Settings(
+        tmp_path / "books.sqlite",
+        tmp_path / "backup",
+        gateway,
+        "damaged",
+        "test-access",
+        "test-secret",
+    )
+    with TestClient(create_app(settings)) as client:
+        api = Api(client, settings, client.app.state.services.store)  # type: ignore[attr-defined]
+        ids = [api.document(_pdf(t), kind="OTHER")["id"] for t in "abc"]
+        for path, change in zip(
+            sorted((gateway_root / "damaged").rglob("documents/*/*")), "xy", strict=False
+        ):
+            content = path.read_bytes()
+            path.write_bytes(content[:-1] + change.encode() if change == "x" else content[:-3])
+        _, failed = api.export()
+        assert isinstance(failed, Failure)
+        assert len(failed.problems) == 2
+        assert {p.reason for p in failed.problems} == {"DAMAGED"}
+        _, part = _part(api, *ids)
+        assert len(part.excluded) == 2
+        assert api.post("/backups", {}, 409)["code"] == "backup_failed"

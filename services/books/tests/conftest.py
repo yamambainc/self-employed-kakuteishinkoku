@@ -257,17 +257,22 @@ def edit() -> Callable[[bytes, Callable[[list[list[str]]], None]], bytes]:
 
 
 @pytest.fixture(scope="session")
-def gateway(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
+def gateway_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """versitygw が、ファイルを置く場所。"""
+    return tmp_path_factory.mktemp("objects")
+
+
+@pytest.fixture(scope="session")
+def gateway(gateway_root: Path) -> Iterator[str]:
     """versitygw の実物を起動し、URL を返す。"""
     binary = os.environ.get("VERSITYGW")
     if not binary:
         pytest.skip("VERSITYGW が設定されていない")
-    root = tmp_path_factory.mktemp("objects")
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     process = subprocess.Popen(
-        [binary, "--port", f"127.0.0.1:{port}", "--quiet", "posix", "--fsync", str(root)],
+        [binary, "--port", f"127.0.0.1:{port}", "--quiet", "posix", "--fsync", str(gateway_root)],
         env={"ROOT_ACCESS_KEY": "test-access", "ROOT_SECRET_KEY": "test-secret"},
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
