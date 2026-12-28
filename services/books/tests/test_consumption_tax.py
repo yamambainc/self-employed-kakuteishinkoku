@@ -1,5 +1,6 @@
 """消費税。期待値の出典を、それぞれの隣に書く。"""
 
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import date
 from typing import Any
@@ -31,6 +32,9 @@ from books.domain.consumption_tax import (
     split_line,
     taxable_sales,
 )
+from books.usecase.consumption_tax_result import to_contract
+from closing_contract import simplified_tax_notices
+from closing_contract.model import ConsumptionTaxResult
 from consumption_tax_examples import (
     BOOK,
     FOOD,
@@ -471,6 +475,170 @@ def test_food_at_one_percent() -> None:
     assert (result.totals.national, result.totals.local) == (7_800, 2_200)
 
 
+# 返品などが売上を超えた事業区分と、貸倒れの回収だけの税率。
+# 出典は docs/tax/consumption-tax/simplified.md
+
+
+def returned(category: int, gross: int, **changes: Any) -> TaxLine:
+    return line(gross, side="SALE_RETURN", simplified_category=category, **changes)
+
+
+def notices(source: TaxInput) -> list[str]:
+    return simplified_tax_notices(to_contract(run(source)))
+
+
+def last_credit(source: TaxInput) -> int:
+    """根拠の最後の行の、控除の額。"""
+    return [s.result for s in run(source).steps if s.target == "totals.credit"][-1]
+
+
+def test_returns_over_the_sales_count_as_zero() -> None:
+    source = simplified((1, 5_500_000), (3, 110_000))
+    source = replace(source, lines=(*source.lines, returned(3, 330_000)))
+    result = run(source)
+    # 390,000 + 7,800 − 23,400 = 374,400。第 3 種を 0 円とするので、全部が 90%
+    assert result.columns[STANDARD].basis == 374_400
+    assert result.totals.credit == last_credit(source) == 336_960
+    detail = detail_of(source)
+    assert detail.tax_by_category == {(STANDARD, 1): 390_000, (STANDARD, 3): 0}
+    # 売上は、75% の判定と申告書の欄に使うので、負のまま持つ
+    assert detail.sales_by_category[STANDARD, 3] == -200_000
+    [notice] = notices(source)
+    assert notice.startswith("第 3 種の事業で、返品や値引きが売上を超えています")
+
+
+def test_returns_over_the_sales_are_judged_for_each_rate() -> None:
+    """第 3 種は、7.8% では負、6.24% では正。合計は正でも、7.8% の分だけを 0 円とする。"""
+    food: dict[str, Any] = {"rate_kind": "REDUCED_FOOD"}
+    source = data(
+        sale(1_100_000, simplified_category=5),
+        returned(3, 110_000),
+        sale(1_080_000, simplified_category=3, **food),
+        sale(1_080_000, simplified_category=5, **food),
+        method=Method.SIMPLIFIED,
+    )
+    principle = detail_of(source).formulas[0].credits
+    # 7.8%：(78,000 − 7,800) × 50%。6.24%：124,800 × (62,400 × 70% + 62,400 × 50%) ÷ 124,800
+    assert principle == {STANDARD: 35_100, REDUCED: 74_880}
+    assert last_credit(source) == run(source).totals.credit
+
+
+def test_two_types_formula_uses_the_same_total() -> None:
+    source = simplified((1, 5_500_000), (2, 3_300_000), (5, 1_100_000))
+    source = replace(source, lines=(*source.lines, returned(5, 2_200_000)))
+    [found] = [f for f in detail_of(source).formulas if f.categories == (1, 2)]
+    # 基礎は 390,000 + 234,000 + 78,000 − 156,000 = 546,000。区分ごとの税額の合計は 624,000
+    assert run(source).columns[STANDARD].basis == 546_000
+    assert found.total == 546_000 * (351_000 + 187_200) // 624_000
+    assert last_credit(source) == run(source).totals.credit
+
+
+def recovery(gross: int) -> TaxLine:
+    return line(gross, side="BAD_DEBT_RECOVERY", rate_kind="REDUCED_FOOD")
+
+
+def test_recovery_without_sales_uses_the_only_category() -> None:
+    source = simplified((5, 1_100_000))
+    source = replace(source, lines=(*source.lines, recovery(108_000)))
+    result = run(source)
+    assert (result.columns[REDUCED].basis, result.columns[REDUCED].credit) == (6_240, 3_120)
+    assert last_credit(source) == result.totals.credit
+    assert notices(source) == []
+
+
+def test_recovery_without_sales_is_undecided_for_two_categories() -> None:
+    source = simplified((1, 1_100_000), (5, 1_100_000))
+    source = replace(source, lines=(*source.lines, recovery(108_000)))
+    assert detail_of(source).formulas[0].credits[REDUCED] == 0
+    [notice] = notices(source)
+    assert "貸倒れの回収だけがある税率（8%）" in notice
+
+
+def test_only_category_is_rounded_once() -> None:
+    """付表5-3 の⑤は、④ × みなし仕入率。加重平均の式を通すと、切り捨てが 2 回になる。"""
+    result = run(simplified((5, 1_100_027)))
+    assert (result.columns[STANDARD].basis, result.totals.credit) == (78_000, 39_000)
+    assert last_credit(simplified((5, 1_100_027))) == 39_000
+
+
+@given(st.integers(1, 6), st.integers(1, 50_000_000), st.integers(0, 60_000_000))
+def test_only_category_credit_is_the_basis_times_the_ratio(
+    category: int, gross: int, back: int
+) -> None:
+    source = simplified((category, gross))
+    source = replace(source, lines=(*source.lines, returned(category, back), recovery(54_321)))
+    ratio = {1: 90, 2: 80, 3: 70, 4: 60, 5: 50, 6: 40}[category]
+    for column in run(source).columns.values():
+        assert column.credit == column.basis * ratio // 100
+    assert notices(source) == []
+
+
+def test_only_category_with_returns_over_the_sales_has_no_notice() -> None:
+    """1 つだけなら、事業区分ごとの欄を書かないので、確かめる点が無い。"""
+    food: dict[str, Any] = {"rate_kind": "REDUCED_FOOD"}
+    source = simplified((5, 1_100_000))
+    lines = (sale(108_000, simplified_category=5, **food), returned(5, 216_000, **food))
+    assert notices(replace(source, lines=(*source.lines, *lines))) == []
+
+
+def test_cancelled_category_is_not_counted() -> None:
+    """取り消した売上だけの第 1 種は数えない。売上と同じ額を返品された第 1 種は数える。"""
+    source = simplified((1, 1_100_000), (5, 1_100_000))
+    cancelled = replace(source, lines=(*source.lines, sale(-1_100_000, simplified_category=1)))
+    cancelled = replace(cancelled, lines=(*cancelled.lines, recovery(108_000)))
+    assert run(cancelled).columns[REDUCED].credit == 3_120
+    assert set(detail_of(cancelled).tax_by_category) == {(STANDARD, 5)}
+    assert notices(cancelled) == []
+
+    back = replace(source, lines=(*source.lines, returned(1, 1_100_000), recovery(108_000)))
+    assert set(detail_of(back).tax_by_category) == {(STANDARD, 1), (STANDARD, 5)}
+    assert len(notices(back)) == 1
+
+    nothing = simplified((1, 1_100_000))
+    nothing = replace(nothing, lines=(*nothing.lines, sale(-1_100_000, simplified_category=1)))
+    assert run(nothing).totals.balance == 0
+
+
+def test_two_types_formula_does_not_credit_recovery_without_sales() -> None:
+    source = simplified((1, 5_500_000), (2, 3_300_000), (5, 2_200_000))
+    source = replace(source, lines=(*source.lines, recovery(108_000)))
+    credits = {f.categories: f.credits[REDUCED] for f in detail_of(source).formulas}
+    assert credits[()] == credits[1, 2] == 0
+    [notice] = notices(source)
+    assert "2 種類の事業で 75% 以上" in notice
+
+
+def test_ordinary_years_have_no_notice() -> None:
+    assert notices(SIMPLIFIED) == notices(GENERAL) == notices(SPECIAL) == []
+    source = simplified((1, 5_500_000), (3, 330_000))
+    assert notices(replace(source, lines=(*source.lines, returned(3, 330_000)))) == []
+
+
+def as_closed_before(source: TaxInput, change: Callable[[Any], None]) -> list[str]:
+    """前の計算で締めた決算の値に直したときの、確かめる点。"""
+    saved = to_contract(run(source)).model_dump()
+    change(saved)
+    return simplified_tax_notices(ConsumptionTaxResult.model_validate(saved))
+
+
+def test_closings_made_by_the_old_calculation_are_reported() -> None:
+    """前の計算で締めた決算は変わらないので、締め直しを案内する。"""
+
+    def negative(saved: Any) -> None:
+        saved["simplified"]["categories"][1]["tax_amount"] = -15_600
+
+    def no_credit(saved: Any) -> None:
+        saved["rates"][0]["credit_amount"] = 0
+
+    over = simplified((1, 5_500_000), (3, 110_000))
+    over = replace(over, lines=(*over.lines, returned(3, 330_000)))
+    only = simplified((5, 1_100_000))
+    only = replace(only, lines=(*only.lines, recovery(108_000)))
+    for source, change in ((over, negative), (only, no_credit)):
+        [notice] = as_closed_before(source, change)
+        assert "決算を締め直して" in notice
+
+
 @pytest.mark.parametrize(
     "changes", [{"uses_special": True}, {"method": Method.SIMPLIFIED}], ids=["special", "simple"]
 )
@@ -617,7 +785,13 @@ some_lines = st.lists(
             st.sampled_from(["QUALIFIED", "TRANSITIONAL"]),
         ),
         st.builds(lambda g, k: line(g, side="PURCHASE_RETURN", rate_kind=k), amounts, kinds),
-        st.builds(lambda g, k: line(g, side="SALE_RETURN", rate_kind=k), amounts, kinds),
+        st.builds(
+            lambda g, k, c: line(g, side="SALE_RETURN", rate_kind=k, simplified_category=c),
+            amounts,
+            kinds,
+            st.one_of(st.none(), st.integers(1, 6)),
+        ),
+        st.builds(lambda g, k: line(g, side="BAD_DEBT_RECOVERY", rate_kind=k), amounts, kinds),
     ),
     max_size=8,
 )
@@ -671,10 +845,46 @@ def test_simplified_credit_stays_between_the_ratios(sales: list[tuple[int, int]]
     assert detail.chosen.total == max(f.total for f in detail.formulas)
 
 
+@pytest.mark.parametrize(
+    ("lines", "inventory", "credit"),
+    [
+        # 経過措置の税額が 1 円に満たない
+        ([purchase(15), purchase(1, invoice_status="TRANSITIONAL")], (), 1),
+        # 経過措置の仕入れが、返品と打ち消し合う
+        (
+            [
+                purchase(220_000),
+                purchase(55_000, invoice_status="TRANSITIONAL"),
+                line(55_000, side="PURCHASE_RETURN", invoice_status="TRANSITIONAL"),
+            ],
+            (),
+            15_600,
+        ),
+        # 経過措置の税額が、棚卸資産の調整と打ち消し合う
+        (
+            [purchase(220_000), purchase(55_000, invoice_status="TRANSITIONAL")],
+            (InventoryAdjustment(-44_000, "STANDARD", date(2026, 5, 1)),),
+            15_600,
+        ),
+    ],
+)
+def test_last_step_is_the_credit(
+    lines: list[TaxLine], inventory: tuple[InventoryAdjustment, ...], credit: int
+) -> None:
+    """足す額が 0 でも、根拠の最後の行は、控除対象仕入税額の合計になる。"""
+    result = run(data(sale(1_100_000), *lines, inventory=inventory))
+    assert result.columns[STANDARD].credit == credit
+    last = [s for s in result.steps if s.target == "columns.7.8%.credit"][-1]
+    assert last.formula.startswith("控除対象仕入税額（7.8%）")
+    assert last.result == credit
+
+
 @given(some_lines, st.sampled_from([{}, {"uses_special": True}, {"method": Method.SIMPLIFIED}]))
 def test_steps_name_the_result_they_explain(lines: list[TaxLine], changes: dict[str, Any]) -> None:
     if changes.get("method"):
-        lines = [x for x in lines if x.side == "SALE"]
+        lines = [x for x in lines if x.side in ("SALE", "SALE_RETURN", "BAD_DEBT_RECOVERY")]
+        if not any(x.side == "SALE" for x in lines):
+            return
     result = calculate(data(*lines, **changes), BOOK)
     if isinstance(result, Stopped):
         return

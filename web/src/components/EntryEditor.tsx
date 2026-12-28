@@ -6,6 +6,7 @@ import {
   useAccounts,
   useApplicableRule,
   useOpenLiabilities,
+  usePartners,
   useTaxCategories,
   useYears,
 } from '../api/hooks'
@@ -15,12 +16,16 @@ import { DocumentPicker } from './DocumentPicker'
 import {
   apportion,
   CATEGORIES,
+  fitsSide,
   lineError,
   splitLine,
   totals,
+  withAccount,
+  withPartner,
   type Draft,
   type DraftLine,
 } from './entry'
+import { AddPartner } from './PartnerDialog'
 import { AccountSelect, PartnerSelect, TaxCategorySelect } from './selects'
 import { ErrorNote } from './ui'
 
@@ -37,9 +42,18 @@ interface Props {
   fixedDate?: boolean
   /** API の誤りの位置の前に付く部分。 */
   prefix?: string
+  /** 明細の相手の名前。取引先を追加するときの、初めの値にする。 */
+  counterparty?: string | undefined
 }
 
-export function EntryEditor({ draft, onChange, error, fixedDate = false, prefix = '' }: Props) {
+export function EntryEditor({
+  draft,
+  onChange,
+  error,
+  fixedDate = false,
+  prefix = '',
+  counterparty = '',
+}: Props) {
   const [picking, setPicking] = useState(false)
   const { difference } = totals(draft.lines)
   const split = useMutation({
@@ -88,6 +102,7 @@ export function EntryEditor({ draft, onChange, error, fixedDate = false, prefix 
                 key={line.key}
                 line={line}
                 name={name}
+                counterparty={counterparty}
                 isFirst={draft.lines.findIndex((l) => l.side === side) === index}
                 canRemove={draft.lines.filter((l) => l.side === side).length > 1}
                 error={lineError(index, at)}
@@ -171,6 +186,7 @@ export function EntryEditor({ draft, onChange, error, fixedDate = false, prefix 
 function LineEditor({
   line,
   name,
+  counterparty,
   isFirst,
   canRemove,
   error,
@@ -182,6 +198,7 @@ function LineEditor({
 }: {
   line: DraftLine
   name: string
+  counterparty: string
   isFirst: boolean
   canRemove: boolean
   error: string | undefined
@@ -195,6 +212,7 @@ function LineEditor({
   const [details, setDetails] = useState(line.taxDate !== '' || line.taxAmount !== '')
   const { data: accounts = [] } = useAccounts()
   const { data: categories = [] } = useTaxCategories()
+  const { data: partners = [] } = usePartners()
   const account = accounts.find((a) => a.code === line.account)
   // 償却や売却で資産を減らす行には、既定の税区分を使わない
   const reducesAsset = account?.category === 'ASSET' && line.side === 'CREDIT'
@@ -252,16 +270,7 @@ function LineEditor({
         label={`${name}の科目`}
         value={line.account}
         invalid={error !== undefined}
-        onChange={(value) =>
-          onChange({
-            account: value,
-            tax: '',
-            invoice: '',
-            taxAmount: '',
-            category: '',
-            settles: '',
-          })
-        }
+        onChange={(value) => onChange(withAccount(value))}
       />
       <input
         className="in num"
@@ -294,7 +303,21 @@ function LineEditor({
         <PartnerSelect
           label={`${name}の取引先`}
           value={line.partner}
-          onChange={(value) => onChange({ partner: value })}
+          onChange={(value) =>
+            onChange(
+              withPartner(
+                line,
+                value,
+                partners.find((p) => p.id === value),
+                accounts,
+              ),
+            )
+          }
+        />
+        <AddPartner
+          name={counterparty}
+          account={account && fitsSide(account, line.side) ? account.code : ''}
+          onSaved={(saved) => onChange(withPartner(line, saved.id, saved, accounts))}
         />
         {isPurchase && (
           <CreditSelect

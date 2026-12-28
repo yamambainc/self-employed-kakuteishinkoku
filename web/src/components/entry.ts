@@ -101,6 +101,41 @@ export function isComplete(draft: Draft): boolean {
   )
 }
 
+/** 科目を選び直した行。税区分などは、前の科目のものを残さない。 */
+export const withAccount = (account: string): Partial<DraftLine> => ({
+  account,
+  tax: '',
+  invoice: '',
+  taxAmount: '',
+  category: '',
+  settles: '',
+})
+
+/** 借方の収益と、貸方の経費は、返品や値引きになるので、自動では入れない。 */
+export const fitsSide = (account: Schemas['Account'], side: Side): boolean =>
+  account.category !== (side === 'DEBIT' ? 'REVENUE' : 'EXPENSE')
+
+/** 取引先を選んだときに、空の科目に入れる科目。無ければ空。 */
+export function defaultAccount(
+  partner: Schemas['Partner'] | undefined,
+  accounts: Schemas['Account'][],
+  side: Side,
+): string {
+  const found = accounts.find((a) => a.code === partner?.default_account_code)
+  return partner?.is_active && found?.is_active && fitsSide(found, side) ? found.code : ''
+}
+
+/** 取引先を選んだ行。科目が空なら、取引先の既定の科目を入れる。 */
+export function withPartner(
+  line: DraftLine,
+  id: string,
+  partner: Schemas['Partner'] | undefined,
+  accounts: Schemas['Account'][],
+): Partial<DraftLine> {
+  const account = line.account ? '' : defaultAccount(partner, accounts, line.side)
+  return { partner: id, ...(account && withAccount(account)) }
+}
+
 /** 行を足し、残りの額を入れる。残りが無ければ空にする。 */
 export function splitLine(draft: Draft, side: Side): Draft {
   const { difference } = totals(draft.lines)

@@ -108,6 +108,9 @@ def _consumption_tax(
             NotMade(name=name, reason=reason)
             for name, reason in consumption_tax_fields.not_made(content)
         ],
+        notices=contract.simplified_tax_notices(result)
+        if (result := content.consumption_tax.result)
+        else [],
     )
 
 

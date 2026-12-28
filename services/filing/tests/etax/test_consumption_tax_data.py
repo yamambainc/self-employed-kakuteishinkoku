@@ -157,6 +157,81 @@ def test_refund_has_the_account_and_negative_amounts(
     assert any("還付申告に関する明細書" in x for x in made.notes)
 
 
+@pytest.mark.parametrize("source", ["definitions", "national"])
+def test_returns_over_the_sales_stop_the_data(
+    api: Any, books: Any, install: Path, source: str
+) -> None:
+    """売上割合が 0〜100% に収まらない年分。値を直さず、作る前に理由を示す。"""
+    books.put("/fiscal-years/2026/settings", {**SETTINGS, **SIMPLIFIED})
+    returned = {
+        "side": "DEBIT",
+        "account_code": "sales",
+        "amount": 330_000,
+        "tax_category_code": "sale_return_taxable_standard",
+        "simplified_category": "TYPE_3",
+    }
+    paid = {"side": "CREDIT", "account_code": "cash", "amount": 330_000}
+    books.post("/journal-entries", {"entry_date": "2026-06-01", "lines": [returned, paid]})
+    books.answer_all()
+    [notice] = books.get("/fiscal-years/2026/consumption-tax")["notices"]
+    assert notice.startswith("第 3 種の事業で、返品や値引きが売上を超えています")
+    # 注意があっても、締められる
+    _import(api, books, ((110_000, "TYPE_3"),), **SIMPLIFIED)
+    report = api.get(f"{YEAR}/reports")["consumption_tax"]
+    assert (report["notices"], report["blocked"]) == ([notice], [])
+    with api.services.database.read() as connection:
+        found = consumption_tax.load(api.services_context(connection), 2026)
+    first = found.values["sheets"]["SHB067-1"]
+    assert (first["C03"], first["C05"]) == ("-7.9", "107.9")
+    [procedure] = [
+        p for p in procedures.load()["consumption-tax"] if p.closing_form == "SIMPLIFIED"
+    ]
+    made = etax.make(
+        etax.consumption_tax_source(found), procedure, _schema(procedure, install, source)
+    )
+    assert made.document is None
+    [problem] = made.problems
+    assert problem.field == "事業区分ごとの売上割合"
+
+
+@pytest.mark.parametrize("source", ["definitions", "national"])
+def test_only_category_matches_the_calculation_of_etax(
+    api: Any, books: Any, install: Path, source: str
+) -> None:
+    """付表5-3 の⑤。帳票フィールド仕様書の計算は、④ × 50%（小数点以下切捨て）。
+
+    8% の返品が売上を超えていても、事業区分が 1 つなら、注意を出さずにデータを作れる。
+    """
+    books.put("/fiscal-years/2026/settings", {**SETTINGS, **SIMPLIFIED})
+    cash = {"account_code": "cash", "amount": 216_000}
+    returned = {
+        "side": "DEBIT",
+        "account_code": "sales",
+        "amount": 216_000,
+        "tax_category_code": "sale_return_taxable_reduced_food",
+    }
+    lines = [returned, {"side": "CREDIT", **cash}]
+    books.post("/journal-entries", {"entry_date": "2026-06-01", "lines": lines})
+    _import(api, books, **SIMPLIFIED)
+    assert api.get(f"{YEAR}/reports")["consumption_tax"]["notices"] == []
+    with api.services.database.read() as connection:
+        found = consumption_tax.load(api.services_context(connection), 2026)
+    [procedure] = [
+        p for p in procedures.load()["consumption-tax"] if p.closing_form == "SIMPLIFIED"
+    ]
+    made = etax.make(
+        etax.consumption_tax_source(found), procedure, _schema(procedure, install, source)
+    )
+    assert made.problems == []
+    assert made.document is not None
+    fields = read_fields(made.document)
+    basis, credit = (int(fields["SHB067", tag][0]) for tag in ("DVB00150", "DVC00030"))
+    assert (basis, credit) == (212_706, 106_353)
+    assert credit == basis * 50 // 100
+    # 事業区分ごとの売上と割合の欄は書かない
+    assert not any(form == "SHB067" and tag.startswith("DVD") for form, tag in fields)
+
+
 def test_missing_schedule_stops_the_data(api: Any, books: Any) -> None:
     _import(api, books)
     with api.services.database.read() as connection:

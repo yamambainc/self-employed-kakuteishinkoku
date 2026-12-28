@@ -26,9 +26,7 @@ export function HomePage() {
   const sources = useSources()
   const undocumented = useEntryCount({
     ...range,
-    account_category: 'EXPENSE',
-    has_document: false,
-    effective_only: true,
+    document_status: 'UNDECIDED',
   })
   const opening = useOpening(year.year)
   const error = opening.error ?? counts.error ?? lines.error ?? sources.error ?? undocumented.error
@@ -78,7 +76,7 @@ export function HomePage() {
       '証憑の無い経費',
       `${undocumented.data} 件`,
       '/books/journal-entries?undocumented=1',
-      '確認する',
+      '決める',
     )
 
   return (

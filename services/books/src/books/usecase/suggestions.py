@@ -11,9 +11,11 @@ from books.domain.apportionment import business_part
 from books.domain.names import normalize_or_none
 from books.store import documents as stored_documents
 from books.store import transactions as stored_transactions
+from books.types.accounts import Account
 from books.types.apportionment import ApportionmentRule
 from books.types.journal import EntryContent, InvoiceStatus, LineInput, Side, gross_lines
 from books.types.liabilities import OpenLiability
+from books.types.partners import Partner
 from books.types.posting_rules import PostingRule
 from books.types.suggestions import SuggestedLine, Suggestion, SuggestionList
 from books.types.transactions import Transaction
@@ -23,6 +25,7 @@ from books.usecase import (
     asset_candidates,
     journal,
     liabilities,
+    partners,
     posting_rules,
     screening,
     settlements,
@@ -44,7 +47,8 @@ def suggest(ctx: Context, transaction_id: str) -> SuggestionList:
     if transaction.entry:
         return SuggestionList(existing_entry_candidates=[], suggestions=[], payable_entry_ids=[])
     existing = transactions.existing_entry_ids(ctx, [transaction]).get(transaction.id, [])
-    payables = screening.payables(screening.read_facts(ctx), transaction)
+    facts = screening.read_facts(ctx)
+    payables = screening.payables(facts, transaction)
     return SuggestionList(
         payable_entry_ids=[
             x.entry_id for x in payables if x.remaining_amount == transaction.amount
@@ -57,6 +61,7 @@ def suggest(ctx: Context, transaction_id: str) -> SuggestionList:
             *(_payment(ctx, transaction, x) for x in payables),
             *by_rule(ctx, transaction),
             *_documents(ctx, transaction),
+            *by_partner(ctx, facts.book, transaction),
             *by_history(ctx, transaction),
             *by_wording(ctx, transaction),
         ],
@@ -294,18 +299,68 @@ def _documents(ctx: Context, transaction: Transaction) -> list[Suggestion]:
         day=base.line_date,
         within_days=transactions.NEAR_DAYS,
     )
+    registered = {p.id: p for p in partners.list_partners(ctx).items} if rows else {}
+    found = []
+    for r in rows:
+        partner = registered.get(r.partner_id or "")
+        account = _default_account(ctx, transaction, partner) if partner else None
+        found.append(
+            Suggestion(
+                reason="DOCUMENT",
+                title=account.name if account else r.partner_name,
+                reason_detail=f"{r.partner_name}の証憑「{r.file_name}」と、金額と日付が一致",
+                partner_id=r.partner_id,
+                lines=posting_lines(ctx, transaction, account.code, r.partner_id)
+                if account
+                else [],
+                document_ids=[r.id],
+            )
+        )
+    return found
+
+
+def _default_account(ctx: Context, transaction: Transaction, partner: Partner) -> Account | None:
+    """取引の仕訳に使える、取引先の既定の科目。"""
+    if transaction.is_card_refund or transaction.is_merged or not partner.is_active:
+        return None
+    # 入金を経費に、出金を収益にすると、返品や値引きの仕訳になる
+    opposite = "EXPENSE" if transaction.direction == "IN" else "REVENUE"
+    return next(
+        (
+            a
+            for a in accounts.list_accounts(ctx).items
+            if a.code == partner.default_account_code
+            and a.is_active
+            and a.category != opposite
+            and a.code != transaction.ledger_lines[0].account_code
+        ),
+        None,
+    )
+
+
+def matching_partner(
+    ctx: Context, book: settlements.Book, transaction: Transaction
+) -> Partner | None:
+    """相手の名前が合う取引先。使わない取引先は数えず、2 つ以上に合うときは決めない。"""
+    matched = settlements.partners_of(book, transaction)
+    found = [p for p in partners.list_partners(ctx).items if p.id in matched and p.is_active]
+    return found[0] if len(found) == 1 else None
+
+
+def by_partner(ctx: Context, book: settlements.Book, transaction: Transaction) -> list[Suggestion]:
+    """相手の名前が合う取引先の、既定の科目。"""
+    partner = matching_partner(ctx, book, transaction)
+    account = _default_account(ctx, transaction, partner) if partner else None
+    if partner is None or account is None:
+        return []
     return [
         Suggestion(
-            reason="DOCUMENT",
-            title=r.account_name or r.partner_name,
-            reason_detail=f"{r.partner_name}の証憑「{r.file_name}」と、金額と日付が一致",
-            partner_id=r.partner_id,
-            lines=posting_lines(ctx, transaction, r.account_code, r.partner_id)
-            if r.account_code
-            else [],
-            document_ids=[r.id],
+            reason="PARTNER",
+            title=account.name,
+            reason_detail=f"取引先「{partner.name}」の既定の科目",
+            partner_id=partner.id,
+            lines=posting_lines(ctx, transaction, account.code, partner.id),
         )
-        for r in rows
     ]
 
 

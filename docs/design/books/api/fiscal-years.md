@@ -47,7 +47,8 @@
   "can_close": false,
   "items": [
     {"code": "unposted_transactions", "name": "未仕訳の取引", "status": "BLOCKER", "count": 4, "message": "4 件", "link": "/books/transactions"},
-    {"code": "expenses_without_document", "name": "証憑の無い経費", "status": "NOTICE", "count": 2, "message": "2 件", "link": "/books/journal-entries?undocumented=1"},
+    {"code": "expenses_without_document", "name": "証憑の無い経費", "status": "BLOCKER", "count": 2, "message": "2 件。ファイルを付けるか、紙で保管しているか、領収書が無いかを決めてください", "link": "/books/journal-entries?undocumented=1"},
+    {"code": "unlinked_details", "name": "未結付の利用明細", "status": "NOTICE", "count": 5, "message": "5 件", "link": "/books/transactions?tab=lines"},
     {"code": "unbalanced", "name": "貸借", "status": "OK", "count": 0, "message": "一致", "link": null}
   ]
 }
@@ -67,7 +68,7 @@
 
 | メソッドとパス | 内容 |
 |---|---|
-| `GET /fiscal-years/{year}/snapshots` | `FINAL` の版の一覧。`withdrawn_at`、解除の理由、保存した帳簿と、締めた後の[源泉徴収税額の差](../data-model/receivables.md#源泉徴収税額の集計)を含む |
+| `GET /fiscal-years/{year}/snapshots` | `FINAL` の版の一覧。`withdrawn_at`、解除の理由、保存した帳簿と、締めた後の[源泉徴収税額の差](../data-model/receivables.md#源泉徴収税額の集計)、[消費税の値の違い](../screens/closing.md#締め)を含む |
 | `GET /fiscal-years/{year}/snapshots/current` | 現在の版の情報 |
 | `GET /snapshots/{id}` | 指定した版の情報 |
 | `GET /snapshots/{id}/content` | 内容 |

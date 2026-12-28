@@ -66,7 +66,8 @@ def standard_detail(totaled: Totaled, rounding: RuleSet, trace: Trace) -> Standa
             inventory_tax=_reduced_tax(group.inventory, rate, rounding),
         )
         purchases[rate] = column
-        if column.total != tax or tax < 0:
+        # 足す額が 0 でも、経過措置の行を最後にすると、それが控除の額に見える
+        if group.transitional or column.inventory_tax or tax < 0:
             trace.step(
                 f"控除対象仕入税額（{name}） = 合計（負の額は、控除過大調整税額として売上税額に足す）",
                 {
@@ -120,13 +121,16 @@ def simplified_detail(
     rule = rules.find(codes.DEEMED_PURCHASE_RATIO, TaxYear(year))
     net = _net_by_category(totaled, rule)
     sales = {key: rounding.round(gross * 10_000, key[0].gross) for key, gross in net.items()}
+    # 返品などが売上を超えた区分の税額は、税率ごとに 0 とする
     taxes = {
-        key: rounding.round(gross * key[0].national, key[0].gross) for key, gross in net.items()
+        key: max(0, rounding.round(gross * key[0].national, key[0].gross))
+        for key, gross in net.items()
     }
     categories = sorted({c for _, c in net})
     totals = {c: sum(v for (_, k), v in sales.items() if k == c) for c in categories}
     all_sales = sum(net_sales(group, rate, rounding) for rate, group in totaled.groups.items())
     condition = rule.ratio("MAJOR_TYPE_CONDITION")
+    only = categories[0] if len(categories) == 1 else None
 
     def is_major(chosen: tuple[int, ...]) -> bool:
         part = sum(totals[c] for c in chosen)
@@ -142,7 +146,7 @@ def simplified_detail(
             chosen,
             {
                 rate: _deemed_credit(
-                    rate, totaled.groups[rate], columns[rate], chosen, taxes, rule, rounding
+                    rate, totaled.groups[rate], columns[rate], chosen, only, taxes, rule, rounding
                 )
                 for rate in totaled.groups
             },
@@ -179,12 +183,13 @@ def _net_by_category(totaled: Totaled, rule: RuleSet) -> dict[tuple[Rate, int], 
 
     区分していない売上は最も低い率、区分していない返品は最も高い率の事業とみなす。
     """
+    # 訂正などで差し引き 0 円になった区分は、行っている事業に数えない
     known = {
         category
         for group in totaled.groups.values()
         for part in (group.sales, group.returns)
-        for category in part
-        if category is not None
+        for category, gross in part.items()
+        if category is not None and gross
     }
     sold = any(any(g.sales.values()) or any(g.returns.values()) for g in totaled.groups.values())
     if sold and not known:
@@ -198,6 +203,8 @@ def _net_by_category(totaled: Totaled, rule: RuleSet) -> dict[tuple[Rate, int], 
     for rate, group in totaled.groups.items():
         for part, sign, default in ((group.sales, 1, 0), (group.returns, -1, -1)):
             for category, gross in part.items():
+                if not gross:
+                    continue
                 key = (rate, ordered[default] if category is None else category)
                 net[key] = net.get(key, 0) + sign * gross
     return net
@@ -208,18 +215,22 @@ def _deemed_credit(
     group: Group,
     column: RateColumn,
     chosen: tuple[int, ...],
+    only: int | None,
     taxes: Mapping[tuple[Rate, int], int],
     rule: RuleSet,
     rounding: RuleSet,
 ) -> int:
+    """only は、その年分に 1 つだけの事業区分。"""
     if group.fully_credited:
         return column.basis
-    own = {c: tax for (r, c), tax in taxes.items() if r == rate}
-    if len(chosen) == 1:
-        ratio = rule.ratio(f"TYPE_{chosen[0]}")
+    single = chosen[0] if len(chosen) == 1 else only
+    if single is not None:
+        ratio = rule.ratio(f"TYPE_{single}")
         return rounding.round(column.basis * ratio.num, ratio.den)
+    own = {c: tax for (r, c), tax in taxes.items() if r == rate}
     total = sum(own.values())
-    if total <= 0:
+    if total == 0:
+        # 貸倒れの回収だけがある税率。区分が 2 つ以上あるので、使う率が決まらない
         return 0
     if len(chosen) == 2:
         # 2 つのうち高い方の率をその事業に、低い方の率を残りの全部に使う

@@ -105,11 +105,12 @@ def _deduction(x: m.RateTotals | m.TaxTotals) -> int:
 
 
 def _tenths(part: int, whole: int) -> str:
-    """百分率を、小数第 2 位以下を切り捨てて書く。"""
+    """百分率を、小数第 2 位以下を切り捨てて書く。返品などが売上を超えた区分では負になる。"""
     if whole <= 0:
         return "0.0"
-    tenths = part * 1000 // whole
-    return f"{tenths // 10}.{tenths % 10}"
+    tenths = abs(part) * 1000 // whole
+    sign = "-" if part < 0 and tenths else ""
+    return f"{sign}{tenths // 10}.{tenths % 10}"
 
 
 def closing_sheets(content: m.ClosingContent) -> dict[str, Sheet]:

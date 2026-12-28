@@ -8,6 +8,7 @@ export function ReasonDialog({
   text,
   submit = '取り消す',
   label = '取り消しの理由（必須）',
+  placeholder,
   pending,
   error,
   onClose,
@@ -17,6 +18,7 @@ export function ReasonDialog({
   text: string
   submit?: string
   label?: string
+  placeholder?: string
   pending: boolean
   error: unknown
   onClose: () => void
@@ -37,6 +39,7 @@ export function ReasonDialog({
             className="in"
             required
             maxLength={200}
+            placeholder={placeholder}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
           />

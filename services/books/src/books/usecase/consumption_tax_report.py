@@ -1,6 +1,7 @@
 """画面に示す、消費税の計算と方法の比較。"""
 
 from arithmetic import Step
+from closing_contract import simplified_tax_notices
 from service_platform.tax_rules import RuleUse
 
 from books.domain import consumption_tax as tax
@@ -12,6 +13,7 @@ from books.types.consumption_tax import (
 )
 from books.types.years import FiscalYear
 from books.usecase.consumption_tax import STOP_REASONS, calculate, tax_input
+from books.usecase.consumption_tax_result import to_contract
 from books.usecase.consumption_tax_settlement import interim_paid
 from books.usecase.context import Context
 from books.usecase.tax_liability import PastSales, judge, liability_input
@@ -35,6 +37,7 @@ def report(ctx: Context, year: int) -> ConsumptionTax:
         specified_period_sales_amount=judged.past.specified,
         is_taxable=judged.is_taxable,
         findings=list(judged.findings),
+        notices=simplified_tax_notices(to_contract(result)) if result else [],
         interim_paid_amount=interim_paid(ctx, fiscal_year) if outcome else 0,
     )
 

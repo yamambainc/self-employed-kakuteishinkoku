@@ -17,10 +17,19 @@ import { AccountSelect, PartnerSelect } from '../components/selects'
 import { DateRange, Dialog, ErrorNote, Field, Loading } from '../components/ui'
 import { actorName, dateTime, parseYen, yen } from '../format'
 import { useYear } from '../year'
+import { AttachButton, documentMark, HandlingButtons, HandlingState } from './DocumentHandling'
 import { EntryLines } from './EntryLines'
 import { LedgerFiles } from './Reports'
 
 type Entry = Schemas['JournalEntry']
+
+// 証憑の無い経費の一覧で、切り替えて見る扱い
+const HANDLINGS = [
+  ['UNDECIDED', '決まっていない'],
+  ['PAPER', '紙で保管している'],
+  ['NONE', '領収書は無い'],
+] as const
+type Handling = (typeof HANDLINGS)[number][0]
 
 export function JournalPage() {
   const { year, isOpen } = useYear()
@@ -40,6 +49,8 @@ export function JournalPage() {
     isAdjustment ? 'new' : null,
   )
   const undocumented = params.get('undocumented') === '1'
+  const [handling, setHandling] = useState<Handling>('UNDECIDED')
+  const [picked, setPicked] = useState<string[]>([])
   const mismatched = params.get('mismatched') === '1'
   const id = params.get('id') ?? undefined
   const q = useDeferredValue(text.trim())
@@ -53,11 +64,13 @@ export function JournalPage() {
     ...(partner && { partner_id: partner }),
     ...(account && { account_code: account }),
     ...(q && { q }),
-    ...(undocumented && { has_document: false, account_category: 'EXPENSE' as const }),
+    ...(undocumented && { document_status: handling }),
     ...(mismatched && { mismatched_year: year.year }),
     effective_only: effective,
   })
   const entry = useEntry(id)
+  // 絞り込みを変えて見えなくなった仕訳には、扱いを付けない
+  const chosen = (list.data?.items ?? []).filter((e) => picked.includes(e.id))
 
   const select = (next: string | null) => {
     const values = new URLSearchParams(params)
@@ -161,6 +174,23 @@ export function JournalPage() {
           訂正前の仕訳と反対仕訳を隠す
         </label>
         {undocumented && (
+          <select
+            className="in"
+            aria-label="証憑の扱い"
+            value={handling}
+            onChange={(e) => {
+              setHandling(e.target.value as Handling)
+              setPicked([])
+            }}
+          >
+            {HANDLINGS.map(([value, name]) => (
+              <option key={value} value={value}>
+                {name}
+              </option>
+            ))}
+          </select>
+        )}
+        {undocumented && (
           <span className="tag wa">
             証憑の無い経費だけ{' '}
             <button type="button" className="link" onClick={() => setParams({})}>
@@ -182,6 +212,22 @@ export function JournalPage() {
           仕訳を登録
         </button>
       </div>
+      {undocumented && (
+        <>
+          <p className="sub">
+            経費ごとに、ファイルを付けるか、紙で保管しているか、領収書が無いかを決めます。決まっていない経費が残っていると、決算を締められません。
+          </p>
+          <div
+            className="row"
+            style={{ marginBottom: 10 }}
+            role="group"
+            aria-label="まとめて決める"
+          >
+            <span>選んだ {chosen.length} 件</span>
+            <HandlingButtons entries={chosen} disabled={!isOpen} onDone={() => setPicked([])} />
+          </div>
+        </>
+      )}
       <ErrorNote error={list.error} />
       {!list.data && !list.error && <Loading />}
       {list.data?.items.length === 0 && <p className="sub">仕訳はありません。</p>}
@@ -190,6 +236,19 @@ export function JournalPage() {
           <table>
             <thead>
               <tr>
+                {undocumented && (
+                  <th>
+                    <input
+                      type="checkbox"
+                      aria-label="すべて選ぶ"
+                      disabled={!isOpen}
+                      checked={chosen.length === list.data.items.length}
+                      onChange={(e) =>
+                        setPicked(e.target.checked ? list.data.items.map((x) => x.id) : [])
+                      }
+                    />
+                  </th>
+                )}
                 <th className="n">番号</th>
                 <th>取引日</th>
                 <th>借方</th>
@@ -197,6 +256,7 @@ export function JournalPage() {
                 <th className="n">金額</th>
                 <th>摘要</th>
                 <th className="n">証憑</th>
+                {undocumented && <th aria-label="ファイル" />}
               </tr>
             </thead>
             <tbody>
@@ -207,6 +267,23 @@ export function JournalPage() {
                   aria-current={e.id === id}
                   onClick={() => select(e.id)}
                 >
+                  {undocumented && (
+                    <td onClick={(event) => event.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        aria-label={`仕訳 ${e.entry_no} を選ぶ`}
+                        disabled={!isOpen}
+                        checked={picked.includes(e.id)}
+                        onChange={(event) =>
+                          setPicked(
+                            event.target.checked
+                              ? [...picked, e.id]
+                              : picked.filter((x) => x !== e.id),
+                          )
+                        }
+                      />
+                    </td>
+                  )}
                   <td className="n">
                     <button type="button" className="row-button" onClick={() => select(e.id)}>
                       {e.entry_no}
@@ -219,7 +296,12 @@ export function JournalPage() {
                   <td>
                     {e.description} <StateTag entry={e} />
                   </td>
-                  <td className="n">{e.documents.length || ''}</td>
+                  <td className="n">{documentMark(e)}</td>
+                  {undocumented && (
+                    <td className="n" onClick={(event) => event.stopPropagation()}>
+                      <AttachButton entry={e} disabled={!isOpen} />
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -321,12 +403,18 @@ function EntryDetail({
         </dd>
         <dt>証憑</dt>
         <dd className="row">
-          {entry.documents.length === 0 && <span className="faint">なし</span>}
+          <HandlingState entry={entry} />
           {entry.documents.map((d) => (
             <Link key={d.id} to={`/books/documents?id=${d.id}`}>
               {d.file_name}
             </Link>
           ))}
+          {entry.kind !== 'REVERSAL' && !entry.reversed_by && (
+            <AttachButton entry={entry} disabled={!isOpen} />
+          )}
+          {['UNDECIDED', 'PAPER', 'NONE'].includes(entry.document_status) && (
+            <HandlingButtons entries={[entry]} disabled={!isOpen} />
+          )}
         </dd>
         {(shown.length > 0 || entry.reason) && (
           <>

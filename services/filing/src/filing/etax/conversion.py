@@ -85,6 +85,8 @@ def make(source: Source, procedure: Procedure, path: Path, created_on: date) -> 
         EtaxProblem(code="required_field_missing", field=name, message="値がありません")
         for name in source.missing
     ]
+    for name, message in source.problems:
+        findings.invalid(name, message)
     labels = dict(_IT_LABELS)
     forms: list[Form] = []
     amounts: dict[cross_checks.Key, list[str]] = {}

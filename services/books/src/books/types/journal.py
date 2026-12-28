@@ -7,6 +7,7 @@ from pydantic import Field, model_validator
 from service_platform import paging
 from service_platform.api import Input, Output
 
+from books.types.document_handling import DocumentStatus
 from books.types.values import MAX_AMOUNT
 
 Side = Literal["DEBIT", "CREDIT"]
@@ -145,6 +146,10 @@ class JournalEntry(Output):
     corrects: EntryRef | None
     corrected_by: EntryRef | None
     documents: list[LinkedDocument]
+    # 経費の仕訳の、証憑の扱い
+    document_status: DocumentStatus
+    # 領収書が無いとしたときの理由
+    no_document_reason: str | None
     transactions: list[LinkedTransaction]
     managed_by: EntryManager | None
     is_changeable: bool
@@ -170,6 +175,7 @@ class EntryQuery(Input):
     posted_from: date | None = None
     posted_to: date | None = None
     has_document: bool | None = None
+    document_status: DocumentStatus | None = None
     actor: str | None = None
     q: str | None = None
     # 訂正と取り消しで打ち消された仕訳と、反対仕訳を除く

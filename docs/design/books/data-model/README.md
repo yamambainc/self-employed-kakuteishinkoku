@@ -33,6 +33,7 @@ erDiagram
   fiscal_year ||--o{ closing_snapshot : has
   fiscal_year ||--o{ inventory_adjustment : has
   journal_entry ||--o{ document_link : has
+  journal_entry ||--o| document_handling : has
   journal_entry ||--o| asset_review : has
   document ||--o{ document_link : has
   invoice ||--o{ document_link : has
@@ -49,7 +50,7 @@ erDiagram
 
 - 仕訳、明細、証憑の行は、物理的に削除しない。削除と、内容を変える更新は、トリガーで拒否する。
   - 科目の分類、取込元の科目、取込の記録など、帳簿の意味を決める列も同じとする。
-- 仕訳の訂正は[仕訳](journal.md)の仕組みで残す。取引先、請求、固定資産、内訳、証憑の検索項目の変更は `audit_log` に残す。
+- 仕訳の訂正は[仕訳](journal.md)の仕組みで残す。取引先、請求、固定資産、内訳、証憑の検索項目、[証憑の扱い](journal.md#document_handling)の変更は `audit_log` に残す。
 - 起動時、締め、バックアップの前に、仕訳の貸借、参照先の有無、反対仕訳の内容、取引と仕訳の対応、証憑のファイルの有無を検査する。
 
 ## 証憑

@@ -140,6 +140,22 @@ def _saved(name: str) -> Any:
     return json.loads((FIXTURES / f"{name}.json").read_text(encoding="utf8"))
 
 
+# 今の版で締めると、直した計算の値になるもの。前の値と、今の値。
+# 事業区分が 1 つなら、控除は 212,706 × 50% = 106,353 円。前の版は、切り捨てを 2 回していた
+CORRECTED = {"simplified": (106_352, 106_353)}
+
+
+def _expected(name: str, version: str) -> Any:
+    outputs = _saved(name)["outputs"]
+    if version == "1.1" or name not in CORRECTED:
+        return outputs
+    before, after = CORRECTED[name]
+    text = json.dumps(outputs, ensure_ascii=False)
+    assert str(before) in text
+    text = text.replace(str(before), str(after)).replace(f"{before:,}", f"{after:,}")
+    return json.loads(text)
+
+
 def _replace_with_old(books: Any, raw: bytes) -> None:
     """締めた決算を、前の版で作った内容に置き換える。"""
     with sqlite3.connect(books.settings.database_path) as c:
@@ -159,7 +175,10 @@ def _replace_with_old(books: Any, raw: bytes) -> None:
 def test_documents_are_the_same_as_before(
     api: Any, books: Any, install: Path, name: str, version: str
 ) -> None:
-    """前の版で締めた決算からも、今の版で締めた決算からも、書類の値が前と同じになる。"""
+    """前の版で締めた決算からも、今の版で締めた決算からも、書類の値が前と同じになる。
+
+    今の版で締めた決算では、直した計算の値だけが変わる。
+    """
     saved = _saved(name)
     _close_books(books, name)
     if version == "1.1":
@@ -169,7 +188,7 @@ def test_documents_are_the_same_as_before(
     api.import_closing()
     assert api.status() == "UP_TO_DATE"
     api.post(f"{YEAR}/filing-inputs", TAXPAYER)
-    assert _outputs(api, install) == saved["outputs"]
+    assert _outputs(api, install) == _expected(name, version)
 
 
 def test_closing_without_values_asks_to_close_again(api: Any, books: Any) -> None:

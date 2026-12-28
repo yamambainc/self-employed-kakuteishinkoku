@@ -25,6 +25,8 @@ class Source:
     # データに入れない項目と、値の違いの知らせ
     empty: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    # データを作れない欄の名前と、理由
+    problems: list[tuple[str, str]] = field(default_factory=list)
 
 
 def income_tax(
@@ -81,6 +83,7 @@ def consumption_tax(
         shared={"KAZEI_KIKAN_FROM": period[0], "KAZEI_KIKAN_TO": period[1]},
         empty=["マイナンバー（本人）"],
         notes=notes,
+        problems=_unwritable_rates(exact),
     )
 
 
@@ -124,6 +127,20 @@ def _with_exact_rates(forms: Iterable[FilledForm]) -> tuple[tuple[FilledForm, ..
         return cell
 
     return tuple(_mapped(f, exact) for f in found), notes
+
+
+def _unwritable_rates(forms: Iterable[FilledForm]) -> list[tuple[str, str]]:
+    """e-Tax の率の欄は、0 から 100 までしか書けない。値は直さず、作れない理由にする。"""
+    rates = [c.value for f in forms for c in _cells(f) if isinstance(c.value, Decimal)]
+    if all(0 <= x <= 100 for x in rates):
+        return []
+    return [
+        (
+            "事業区分ごとの売上割合",
+            "返品や値引きが売上を超えた事業区分があり、割合が 0〜100% に収まらないので、"
+            "e-Tax のデータを作れません。書き方を税務署に確かめて、e-Tax ソフトなどで作ってください",
+        )
+    ]
 
 
 def _cells(form: FilledForm) -> Iterator[FilledCell]:

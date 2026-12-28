@@ -3717,6 +3717,29 @@
             }
           },
           {
+            "name": "document_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "NOT_REQUIRED",
+                    "ATTACHED",
+                    "PAPER",
+                    "NONE",
+                    "UNDECIDED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Document Status"
+            }
+          },
+          {
             "name": "actor",
             "in": "query",
             "required": false,
@@ -3921,6 +3944,86 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/JournalEntry"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/journal-entries/document-handling": {
+      "post": {
+        "tags": [
+          "仕訳"
+        ],
+        "summary": "証憑の無い経費の扱い",
+        "operationId": "decideDocumentHandling",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentHandlingInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentHandlingResult"
                 }
               }
             }
@@ -12567,6 +12670,13 @@
             "type": "array",
             "title": "Findings"
           },
+          "notices": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notices"
+          },
           "interim_paid_amount": {
             "type": "integer",
             "title": "Interim Paid Amount"
@@ -12586,9 +12696,77 @@
           "specified_period_sales_amount",
           "is_taxable",
           "findings",
+          "notices",
           "interim_paid_amount"
         ],
         "title": "ConsumptionTax"
+      },
+      "ConsumptionTaxDifference": {
+        "properties": {
+          "closed_annual_amount": {
+            "type": "integer",
+            "title": "Closed Annual Amount"
+          },
+          "current_annual_amount": {
+            "type": "integer",
+            "title": "Current Annual Amount"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ConsumptionTaxItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "closed_annual_amount",
+          "current_annual_amount",
+          "items"
+        ],
+        "title": "ConsumptionTaxDifference",
+        "description": "締めた決算と、今の計算の違い。"
+      },
+      "ConsumptionTaxItem": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "closed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Closed"
+          },
+          "current": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Current"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "closed",
+          "current"
+        ],
+        "title": "ConsumptionTaxItem",
+        "description": "申告に渡す値の 1 つ。使った計算式などは、金額でなく文になる。"
       },
       "CorrectionInput": {
         "properties": {
@@ -13154,6 +13332,67 @@
           "links"
         ],
         "title": "Document"
+      },
+      "DocumentHandlingInput": {
+        "properties": {
+          "entry_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 5000,
+            "minItems": 1,
+            "title": "Entry Ids"
+          },
+          "handling": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "PAPER",
+                  "NONE"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handling"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "entry_ids",
+          "handling"
+        ],
+        "title": "DocumentHandlingInput"
+      },
+      "DocumentHandlingResult": {
+        "properties": {
+          "changed_count": {
+            "type": "integer",
+            "title": "Changed Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "changed_count"
+        ],
+        "title": "DocumentHandlingResult"
       },
       "DocumentLink": {
         "properties": {
@@ -15278,6 +15517,28 @@
             "type": "array",
             "title": "Documents"
           },
+          "document_status": {
+            "type": "string",
+            "enum": [
+              "NOT_REQUIRED",
+              "ATTACHED",
+              "PAPER",
+              "NONE",
+              "UNDECIDED"
+            ],
+            "title": "Document Status"
+          },
+          "no_document_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Document Reason"
+          },
           "transactions": {
             "items": {
               "$ref": "#/components/schemas/LinkedTransaction"
@@ -15321,6 +15582,8 @@
           "corrects",
           "corrected_by",
           "documents",
+          "document_status",
+          "no_document_reason",
           "transactions",
           "managed_by",
           "is_changeable"
@@ -18400,13 +18663,24 @@
           "withholding_difference_amount": {
             "type": "integer",
             "title": "Withholding Difference Amount"
+          },
+          "consumption_tax_difference": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConsumptionTaxDifference"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "items",
-          "withholding_difference_amount"
+          "withholding_difference_amount",
+          "consumption_tax_difference"
         ],
         "title": "SnapshotList"
       },
@@ -19017,6 +19291,7 @@
               "PAYMENT",
               "RULE",
               "DOCUMENT",
+              "PARTNER",
               "HISTORY",
               "WORDING"
             ],

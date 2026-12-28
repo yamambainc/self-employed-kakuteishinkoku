@@ -56,7 +56,7 @@ def build(
         ctx, date(year, 1, 1), date(year, 12, 31), include_adjustments=True
     )
     partners = _Partners(ctx, year)
-    tax_item, tax_steps = _consumption_tax(ctx, fiscal_year)
+    tax_item, tax_steps = consumption_tax_item(ctx, fiscal_year)
     if tax_steps:
         traces.append(m.Trace(kind="CONSUMPTION_TAX", index=None, steps=rules.add(tax_steps)))
     return ClosingContent(
@@ -399,7 +399,7 @@ def _without_tax(
     return amount - tax_lines.separated_tax(ctx.connection, entry_ids, side)
 
 
-def _consumption_tax(ctx: Context, year: FiscalYear) -> tuple[m.ConsumptionTax, Sequence[Step]]:
+def consumption_tax_item(ctx: Context, year: FiscalYear) -> tuple[m.ConsumptionTax, Sequence[Step]]:
     s = year.settings
     judged = tax_liability.judge(ctx, year)
     outcome = consumption_tax.calculate(ctx, year)
