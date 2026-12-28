@@ -12,6 +12,18 @@ from books.api.deps import (
     ServicesDep,
     Year,
 )
+from books.types.closing import (
+    CloseInput,
+    CloseResult,
+    ClosingCheck,
+    ReopenInput,
+    ReopenResult,
+    SettingsCheck,
+    SnapshotInfo,
+    SnapshotList,
+    TrialSnapshot,
+)
+from books.types.details import DetailInput, DetailList
 from books.types.sources import StatementGapList
 from books.usecase import closing, details, integrity, ledger_files
 
@@ -19,7 +31,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["締め"])
 
 JSON = "application/json"
-DetailBody = Annotated[details.DetailInput, Body()]
+DetailBody = Annotated[DetailInput, Body()]
 
 
 # 年分の設定の検査
@@ -30,7 +42,7 @@ DetailBody = Annotated[details.DetailInput, Body()]
     operation_id="checkFiscalYearSettings",
     summary="年分の設定と合わないものの検査",
 )
-def check_settings(year: Year, ctx: ReadContext) -> closing.SettingsCheck:
+def check_settings(year: Year, ctx: ReadContext) -> SettingsCheck:
     return closing.check_settings(ctx, year)
 
 
@@ -51,7 +63,7 @@ def list_gaps(year: Year, ctx: ReadContext) -> StatementGapList:
     operation_id="listStatementDetails",
     summary="決算書の内訳と、科目の残高との検査",
 )
-def list_details(year: Year, ctx: ReadContext) -> details.DetailList:
+def list_details(year: Year, ctx: ReadContext) -> DetailList:
     return details.list_details(ctx, year)
 
 
@@ -60,7 +72,7 @@ def list_details(year: Year, ctx: ReadContext) -> details.DetailList:
     operation_id="createStatementDetail",
     summary="内訳の登録",
     status_code=201,
-    response_model=details.DetailList,
+    response_model=DetailList,
 )
 def create_detail(
     year: Year, body: DetailBody, commands: CommandsDep, idempotency_key: IdempotencyKey
@@ -75,7 +87,7 @@ def create_detail(
 )
 def replace_detail(
     year: Year, detail_id: str, body: DetailBody, commands: CommandsDep
-) -> details.DetailList:
+) -> DetailList:
     return commands.write(lambda ctx: details.replace(ctx, year, detail_id, body))
 
 
@@ -84,7 +96,7 @@ def replace_detail(
     operation_id="deleteStatementDetail",
     summary="内訳の削除",
 )
-def delete_detail(year: Year, detail_id: str, commands: CommandsDep) -> details.DetailList:
+def delete_detail(year: Year, detail_id: str, commands: CommandsDep) -> DetailList:
     return commands.write(lambda ctx: details.delete(ctx, year, detail_id))
 
 
@@ -96,7 +108,7 @@ def delete_detail(year: Year, detail_id: str, commands: CommandsDep) -> details.
     operation_id="checkClosing",
     summary="締めの前の検査",
 )
-def check(year: Year, ctx: ReadContext, found: ServicesDep) -> closing.ClosingCheck:
+def check(year: Year, ctx: ReadContext, found: ServicesDep) -> ClosingCheck:
     return closing.check(ctx, year, lambda: integrity.missing_files(ctx, found.store.keys))
 
 
@@ -105,11 +117,11 @@ def check(year: Year, ctx: ReadContext, found: ServicesDep) -> closing.ClosingCh
     operation_id="closeFiscalYear",
     summary="締め",
     status_code=201,
-    response_model=closing.CloseResult,
+    response_model=CloseResult,
 )
 def close(
     year: Year,
-    body: closing.CloseInput,
+    body: CloseInput,
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
     dry_run: DryRun = False,
@@ -149,7 +161,7 @@ def _save(commands: Commands, year: int) -> None:
     summary="締めた帳簿の保存のやり直し",
     status_code=201,
 )
-def save_files(year: Year, commands: CommandsDep) -> closing.SnapshotList:
+def save_files(year: Year, commands: CommandsDep) -> SnapshotList:
     services = commands.services
     ledger_files.save(services.database, services.store, commands.actor, year)
     with commands.services.database.read() as connection:
@@ -160,11 +172,11 @@ def save_files(year: Year, commands: CommandsDep) -> closing.SnapshotList:
     "/fiscal-years/{year}/reopen",
     operation_id="reopenFiscalYear",
     summary="締めの解除",
-    response_model=closing.ReopenResult,
+    response_model=ReopenResult,
 )
 def reopen(
     year: Year,
-    body: closing.ReopenInput,
+    body: ReopenInput,
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
     dry_run: DryRun = False,
@@ -186,7 +198,7 @@ def reopen(
     operation_id="listSnapshots",
     summary="確定した決算の版の一覧",
 )
-def list_snapshots(year: Year, ctx: ReadContext) -> closing.SnapshotList:
+def list_snapshots(year: Year, ctx: ReadContext) -> SnapshotList:
     return closing.list_snapshots(ctx, year)
 
 
@@ -195,7 +207,7 @@ def list_snapshots(year: Year, ctx: ReadContext) -> closing.SnapshotList:
     operation_id="getCurrentSnapshot",
     summary="現在の版",
 )
-def current_snapshot(year: Year, ctx: ReadContext) -> closing.SnapshotInfo:
+def current_snapshot(year: Year, ctx: ReadContext) -> SnapshotInfo:
     return closing.current_snapshot(ctx, year)
 
 
@@ -204,7 +216,7 @@ def current_snapshot(year: Year, ctx: ReadContext) -> closing.SnapshotInfo:
     operation_id="getTrialSnapshot",
     summary="今の帳簿から作った試算",
 )
-def trial_snapshot(year: Year, commands: CommandsDep) -> closing.TrialSnapshot:
+def trial_snapshot(year: Year, commands: CommandsDep) -> TrialSnapshot:
     return commands.rehearse(lambda ctx: closing.trial(ctx, year))[0]
 
 
@@ -232,7 +244,7 @@ def trial_content(year: Year, commands: CommandsDep) -> Response:
 
 
 @router.get("/snapshots/{snapshot_id}", operation_id="getSnapshot", summary="指定した版の情報")
-def snapshot(snapshot_id: str, ctx: ReadContext) -> closing.SnapshotInfo:
+def snapshot(snapshot_id: str, ctx: ReadContext) -> SnapshotInfo:
     return closing.get_snapshot(ctx, snapshot_id)
 
 

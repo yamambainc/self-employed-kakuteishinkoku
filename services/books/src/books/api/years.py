@@ -3,6 +3,7 @@ from typing import Any
 from fastapi import APIRouter
 
 from books.api.deps import CommandsDep, IdempotencyKey, ReadContext, Year
+from books.types.confirmations import ConfirmationInput, ConfirmationList
 from books.types.opening import OpeningBalances, OpeningInput
 from books.types.years import FiscalYear, FiscalYearList, Settings, YearInput, YearPatch
 from books.usecase import confirmations, opening, years
@@ -75,7 +76,7 @@ def put_opening(year: Year, body: OpeningInput, commands: CommandsDep) -> Openin
     operation_id="listConfirmations",
     summary="利用者が確かめることと、その答え",
 )
-def list_confirmations(year: Year, ctx: ReadContext) -> confirmations.ConfirmationList:
+def list_confirmations(year: Year, ctx: ReadContext) -> ConfirmationList:
     return confirmations.list_confirmations(ctx, year)
 
 
@@ -84,11 +85,11 @@ def list_confirmations(year: Year, ctx: ReadContext) -> confirmations.Confirmati
     operation_id="confirm",
     summary="確認の登録",
     status_code=201,
-    response_model=confirmations.ConfirmationList,
+    response_model=ConfirmationList,
 )
 def confirm(
     year: Year,
-    body: confirmations.ConfirmationInput,
+    body: ConfirmationInput,
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
 ) -> Any:

@@ -12,6 +12,14 @@ from sqlalchemy import func, select
 
 from books.domain import consumption_tax as tax
 from books.store import schema
+from books.types.details import (
+    AllowanceInput,
+    InterestInput,
+    ProfessionalFeeInput,
+    RentInput,
+    WageInput,
+)
+from books.types.reports import IncomeStatement
 from books.types.years import FiscalYear
 from books.usecase import (
     assets,
@@ -106,9 +114,7 @@ def _settings(ctx: Context, year: FiscalYear) -> m.Settings:
 # 損益と貸借
 
 
-def _income_statement(
-    ctx: Context, year: int, statement: reports.IncomeStatement
-) -> m.IncomeStatement:
+def _income_statement(ctx: Context, year: int, statement: IncomeStatement) -> m.IncomeStatement:
     rows = [
         r
         for r in statement.rows
@@ -222,7 +228,7 @@ def _breakdowns(
     ctx: Context, year: int, partners: _Partners, items: list[m.DepreciationRow]
 ) -> m.Breakdowns:
     found = [x.detail for x in details.load(ctx, year)]
-    allowance = next((x for x in found if isinstance(x, details.AllowanceInput)), None)
+    allowance = next((x for x in found if isinstance(x, AllowanceInput)), None)
     return m.Breakdowns(
         sales_by_partner=_by_partner(ctx, year, "SALES", partners),
         purchases_by_partner=_by_partner(ctx, year, "PURCHASES", partners),
@@ -237,7 +243,7 @@ def _breakdowns(
                 withheld_amount=x.withheld_amount,
             )
             for x in found
-            if isinstance(x, details.WageInput)
+            if isinstance(x, WageInput)
         ],
         rents=[
             m.RentRow(
@@ -248,7 +254,7 @@ def _breakdowns(
                 expense_amount=x.expense_amount,
             )
             for x in found
-            if isinstance(x, details.RentInput)
+            if isinstance(x, RentInput)
         ],
         interests=[
             m.InterestRow(
@@ -258,7 +264,7 @@ def _breakdowns(
                 expense_amount=x.expense_amount,
             )
             for x in found
-            if isinstance(x, details.InterestInput)
+            if isinstance(x, InterestInput)
         ],
         professional_fees=[
             m.ProfessionalFeeRow(
@@ -268,7 +274,7 @@ def _breakdowns(
                 withheld_amount=x.withheld_amount,
             )
             for x in found
-            if isinstance(x, details.ProfessionalFeeInput)
+            if isinstance(x, ProfessionalFeeInput)
         ],
         bad_debt_allowance=m.BadDebtAllowance(
             individual_amount=allowance.individual_amount,

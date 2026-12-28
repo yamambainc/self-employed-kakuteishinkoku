@@ -3,19 +3,18 @@
 from collections import defaultdict
 from collections.abc import Callable, Mapping
 from datetime import date, datetime
-from typing import Final, Literal
+from typing import Final
 
 from service_platform.clock import JST
 from service_platform.sheets import Cell, Column, Section, Sheet
 from sqlalchemy import func, select
 
 from books.store import schema
+from books.types.ledgers import LedgerName
 from books.usecase import accounts, assets, balances, journal, reports
 from books.usecase.asset_treatments import TREATMENT_NAMES
 from books.usecase.context import Context
 from books.usecase.years import get_year
-
-LedgerName = Literal["journal", "ledger", "receivable-ledger", "fixed-asset-register"]
 
 DISPOSALS: Final[Mapping[str, str]] = {
     "RETIRED": "除却",

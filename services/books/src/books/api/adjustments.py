@@ -10,6 +10,14 @@ from books.types.apportionment import (
     ApportionmentRuleList,
     ApportionmentRulePatch,
 )
+from books.types.consumption_tax import (
+    ConsumptionTax,
+    InventoryInput,
+    InventoryList,
+    TaxOptions,
+    TaxStatus,
+    TaxStatusQuery,
+)
 from books.usecase import apportionment, consumption_tax, depreciation
 
 router = APIRouter(tags=["決算の仕訳"])
@@ -93,9 +101,7 @@ def apply(
 
 
 @router.get("/tax-options", operation_id="getTaxOptions", summary="その年分に選べる、消費税の特例")
-def get_tax_options(
-    ctx: ReadContext, year: Annotated[int, Query(ge=2000, le=2100)]
-) -> consumption_tax.TaxOptions:
+def get_tax_options(ctx: ReadContext, year: Annotated[int, Query(ge=2000, le=2100)]) -> TaxOptions:
     return consumption_tax.options(ctx, year)
 
 
@@ -104,9 +110,7 @@ def get_tax_options(
     operation_id="getTaxStatus",
     summary="答えから求めた納税義務と、それに合う設定",
 )
-def get_tax_status(
-    ctx: ReadContext, query: Annotated[consumption_tax.TaxStatusQuery, Query()]
-) -> consumption_tax.TaxStatus:
+def get_tax_status(ctx: ReadContext, query: Annotated[TaxStatusQuery, Query()]) -> TaxStatus:
     return consumption_tax.status(ctx, query)
 
 
@@ -115,7 +119,7 @@ def get_tax_status(
     operation_id="getConsumptionTax",
     summary="消費税の計算結果、根拠、方法の比較",
 )
-def get_consumption_tax(year: Year, ctx: ReadContext) -> consumption_tax.ConsumptionTax:
+def get_consumption_tax(year: Year, ctx: ReadContext) -> ConsumptionTax:
     return consumption_tax.report(ctx, year)
 
 
@@ -124,7 +128,7 @@ def get_consumption_tax(year: Year, ctx: ReadContext) -> consumption_tax.Consump
     operation_id="listInventoryAdjustments",
     summary="棚卸資産の調整の一覧",
 )
-def list_inventory(year: Year, ctx: ReadContext) -> consumption_tax.InventoryList:
+def list_inventory(year: Year, ctx: ReadContext) -> InventoryList:
     return consumption_tax.list_inventory(ctx, year)
 
 
@@ -133,11 +137,11 @@ def list_inventory(year: Year, ctx: ReadContext) -> consumption_tax.InventoryLis
     operation_id="createInventoryAdjustment",
     summary="棚卸資産の調整の登録",
     status_code=201,
-    response_model=consumption_tax.InventoryList,
+    response_model=InventoryList,
 )
 def create_inventory(
     year: Year,
-    body: consumption_tax.InventoryInput,
+    body: InventoryInput,
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
 ) -> Any:
@@ -151,7 +155,5 @@ def create_inventory(
     operation_id="deleteInventoryAdjustment",
     summary="棚卸資産の調整の削除",
 )
-def delete_inventory(
-    year: Year, item_id: str, commands: CommandsDep
-) -> consumption_tax.InventoryList:
+def delete_inventory(year: Year, item_id: str, commands: CommandsDep) -> InventoryList:
     return commands.write(lambda ctx: consumption_tax.delete_inventory(ctx, year, item_id))

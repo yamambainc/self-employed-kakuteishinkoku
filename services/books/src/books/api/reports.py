@@ -6,7 +6,9 @@ from fastapi import APIRouter, Query, Response
 from service_platform.problems import Problem
 
 from books.api.deps import ReadContext, ServicesDep, Year
-from books.usecase import ledger_files, ledgers, reports
+from books.types.ledgers import LedgerName
+from books.types.reports import AssetTrend, BalanceSheet, IncomeStatement, Ledger
+from books.usecase import ledger_files, reports
 
 router = APIRouter(tags=["集計"])
 
@@ -15,9 +17,7 @@ Adjustments = Annotated[bool, Query(description="決算の仕訳を含める")]
 
 
 @router.get("/reports/balance-sheet", operation_id="getBalanceSheet", summary="貸借対照表")
-def balance_sheet(
-    ctx: ReadContext, day: Annotated[date, Query(alias="date")]
-) -> reports.BalanceSheet:
+def balance_sheet(ctx: ReadContext, day: Annotated[date, Query(alias="date")]) -> BalanceSheet:
     return reports.balance_sheet(ctx, day)
 
 
@@ -27,7 +27,7 @@ def income_statement(
     date_from: Annotated[date, Query(alias="from")],
     date_to: Annotated[date, Query(alias="to")],
     include_adjustments: Adjustments = True,
-) -> reports.IncomeStatement:
+) -> IncomeStatement:
     return reports.income_statement_of(
         ctx, date_from, date_to, include_adjustments=include_adjustments
     )
@@ -39,7 +39,7 @@ def asset_trend(
     month_from: Annotated[Month, Query(alias="from")],
     month_to: Annotated[Month, Query(alias="to")],
     include_adjustments: Adjustments = True,
-) -> reports.AssetTrend:
+) -> AssetTrend:
     return reports.asset_trend(ctx, month_from, month_to, include_adjustments=include_adjustments)
 
 
@@ -49,7 +49,7 @@ def ledger(
     account: str,
     date_from: Annotated[date, Query(alias="from")],
     date_to: Annotated[date, Query(alias="to")],
-) -> reports.Ledger:
+) -> Ledger:
     return reports.ledger(ctx, account, date_from, date_to)
 
 
@@ -62,7 +62,7 @@ def ledger(
 )
 def download(
     year: Year,
-    name: ledgers.LedgerName,
+    name: LedgerName,
     ctx: ReadContext,
     found: ServicesDep,
     file_format: Annotated[Literal["pdf", "csv"], Query(alias="format")] = "pdf",

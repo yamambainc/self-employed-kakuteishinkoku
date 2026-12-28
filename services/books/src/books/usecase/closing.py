@@ -5,9 +5,7 @@ from datetime import date
 from typing import Any, Literal
 
 import closing_contract as contract
-from pydantic import Field
-from service_platform.api import Input, Output
-from service_platform.checks import CheckItem, Checks
+from service_platform.checks import Checks
 from service_platform.clock import now_utc, today_jst
 from service_platform.ids import new_id
 from service_platform.problems import Problem, conflict, not_found
@@ -16,6 +14,19 @@ from taxrules import RuleMissingError
 
 from books.store import schema
 from books.types.adjustments import ApplyInput
+from books.types.closing import (
+    CloseResult,
+    ClosingCheck,
+    ReopenInput,
+    ReopenResult,
+    SavedLedger,
+    SettingsCheck,
+    SnapshotInfo,
+    SnapshotList,
+    SnapshotVersion,
+    TrialSnapshot,
+)
+from books.types.details import AllowanceInput
 from books.types.sources import SourceLineQuery, StatementGapList
 from books.types.transactions import TransactionQuery
 from books.types.years import FiscalYear
@@ -39,79 +50,8 @@ from books.usecase import (
 from books.usecase.context import Context
 from books.usecase.years import get_year, list_years, year_closed
 
-
-class ClosingCheck(Output):
-    year: int
-    can_close: bool
-    items: list[CheckItem]
-
-
-class CloseInput(Input):
-    pass
-
-
-class ReopenInput(Input):
-    reason: str = Field(min_length=1, max_length=200)
-
-
-class SnapshotInfo(Output):
-    # TRIAL では、id、revision、created_at を空にする
-    id: str | None
-    year: int
-    kind: Literal["FINAL", "TRIAL"]
-    revision: int | None
-    contract_version: str
-    content_sha256: str
-    created_at: str | None
-    withdrawn_at: str | None
-    # 控除前の所得
-    income_before_deductions_amount: int
-
-
-class SavedLedger(Output):
-    name: str
-    format: Literal["pdf", "csv"]
-    document_id: str
-
-
-class SnapshotVersion(SnapshotInfo):
-    # 締めを解除した理由
-    withdrawn_reason: str | None
-    ledgers: list[SavedLedger]
-
-
-class SnapshotList(Output):
-    items: list[SnapshotVersion]
-    # 締めた後に、源泉徴収された額が決算と変わった
-    withholding_difference_amount: int
-
-
-class TrialSnapshot(SnapshotInfo):
-    # 計算の結果を登録したものとみなした仕訳と、残っている作業
-    trial_notes: list[str]
-
-
-class CloseResult(Output):
-    snapshot: SnapshotInfo
-
-
-class ReopenResult(Output):
-    year: int
-    message: str
-
-
 # 設定と合わない仕訳の一覧
 _MISMATCHED = "/books/journal-entries?mismatched=1"
-
-
-class SettingsCheck(Output):
-    """年分の設定が、税制の条件や、登録済みのものと合うか。"""
-
-    year: int
-    # 合わないものと、判定できないもの。無ければ空
-    items: list[CheckItem]
-    # 直す仕訳の数
-    mismatched_entry_count: int
 
 
 def check_settings(ctx: Context, year: int) -> SettingsCheck:
@@ -443,11 +383,7 @@ def _allowance(ctx: Context, year: FiscalYear, found: Checks) -> None:
         passed="済み" if of(opening, "BAD_DEBT_ALLOWANCE") else "対象なし",
     )
     data = next(
-        (
-            x.detail
-            for x in details.load(ctx, year.year)
-            if isinstance(x.detail, details.AllowanceInput)
-        ),
+        (x.detail for x in details.load(ctx, year.year) if isinstance(x.detail, AllowanceInput)),
         None,
     )
     over = of(current, "BAD_DEBT_ALLOWANCE_COLLECTIVE") - details.allowance_limit(

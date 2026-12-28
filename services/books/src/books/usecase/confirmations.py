@@ -1,26 +1,23 @@
 """利用者だけが判断できる条件への答え。"""
 
-from typing import Final, Literal
+from typing import Final
 
-from service_platform.api import Input, Output
 from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import unprocessable
 from sqlalchemy import select
 
 from books.store import schema
+from books.types.confirmations import (
+    Answer,
+    Code,
+    Confirmation,
+    ConfirmationInput,
+    ConfirmationList,
+)
 from books.types.years import FiscalYear, Settings
 from books.usecase.context import Context
 from books.usecase.years import get_year, year_closed
-
-Code = Literal[
-    "COPIED_SETTINGS",
-    "PRIOR_TAXABLE_PERIOD",
-    "OTHER_TAXABLE_SALES",
-    "BLUE_RETURN_APPROVAL",
-    "CONSUMPTION_TAX_NOTICE",
-]
-Answer = Literal["YES", "NO", "NONE", "EXISTS"]
 
 QUESTIONS: Final[dict[Code, str]] = {
     "COPIED_SETTINGS": "前の年分から写した設定を確かめましたか",
@@ -40,24 +37,6 @@ _AFFECTED: Final[dict[str, Code]] = {
     "invoice_registration_no": "CONSUMPTION_TAX_NOTICE",
     "invoice_registered_on": "CONSUMPTION_TAX_NOTICE",
 }
-
-
-class Confirmation(Output):
-    code: Code
-    question: str
-    answer: Answer | None
-    confirmed_at: str | None
-    # 締めるために、答えが要るか
-    is_required: bool
-
-
-class ConfirmationList(Output):
-    items: list[Confirmation]
-
-
-class ConfirmationInput(Input):
-    code: Code
-    answer: Answer
 
 
 def list_confirmations(ctx: Context, year: int) -> ConfirmationList:
