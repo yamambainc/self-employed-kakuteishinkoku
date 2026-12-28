@@ -1,18 +1,14 @@
 """取込元と、取り込んだ明細。"""
 
-from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import Any, Literal, Self
+from typing import Any
 
-from pydantic import ConfigDict, Field, model_validator
-from service_platform import paging
-from service_platform.api import Input, Output
 from service_platform.clock import now_utc, today_jst
 from service_platform.ids import new_id
 from service_platform.problems import conflict, not_found, unprocessable
-from sqlalchemy import ColumnElement, Row, and_, exists, func, or_, select
+from sqlalchemy import Row, exists, func, select
 
 from books.domain.coverage import (
     Coverage,
@@ -23,81 +19,25 @@ from books.domain.coverage import (
     missing_periods,
     outside,
 )
-from books.domain.names import normalize
-from books.domain.statement import Direction, KindCode
-from books.store import schema
-from books.types.values import MAX_AMOUNT
+from books.store import schema, source_lines
+from books.types.sources import (
+    BalanceConfirmation,
+    BalanceConfirmationInput,
+    BalanceConfirmationList,
+    ExcludeInput,
+    ImportSource,
+    ImportSourceInput,
+    ImportSourceList,
+    ImportSourcePatch,
+    Period,
+    SourceLine,
+    SourceLinePage,
+    SourceLineQuery,
+    StatementGap,
+)
 from books.usecase import accounts
 from books.usecase.context import Context
 from books.usecase.years import first_book_day
-
-Nature = Literal["LEDGER", "DETAIL"]
-# 承認番号による結び付けを残す主体
-AUTO_LINK_ACTOR = "system:approval"
-
-
-class ImportSourceInput(Input):
-    name: str = Field(min_length=1, max_length=60)
-    nature: Nature
-    ledger_account_code: str | None = None
-    parent_source_id: str | None = None
-    # クレジットカードだけで指定する。省くと、最初の年分の帳簿の開始日にする
-    booking_started_on: date | None = Field(default=None, strict=False)
-    opened_on: date | None = Field(default=None, strict=False)
-    closed_on: date | None = Field(default=None, strict=False)
-    # 取込の応答の detected に入る値
-    external_account_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
-    account_label: str | None = Field(default=None, max_length=3)
-
-    @model_validator(mode="after")
-    def _matches_nature(self) -> Self:
-        if self.nature == "LEDGER":
-            if not self.ledger_account_code:
-                raise ValueError("口座やカードには、残高を持つ科目が要ります")
-            if self.parent_source_id:
-                raise ValueError("口座やカードには、親の取込元を指定できません")
-        elif not self.parent_source_id or self.ledger_account_code or self.booking_started_on:
-            raise ValueError("利用明細には、実際にお金が動く取込元だけを指定してください")
-        return self
-
-
-class ImportSourcePatch(Input):
-    name: str | None = Field(default=None, min_length=1, max_length=60)
-    opened_on: date | None = Field(default=None, strict=False)
-    closed_on: date | None = Field(default=None, strict=False)
-    # クレジットカードだけで変えられる。取り込んだ後は、早める方向だけに変えられる
-    booking_started_on: date | None = Field(default=None, strict=False)
-
-
-class Period(Output):
-    model_config = ConfigDict(extra="forbid", populate_by_name=True)
-
-    start: date = Field(alias="from")
-    end: date = Field(alias="to")
-
-
-class ImportSource(Output):
-    id: str
-    name: str
-    nature: Nature
-    ledger_account_code: str | None
-    ledger_account_name: str | None
-    parent_source_id: str | None
-    booking_started_on: date | None
-    opened_on: date | None
-    closed_on: date | None
-    account_label: str | None
-    has_imports: bool
-    # 取引を作り始める日より前で、取引を作っていない明細
-    before_booking_count: int
-    # 取引を作り始める日以後で、取引になっていない明細。いつも 0 になる
-    unbooked_count: int
-    # 先月末までの、明細の無い期間
-    missing_periods: list[Period]
-
-
-class ImportSourceList(Output):
-    items: list[ImportSource]
 
 
 def periods(found: list[Any]) -> list[Period]:
@@ -201,26 +141,6 @@ def _source(ctx: Context, row: Row[Any]) -> ImportSource:
         unbooked_count=len(unbooked_lines(ctx, row.id)),
         missing_periods=periods(missing),
     )
-
-
-class StatementGap(Output):
-    """年分の中の、明細の無い期間。前後の残高がつながる期間は含まない。"""
-
-    model_config = ConfigDict(extra="forbid", populate_by_name=True)
-
-    source_id: str
-    source_name: str
-    start: date = Field(alias="from")
-    end: date = Field(alias="to")
-    message: str
-    # 取引が無かったと確かめるときに、残高の確認に送る額。確かめられない期間では空
-    confirm_amount: int | None
-    # 残高の確認で補えるか。前後の残高が違う期間は、明細を取り込むしかない
-    can_confirm: bool
-
-
-class StatementGapList(Output):
-    items: list[StatementGap]
 
 
 @dataclass(frozen=True)
@@ -350,30 +270,6 @@ def _gap(
         confirm_amount=confirm,
         can_confirm=can_confirm,
     )
-
-
-class BalanceConfirmationInput(Input):
-    """残高を持たない形式の取込元の、利用者が確かめた残高。"""
-
-    covered_from: date = Field(strict=False)
-    as_of: date = Field(strict=False)
-    # カードでは、まだ引き落とされていない額
-    amount: int = Field(ge=-MAX_AMOUNT, le=MAX_AMOUNT)
-
-    @model_validator(mode="after")
-    def _ordered(self) -> Self:
-        if self.covered_from > self.as_of:
-            raise ValueError("期間の終わりが、始まりより前です")
-        return self
-
-
-class BalanceConfirmation(BalanceConfirmationInput):
-    id: str
-    confirmed_at: str
-
-
-class BalanceConfirmationList(Output):
-    items: list[BalanceConfirmation]
 
 
 def list_balances(ctx: Context, source_id: str) -> BalanceConfirmationList:
@@ -546,163 +442,17 @@ def unbooked_lines(ctx: Context, source_id: str) -> list[str]:
 # 明細
 
 
-class SourceLine(Output):
-    id: str
-    source_id: str
-    source_name: str
-    nature: Nature
-    line_date: date
-    direction: Direction
-    amount: int
-    balance_amount: int | None
-    kind_code: KindCode
-    counterparty: str | None
-    description: str | None
-    approval_no: str | None
-    original_amount: str | None
-    original_currency: str | None
-    # まだ確定していない利用か
-    is_pending: bool
-    transaction_id: str | None
-    # 承認番号で自動で結び付けたか
-    is_auto_linked: bool
-    excluded_reason: str | None
-    origins: list[LineOrigin]
-
-
-class LineOrigin(Output):
-    """この明細が現れた、取込元のファイルと行。"""
-
-    document_id: str
-    file_name: str
-    row_no: int
-
-
-class SourceLinePage(paging.Page):
-    items: list[SourceLine]
-
-
-class SourceLineQuery(Input):
-    nature: Nature | None = None
-    source_id: str | None = None
-    link: Literal["unlinked", "linked", "excluded"] | None = None
-    date_from: date | None = None
-    date_to: date | None = None
-    q: str | None = None
-
-
 def search_lines(
     ctx: Context, query: SourceLineQuery, cursor: str | None, limit: int
 ) -> SourceLinePage:
-    x, i, k = schema.source_line, schema.import_source, schema.transaction_link
-    linked = exists().where(k.c.source_line_id == x.c.id, k.c.unlinked_at.is_(None))
-    where: list[ColumnElement[bool]] = [i.c.id == x.c.source_id]
-    if query.nature:
-        where.append(i.c.nature == query.nature)
-    if query.source_id:
-        where.append(x.c.source_id == query.source_id)
-    if query.link == "linked":
-        where.append(linked)
-    elif query.link == "unlinked":
-        where += [~linked, x.c.excluded_at.is_(None), x.c.state != "SUPERSEDED"]
-    elif query.link == "excluded":
-        where.append(x.c.excluded_at.is_not(None))
-    if query.date_from:
-        where.append(x.c.line_date >= query.date_from.isoformat())
-    if query.date_to:
-        where.append(x.c.line_date <= query.date_to.isoformat())
-    if query.q:
-        where.append(text_match(query.q))
-    c = ctx.connection
-    total = c.execute(select(func.count()).select_from(x, i).where(*where)).scalar_one()
-    order = (x.c.line_date, x.c.id)
-    if (following := paging.after(cursor, order)) is not None:
-        where.append(following)
-    rows = c.execute(select(*order).where(*where).order_by(*order).limit(limit + 1)).all()
-    page = rows[:limit]
-    return SourceLinePage(
-        items=load_lines(ctx, [r.id for r in page]),
-        total=total,
-        next_cursor=paging.encode(tuple(page[-1])) if len(rows) > limit else None,
-    )
-
-
-def text_match(q: str) -> ColumnElement[bool]:
-    x = schema.source_line
-    options: list[ColumnElement[bool]] = [
-        x.c.counterparty_raw.contains(q, autoescape=True),
-        x.c.description.contains(q, autoescape=True),
-    ]
-    if norm := normalize(q):
-        options.append(x.c.counterparty_norm.contains(norm, autoescape=True))
-    return or_(*options)
-
-
-def load_origins(ctx: Context, ids: Sequence[str]) -> dict[str, list[LineOrigin]]:
-    """明細ごとの、取込元のファイルと行。取り込んだ順に並べる。"""
-    o, f, d = schema.source_line_origin, schema.import_file, schema.document
-    origins: dict[str, list[LineOrigin]] = defaultdict(list)
-    for r in ctx.connection.execute(
-        select(o.c.source_line_id, d.c.id, d.c.file_name, o.c.row_no)
-        .join(f, f.c.id == o.c.import_file_id)
-        .join(d, d.c.id == f.c.document_id)
-        .where(o.c.source_line_id.in_(ids))
-        .order_by(f.c.imported_at)
-    ):
-        origins[r.source_line_id].append(
-            LineOrigin(document_id=r.id, file_name=r.file_name, row_no=r.row_no)
-        )
-    return origins
-
-
-def load_lines(ctx: Context, ids: list[str]) -> list[SourceLine]:
-    c = ctx.connection
-    x, i, k = schema.source_line, schema.import_source, schema.transaction_link
-    origins = load_origins(ctx, ids)
-    rows = {
-        r.id: r
-        for r in c.execute(
-            select(x, i.c.name.label("source_name"), i.c.nature, k.c.transaction_id, k.c.linked_by)
-            .join(i, i.c.id == x.c.source_id)
-            .outerjoin(k, and_(k.c.source_line_id == x.c.id, k.c.unlinked_at.is_(None)))
-            .where(x.c.id.in_(ids))
-        )
-    }
-    return [
-        SourceLine(
-            id=r.id,
-            source_id=r.source_id,
-            source_name=r.source_name,
-            nature=r.nature,
-            line_date=r.line_date,
-            direction=r.direction,
-            amount=r.amount,
-            balance_amount=r.balance_amount,
-            kind_code=r.kind_code,
-            counterparty=r.counterparty_raw,
-            description=r.description,
-            approval_no=r.approval_no,
-            original_amount=r.original_amount,
-            original_currency=r.original_currency,
-            is_pending=r.state == "PENDING",
-            transaction_id=r.transaction_id,
-            is_auto_linked=r.linked_by == AUTO_LINK_ACTOR,
-            excluded_reason=r.excluded_reason,
-            origins=origins[r.id],
-        )
-        for r in (rows[n] for n in ids if n in rows)
-    ]
+    return source_lines.search(ctx.connection, query, cursor, limit)
 
 
 def get_line(ctx: Context, line_id: str) -> SourceLine:
-    found = load_lines(ctx, [line_id])
+    found = source_lines.load(ctx.connection, [line_id])
     if not found:
         raise not_found("明細")
     return found[0]
-
-
-class ExcludeInput(Input):
-    reason: str = Field(min_length=1, max_length=200)
 
 
 def exclude_line(ctx: Context, line_id: str, data: ExcludeInput) -> SourceLine:
@@ -713,11 +463,6 @@ def exclude_line(ctx: Context, line_id: str, data: ExcludeInput) -> SourceLine:
         )
     if line.transaction_id:
         raise conflict("already_linked", "先に結び付けを取り消してください")
-    x = schema.source_line
-    ctx.connection.execute(
-        x.update()
-        .where(x.c.id == line_id)
-        .values(excluded_at=now_utc(), excluded_reason=data.reason)
-    )
+    source_lines.exclude(ctx.connection, line_id, excluded_at=now_utc(), reason=data.reason)
     ctx.audit("source_line", line_id, "UPDATE", None, {"excluded_reason": data.reason})
     return get_line(ctx, line_id)

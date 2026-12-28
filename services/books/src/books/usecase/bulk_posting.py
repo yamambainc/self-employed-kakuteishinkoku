@@ -4,18 +4,28 @@ from collections import defaultdict
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import date
-from typing import Literal, Self
 
-from arithmetic import Ratio
-from pydantic import Field, model_validator
-from service_platform.api import Input, Output
 from service_platform.problems import Problem, conflict, unprocessable
 
 from books.domain.names import normalize_or_none
 from books.domain.statement import Direction
 from books.types.accounts import Account
-from books.types.journal import EntryContent, EntryRef, InvoiceStatus, LineInput, Side
+from books.types.bulk_posting import (
+    MAX_TRANSACTIONS,
+    BulkEntry,
+    BulkLine,
+    BulkPostingInput,
+    BulkPostingResult,
+    GroupBy,
+    GroupDetail,
+    GroupedTransaction,
+    GroupTemplate,
+    TransactionGroup,
+    TransactionGroupList,
+)
+from books.types.journal import EntryContent, EntryRef, LineInput
 from books.types.posting_rules import PostingRule, PostingRuleInput
+from books.types.transactions import Transaction, TransactionQuery
 from books.usecase import (
     accounts,
     apportionment,
@@ -28,133 +38,12 @@ from books.usecase import (
     transactions,
 )
 from books.usecase.context import Context
-from books.usecase.withholding import WithholdingGuess, guess_withholding
-
-# 1 つの要求で確定する件数の上限。1 つのトランザクションの長さを抑える
-MAX_TRANSACTIONS = 500
-
-
-# まとめる手がかり。相手の名前か、相手の名前が無いときの、全く同じ摘要
-type GroupBy = Literal["NAME", "DESCRIPTION"]
-
-
-class TransactionGroup(Output):
-    """相手の名前か摘要と、入金か出金かが同じ、未仕訳の取引。"""
-
-    by: GroupBy
-    # NAME では正規化した名前、DESCRIPTION では摘要
-    name: str
-    # 画面に出す名前。最も新しい明細のもの
-    title: str
-    direction: Direction
-    count: int
-    total_amount: int
-    first_date: date
-    last_date: date
-
-
-class TransactionGroupList(Output):
-    items: list[TransactionGroup]
-    # 相手の名前も摘要も無いので、まとめられない取引の件数
-    unnamed_count: int
-
-
-class GroupedTransaction(Output):
-    id: str
-    line_date: date
-    amount: int
-    description: str | None
-    source_name: str
-    # まとめて仕訳できない理由。できるなら空
-    obstacle: screening.Obstacle | None
-    # 源泉徴収された後の報酬の額になりうるとき、もとの請求の額
-    withholding: WithholdingGuess | None
-
-
-class GroupTemplate(Output):
-    """仕訳の内容の初めの候補。"""
-
-    reason_detail: str
-    account_code: str
-    partner_id: str | None
-    tax_category_code: str | None
-    # 仕訳ルールで決めた摘要。過去の仕訳の摘要は、その取引だけの内容がありうるので使わない
-    description: str | None
-
-
-class GroupDetail(Output):
-    # 古い順に、上限まで
-    items: list[GroupedTransaction]
-    total: int
-    template: GroupTemplate | None
-    # 名前か別名が一致する取引先
-    partner_id: str | None
-
-
-class BulkRuleInput(Input):
-    # 今後の取込で、確かめずに確定するか。偽なら、候補に出すだけにする
-    auto_post: bool
-
-
-class BulkPostingInput(Input):
-    transaction_ids: list[str] = Field(min_length=1, max_length=MAX_TRANSACTIONS)
-    account_code: str
-    partner_id: str | None = None
-    # 省くと、科目の既定の税区分を使う
-    tax_category_code: str | None = None
-    invoice_status: InvoiceStatus | None = None
-    # 省くと、取引ごとの相手の名前を使う
-    description: str | None = Field(default=None, max_length=200)
-    # 事業で使う割合。省くと、登録してある割合を使う
-    business_num: int | None = Field(default=None, gt=0, le=1_000_000)
-    business_den: int | None = Field(default=None, gt=0, le=1_000_000)
-    # この相手の仕訳ルールも作るとき
-    rule: BulkRuleInput | None = None
-    # 額の大きい経費を、固定資産でないと確かめたとき
-    asset_review: asset_candidates.AssetReviewInput | None = None
-
-    @model_validator(mode="after")
-    def _consistent(self) -> Self:
-        if len(set(self.transaction_ids)) != len(self.transaction_ids):
-            raise ValueError("同じ取引が 2 回あります")
-        if (self.business_num is None) != (self.business_den is None):
-            raise ValueError("割合の分子と分母を、両方とも送ってください")
-        if self.business_num and self.business_den and self.business_num > self.business_den:
-            raise ValueError("事業で使う割合は、100% までにしてください")
-        return self
-
-    @property
-    def ratio(self) -> Ratio | None:
-        if self.business_num is None or self.business_den is None:
-            return None
-        return Ratio(self.business_num, self.business_den)
-
-
-class BulkLine(Output):
-    side: Side
-    account_name: str
-    amount: int
-    tax_category_name: str | None
-    invoice_status: InvoiceStatus | None
-
-
-class BulkEntry(Output):
-    transaction_id: str
-    entry: EntryRef
-    entry_date: date
-    description: str
-    lines: list[BulkLine]
-
-
-class BulkPostingResult(Output):
-    items: list[BulkEntry]
-    rule: PostingRule | None
-
+from books.usecase.withholding import guess_withholding
 
 # 参照
 
 
-def _key(transaction: transactions.Transaction) -> tuple[GroupBy, str] | None:
+def _key(transaction: Transaction) -> tuple[GroupBy, str] | None:
     """まとめる単位。違う内容の取引が混ざらないように、摘要は全く同じものだけをまとめる。"""
     if name := normalize_or_none(transaction.counterparty):
         return "NAME", name
@@ -163,14 +52,12 @@ def _key(transaction: transactions.Transaction) -> tuple[GroupBy, str] | None:
     return None
 
 
-def _title(transaction: transactions.Transaction) -> str:
+def _title(transaction: Transaction) -> str:
     return transaction.counterparty or transaction.description or ""
 
 
 def list_groups(ctx: Context, date_from: date | None, date_to: date | None) -> TransactionGroupList:
-    groups: dict[tuple[tuple[GroupBy, str], Direction], list[transactions.Transaction]] = (
-        defaultdict(list)
-    )
+    groups: dict[tuple[tuple[GroupBy, str], Direction], list[Transaction]] = defaultdict(list)
     unnamed = 0
     for t in transactions.search_all(ctx, _query(date_from, date_to)):
         if key := _key(t):
@@ -196,8 +83,8 @@ def list_groups(ctx: Context, date_from: date | None, date_to: date | None) -> T
 
 def _query(
     date_from: date | None, date_to: date | None, direction: Direction | None = None
-) -> transactions.TransactionQuery:
-    return transactions.TransactionQuery(
+) -> TransactionQuery:
+    return TransactionQuery(
         status="unposted", direction=direction, date_from=date_from, date_to=date_to
     )
 
@@ -225,9 +112,7 @@ def get_group(
     )
 
 
-def _grouped(
-    ctx: Context, facts: screening.Facts, t: transactions.Transaction
-) -> GroupedTransaction:
+def _grouped(ctx: Context, facts: screening.Facts, t: Transaction) -> GroupedTransaction:
     return GroupedTransaction(
         id=t.id,
         line_date=t.line_date,
@@ -239,7 +124,7 @@ def _grouped(
     )
 
 
-def _template(ctx: Context, transaction: transactions.Transaction) -> GroupTemplate | None:
+def _template(ctx: Context, transaction: Transaction) -> GroupTemplate | None:
     """仕訳ルール、同じ相手か摘要の過去の仕訳、摘要の言葉から決めた内容。"""
     side = journal.OPPOSITE["DEBIT" if transaction.direction == "IN" else "CREDIT"]
     for found in (
@@ -288,7 +173,7 @@ def post(ctx: Context, data: BulkPostingInput) -> BulkPostingResult:
     )
 
 
-def _targets(ctx: Context, data: BulkPostingInput) -> list[transactions.Transaction]:
+def _targets(ctx: Context, data: BulkPostingInput) -> list[Transaction]:
     """日付の順の取引。まとめて仕訳できないものがあれば、全部を示して止める。"""
     found = transactions.load(ctx, data.transaction_ids)
     if len(found) != len(data.transaction_ids):
@@ -323,7 +208,7 @@ def _targets(ctx: Context, data: BulkPostingInput) -> list[transactions.Transact
 def _check_assets(
     ctx: Context,
     data: BulkPostingInput,
-    found: Sequence[transactions.Transaction],
+    found: Sequence[Transaction],
     entry_ids: Sequence[str],
 ) -> None:
     """固定資産かもしれない買い物があれば、確かめてもらう。"""
@@ -353,7 +238,7 @@ def _check_ratio(
     ctx: Context,
     data: BulkPostingInput,
     account: Account,
-    found: Sequence[transactions.Transaction],
+    found: Sequence[Transaction],
 ) -> None:
     if data.ratio is None:
         return
@@ -375,7 +260,7 @@ def _check_ratio(
         )
 
 
-def _post_one(ctx: Context, data: BulkPostingInput, transaction: transactions.Transaction) -> str:
+def _post_one(ctx: Context, data: BulkPostingInput, transaction: Transaction) -> str:
     lines = suggestions.posting_lines(
         ctx,
         transaction,
@@ -403,7 +288,7 @@ def _post_one(ctx: Context, data: BulkPostingInput, transaction: transactions.Tr
 
 
 @contextmanager
-def _errors_of(transaction: transactions.Transaction) -> Iterator[None]:
+def _errors_of(transaction: Transaction) -> Iterator[None]:
     """1 件の仕訳の誤りを、まとめの入力欄の誤りにして、どの取引かを添える。"""
     try:
         yield
@@ -426,9 +311,7 @@ def _errors_of(transaction: transactions.Transaction) -> Iterator[None]:
         raise
 
 
-def _create_rule(
-    ctx: Context, data: BulkPostingInput, transaction: transactions.Transaction
-) -> PostingRule:
+def _create_rule(ctx: Context, data: BulkPostingInput, transaction: Transaction) -> PostingRule:
     assert data.rule is not None
     if data.rule.auto_post:
         if data.ratio is not None or data.invoice_status is not None:

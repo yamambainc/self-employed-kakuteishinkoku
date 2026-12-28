@@ -29,6 +29,7 @@ from books.domain.coverage import (
 from books.domain.names import normalize_or_none
 from books.domain.statement import LineKey, Statement, StatementLine, line_keys
 from books.store import schema
+from books.types.sources import ImportSource, ImportSourcePatch, Period
 from books.usecase import documents, sources, suggestions, transactions
 from books.usecase.context import Context
 
@@ -47,7 +48,7 @@ class ImportResult(Output):
     format_name: str
     source_id: str
     source_name: str
-    period: sources.Period
+    period: Period
     checks: list[Literal["BALANCE", "COUNT", "TOTAL"]]
     new_count: int
     duplicate_count: int
@@ -60,7 +61,7 @@ class ImportResult(Output):
     pending_count: int
     # 新しい明細のうち、取引を作り始める日より前で、取引を作らないもの
     before_booking_count: int
-    missing_periods: list[sources.Period]
+    missing_periods: list[Period]
 
 
 class ImportRecord(Output):
@@ -71,7 +72,7 @@ class ImportRecord(Output):
     format: str
     file_name: str
     document_id: str
-    period: sources.Period
+    period: Period
     new_count: int
     duplicate_count: int
 
@@ -175,7 +176,7 @@ def run(
         format_name=adapter.LABEL,
         source_id=source.id,
         source_name=source.name,
-        period=sources.Period(start=statement.period_from, end=statement.period_to),
+        period=Period(start=statement.period_from, end=statement.period_to),
         checks=list(statement.checks),
         new_count=new_count,
         duplicate_count=len(keys) - new_count,
@@ -190,9 +191,7 @@ def run(
     )
 
 
-def change_source(
-    ctx: Context, source_id: str, patch: sources.ImportSourcePatch
-) -> sources.ImportSource:
+def change_source(ctx: Context, source_id: str, patch: ImportSourcePatch) -> ImportSource:
     """取込元を変える。取引を作り始める日を早めたら、抜けていた取引を作る。"""
     sources.update_source(ctx, source_id, patch)
     for line_id in sources.unbooked_lines(ctx, source_id):
@@ -528,7 +527,7 @@ def _record(row: Row[Any]) -> ImportRecord:
         format=row.format,
         file_name=row.file_name,
         document_id=row.document_id,
-        period=sources.Period(start=row.period_from, end=row.period_to),
+        period=Period(start=row.period_from, end=row.period_to),
         new_count=row.new_count,
         duplicate_count=row.duplicate_count,
     )

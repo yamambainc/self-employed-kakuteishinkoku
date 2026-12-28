@@ -253,7 +253,10 @@ def find_opening(connection: Connection, year: int) -> str | None:
 
 
 def active_adjustments(connection: Connection, year: int, kind: AdjustmentType) -> list[str]:
-    """year 年分の計算から作った、打ち消していない決算の仕訳の ID。日付と番号の順。"""
+    """year 年分を対象とする、kind の決算の仕訳の ID。日付と番号の順。打ち消した仕訳を除く。
+
+    計算から作ったものと、消費税の計算を止めた年分で利用者が登録したものがある。
+    """
     e = schema.journal_entry
     r = e.alias()
     return list(

@@ -18,6 +18,14 @@ from books.types.posting_rules import (
     PostingRuleList,
     PostingRulePatch,
 )
+from books.types.sources import (
+    BalanceConfirmationInput,
+    BalanceConfirmationList,
+    ImportSource,
+    ImportSourceInput,
+    ImportSourceList,
+    ImportSourcePatch,
+)
 from books.usecase import accounts, imports, partners, posting_rules, sources
 
 router = APIRouter(tags=["マスタ"])
@@ -105,7 +113,7 @@ def update_rule(rule_id: str, body: PostingRulePatch, commands: CommandsDep) -> 
 
 
 @router.get("/import-sources", operation_id="listImportSources", summary="取込元の一覧")
-def list_sources(ctx: ReadContext) -> sources.ImportSourceList:
+def list_sources(ctx: ReadContext) -> ImportSourceList:
     return sources.list_sources(ctx)
 
 
@@ -114,10 +122,10 @@ def list_sources(ctx: ReadContext) -> sources.ImportSourceList:
     operation_id="createImportSource",
     summary="取込元の追加",
     status_code=201,
-    response_model=sources.ImportSource,
+    response_model=ImportSource,
 )
 def create_source(
-    body: sources.ImportSourceInput, commands: CommandsDep, idempotency_key: IdempotencyKey
+    body: ImportSourceInput, commands: CommandsDep, idempotency_key: IdempotencyKey
 ) -> Any:
     return commands.post(idempotency_key, body, lambda ctx: sources.create_source(ctx, body))
 
@@ -125,9 +133,7 @@ def create_source(
 @router.patch(
     "/import-sources/{source_id}", operation_id="updateImportSource", summary="取込元の変更"
 )
-def update_source(
-    source_id: str, body: sources.ImportSourcePatch, commands: CommandsDep
-) -> sources.ImportSource:
+def update_source(source_id: str, body: ImportSourcePatch, commands: CommandsDep) -> ImportSource:
     return commands.write(lambda ctx: imports.change_source(ctx, source_id, body))
 
 
@@ -136,7 +142,7 @@ def update_source(
     operation_id="listBalanceConfirmations",
     summary="確かめた残高の一覧",
 )
-def list_balances(source_id: str, ctx: ReadContext) -> sources.BalanceConfirmationList:
+def list_balances(source_id: str, ctx: ReadContext) -> BalanceConfirmationList:
     return sources.list_balances(ctx, source_id)
 
 
@@ -145,11 +151,11 @@ def list_balances(source_id: str, ctx: ReadContext) -> sources.BalanceConfirmati
     operation_id="confirmBalance",
     summary="残高の確認",
     status_code=201,
-    response_model=sources.BalanceConfirmationList,
+    response_model=BalanceConfirmationList,
 )
 def confirm_balance(
     source_id: str,
-    body: sources.BalanceConfirmationInput,
+    body: BalanceConfirmationInput,
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
 ) -> Any:

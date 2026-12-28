@@ -3,18 +3,16 @@
 from collections import defaultdict
 from collections.abc import Sequence
 from datetime import date, timedelta
-from typing import Any, Literal, Self
+from typing import Any, Literal
 
 from arithmetic import Ratio, Rounding, multiply
-from pydantic import Field, model_validator
-from service_platform.api import Input, Output
-from service_platform.columns import OPEN_END
 from service_platform.ids import new_id
 from service_platform.problems import conflict, not_found, unprocessable
-from sqlalchemy import select
 from taxrules import TransactionDate, codes
 
-from books.store import schema, tax
+from books.store import accounts as stored_accounts
+from books.store import apportionment as store
+from books.store import partners, tax
 from books.types.adjustments import (
     AdjustmentPlan,
     ApplyInput,
@@ -22,70 +20,22 @@ from books.types.adjustments import (
     PlannedLine,
     PrivateShare,
 )
+from books.types.apportionment import (
+    ApportionmentRule,
+    ApportionmentRuleInput,
+    ApportionmentRuleList,
+    ApportionmentRulePatch,
+    Timing,
+)
 from books.usecase import accounts, adjustments
 from books.usecase.context import Context
-from books.usecase.years import get_year
+from books.usecase.years import get_year, list_years
 
-Timing = Literal["ENTRY", "YEAR_END"]
 KIND: Literal["APPORTIONMENT"] = "APPORTIONMENT"
 
 
-class ApportionmentRuleInput(Input):
-    account_code: str
-    # 空なら、科目のすべての支払いに当てはめる
-    partner_id: str | None = None
-    # 事業で使う割合
-    business_num: int = Field(ge=0, le=1_000_000)
-    business_den: int = Field(gt=0, le=1_000_000)
-    timing: Timing
-    basis_note: str = Field(min_length=1, max_length=400)
-    valid_from: date = Field(strict=False)
-    valid_to: date = Field(default=date.fromisoformat(OPEN_END), strict=False)
-
-    @model_validator(mode="after")
-    def _consistent(self) -> Self:
-        if self.business_num > self.business_den:
-            raise ValueError("事業で使う割合は、100% までにしてください")
-        if self.valid_from > self.valid_to:
-            raise ValueError("適用期間の終わりが、始まりより前です")
-        return self
-
-
-class ApportionmentRulePatch(Input):
-    business_num: int | None = Field(default=None, ge=0, le=1_000_000)
-    business_den: int | None = Field(default=None, gt=0, le=1_000_000)
-    timing: Timing | None = None
-    basis_note: str | None = Field(default=None, min_length=1, max_length=400)
-    valid_from: date | None = Field(default=None, strict=False)
-    valid_to: date | None = Field(default=None, strict=False)
-
-
-class ApportionmentRule(ApportionmentRuleInput):
-    id: str
-    account_name: str
-    partner_name: str | None
-
-
-class ApportionmentRuleList(Output):
-    items: list[ApportionmentRule]
-
-
 def list_rules(ctx: Context) -> ApportionmentRuleList:
-    t, a, p = schema.apportionment_rule, schema.account, schema.partner
-    rows = ctx.connection.execute(
-        select(t, a.c.name.label("account_name"), p.c.name.label("partner_name"))
-        .join(a, a.c.code == t.c.account_code)
-        .outerjoin(p, p.c.id == t.c.partner_id)
-        .order_by(a.c.sort_order, p.c.name, t.c.valid_from)
-    )
-    return ApportionmentRuleList(
-        items=[
-            ApportionmentRule.model_validate(
-                {n: r._mapping[n] for n in ApportionmentRule.model_fields}
-            )
-            for r in rows
-        ]
-    )
+    return ApportionmentRuleList(items=store.registered(ctx.connection))
 
 
 def create_rule(ctx: Context, data: ApportionmentRuleInput) -> ApportionmentRule:
@@ -96,11 +46,7 @@ def create_rule(ctx: Context, data: ApportionmentRuleInput) -> ApportionmentRule
             "按分できない科目です",
             [("/account_code", "減価償却費のほかの、経費の科目を選んでください")],
         )
-    p = schema.partner
-    if (
-        data.partner_id
-        and not ctx.connection.execute(select(p.c.id).where(p.c.id == data.partner_id)).first()
-    ):
+    if data.partner_id and not partners.known_ids(ctx.connection, [data.partner_id]):
         raise unprocessable(
             "unknown_partner",
             "登録していない取引先です",
@@ -108,9 +54,7 @@ def create_rule(ctx: Context, data: ApportionmentRuleInput) -> ApportionmentRule
         )
     _check(ctx, data, None)
     rule_id = new_id()
-    ctx.connection.execute(
-        schema.apportionment_rule.insert().values(id=rule_id, **data.model_dump(mode="json"))
-    )
+    store.insert(ctx.connection, rule_id, data)
     return _get(ctx, rule_id)
 
 
@@ -126,9 +70,8 @@ def update_rule(ctx: Context, rule_id: str, patch: ApportionmentRulePatch) -> Ap
         )
     data = ApportionmentRuleInput(**values)
     _check(ctx, data, before)
-    t = schema.apportionment_rule
     after = data.model_dump(mode="json")
-    ctx.connection.execute(t.update().where(t.c.id == rule_id).values(**after))
+    store.update(ctx.connection, rule_id, after)
     ctx.audit(
         "apportionment_rule",
         rule_id,
@@ -160,10 +103,7 @@ def _check(ctx: Context, data: ApportionmentRuleInput, before: ApportionmentRule
                 "割合が変わるときは、先に今の割合の終わりの日を入れてください",
             )
     # 締めた年分で使った割合は変えない
-    y = schema.fiscal_year
-    closed = ctx.connection.execute(
-        select(y.c.year).where(y.c.state == "CLOSED").order_by(y.c.year.desc()).limit(1)
-    ).scalar()
+    closed = max((y.year for y in list_years(ctx).items if y.state == "CLOSED"), default=None)
     if closed is None:
         return
     end = date(closed, 12, 31)
@@ -212,54 +152,31 @@ def business_part(amount: int, ratio: Ratio) -> int:
 # 年末の按分
 
 
-def _gross(row: Any) -> int:
-    """借方を正とした、税込の額。"""
-    amount: int = row.gross_amount
-    return amount if row.side == "DEBIT" else -amount
-
-
 _CREDITS = {"QUALIFIED": "インボイスあり", "LEDGER_ONLY": "帳簿だけ", "NONE": "控除なし"}
 
 
-def _tax_note(ctx: Context, row: Any, categories: dict[str, str]) -> str:
-    notes = [categories.get(row.tax_category_code, "")]
-    if row.invoice_status == "TRANSITIONAL" and row.tax_date:
-        day = TransactionDate(date.fromisoformat(row.tax_date))
+def _tax_note(ctx: Context, line: store.ExpenseLine, categories: dict[str, str]) -> str:
+    notes = [categories.get(line.tax_category_code or "", "")]
+    if line.invoice_status == "TRANSITIONAL" and line.tax_date:
+        day = TransactionDate(line.tax_date)
         ratio = tax.DatabaseRules(ctx.connection).find(codes.TRANSITIONAL_CREDIT_RATIO, day).ratio()
         notes.append(f"経過措置 {ratio.num * 100 // ratio.den}%")
-    elif row.invoice_status:
-        notes.append(_CREDITS[row.invoice_status])
+    elif line.invoice_status:
+        notes.append(_CREDITS[line.invoice_status])
     return "、".join(x for x in notes if x)
 
 
 def plan(ctx: Context, year: int) -> AdjustmentPlan:
     settings = get_year(ctx, year).settings
     rules = list_rules(ctx).items
-    x, a, e = schema.posted_line, schema.account, schema.journal_entry
-    undone = e.alias()
-    groups: dict[tuple[Any, ...], list[Any]] = defaultdict(list)
-    rows = ctx.connection.execute(
-        select(x)
-        .join(a, a.c.code == x.c.account_code)
-        .join(e, e.c.id == x.c.entry_id)
-        .outerjoin(undone, undone.c.reverses_entry_id == x.c.entry_id)
-        .where(
-            x.c.year == year,
-            a.c.category == "EXPENSE",
-            # 打ち消した仕訳と反対仕訳は、合計で 0 円になる
-            x.c.kind != "REVERSAL",
-            undone.c.id.is_(None),
-            # 計算から作った仕訳は、もう一度按分しない
-            e.c.adjustment_type.is_(None),
-        )
-        .order_by(x.c.entry_date, x.c.entry_no, x.c.line_no)
+    groups: dict[tuple[Any, ...], list[tuple[ApportionmentRule, store.ExpenseLine]]] = defaultdict(
+        list
     )
-    for row in rows:
-        day = date.fromisoformat(row.entry_date)
-        rule = find(rules, "YEAR_END", row.account_code, row.partner_id, day)
+    for row in store.expense_lines(ctx.connection, year):
+        rule = find(rules, "YEAR_END", row.account_code, row.partner_id, row.entry_date)
         if rule is None:
             continue
-        tax_day = date.fromisoformat(row.tax_date) if row.tax_date else None
+        tax_day = row.tax_date
         period = (
             tax.transitional_period(ctx.connection, tax_day)
             if tax_day and row.invoice_status == "TRANSITIONAL"
@@ -275,18 +192,17 @@ def plan(ctx: Context, year: int) -> AdjustmentPlan:
             is_before,
             rule.id,
         )
-        groups[key].append((rule, row, tax_day))
+        groups[key].append((rule, row))
 
     lines: dict[date, list[PlannedLine]] = defaultdict(list)
     private: dict[date, int] = defaultdict(int)
     shares: list[PrivateShare] = []
-    t = schema.tax_category
-    categories = {r.code: r.name for r in ctx.connection.execute(select(t.c.code, t.c.name))}
+    categories = {t.code: t.name for t in stored_accounts.tax_categories(ctx.connection)}
     for key in sorted(groups):
         members = groups[key]
         rule = members[0][0]
         # 税抜経理でも、消費税を含む額を分ける。登録するときに、もう一度分けられる
-        total = sum(_gross(row) for _, row, _ in members)
+        total = sum(row.gross_amount for _, row in members)
         # 返品などで支払いより戻りが多いまとまりでは、向きを逆にする
         part = abs(total) - business_part(abs(total), Ratio(rule.business_num, rule.business_den))
         if part == 0:
@@ -295,7 +211,7 @@ def plan(ctx: Context, year: int) -> AdjustmentPlan:
         if key[5] and settings.taxable_from:
             day = settings.taxable_from - timedelta(days=1)
         row = members[-1][1]
-        tax_days = [d for _, _, d in members if d]
+        tax_days = [row.tax_date for _, row in members if row.tax_date]
         lines[day].append(
             PlannedLine(
                 side="CREDIT" if total > 0 else "DEBIT",

@@ -2215,7 +2215,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/books__usecase__transactions__LinkInput"
+                "$ref": "#/components/schemas/LineLinkInput"
               }
             }
           }
@@ -5557,7 +5557,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/books__usecase__documents__LinkInput"
+                "$ref": "#/components/schemas/DocumentLinkInput"
               }
             }
           }
@@ -12542,6 +12542,20 @@
         ],
         "title": "DocumentLink"
       },
+      "DocumentLinkInput": {
+        "properties": {
+          "journal_entry_id": {
+            "type": "string",
+            "title": "Journal Entry Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "journal_entry_id"
+        ],
+        "title": "DocumentLinkInput"
+      },
       "DocumentPage": {
         "properties": {
           "total": {
@@ -15254,6 +15268,20 @@
           "amount"
         ],
         "title": "LineInput"
+      },
+      "LineLinkInput": {
+        "properties": {
+          "transaction_id": {
+            "type": "string",
+            "title": "Transaction Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "transaction_id"
+        ],
+        "title": "LineLinkInput"
       },
       "LineOrigin": {
         "properties": {
@@ -19769,34 +19797,6 @@
         ],
         "title": "YearPatch",
         "description": "廃業した日。空にすると、廃業を取り消す。"
-      },
-      "books__usecase__documents__LinkInput": {
-        "properties": {
-          "journal_entry_id": {
-            "type": "string",
-            "title": "Journal Entry Id"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "journal_entry_id"
-        ],
-        "title": "LinkInput"
-      },
-      "books__usecase__transactions__LinkInput": {
-        "properties": {
-          "transaction_id": {
-            "type": "string",
-            "title": "Transaction Id"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "transaction_id"
-        ],
-        "title": "LinkInput"
       },
       "ProblemItem": {
         "properties": {

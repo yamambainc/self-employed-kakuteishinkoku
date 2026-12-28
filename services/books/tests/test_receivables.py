@@ -6,6 +6,8 @@ from typing import Any
 
 import pytest
 from books.types.partners import PartnerInput
+from books.types.receivables import InvoiceInput, SalesLine
+from books.types.settlements import AllocationInput, SettlementInput
 from books.types.values import VoidInput
 from books.usecase import integrity, receivables, settlements
 from books.usecase.context import Context
@@ -595,12 +597,12 @@ def test_balances_agree_after_any_operations(api: Api, steps: list[Any]) -> None
                     total = amount * 1000
                     made = receivables.create_invoice(
                         ctx,
-                        receivables.InvoiceInput(
+                        InvoiceInput(
                             partner_id=partner,
                             accrual_date=date(2026, 1 + kind, 1),
                             total_amount=total,
                             withholding_amount=total // 10,
-                            sales_lines=[receivables.SalesLine(amount=total)],
+                            sales_lines=[SalesLine(amount=total)],
                         ),
                     )
                     invoices.append(made.id)
@@ -609,11 +611,11 @@ def test_balances_agree_after_any_operations(api: Api, steps: list[Any]) -> None
                     allocation: dict[str, Any] = {names[kind]: amount * 700}
                     result = settlements.settle(
                         ctx,
-                        settlements.SettlementInput(
+                        SettlementInput(
                             settled_on=date(2026, 6, 1),
                             cash_account_code="cash",
                             allocations=[
-                                settlements.AllocationInput(
+                                AllocationInput(
                                     invoice_id=invoices[target % len(invoices)], **allocation
                                 )
                             ],

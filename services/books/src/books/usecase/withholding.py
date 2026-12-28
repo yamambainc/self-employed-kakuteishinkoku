@@ -3,23 +3,16 @@
 from dataclasses import dataclass
 
 from arithmetic import Ratio, Rounding, divide
-from service_platform.api import Output
 from taxrules import PaymentDate, RuleSet, codes
 
 from books.store.tax import DatabaseRules
-from books.usecase import transactions
+from books.types.transactions import Transaction
+from books.types.withholding import WithholdingGuess
 from books.usecase.context import Context
 from books.usecase.tax_rates import consumption_rate
 
 # 報酬の額は、この単位の額とみなす。偶然に一致する入金を減らすため
 UNIT = 1000
-
-
-class WithholdingGuess(Output):
-    """請求の額と、引かれたと思われる源泉徴収税額。"""
-
-    total_amount: int
-    withholding_amount: int
 
 
 @dataclass(frozen=True)
@@ -40,9 +33,7 @@ class _Form:
 _FORMS = (_Form(True, False), _Form(True, True), _Form(False, False))
 
 
-def guess_withholding(
-    ctx: Context, transaction: transactions.Transaction
-) -> WithholdingGuess | None:
+def guess_withholding(ctx: Context, transaction: Transaction) -> WithholdingGuess | None:
     if (
         transaction.direction != "IN"
         or transaction.is_card_refund

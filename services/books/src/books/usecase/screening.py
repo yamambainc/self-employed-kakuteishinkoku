@@ -3,59 +3,37 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
-from typing import Any, Literal
 
-from service_platform.api import Output
-from sqlalchemy import Row, exists, func, select
-
-from books.store import schema
+from books.store import transactions as stored_transactions
 from books.types.liabilities import OpenLiability
+from books.types.screening import Obstacle
+from books.types.transactions import Transaction
+from books.types.years import FiscalYear
 from books.usecase import liabilities, settlements, transactions
 from books.usecase.context import Context
+from books.usecase.years import list_years
 
 TRANSFER_DAYS = 3
-
-ObstacleCode = Literal[
-    "ALREADY_POSTED",
-    "MERGED",
-    "REFUND",
-    "CORRECTION",
-    "YEAR_NOT_OPEN",
-    "EXISTING_ENTRY",
-    "TRANSFER",
-    "PAYABLE",
-    "RECEIVABLE",
-]
-
-
-class Obstacle(Output):
-    """1 件ずつ確かめて仕訳する理由。"""
-
-    code: ObstacleCode
-    message: str
 
 
 @dataclass(frozen=True)
 class Facts:
     """たくさんの取引を調べるために、1 回だけ読むデータ。"""
 
-    years: Mapping[int, Row[Any]]
+    years: Mapping[int, FiscalYear]
     book: settlements.Book
     liabilities: Sequence[OpenLiability]
 
 
 def read_facts(ctx: Context) -> Facts:
-    y = schema.fiscal_year
     return Facts(
-        years={r.year: r for r in ctx.connection.execute(select(y))},
+        years={y.year: y for y in list_years(ctx).items},
         book=settlements.read_book(ctx),
         liabilities=liabilities.open_liabilities(ctx),
     )
 
 
-def find_obstacle(
-    ctx: Context, facts: Facts, transaction: transactions.Transaction
-) -> Obstacle | None:
+def find_obstacle(ctx: Context, facts: Facts, transaction: Transaction) -> Obstacle | None:
     if transaction.entry:
         return Obstacle(
             code="ALREADY_POSTED", message=f"仕訳 {transaction.entry.entry_no} があります"
@@ -91,43 +69,21 @@ def _year_problem(facts: Facts, day: date) -> str | None:
         return f"{day.year} 年分を作成していません"
     if year.state != "OPEN":
         return f"{day.year} 年分は締めてあります"
-    if day.isoformat() < year.book_start_date:
+    if day < year.book_start_date:
         return "帳簿の開始日より前の取引です"
     return None
 
 
-def transfer_ids(ctx: Context, transaction: transactions.Transaction) -> list[str]:
+def transfer_ids(ctx: Context, transaction: Transaction) -> list[str]:
     """別の口座の、逆向きで同じ額の、日付が近い取引。"""
     if transaction.is_merged:
         return []
-    base = transaction.ledger_lines[0]
-    t, k = schema.transaction, schema.transaction_link
-    x, i = schema.source_line, schema.import_source
-    child = t.alias()
-    return list(
-        ctx.connection.execute(
-            select(t.c.id)
-            .join(k, k.c.transaction_id == t.c.id)
-            .join(x, x.c.id == k.c.source_line_id)
-            .join(i, i.c.id == x.c.source_id)
-            .where(
-                t.c.merged_into_id.is_(None),
-                ~exists().where(child.c.merged_into_id == t.c.id),
-                k.c.unlinked_at.is_(None),
-                i.c.nature == "LEDGER",
-                x.c.source_id != base.source_id,
-                x.c.direction != base.direction,
-                x.c.amount == base.amount,
-                func.substr(x.c.line_date, 1, 4) == str(base.line_date.year),
-                func.abs(func.julianday(x.c.line_date) - func.julianday(base.line_date.isoformat()))
-                <= TRANSFER_DAYS,
-            )
-            .order_by(x.c.line_date)
-        ).scalars()
+    return stored_transactions.possible_transfer_ids(
+        ctx.connection, transaction.ledger_lines[0], TRANSFER_DAYS
     )
 
 
-def payables(facts: Facts, transaction: transactions.Transaction) -> list[OpenLiability]:
+def payables(facts: Facts, transaction: Transaction) -> list[OpenLiability]:
     """額が一致するか、取引先が同じ、支払いの残っている計上。"""
     if transaction.direction != "OUT" or transaction.is_merged:
         return []

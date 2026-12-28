@@ -14,6 +14,7 @@ from service_platform.problems import conflict, not_found, unprocessable
 from service_platform.tables import SEARCHABLE_KINDS
 from sqlalchemy import ColumnElement, Row, exists, func, select
 
+from books.store import documents as store
 from books.store import schema
 from books.types.journal import EntryRef
 from books.types.values import MAX_AMOUNT, VoidInput
@@ -134,19 +135,6 @@ def _check(ctx: Context, kind: str, values: dict[str, Any]) -> None:
         )
 
 
-def has_link() -> ColumnElement[bool]:
-    """打ち消されていない仕訳に結び付いているか。
-
-    訂正や取り消しで打ち消した仕訳にも、結び付けは履歴として残る。
-    """
-    d, k, e = schema.document, schema.document_link, schema.journal_entry
-    return exists().where(
-        k.c.document_id == d.c.id,
-        k.c.unlinked_at.is_(None),
-        ~exists().where(e.c.reverses_entry_id == k.c.journal_entry_id),
-    )
-
-
 def row(ctx: Context, document_id: str) -> Row[Any]:
     d = schema.document
     found = ctx.connection.execute(select(d).where(d.c.id == document_id)).one_or_none()
@@ -240,7 +228,7 @@ def search(ctx: Context, query: DocumentQuery, cursor: str | None, limit: int) -
     if query.partner_id:
         where.append(d.c.counterparty == query.partner_id)
     if query.linked is not None:
-        where.append(has_link() if query.linked else ~has_link())
+        where.append(store.has_link() if query.linked else ~store.has_link())
     total = c.execute(select(func.count()).select_from(d).where(*where)).scalar_one()
     order = (func.coalesce(d.c.transaction_date, ""), d.c.id)
     if (following := paging.after(cursor, order)) is not None:
@@ -289,11 +277,11 @@ def void(ctx: Context, document_id: str, data: VoidInput) -> Document:
     return get(ctx, document_id)
 
 
-class LinkInput(Input):
+class DocumentLinkInput(Input):
     journal_entry_id: str
 
 
-def link(ctx: Context, document_id: str, data: LinkInput) -> Document:
+def link(ctx: Context, document_id: str, data: DocumentLinkInput) -> Document:
     _editable(ctx, document_id)
     entry = journal.get_entry(ctx, data.journal_entry_id)
     if entry.kind == "REVERSAL" or entry.reversed_by:

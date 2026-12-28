@@ -4,6 +4,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Query
 
 from books.api.deps import CommandsDep, DryRun, IdempotencyKey, ReadContext, Year
+from books.types.asset_candidates import AssetCandidateList, AssetReviewInput
 from books.types.assets import (
     AssetClassName,
     AssetInput,
@@ -66,7 +67,7 @@ def unregistered(ctx: ReadContext) -> UnregisteredList:
     operation_id="listAssetCandidates",
     summary="固定資産かを確かめていない、額の大きい経費",
 )
-def candidates(year: Year, ctx: ReadContext) -> asset_candidates.AssetCandidateList:
+def candidates(year: Year, ctx: ReadContext) -> AssetCandidateList:
     return asset_candidates.list_candidates(ctx, year)
 
 
@@ -75,11 +76,11 @@ def candidates(year: Year, ctx: ReadContext) -> asset_candidates.AssetCandidateL
     operation_id="reviewAssetCandidate",
     summary="固定資産でないことの確認",
     status_code=201,
-    response_model=asset_candidates.AssetCandidateList,
+    response_model=AssetCandidateList,
 )
 def review(
     entry_id: str,
-    body: asset_candidates.AssetReviewInput,
+    body: AssetReviewInput,
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
 ) -> Any:

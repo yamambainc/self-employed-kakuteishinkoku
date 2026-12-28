@@ -23,7 +23,7 @@ def open_liabilities(
 ) -> list[OpenLiability]:
     """残りのある計上を、古い順に返す。
 
-    決算の仕訳の計上も数える。反対仕訳と、打ち消した仕訳、取込元の口座やカードの行を除く。
+    期首残高の仕訳と、決算の仕訳の計上も数える。反対仕訳と、打ち消した仕訳、取込元の口座やカードの行を除く。
     """
     x, a, p = schema.posted_line, schema.account, schema.partner
     i, r = schema.import_source, schema.journal_entry.alias()

@@ -12,6 +12,7 @@ from books.domain.coverage import Coverage, missing_periods
 from books.domain.names import normalize
 from books.domain.statement import Statement, StatementLine
 from books.types.journal import CorrectionInput, EntryContent, LineInput, ReversalInput
+from books.types.transactions import TransactionQuery
 from books.usecase import imports, integrity, journal, sources, transactions
 from books.usecase.context import Context
 from conftest import Api
@@ -109,7 +110,7 @@ def test_any_order_of_overlapping_files_gives_the_same_lines(
             for d, a in rows
         ]
         assert Counter(tuple(r) for r in stored) == Counter(wanted)
-        page = transactions.search(ctx, transactions.TransactionQuery(), None, 200)
+        page = transactions.search(ctx, TransactionQuery(), None, 200)
         assert page.total == len(rows)
         assert "missing_transaction" not in integrity.check(connection)
         missing = missing_periods(sources.coverages(ctx, sources.list_sources(ctx).items[0].id))

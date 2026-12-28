@@ -5,19 +5,27 @@ from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
-from typing import Self
 
-from pydantic import Field, model_validator
-from service_platform.api import Input, Output
 from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import conflict, not_found, unprocessable
-from sqlalchemy import select
 
 from books.domain.names import normalize_or_none
-from books.store import schema
-from books.types.journal import EntryContent, InvoiceStatus, JournalEntry, LineInput
-from books.types.values import MAX_AMOUNT, VoidInput
+from books.store import accounts as stored_accounts
+from books.store import partners as stored_partners
+from books.store import settlements as store
+from books.types.journal import EntryContent, LineInput
+from books.types.receivables import Invoice, SalesLine
+from books.types.settlements import (
+    Candidate,
+    CandidateAllocation,
+    CandidateList,
+    ReceiptList,
+    SettlementInput,
+    SettlementResult,
+)
+from books.types.transactions import Transaction, TransactionQuery
+from books.types.values import VoidInput
 from books.usecase import accounts, journal, receivables, transactions
 from books.usecase.context import Context
 
@@ -34,106 +42,6 @@ BAD_DEBT_CATEGORIES = {
     "bad_debt_taxable_reduced_news",
     "purchase_out_of_scope",
 }
-
-Amount = Field(default=0, ge=0, le=MAX_AMOUNT)
-
-
-class AllocationInput(Input):
-    invoice_id: str
-    cash_amount: int = Amount
-    withholding_amount: int = Amount
-    fee_amount: int = Amount
-    bad_debt_amount: int = Amount
-
-    @property
-    def total(self) -> int:
-        return self.cash_amount + self.withholding_amount + self.fee_amount + self.bad_debt_amount
-
-    @model_validator(mode="after")
-    def _not_empty(self) -> Self:
-        if self.total == 0:
-            raise ValueError("割り当ての額を入力してください")
-        return self
-
-
-class ExtraLine(Input):
-    """請求より多い入金の、相手科目。"""
-
-    account_code: str
-    amount: int = Field(gt=0, le=MAX_AMOUNT)
-    partner_id: str | None = None
-    tax_category_code: str | None = None
-
-
-class SettlementInput(Input):
-    # 口座への入金で指定する
-    transaction_id: str | None = None
-    # 現金の受取などで、入金した科目を指定する
-    cash_account_code: str | None = None
-    settled_on: date = Field(strict=False)
-    allocations: list[AllocationInput] = Field(min_length=1, max_length=50)
-    extra_lines: list[ExtraLine] = Field(default=[], max_length=20)
-    # 差し引かれた振込手数料を、支払手数料でなく、売上の値引きとして扱う
-    fee_is_discount: bool = False
-    # 支払手数料にするときの、控除の根拠。省くと、適格請求書は無いものとする
-    fee_invoice_status: InvoiceStatus | None = None
-    # 帳簿の開始より前の請求を貸倒れにするときの、税区分
-    bad_debt_tax_category_code: str | None = None
-    # この入金と同じ動きを表さないと確認した、登録済みの仕訳
-    acknowledged_entry_ids: list[str] = Field(default=[], max_length=50)
-
-    @model_validator(mode="after")
-    def _one_source(self) -> Self:
-        if self.transaction_id and self.cash_account_code:
-            raise ValueError("取引と、入金した科目の、どちらか 1 つを指定してください")
-        cash = sum(a.cash_amount for a in self.allocations) + sum(
-            x.amount for x in self.extra_lines
-        )
-        if not self.transaction_id and not self.cash_account_code and cash:
-            raise ValueError("貸倒れだけの消込では、入金の額を 0 にしてください")
-        if len({a.invoice_id for a in self.allocations}) != len(self.allocations):
-            raise ValueError("同じ請求が 2 回あります")
-        return self
-
-
-class Settlement(Output):
-    id: str
-    transaction_id: str | None
-    settled_on: date
-    voided_at: str | None
-
-
-class SettlementResult(Output):
-    settlement: Settlement
-    entry: JournalEntry
-    invoices: list[receivables.Invoice]
-
-
-class Candidate(Output):
-    """入金の額に一致する、請求の組。"""
-
-    partner_id: str
-    partner_name: str
-    allocations: list[CandidateAllocation]
-    # 差額を振込手数料とみなした
-    has_fee: bool
-    # 相手の名前が、取引先の別名と一致する
-    is_name_matched: bool
-
-
-class CandidateAllocation(Output):
-    invoice_id: str
-    invoice_no: str | None
-    accrual_date: date
-    cash_amount: int
-    withholding_amount: int
-    fee_amount: int
-
-
-class CandidateList(Output):
-    # 相手の名前から分かる取引先
-    partner_id: str | None
-    candidates: list[Candidate]
 
 
 # 登録
@@ -173,26 +81,20 @@ def settle(ctx: Context, data: SettlementInput) -> SettlementResult:
     if data.transaction_id:
         transactions.attach(ctx, data.transaction_id, entry_id, created=True)
     settlement_id = new_id()
-    ctx.connection.execute(
-        schema.settlement.insert().values(
-            id=settlement_id,
-            transaction_id=data.transaction_id,
-            settled_on=data.settled_on.isoformat(),
-            journal_entry_id=entry_id,
-            created_at=now_utc(),
-            actor=ctx.actor,
-        )
+    store.insert(
+        ctx.connection,
+        settlement_id,
+        data.allocations,
+        transaction_id=data.transaction_id,
+        settled_on=data.settled_on,
+        entry_id=entry_id,
+        created_at=now_utc(),
+        actor=ctx.actor,
     )
-    for a in data.allocations:
-        ctx.connection.execute(
-            schema.settlement_allocation.insert().values(
-                settlement_id=settlement_id, **a.model_dump()
-            )
-        )
     return _result(ctx, settlement_id)
 
 
-def _invoices(ctx: Context, data: SettlementInput) -> list[receivables.Invoice]:
+def _invoices(ctx: Context, data: SettlementInput) -> list[Invoice]:
     """割り当ての順の請求。残高を超える割り当ては、エラーにする。"""
     found = []
     errors = []
@@ -245,10 +147,7 @@ def _received(ctx: Context, data: SettlementInput) -> tuple[str | None, int | No
 
 def _check_cash_account(ctx: Context, code: str) -> None:
     account = accounts.check_account_code(ctx, code, "/cash_account_code")
-    i = schema.import_source
-    is_ledger = ctx.connection.execute(
-        select(i.c.id).where(i.c.ledger_account_code == code)
-    ).first()
+    is_ledger = stored_accounts.has_source(ctx.connection, code)
     if (
         account.category not in ("ASSET", "LIABILITY", "EQUITY")
         or account.system_role == "RECEIVABLE"
@@ -271,7 +170,7 @@ def _check_cash_account(ctx: Context, code: str) -> None:
 def _lines(
     ctx: Context,
     data: SettlementInput,
-    invoices: Sequence[receivables.Invoice],
+    invoices: Sequence[Invoice],
     account: str | None,
     received: int,
 ) -> list[LineInput]:
@@ -309,7 +208,7 @@ def _lines(
 
 
 def _fee_lines(
-    ctx: Context, data: SettlementInput, amount: int, invoice: receivables.Invoice
+    ctx: Context, data: SettlementInput, amount: int, invoice: Invoice
 ) -> list[LineInput]:
     if not data.fee_is_discount:
         # 請求先に立て替えてもらった手数料なので、請求先からの仕入になる
@@ -353,7 +252,7 @@ def _fee_lines(
     return lines
 
 
-def _split(invoice: receivables.Invoice, amount: int) -> list[tuple[receivables.SalesLine, int]]:
+def _split(invoice: Invoice, amount: int) -> list[tuple[SalesLine, int]]:
     """売上の行の額の割合で分ける。端数は、最後の行に入れる。"""
     parts = []
     rest = amount
@@ -367,7 +266,7 @@ def _split(invoice: receivables.Invoice, amount: int) -> list[tuple[receivables.
 
 
 def _bad_debt_lines(
-    ctx: Context, data: SettlementInput, amount: int, invoice: receivables.Invoice
+    ctx: Context, data: SettlementInput, amount: int, invoice: Invoice
 ) -> list[LineInput]:
     """売上の税区分ごとに分けた、貸倒れの行。"""
     parts: dict[str, int] = defaultdict(int)
@@ -412,46 +311,38 @@ def _bad_debt_category(sale: str | None) -> str:
 
 
 def _bad_debt_account(ctx: Context) -> str:
-    a = schema.account
-    return str(
-        ctx.connection.execute(
-            select(a.c.code)
-            .where(a.c.report_line == "BAD_DEBTS", a.c.is_active == 1)
-            .order_by(a.c.code != "bad_debts", a.c.sort_order)
-            .limit(1)
-        ).scalar_one()
-    )
+    found = [
+        x
+        for x in stored_accounts.registered(ctx.connection)
+        if x.report_line == "BAD_DEBTS" and x.is_active
+    ]
+    return min(found, key=lambda x: x.code != "bad_debts").code
 
 
 def _result(ctx: Context, settlement_id: str) -> SettlementResult:
-    s, a = schema.settlement, schema.settlement_allocation
-    row = ctx.connection.execute(select(s).where(s.c.id == settlement_id)).one()
-    ids = ctx.connection.execute(
-        select(a.c.invoice_id).where(a.c.settlement_id == settlement_id).order_by(a.c.invoice_id)
-    ).scalars()
+    found = _find(ctx, settlement_id)
     return SettlementResult(
-        settlement=Settlement(
-            id=row.id,
-            transaction_id=row.transaction_id,
-            settled_on=row.settled_on,
-            voided_at=row.voided_at,
-        ),
-        entry=journal.get_entry(ctx, row.journal_entry_id),
-        invoices=[receivables.get_invoice(ctx, i) for i in ids],
+        settlement=found.settlement,
+        entry=journal.get_entry(ctx, found.entry_id),
+        invoices=[receivables.get_invoice(ctx, i) for i in found.invoice_ids],
     )
+
+
+def _find(ctx: Context, settlement_id: str) -> store.StoredSettlement:
+    found = store.find(ctx.connection, settlement_id)
+    if found is None:
+        raise not_found("消込")
+    return found
 
 
 def void(ctx: Context, settlement_id: str, data: VoidInput) -> SettlementResult:
     """反対仕訳を作り、割り当てを無効にする。もとの取引は、未仕訳に戻る。"""
-    s = schema.settlement
-    row = ctx.connection.execute(select(s).where(s.c.id == settlement_id)).one_or_none()
-    if row is None:
-        raise not_found("消込")
-    if row.voided_at:
+    before = _find(ctx, settlement_id)
+    if before.settlement.voided_at:
         raise conflict("already_reversed", "この消込は、取り消し済みです")
-    journal.reverse(ctx, row.journal_entry_id, data.reason)
+    journal.reverse(ctx, before.entry_id, data.reason)
     values = {"voided_at": now_utc(), "void_reason": data.reason}
-    ctx.connection.execute(s.update().where(s.c.id == settlement_id).values(**values))
+    store.void(ctx.connection, settlement_id, voided_at=values["voided_at"], reason=data.reason)
     ctx.audit("settlement", settlement_id, "VOID", None, values)
     return _result(ctx, settlement_id)
 
@@ -463,24 +354,23 @@ def void(ctx: Context, settlement_id: str, data: VoidInput) -> SettlementResult:
 class Book:
     """候補を探すために、1 回だけ読むデータ。"""
 
-    invoices: list[receivables.Invoice]
+    invoices: list[Invoice]
     # 正規化した名前から、取引先の ID
     partners: dict[str, set[str]]
 
 
 def read_book(ctx: Context) -> Book:
-    a, p = schema.partner_alias, schema.partner
     partners: dict[str, set[str]] = defaultdict(set)
-    for partner_id, alias in ctx.connection.execute(select(a.c.partner_id, a.c.alias_norm)):
+    for partner_id, alias in stored_partners.normalized_aliases(ctx.connection):
         partners[alias].add(partner_id)
-    for r in ctx.connection.execute(select(p.c.id, p.c.name, p.c.name_kana)):
+    for r in stored_partners.registered(ctx.connection):
         for name in (normalize_or_none(r.name), normalize_or_none(r.name_kana)):
             if name:
                 partners[name].add(r.id)
     return Book(receivables.open_invoices(ctx, date.max), partners)
 
 
-def partners_of(book: Book, transaction: transactions.Transaction) -> set[str]:
+def partners_of(book: Book, transaction: Transaction) -> set[str]:
     """相手の名前が、名前か別名と一致する取引先。"""
     raw = [n for x in transaction.ledger_lines for n in (x.counterparty, x.description)]
     raw += [n for x in transaction.detail_lines for n in (x.counterparty, x.description)]
@@ -492,7 +382,7 @@ def suggest(ctx: Context, transaction_id: str) -> CandidateList:
     return candidates(ctx, transactions.get(ctx, transaction_id))
 
 
-def candidates(ctx: Context, transaction: transactions.Transaction) -> CandidateList:
+def candidates(ctx: Context, transaction: Transaction) -> CandidateList:
     """入金の額と一致する、同じ取引先の請求の組。"""
     return _candidates(read_book(ctx), transaction)
 
@@ -501,7 +391,7 @@ def candidates(ctx: Context, transaction: transactions.Transaction) -> Candidate
 class _Match:
     """入金の額に合う、1 つの取引先の請求の組。"""
 
-    invoices: Sequence[receivables.Invoice]
+    invoices: Sequence[Invoice]
     # 請求ごとに引く、源泉徴収の額
     taxes: Sequence[int]
     fee: int
@@ -530,7 +420,7 @@ class _Match:
         )
 
 
-def _candidates(book: Book, transaction: transactions.Transaction) -> CandidateList:
+def _candidates(book: Book, transaction: Transaction) -> CandidateList:
     matched = partners_of(book, transaction)
     found = heapq.nsmallest(
         MAX_CANDIDATES,
@@ -548,12 +438,10 @@ def _candidates(book: Book, transaction: transactions.Transaction) -> CandidateL
     )
 
 
-def _matches(
-    book: Book, transaction: transactions.Transaction, matched: set[str]
-) -> Iterable[_Match]:
+def _matches(book: Book, transaction: Transaction, matched: set[str]) -> Iterable[_Match]:
     if transaction.entry or transaction.direction != "IN" or transaction.is_merged:
         return
-    by_partner: dict[str, list[receivables.Invoice]] = defaultdict(list)
+    by_partner: dict[str, list[Invoice]] = defaultdict(list)
     for invoice in book.invoices:
         if invoice.accrual_date <= transaction.line_date:
             by_partner[invoice.partner_id].append(invoice)
@@ -593,22 +481,18 @@ def _groups(rests: Sequence[int], received: int) -> Iterable[tuple[int, ...]]:
     return walk(0, 0, ())
 
 
-class ReceiptList(Output):
-    items: list[transactions.Transaction]
-
-
 def receipts(ctx: Context) -> ReceiptList:
     """残高のある請求への入金と思われる、未仕訳の入金。"""
     book = read_book(ctx)
     if not book.invoices:
         return ReceiptList(items=[])
-    query = transactions.TransactionQuery(status="unposted", direction="IN")
+    query = TransactionQuery(status="unposted", direction="IN")
     return ReceiptList(
         items=[x for x in transactions.search_all(ctx, query) if is_receipt(book, x)]
     )
 
 
-def has_open_invoice(book: Book, transaction: transactions.Transaction) -> bool:
+def has_open_invoice(book: Book, transaction: Transaction) -> bool:
     """相手が、残高のある請求を持つ取引先か。返金などの出金でも調べる。"""
     partners = partners_of(book, transaction)
     return any(
@@ -616,7 +500,7 @@ def has_open_invoice(book: Book, transaction: transactions.Transaction) -> bool:
     )
 
 
-def is_receipt(book: Book, transaction: transactions.Transaction) -> bool:
+def is_receipt(book: Book, transaction: Transaction) -> bool:
     """残高のある請求への入金と思われるか。額が合うか、相手が請求先のとき。"""
     return transaction.direction == "IN" and (
         has_open_invoice(book, transaction) or any(True for _ in _matches(book, transaction, set()))

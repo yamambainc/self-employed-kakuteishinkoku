@@ -14,6 +14,22 @@ from books.api.deps import (
     ReadContext,
 )
 from books.domain.statement import Direction
+from books.types.bulk_posting import (
+    BulkPostingInput,
+    BulkPostingResult,
+    GroupBy,
+    GroupDetail,
+    TransactionGroupList,
+)
+from books.types.suggestions import SuggestionList
+from books.types.transactions import (
+    MergeInput,
+    PostingInput,
+    PostingResult,
+    Transaction,
+    TransactionPage,
+    TransactionQuery,
+)
 from books.usecase import bulk_posting, suggestions, transactions
 
 router = APIRouter(tags=["取引"])
@@ -33,8 +49,8 @@ def search(
     q: str | None = None,
     cursor: Cursor = None,
     limit: Limit = PAGE_LIMIT,
-) -> transactions.TransactionPage:
-    query = transactions.TransactionQuery(
+) -> TransactionPage:
+    query = TransactionQuery(
         status=status,
         source_id=source_id,
         date_from=date_from,
@@ -51,7 +67,7 @@ def search(
 )
 def groups(
     ctx: ReadContext, date_from: DateFrom = None, date_to: DateTo = None
-) -> bulk_posting.TransactionGroupList:
+) -> TransactionGroupList:
     return bulk_posting.list_groups(ctx, date_from, date_to)
 
 
@@ -64,10 +80,10 @@ def group(
     ctx: ReadContext,
     name: Annotated[str, Query(max_length=1000)],
     direction: Direction,
-    by: bulk_posting.GroupBy = "NAME",
+    by: GroupBy = "NAME",
     date_from: DateFrom = None,
     date_to: DateTo = None,
-) -> bulk_posting.GroupDetail:
+) -> GroupDetail:
     return bulk_posting.get_group(ctx, by, name, direction, date_from, date_to)
 
 
@@ -76,10 +92,10 @@ def group(
     operation_id="postTransactions",
     summary="同じ相手の取引をまとめて仕訳",
     status_code=201,
-    response_model=bulk_posting.BulkPostingResult,
+    response_model=BulkPostingResult,
 )
 def post_all(
-    body: bulk_posting.BulkPostingInput,
+    body: BulkPostingInput,
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
     dry_run: DryRun = False,
@@ -90,7 +106,7 @@ def post_all(
 
 
 @router.get("/transactions/{transaction_id}", operation_id="getTransaction", summary="取引の取得")
-def get(transaction_id: str, ctx: ReadContext) -> transactions.Transaction:
+def get(transaction_id: str, ctx: ReadContext) -> Transaction:
     return transactions.get(ctx, transaction_id)
 
 
@@ -99,7 +115,7 @@ def get(transaction_id: str, ctx: ReadContext) -> transactions.Transaction:
     operation_id="listSuggestions",
     summary="仕訳の候補",
 )
-def suggest(transaction_id: str, ctx: ReadContext) -> suggestions.SuggestionList:
+def suggest(transaction_id: str, ctx: ReadContext) -> SuggestionList:
     return suggestions.suggest(ctx, transaction_id)
 
 
@@ -108,11 +124,11 @@ def suggest(transaction_id: str, ctx: ReadContext) -> suggestions.SuggestionList
     operation_id="postTransaction",
     summary="取引の仕訳",
     status_code=201,
-    response_model=transactions.PostingResult,
+    response_model=PostingResult,
 )
 def post(
     transaction_id: str,
-    body: transactions.PostingInput,
+    body: PostingInput,
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
     dry_run: DryRun = False,
@@ -129,7 +145,7 @@ def post(
     "/transactions/{transaction_id}/posting/release",
     operation_id="releasePosting",
     summary="登録済みの仕訳との対応を外す",
-    response_model=transactions.Transaction,
+    response_model=Transaction,
 )
 def release(transaction_id: str, commands: CommandsDep, idempotency_key: IdempotencyKey) -> Any:
     return commands.post(
@@ -141,11 +157,11 @@ def release(transaction_id: str, commands: CommandsDep, idempotency_key: Idempot
     "/transactions/{transaction_id}/merge",
     operation_id="mergeTransactions",
     summary="口座間の移動のまとめ",
-    response_model=transactions.Transaction,
+    response_model=Transaction,
 )
 def merge(
     transaction_id: str,
-    body: transactions.MergeInput,
+    body: MergeInput,
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
 ) -> Any:
@@ -161,7 +177,7 @@ def merge(
     "/transactions/{transaction_id}/unmerge",
     operation_id="unmergeTransaction",
     summary="口座間の移動のまとめの取り消し",
-    response_model=transactions.Transaction,
+    response_model=Transaction,
 )
 def unmerge(transaction_id: str, commands: CommandsDep, idempotency_key: IdempotencyKey) -> Any:
     return commands.post(

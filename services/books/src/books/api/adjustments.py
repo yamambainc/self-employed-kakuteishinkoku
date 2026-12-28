@@ -4,6 +4,12 @@ from fastapi import APIRouter, Query
 
 from books.api.deps import CommandsDep, DryRun, IdempotencyKey, ReadContext, Year
 from books.types.adjustments import AdjustmentPlan, ApplyInput
+from books.types.apportionment import (
+    ApportionmentRule,
+    ApportionmentRuleInput,
+    ApportionmentRuleList,
+    ApportionmentRulePatch,
+)
 from books.usecase import apportionment, consumption_tax, depreciation
 
 router = APIRouter(tags=["決算の仕訳"])
@@ -24,7 +30,7 @@ _APPLY = {
 @router.get(
     "/apportionment-rules", operation_id="listApportionmentRules", summary="按分の割合の一覧"
 )
-def list_rules(ctx: ReadContext) -> apportionment.ApportionmentRuleList:
+def list_rules(ctx: ReadContext) -> ApportionmentRuleList:
     return apportionment.list_rules(ctx)
 
 
@@ -33,10 +39,10 @@ def list_rules(ctx: ReadContext) -> apportionment.ApportionmentRuleList:
     operation_id="createApportionmentRule",
     summary="按分の割合の登録",
     status_code=201,
-    response_model=apportionment.ApportionmentRule,
+    response_model=ApportionmentRule,
 )
 def create_rule(
-    body: apportionment.ApportionmentRuleInput,
+    body: ApportionmentRuleInput,
     commands: CommandsDep,
     idempotency_key: IdempotencyKey,
 ) -> Any:
@@ -49,8 +55,8 @@ def create_rule(
     summary="按分の割合の変更",
 )
 def update_rule(
-    rule_id: str, body: apportionment.ApportionmentRulePatch, commands: CommandsDep
-) -> apportionment.ApportionmentRule:
+    rule_id: str, body: ApportionmentRulePatch, commands: CommandsDep
+) -> ApportionmentRule:
     return commands.write(lambda ctx: apportionment.update_rule(ctx, rule_id, body))
 
 

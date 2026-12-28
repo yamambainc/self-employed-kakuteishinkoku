@@ -16,6 +16,8 @@ from taxrules import RuleMissingError
 
 from books.store import schema
 from books.types.adjustments import ApplyInput
+from books.types.sources import SourceLineQuery, StatementGapList
+from books.types.transactions import TransactionQuery
 from books.types.years import FiscalYear
 from books.usecase import (
     apportionment,
@@ -182,7 +184,7 @@ def check(ctx: Context, year: int, missing_files: Callable[[], int] | None = Non
 
 
 def _transactions(ctx: Context, year: FiscalYear, found: Checks) -> None:
-    query = transactions.TransactionQuery(
+    query = TransactionQuery(
         status="unposted", date_from=date(year.year, 1, 1), date_to=date(year.year, 12, 31)
     )
     count = transactions.search(ctx, query, None, 1).total
@@ -201,9 +203,9 @@ def _year_ends(ctx: Context, year: int) -> list[sources.YearEnd]:
     return sources.year_ends(ctx, year, signs)
 
 
-def statement_gaps(ctx: Context, year: int) -> sources.StatementGapList:
+def statement_gaps(ctx: Context, year: int) -> StatementGapList:
     get_year(ctx, year)
-    return sources.StatementGapList(items=[p for x in _year_ends(ctx, year) for p in x.gaps])
+    return StatementGapList(items=[p for x in _year_ends(ctx, year) for p in x.gaps])
 
 
 def _statements(ctx: Context, year: FiscalYear, found: Checks) -> None:
@@ -645,7 +647,7 @@ def _notices(ctx: Context, year: FiscalYear, found: Checks) -> None:
     first, last = f"{year.year}-01-01", f"{year.year}-12-31"
     lines = sources.search_lines(
         ctx,
-        sources.SourceLineQuery(
+        SourceLineQuery(
             nature="DETAIL",
             link="unlinked",
             date_from=date(year.year, 1, 1),
