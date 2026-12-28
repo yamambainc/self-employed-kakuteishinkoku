@@ -1,12 +1,19 @@
 """課税事業者の年分の、消費税の計算、精算の仕訳、締め。計算の細部は test_consumption_tax.py。"""
 
+import json
+import sqlite3
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from typing import Any
 
 import closing_contract as contract
 import pytest
 from books.domain import consumption_tax as tax
+from books.usecase import closing_content, consumption_tax_difference
+from books.usecase.consumption_tax_result import to_contract
+from books.usecase.context import Context
 from conftest import SETTINGS, SYNTHETIC, Api
+from consumption_tax_examples import GENERAL, SIMPLIFIED, SPECIAL, pair, run
 
 YEAR = "/fiscal-years/2026"
 PLAN = f"{YEAR}/adjustments/consumption-tax"
@@ -156,8 +163,9 @@ def test_changed_calculation_is_shown_after_closing(
 
     _change_calculation(monkeypatch)
     # 地方消費税は 17,600 円のまま
-    shown = {"closed_annual_amount": 80_000, "current_annual_amount": 81_000}
-    assert _difference(api) == shown
+    shown = _difference(api)
+    assert (shown["closed_annual_amount"], shown["current_annual_amount"]) == (80_000, 81_000)
+    assert {"name": "差引税額（合計）", "closed": 62_400, "current": 63_400} in shown["items"]
     assert api.get(PLAN)["status"] == "STALE"
     current = api.get(f"{YEAR}/snapshots/current")
     raw = api.client.get(f"{api.prefix}/snapshots/{current['id']}/content").content
@@ -180,6 +188,116 @@ def test_difference_is_shown_even_without_an_entry(
     _change_calculation(monkeypatch)
     assert api.get(PLAN)["status"] == "NONE"
     assert _difference(api)["current_annual_amount"] == 81_000
+
+
+def _rewrite(api: Api, change: Callable[[Any], None]) -> None:
+    """締めた内容を、前の計算で締めたものに置き換える。"""
+    with sqlite3.connect(api.settings.database_path) as c:
+        names = "SELECT name FROM sqlite_schema WHERE type = 'trigger' AND tbl_name = ?"
+        for (name,) in c.execute(names, ("closing_snapshot",)).fetchall():
+            c.execute(f'DROP TRIGGER "{name}"')
+        [(raw,)] = c.execute("SELECT content FROM closing_snapshot").fetchall()
+        content = json.loads(raw)
+        change(content)
+        c.execute("UPDATE closing_snapshot SET content = ?", (json.dumps(content).encode(),))
+
+
+def test_credit_can_differ_while_the_tax_is_the_same(api: Api) -> None:
+    """事業区分が 1 つの年分を、控除が 1 円少ない前の計算で締めた決算。"""
+    _books(api, consumption_tax_method="SIMPLIFIED", simplified_category="TYPE_5")
+    api.adjust("consumption-tax")
+    api.close()
+    assert _difference(api) is None
+
+    def less(content: Any) -> None:
+        result = content["consumption_tax"]["result"]
+        assert result["totals"]["credit_amount"] == 39_000
+        result["totals"]["credit_amount"] = result["rates"][0]["credit_amount"] = 38_999
+        simplified = result["simplified"]
+        for formula in (*simplified["formulas"], simplified["chosen"]):
+            formula["credits"][0]["amount"] = 38_999
+
+    _rewrite(api, less)
+    found = _difference(api)
+    assert found["closed_annual_amount"] == found["current_annual_amount"]
+    assert [x["name"] for x in found["items"]] == [
+        "控除対象仕入税額（10%）",
+        "控除対象仕入税額（合計）",
+        "控除対象仕入税額（原則の計算、10%）",
+    ]
+    assert {(x["closed"], x["current"]) for x in found["items"]} == {(38_999, 39_000)}
+    assert api.get(PLAN)["status"] == "CURRENT"
+
+
+def test_explanations_are_not_compared(api: Api) -> None:
+    """計算の根拠の行と、説明の文だけの違い。"""
+    _books(api)
+    api.adjust("consumption-tax")
+    api.close()
+
+    def fewer_steps(content: Any) -> None:
+        [trace] = [x for x in content["traces"] if x["kind"] == "CONSUMPTION_TAX"]
+        trace["steps"].pop()
+        trace["steps"][0]["formula"] = "前の説明"
+        content["consumption_tax"]["reason"] = "前の説明"
+
+    _rewrite(api, fewer_steps)
+    assert _difference(api) is None
+
+
+def _numbers(value: Any, path: tuple[Any, ...] = ()) -> Iterator[tuple[Any, ...]]:
+    """金額のある場所。税率や事業区分のような、行を見分ける値を除く。"""
+    if isinstance(value, dict):
+        for key, x in value.items():
+            if not key.endswith("_rate") and key not in ("category", "categories"):
+                yield from _numbers(x, (*path, key))
+    elif isinstance(value, list):
+        for i, x in enumerate(value):
+            yield from _numbers(x, (*path, i))
+    elif isinstance(value, int) and not isinstance(value, bool):
+        yield path
+
+
+@pytest.mark.parametrize("source", [GENERAL, SIMPLIFIED, SPECIAL, pair(1, 5)])
+def test_every_value_for_the_return_is_compared(
+    api: Api, monkeypatch: pytest.MonkeyPatch, source: Any
+) -> None:
+    """どの金額が 1 円違っても見つけ、名前を付ける。"""
+    result = run(source)
+    closed = contract.ClosingContent.model_construct(
+        year=2026,
+        consumption_tax=contract.model.ConsumptionTax(
+            status="CALCULATED",
+            reason=None,
+            liability_checked=True,
+            base_period_sales_amount=1,
+            interim_national_amount=2,
+            interim_local_amount=3,
+            method=result.method.value,
+            special_code=None,
+            annual_amount=result.totals.annual,
+            balance_amount=result.totals.balance,
+            result=to_contract(result),
+        ),
+    )
+    values = closed.consumption_tax.model_dump()
+    found = list(_numbers(values))
+    assert len(found) >= 30
+    with api.services.database.read() as connection:
+        ctx = Context(connection, "test")
+        for path in ((), *found):
+            changed = json.loads(json.dumps(values))
+            if path:
+                *parents, last = path
+                place = changed
+                for key in parents:
+                    place = place[key]
+                place[last] += 1
+            current = contract.model.ConsumptionTax.model_validate(changed)
+            monkeypatch.setattr(
+                closing_content, "consumption_tax_item", lambda *_, x=current: (x, ())
+            )
+            assert (consumption_tax_difference.find(ctx, closed) is not None) == bool(path), path
 
 
 def test_exempt_year_has_no_difference(api: Api) -> None:

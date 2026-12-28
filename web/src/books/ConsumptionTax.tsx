@@ -49,7 +49,9 @@ export function ConsumptionTax() {
       ))}
       {difference && (
         <div className="note wa">
-          締めた額（{yen(difference.closed_annual_amount)} 円）と違います。
+          {difference.closed_annual_amount !== difference.current_annual_amount
+            ? `締めた額（${yen(difference.closed_annual_amount)} 円）と違います。`
+            : '税額は締めた額と同じですが、申告書の欄の値が違います。'}
           <Link to={`/books/years/${year.year}?tab=close`}>「締め」の画面で、直し方を見る</Link>
         </div>
       )}

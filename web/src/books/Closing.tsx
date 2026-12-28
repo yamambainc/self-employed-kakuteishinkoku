@@ -279,23 +279,54 @@ function Closed() {
   )
 }
 
+const valueText = (value: number | string) => (typeof value === 'number' ? yen(value) : value)
+
 /** 締めた消費税の額と、今の計算の額の違いと、直す順番。 */
 function TaxDifference({ found }: { found: Schemas['ConsumptionTaxDifference'] }) {
   const { year } = useYear()
   const s = year.settings
   // 翌年の経費にする年分には、消費税の仕訳が無い
   const hasEntry = s.tax_accounting === 'EXCLUDED' || s.tax_accrued_in !== 'NEXT_YEAR'
+  // 税額が同じなら、登録した仕訳はそのまま使える
+  const isTaxChanged = found.closed_annual_amount !== found.current_annual_amount
   return (
     <div className="note wa">
-      <b>締めた後に計算が変わったため、消費税の額が違います。</b>
-      <div>
-        締めた額 {yen(found.closed_annual_amount)} 円、今の計算の額{' '}
-        {yen(found.current_annual_amount)} 円（どちらも 1 年分の税額）
-      </div>
+      {isTaxChanged ? (
+        <>
+          <b>締めた後に計算が変わったため、消費税の額が違います。</b>
+          <div>
+            締めた額 {yen(found.closed_annual_amount)} 円、今の計算の額{' '}
+            {yen(found.current_annual_amount)} 円（どちらも 1 年分の税額）
+          </div>
+        </>
+      ) : (
+        <>
+          <b>締めた後に計算が変わったため、消費税の申告書の欄の値が違います。</b>
+          <div>納める額は変わりません。</div>
+          <table aria-label="消費税の値の違い" style={{ maxWidth: 640, margin: '6px 0' }}>
+            <thead>
+              <tr>
+                <th>項目</th>
+                <th className="n">締めた値</th>
+                <th className="n">今の計算の値</th>
+              </tr>
+            </thead>
+            <tbody>
+              {found.items.map((x) => (
+                <tr key={x.name}>
+                  <td>{x.name}</td>
+                  <td className="n">{valueText(x.closed)}</td>
+                  <td className="n">{valueText(x.current)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
       申告に反映するには、次の順に直してください。
       <ol style={{ margin: '4px 0 0', paddingLeft: 22 }}>
         <li>この画面で、締めを解除する</li>
-        {hasEntry && (
+        {hasEntry && isTaxChanged && (
           <li>
             <Link to={`/books/years/${year.year}?tab=adjustments`}>消費税の仕訳</Link>を作り直す
           </li>

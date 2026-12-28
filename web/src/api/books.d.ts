@@ -2503,13 +2503,27 @@ export interface components {
         };
         /**
          * ConsumptionTaxDifference
-         * @description 締めた決算と、今の計算の、1 年分の消費税の額。
+         * @description 締めた決算と、今の計算の違い。
          */
         ConsumptionTaxDifference: {
             /** Closed Annual Amount */
             closed_annual_amount: number;
             /** Current Annual Amount */
             current_annual_amount: number;
+            /** Items */
+            items: components["schemas"]["ConsumptionTaxItem"][];
+        };
+        /**
+         * ConsumptionTaxItem
+         * @description 申告に渡す値の 1 つ。使った計算式などは、金額でなく文になる。
+         */
+        ConsumptionTaxItem: {
+            /** Name */
+            name: string;
+            /** Closed */
+            closed: number | string;
+            /** Current */
+            current: number | string;
         };
         /** CorrectionInput */
         CorrectionInput: {
