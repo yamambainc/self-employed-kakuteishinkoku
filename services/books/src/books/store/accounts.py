@@ -51,6 +51,13 @@ def _account(row: Row[Any]) -> Account:
     )
 
 
+def has_source(connection: Connection, code: str) -> bool:
+    """明細を取り込む口座やカードの科目か。"""
+    i = schema.import_source
+    found = select(i.c.id).where(i.c.ledger_account_code == code)
+    return connection.execute(found).first() is not None
+
+
 def is_name_used(connection: Connection, name: str, except_code: str | None = None) -> bool:
     t = schema.account
     same = select(t.c.code).where(t.c.name == name, t.c.code.is_distinct_from(except_code))

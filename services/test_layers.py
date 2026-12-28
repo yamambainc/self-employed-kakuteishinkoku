@@ -69,8 +69,6 @@ ALLOWED = {
 # まだ層に分けていないファイル。直したら消す。増やさない
 PENDING: dict[str, set[str]] = {
     "books": {
-        "usecase/apportionment.py",
-        "usecase/asset_candidates.py",
         "usecase/balances.py",
         "usecase/closing.py",
         "usecase/closing_content.py",
@@ -82,13 +80,8 @@ PENDING: dict[str, set[str]] = {
         "usecase/integrity.py",
         "usecase/ledger_files.py",
         "usecase/ledgers.py",
-        "usecase/receivables.py",
         "usecase/reports.py",
-        "usecase/screening.py",
-        "usecase/settlements.py",
         "usecase/sources.py",
-        "usecase/suggestions.py",
-        "usecase/transactions.py",
     },
     "filing": {
         "api/finalization.py",

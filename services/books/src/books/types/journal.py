@@ -176,3 +176,12 @@ class EntryQuery(Input):
     effective_only: bool = False
     # この中の仕訳だけに絞る
     ids: frozenset[str] | None = None
+
+
+def gross_lines(entry: JournalEntry) -> list[JournalLine]:
+    """入力したときの税込の行。税抜経理で分けた消費税の行を、本体に戻す。"""
+    return [
+        x.model_copy(update={"amount": x.gross_amount})
+        for x in entry.lines
+        if x.tax_parent_line_no is None
+    ]

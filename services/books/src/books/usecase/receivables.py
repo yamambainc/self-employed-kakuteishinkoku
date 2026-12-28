@@ -1,25 +1,22 @@
 """請求の登録と変更、残高、源泉徴収税額の集計。"""
 
 from collections import defaultdict
-from collections.abc import Sequence
 from datetime import date
 from typing import Any
 
 from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import conflict, errors_under, not_found, unprocessable
-from sqlalchemy import ColumnElement, Row, and_, func, select
 
-from books.store import schema
-from books.types.journal import EntryContent, EntryRef, LineInput
+from books.store import partners
+from books.store import receivables as store
+from books.types.journal import EntryContent, LineInput
 from books.types.receivables import (
-    Allocated,
     Invoice,
     InvoiceFields,
     InvoiceInput,
     InvoiceList,
     InvoicePatch,
-    SalesLine,
     Withholding,
     WithholdingList,
 )
@@ -34,14 +31,7 @@ from books.usecase.years import first_book_day, get_year, year_closed
 def list_invoices(
     ctx: Context, as_of: date, *, partner_id: str | None = None, open_only: bool = False
 ) -> InvoiceList:
-    v = schema.invoice
-    where: list[ColumnElement[bool]] = [
-        v.c.voided_at.is_(None),
-        v.c.accrual_date <= as_of.isoformat(),
-    ]
-    if partner_id:
-        where.append(v.c.partner_id == partner_id)
-    items = _load(ctx, where, as_of)
+    items = store.accrued_until(ctx.connection, as_of, as_of=as_of, partner_id=partner_id)
     if open_only:
         items = [x for x in items if x.balance_amount]
     receivable = accounts.role_account(ctx, "RECEIVABLE").code
@@ -57,102 +47,16 @@ def list_invoices(
 
 
 def get_invoice(ctx: Context, invoice_id: str) -> Invoice:
-    found = _load(ctx, [schema.invoice.c.id == invoice_id], date.max)
-    if not found:
+    found = store.find(ctx.connection, invoice_id)
+    if found is None:
         raise not_found("請求")
-    return found[0]
+    return found
 
 
 def open_invoices(ctx: Context, until: date) -> list[Invoice]:
     """until までに発生し、今も残高のある請求。古い順に並べる。"""
-    v = schema.invoice
-    where = [v.c.voided_at.is_(None), v.c.accrual_date <= until.isoformat()]
-    return [x for x in _load(ctx, where, date.max) if x.balance_amount]
-
-
-def _load(ctx: Context, where: Sequence[ColumnElement[bool]], as_of: date) -> list[Invoice]:
-    v, p = schema.invoice, schema.partner
-    c = ctx.connection
-    rows = c.execute(
-        select(v, p.c.name.label("partner_name"))
-        .join(p, p.c.id == v.c.partner_id)
-        .where(*where)
-        .order_by(v.c.accrual_date, v.c.invoice_no, v.c.id)
-    ).all()
-    allocated = _allocations(ctx, [r.id for r in rows], as_of)
-    ids = [r.journal_entry_id for r in rows if r.journal_entry_id]
-    entries = {e.id: e for e in journal.load_entries(ctx, ids)}
-    sales = {
-        entry_id: [
-            SalesLine(
-                account_code=line.account_code,
-                amount=line.amount,
-                tax_category_code=line.tax_category_code,
-            )
-            for line in journal.gross_lines(entry)
-            if line.side == "CREDIT"
-        ]
-        for entry_id, entry in entries.items()
-    }
-    result = []
-    for r in rows:
-        found = allocated[r.id]
-        entry = entries.get(r.journal_entry_id)
-        balance = r.total_amount - sum(map(_reduced, found))
-        withheld = sum(a.withholding_amount for a in found)
-        result.append(
-            Invoice(
-                id=r.id,
-                partner_id=r.partner_id,
-                partner_name=r.partner_name,
-                invoice_no=r.invoice_no,
-                accrual_date=r.accrual_date,
-                total_amount=r.total_amount,
-                withholding_amount=r.withholding_amount,
-                balance_amount=0 if r.voided_at else balance,
-                description=entry.description if entry else "",
-                sales_lines=sales.get(r.journal_entry_id, []),
-                allocations=found,
-                entry=EntryRef(id=entry.id, entry_no=entry.entry_no) if entry else None,
-                documents=entry.documents if entry else [],
-                is_opening=entry is None,
-                has_withholding_difference=balance == 0 and withheld != r.withholding_amount,
-                voided_at=r.voided_at,
-            )
-        )
-    return result
-
-
-def _reduced(a: Allocated) -> int:
-    return a.cash_amount + a.withholding_amount + a.fee_amount + a.bad_debt_amount
-
-
-def _allocations(ctx: Context, ids: Sequence[str], as_of: date) -> dict[str, list[Allocated]]:
-    a, s, e = schema.settlement_allocation, schema.settlement, schema.journal_entry
-    found: dict[str, list[Allocated]] = defaultdict(list)
-    for r in ctx.connection.execute(
-        select(a, s.c.settled_on, s.c.journal_entry_id, e.c.entry_no)
-        .join(s, s.c.id == a.c.settlement_id)
-        .join(e, e.c.id == s.c.journal_entry_id)
-        .where(
-            a.c.invoice_id.in_(ids),
-            s.c.voided_at.is_(None),
-            s.c.settled_on <= as_of.isoformat(),
-        )
-        .order_by(s.c.settled_on, s.c.id)
-    ):
-        found[r.invoice_id].append(
-            Allocated(
-                settlement_id=r.settlement_id,
-                settled_on=r.settled_on,
-                entry=EntryRef(id=r.journal_entry_id, entry_no=r.entry_no),
-                cash_amount=r.cash_amount,
-                withholding_amount=r.withholding_amount,
-                fee_amount=r.fee_amount,
-                bad_debt_amount=r.bad_debt_amount,
-            )
-        )
-    return found
+    found = store.accrued_until(ctx.connection, until, as_of=date.max)
+    return [x for x in found if x.balance_amount]
 
 
 # 登録と変更
@@ -162,21 +66,15 @@ def create_invoice(ctx: Context, data: InvoiceInput) -> Invoice:
     _check(ctx, data)
     invoice_id = new_id()
     entry_id = _post(ctx, data, data.document_ids)
-    ctx.connection.execute(
-        schema.invoice.insert().values(
-            id=invoice_id,
-            **_columns(data),
-            journal_entry_id=entry_id,
-            created_at=now_utc(),
-            actor=ctx.actor,
-        )
+    store.insert(
+        ctx.connection,
+        invoice_id,
+        data,
+        entry_id=entry_id,
+        created_at=now_utc(),
+        actor=ctx.actor,
     )
     return get_invoice(ctx, invoice_id)
-
-
-def _columns(data: InvoiceFields) -> dict[str, Any]:
-    names = {"partner_id", "invoice_no", "accrual_date", "total_amount", "withholding_amount"}
-    return data.model_dump(mode="json", include=names)
 
 
 def _check(ctx: Context, data: InvoiceFields, invoice_id: str | None = None) -> None:
@@ -196,17 +94,8 @@ def _check(ctx: Context, data: InvoiceFields, invoice_id: str | None = None) -> 
                 "売上の科目を確かめてください",
                 [(f"/sales_lines/{i}/account_code", "売上などの、収益の科目を選んでください")],
             )
-    v = schema.invoice
-    if (
-        data.invoice_no
-        and ctx.connection.execute(
-            select(v.c.id).where(
-                v.c.partner_id == data.partner_id,
-                v.c.invoice_no == data.invoice_no,
-                v.c.voided_at.is_(None),
-                v.c.id != (invoice_id or ""),
-            )
-        ).first()
+    if data.invoice_no and store.is_number_used(
+        ctx.connection, data.partner_id, data.invoice_no, invoice_id
     ):
         raise conflict("invoice_no_in_use", "この取引先に、同じ番号の請求があります")
     if _is_opening(ctx, data.accrual_date):
@@ -226,8 +115,7 @@ def _check(ctx: Context, data: InvoiceFields, invoice_id: str | None = None) -> 
 
 
 def _check_partner(ctx: Context, partner_id: str) -> None:
-    p = schema.partner
-    if not ctx.connection.execute(select(p.c.id).where(p.c.id == partner_id)).first():
+    if not partners.known_ids(ctx.connection, [partner_id]):
         raise unprocessable(
             "unknown_partner",
             "登録していない取引先です",
@@ -281,8 +169,7 @@ def _post(
 
 def _title(ctx: Context, data: InvoiceFields) -> str:
     _check_partner(ctx, data.partner_id)
-    p = schema.partner
-    name = ctx.connection.execute(select(p.c.name).where(p.c.id == data.partner_id)).scalar_one()
+    name = partners.names(ctx.connection, [data.partner_id])[data.partner_id]
     return f"{name} 請求 {data.invoice_no or ''}".strip()
 
 
@@ -304,8 +191,7 @@ def update_invoice(ctx: Context, invoice_id: str, patch: InvoicePatch) -> Invoic
 
     accounted = {"partner_id", "accrual_date", "total_amount", "description", "sales_lines"}
     is_accounted = any(getattr(data, n) != getattr(before, n) for n in changed & accounted)
-    v = schema.invoice
-    update: dict[str, Any] = _columns(data)
+    update: dict[str, Any] = store.columns(data)
     if is_accounted:
         if before.allocations:
             raise _has_settlements()
@@ -319,14 +205,9 @@ def update_invoice(ctx: Context, invoice_id: str, patch: InvoicePatch) -> Invoic
         year = get_year(ctx, before.accrual_date.year)
         if year.state == "CLOSED":
             raise year_closed(year.year)
-    row = ctx.connection.execute(select(v).where(v.c.id == invoice_id)).one()
-    ctx.connection.execute(v.update().where(v.c.id == invoice_id).values(**update))
-    ctx.audit("invoice", invoice_id, "UPDATE", _changed(row, update), update)
+    old = store.update(ctx.connection, invoice_id, update)
+    ctx.audit("invoice", invoice_id, "UPDATE", old, update)
     return get_invoice(ctx, invoice_id)
-
-
-def _changed(row: Row[Any], update: dict[str, Any]) -> dict[str, Any]:
-    return {n: row._mapping[n] for n in update}
 
 
 def void_invoice(ctx: Context, invoice_id: str, data: VoidInput) -> Invoice:
@@ -339,9 +220,8 @@ def void_invoice(ctx: Context, invoice_id: str, data: VoidInput) -> Invoice:
         year = get_year(ctx, first_book_day(ctx).year)
         if year.state == "CLOSED":
             raise year_closed(year.year)
-    v = schema.invoice
     values = {"voided_at": now_utc(), "void_reason": data.reason}
-    ctx.connection.execute(v.update().where(v.c.id == invoice_id).values(**values))
+    store.void(ctx.connection, invoice_id, voided_at=values["voided_at"], reason=data.reason)
     ctx.audit("invoice", invoice_id, "VOID", None, values)
     return get_invoice(ctx, invoice_id)
 
@@ -364,12 +244,7 @@ def withholdings(ctx: Context, year: int) -> WithholdingList:
     """発生日がその年分の請求と、その年分の仕訳で直接計上した額を、支払者ごとに合計する。"""
     get_year(ctx, year)
     totals: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])
-    v = schema.invoice
-    for x in _load(
-        ctx,
-        [v.c.voided_at.is_(None), v.c.accrual_date.between(f"{year}-01-01", f"{year}-12-31")],
-        date.max,
-    ):
+    for x in store.accrued_in(ctx.connection, year, as_of=date.max):
         if x.is_opening:
             continue
         settled = sum(a.withholding_amount for a in x.allocations)
@@ -379,16 +254,11 @@ def withholdings(ctx: Context, year: int) -> WithholdingList:
             total[0] += x.total_amount
             total[1] += settled + rest
             total[2] += rest
-    for partner_id, revenue, withheld in _direct(ctx, year):
+    account = accounts.role_account(ctx, "OWNER_DRAW_WITHHOLDING").code
+    for partner_id, revenue, withheld in store.direct_withholdings(ctx.connection, year, account):
         totals[partner_id][0] += revenue
         totals[partner_id][1] += withheld
-    p = schema.partner
-    names = {
-        r.id: r.name
-        for r in ctx.connection.execute(
-            select(p.c.id, p.c.name).where(p.c.id.in_(list(totals))).order_by(p.c.name, p.c.id)
-        )
-    }
+    names = partners.names(ctx.connection, totals)
     items = [
         Withholding(
             partner_id=partner_id,
@@ -410,51 +280,3 @@ def expected_withholding(invoice: Invoice) -> int:
     """見込みの源泉徴収の額のうち、まだ消し込んでいない額。残高より多くはならない。"""
     done = sum(a.withholding_amount for a in invoice.allocations)
     return min(invoice.balance_amount, max(0, invoice.withholding_amount - done))
-
-
-def _direct(ctx: Context, year: int) -> list[tuple[str, int, int]]:
-    """請求を使わずに計上した源泉徴収の、取引先、収入、税額。"""
-    x, a, s, r = (
-        schema.posted_line,
-        schema.account,
-        schema.settlement,
-        schema.journal_entry.alias(),
-    )
-    withholding = accounts.role_account(ctx, "OWNER_DRAW_WITHHOLDING").code
-    rows = ctx.connection.execute(
-        select(x.c.entry_id, x.c.partner_id, func.sum(x.c.signed_amount).label("amount"))
-        .outerjoin(s, s.c.journal_entry_id == x.c.entry_id)
-        .outerjoin(r, r.c.reverses_entry_id == x.c.entry_id)
-        .where(
-            x.c.year == year,
-            x.c.account_code == withholding,
-            x.c.base_kind != "OPENING",
-            x.c.kind != "REVERSAL",
-            r.c.id.is_(None),
-            s.c.id.is_(None),
-            x.c.partner_id.is_not(None),
-        )
-        .group_by(x.c.entry_id, x.c.partner_id)
-    ).all()
-    payers: dict[str, int] = defaultdict(int)
-    for row in rows:
-        payers[row.entry_id] += 1
-    revenue: dict[tuple[str, str | None], int] = {
-        (row.entry_id, row.partner_id): -row.amount
-        for row in ctx.connection.execute(
-            select(x.c.entry_id, x.c.partner_id, func.sum(x.c.signed_amount).label("amount"))
-            .join(a, and_(a.c.code == x.c.account_code, a.c.category == "REVENUE"))
-            .where(x.c.entry_id.in_(list(payers)))
-            .group_by(x.c.entry_id, x.c.partner_id)
-        )
-    }
-    return [
-        (
-            row.partner_id,
-            revenue.get((row.entry_id, row.partner_id), 0)
-            # 支払者が 1 人の仕訳では、取引先の無い売上の行も、その支払者の収入とする
-            + (revenue.get((row.entry_id, None), 0) if payers[row.entry_id] == 1 else 0),
-            row.amount,
-        )
-        for row in rows
-    ]

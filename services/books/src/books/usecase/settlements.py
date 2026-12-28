@@ -9,10 +9,11 @@ from datetime import date
 from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import conflict, not_found, unprocessable
-from sqlalchemy import select
 
 from books.domain.names import normalize_or_none
-from books.store import schema
+from books.store import accounts as stored_accounts
+from books.store import partners as stored_partners
+from books.store import settlements as store
 from books.types.journal import EntryContent, LineInput
 from books.types.receivables import Invoice, SalesLine
 from books.types.settlements import (
@@ -20,7 +21,6 @@ from books.types.settlements import (
     CandidateAllocation,
     CandidateList,
     ReceiptList,
-    Settlement,
     SettlementInput,
     SettlementResult,
 )
@@ -81,22 +81,16 @@ def settle(ctx: Context, data: SettlementInput) -> SettlementResult:
     if data.transaction_id:
         transactions.attach(ctx, data.transaction_id, entry_id, created=True)
     settlement_id = new_id()
-    ctx.connection.execute(
-        schema.settlement.insert().values(
-            id=settlement_id,
-            transaction_id=data.transaction_id,
-            settled_on=data.settled_on.isoformat(),
-            journal_entry_id=entry_id,
-            created_at=now_utc(),
-            actor=ctx.actor,
-        )
+    store.insert(
+        ctx.connection,
+        settlement_id,
+        data.allocations,
+        transaction_id=data.transaction_id,
+        settled_on=data.settled_on,
+        entry_id=entry_id,
+        created_at=now_utc(),
+        actor=ctx.actor,
     )
-    for a in data.allocations:
-        ctx.connection.execute(
-            schema.settlement_allocation.insert().values(
-                settlement_id=settlement_id, **a.model_dump()
-            )
-        )
     return _result(ctx, settlement_id)
 
 
@@ -153,10 +147,7 @@ def _received(ctx: Context, data: SettlementInput) -> tuple[str | None, int | No
 
 def _check_cash_account(ctx: Context, code: str) -> None:
     account = accounts.check_account_code(ctx, code, "/cash_account_code")
-    i = schema.import_source
-    is_ledger = ctx.connection.execute(
-        select(i.c.id).where(i.c.ledger_account_code == code)
-    ).first()
+    is_ledger = stored_accounts.has_source(ctx.connection, code)
     if (
         account.category not in ("ASSET", "LIABILITY", "EQUITY")
         or account.system_role == "RECEIVABLE"
@@ -320,46 +311,38 @@ def _bad_debt_category(sale: str | None) -> str:
 
 
 def _bad_debt_account(ctx: Context) -> str:
-    a = schema.account
-    return str(
-        ctx.connection.execute(
-            select(a.c.code)
-            .where(a.c.report_line == "BAD_DEBTS", a.c.is_active == 1)
-            .order_by(a.c.code != "bad_debts", a.c.sort_order)
-            .limit(1)
-        ).scalar_one()
-    )
+    found = [
+        x
+        for x in stored_accounts.registered(ctx.connection)
+        if x.report_line == "BAD_DEBTS" and x.is_active
+    ]
+    return min(found, key=lambda x: x.code != "bad_debts").code
 
 
 def _result(ctx: Context, settlement_id: str) -> SettlementResult:
-    s, a = schema.settlement, schema.settlement_allocation
-    row = ctx.connection.execute(select(s).where(s.c.id == settlement_id)).one()
-    ids = ctx.connection.execute(
-        select(a.c.invoice_id).where(a.c.settlement_id == settlement_id).order_by(a.c.invoice_id)
-    ).scalars()
+    found = _find(ctx, settlement_id)
     return SettlementResult(
-        settlement=Settlement(
-            id=row.id,
-            transaction_id=row.transaction_id,
-            settled_on=row.settled_on,
-            voided_at=row.voided_at,
-        ),
-        entry=journal.get_entry(ctx, row.journal_entry_id),
-        invoices=[receivables.get_invoice(ctx, i) for i in ids],
+        settlement=found.settlement,
+        entry=journal.get_entry(ctx, found.entry_id),
+        invoices=[receivables.get_invoice(ctx, i) for i in found.invoice_ids],
     )
+
+
+def _find(ctx: Context, settlement_id: str) -> store.StoredSettlement:
+    found = store.find(ctx.connection, settlement_id)
+    if found is None:
+        raise not_found("消込")
+    return found
 
 
 def void(ctx: Context, settlement_id: str, data: VoidInput) -> SettlementResult:
     """反対仕訳を作り、割り当てを無効にする。もとの取引は、未仕訳に戻る。"""
-    s = schema.settlement
-    row = ctx.connection.execute(select(s).where(s.c.id == settlement_id)).one_or_none()
-    if row is None:
-        raise not_found("消込")
-    if row.voided_at:
+    before = _find(ctx, settlement_id)
+    if before.settlement.voided_at:
         raise conflict("already_reversed", "この消込は、取り消し済みです")
-    journal.reverse(ctx, row.journal_entry_id, data.reason)
+    journal.reverse(ctx, before.entry_id, data.reason)
     values = {"voided_at": now_utc(), "void_reason": data.reason}
-    ctx.connection.execute(s.update().where(s.c.id == settlement_id).values(**values))
+    store.void(ctx.connection, settlement_id, voided_at=values["voided_at"], reason=data.reason)
     ctx.audit("settlement", settlement_id, "VOID", None, values)
     return _result(ctx, settlement_id)
 
@@ -377,11 +360,10 @@ class Book:
 
 
 def read_book(ctx: Context) -> Book:
-    a, p = schema.partner_alias, schema.partner
     partners: dict[str, set[str]] = defaultdict(set)
-    for partner_id, alias in ctx.connection.execute(select(a.c.partner_id, a.c.alias_norm)):
+    for partner_id, alias in stored_partners.normalized_aliases(ctx.connection):
         partners[alias].add(partner_id)
-    for r in ctx.connection.execute(select(p.c.id, p.c.name, p.c.name_kana)):
+    for r in stored_partners.registered(ctx.connection):
         for name in (normalize_or_none(r.name), normalize_or_none(r.name_kana)):
             if name:
                 partners[name].add(r.id)

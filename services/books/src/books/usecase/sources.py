@@ -1,16 +1,14 @@
 """取込元と、取り込んだ明細。"""
 
-from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 
-from service_platform import paging
 from service_platform.clock import now_utc, today_jst
 from service_platform.ids import new_id
 from service_platform.problems import conflict, not_found, unprocessable
-from sqlalchemy import ColumnElement, Row, and_, exists, func, or_, select
+from sqlalchemy import Row, exists, func, select
 
 from books.domain.coverage import (
     Coverage,
@@ -21,8 +19,7 @@ from books.domain.coverage import (
     missing_periods,
     outside,
 )
-from books.domain.names import normalize
-from books.store import schema
+from books.store import schema, source_lines
 from books.types.sources import (
     BalanceConfirmation,
     BalanceConfirmationInput,
@@ -32,7 +29,6 @@ from books.types.sources import (
     ImportSourceInput,
     ImportSourceList,
     ImportSourcePatch,
-    LineOrigin,
     Period,
     SourceLine,
     SourceLinePage,
@@ -42,9 +38,6 @@ from books.types.sources import (
 from books.usecase import accounts
 from books.usecase.context import Context
 from books.usecase.years import first_book_day
-
-# 承認番号による結び付けを残す主体
-AUTO_LINK_ACTOR = "system:approval"
 
 
 def periods(found: list[Any]) -> list[Period]:
@@ -452,108 +445,11 @@ def unbooked_lines(ctx: Context, source_id: str) -> list[str]:
 def search_lines(
     ctx: Context, query: SourceLineQuery, cursor: str | None, limit: int
 ) -> SourceLinePage:
-    x, i, k = schema.source_line, schema.import_source, schema.transaction_link
-    linked = exists().where(k.c.source_line_id == x.c.id, k.c.unlinked_at.is_(None))
-    where: list[ColumnElement[bool]] = [i.c.id == x.c.source_id]
-    if query.nature:
-        where.append(i.c.nature == query.nature)
-    if query.source_id:
-        where.append(x.c.source_id == query.source_id)
-    if query.link == "linked":
-        where.append(linked)
-    elif query.link == "unlinked":
-        where += [~linked, x.c.excluded_at.is_(None), x.c.state != "SUPERSEDED"]
-    elif query.link == "excluded":
-        where.append(x.c.excluded_at.is_not(None))
-    if query.date_from:
-        where.append(x.c.line_date >= query.date_from.isoformat())
-    if query.date_to:
-        where.append(x.c.line_date <= query.date_to.isoformat())
-    if query.q:
-        where.append(text_match(query.q))
-    c = ctx.connection
-    total = c.execute(select(func.count()).select_from(x, i).where(*where)).scalar_one()
-    order = (x.c.line_date, x.c.id)
-    if (following := paging.after(cursor, order)) is not None:
-        where.append(following)
-    rows = c.execute(select(*order).where(*where).order_by(*order).limit(limit + 1)).all()
-    page = rows[:limit]
-    return SourceLinePage(
-        items=load_lines(ctx, [r.id for r in page]),
-        total=total,
-        next_cursor=paging.encode(tuple(page[-1])) if len(rows) > limit else None,
-    )
-
-
-def text_match(q: str) -> ColumnElement[bool]:
-    x = schema.source_line
-    options: list[ColumnElement[bool]] = [
-        x.c.counterparty_raw.contains(q, autoescape=True),
-        x.c.description.contains(q, autoescape=True),
-    ]
-    if norm := normalize(q):
-        options.append(x.c.counterparty_norm.contains(norm, autoescape=True))
-    return or_(*options)
-
-
-def load_origins(ctx: Context, ids: Sequence[str]) -> dict[str, list[LineOrigin]]:
-    """明細ごとの、取込元のファイルと行。取り込んだ順に並べる。"""
-    o, f, d = schema.source_line_origin, schema.import_file, schema.document
-    origins: dict[str, list[LineOrigin]] = defaultdict(list)
-    for r in ctx.connection.execute(
-        select(o.c.source_line_id, d.c.id, d.c.file_name, o.c.row_no)
-        .join(f, f.c.id == o.c.import_file_id)
-        .join(d, d.c.id == f.c.document_id)
-        .where(o.c.source_line_id.in_(ids))
-        .order_by(f.c.imported_at)
-    ):
-        origins[r.source_line_id].append(
-            LineOrigin(document_id=r.id, file_name=r.file_name, row_no=r.row_no)
-        )
-    return origins
-
-
-def load_lines(ctx: Context, ids: list[str]) -> list[SourceLine]:
-    c = ctx.connection
-    x, i, k = schema.source_line, schema.import_source, schema.transaction_link
-    origins = load_origins(ctx, ids)
-    rows = {
-        r.id: r
-        for r in c.execute(
-            select(x, i.c.name.label("source_name"), i.c.nature, k.c.transaction_id, k.c.linked_by)
-            .join(i, i.c.id == x.c.source_id)
-            .outerjoin(k, and_(k.c.source_line_id == x.c.id, k.c.unlinked_at.is_(None)))
-            .where(x.c.id.in_(ids))
-        )
-    }
-    return [
-        SourceLine(
-            id=r.id,
-            source_id=r.source_id,
-            source_name=r.source_name,
-            nature=r.nature,
-            line_date=r.line_date,
-            direction=r.direction,
-            amount=r.amount,
-            balance_amount=r.balance_amount,
-            kind_code=r.kind_code,
-            counterparty=r.counterparty_raw,
-            description=r.description,
-            approval_no=r.approval_no,
-            original_amount=r.original_amount,
-            original_currency=r.original_currency,
-            is_pending=r.state == "PENDING",
-            transaction_id=r.transaction_id,
-            is_auto_linked=r.linked_by == AUTO_LINK_ACTOR,
-            excluded_reason=r.excluded_reason,
-            origins=origins[r.id],
-        )
-        for r in (rows[n] for n in ids if n in rows)
-    ]
+    return source_lines.search(ctx.connection, query, cursor, limit)
 
 
 def get_line(ctx: Context, line_id: str) -> SourceLine:
-    found = load_lines(ctx, [line_id])
+    found = source_lines.load(ctx.connection, [line_id])
     if not found:
         raise not_found("明細")
     return found[0]
@@ -567,11 +463,6 @@ def exclude_line(ctx: Context, line_id: str, data: ExcludeInput) -> SourceLine:
         )
     if line.transaction_id:
         raise conflict("already_linked", "先に結び付けを取り消してください")
-    x = schema.source_line
-    ctx.connection.execute(
-        x.update()
-        .where(x.c.id == line_id)
-        .values(excluded_at=now_utc(), excluded_reason=data.reason)
-    )
+    source_lines.exclude(ctx.connection, line_id, excluded_at=now_utc(), reason=data.reason)
     ctx.audit("source_line", line_id, "UPDATE", None, {"excluded_reason": data.reason})
     return get_line(ctx, line_id)

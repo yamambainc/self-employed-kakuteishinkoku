@@ -23,6 +23,7 @@ from books.types.journal import (
     EntryContent,
     JournalEntry,
     LineInput,
+    gross_lines,
 )
 from books.usecase import journal
 from books.usecase.context import Context
@@ -152,6 +153,6 @@ def _content(entry: JournalEntry) -> _Content:
                 x.tax_date,
                 x.invoice_status,
             )
-            for x in journal.gross_lines(entry)
+            for x in gross_lines(entry)
         ),
     )

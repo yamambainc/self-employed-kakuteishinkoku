@@ -48,6 +48,19 @@ def known_ids(connection: Connection, partner_ids: Iterable[str]) -> set[str]:
     return set(connection.execute(select(p.c.id).where(p.c.id.in_(list(partner_ids)))).scalars())
 
 
+def names(connection: Connection, partner_ids: Iterable[str]) -> dict[str, str]:
+    """ID ごとの名前。名前の順。"""
+    p = schema.partner
+    query = select(p.c.id, p.c.name).where(p.c.id.in_(list(partner_ids)))
+    return {r.id: r.name for r in connection.execute(query.order_by(p.c.name, p.c.id))}
+
+
+def normalized_aliases(connection: Connection) -> list[tuple[str, str]]:
+    """取引先の ID と、正規化した明細での名前。"""
+    a = schema.partner_alias
+    return [(r[0], r[1]) for r in connection.execute(select(a.c.partner_id, a.c.alias_norm))]
+
+
 def is_name_used(connection: Connection, name: str, except_id: str) -> bool:
     p = schema.partner
     same = select(p.c.id).where(p.c.name == name, p.c.id != except_id)

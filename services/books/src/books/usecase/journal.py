@@ -24,7 +24,6 @@ from books.types.journal import (
     EntryQuery,
     InvoiceStatus,
     JournalEntry,
-    JournalLine,
     LineInput,
     Side,
 )
@@ -449,15 +448,6 @@ def get_entry(ctx: Context, entry_id: str) -> JournalEntry:
 def load_entries(ctx: Context, ids: Sequence[str]) -> list[JournalEntry]:
     """ids の順に、関係するデータと一緒に読む。"""
     return store.load(ctx.connection, ids)
-
-
-def gross_lines(entry: JournalEntry) -> list[JournalLine]:
-    """入力したときの税込の行。税抜経理で分けた消費税の行を、本体に戻す。"""
-    return [
-        x.model_copy(update={"amount": x.gross_amount})
-        for x in entry.lines
-        if x.tax_parent_line_no is None
-    ]
 
 
 def search_entries(ctx: Context, query: EntryQuery, cursor: str | None, limit: int) -> EntryPage:
