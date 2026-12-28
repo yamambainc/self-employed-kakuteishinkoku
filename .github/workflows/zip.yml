@@ -1,14 +1,15 @@
 name: zip
 
-# ZIP を、Windows と macOS に付属の機能で展開できることを確かめる
+# ZIP を、Windows と macOS に付属の機能で展開できることを確かめる。
+# macOS の実行環境は空きが少ないので、ZIP の作り方が変わる変更と、手動のときだけ動かす
 on:
   workflow_dispatch:
   pull_request:
     paths:
       - .github/workflows/zip.yml
       - scripts/sample_zip.py
-      - packages/export_contract/**
-      - services/export/**
+      - packages/export_contract/src/**
+      - services/export/src/exporter/archive.py
 
 permissions:
   contents: read
@@ -22,7 +23,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        # macos-latest（arm64）は空き待ちで打ち切られやすいので、Intel を使う
+        os: [windows-latest, macos-15-intel]
         # 4 GB を超えると、ZIP の形式が変わる
         megabytes: [0, 4400]
     runs-on: ${{ matrix.os }}
