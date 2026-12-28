@@ -3,17 +3,14 @@
 from collections import defaultdict
 from collections.abc import Sequence
 from datetime import date
-from typing import TYPE_CHECKING
 
 from service_platform.api import Output
 from service_platform.problems import unprocessable
 from sqlalchemy import ColumnElement, func, select
 
 from books.store import schema
+from books.types.journal import EntryContent
 from books.usecase.context import Context
-
-if TYPE_CHECKING:
-    from books.types.journal import EntryContent
 
 # 支払いで減らす負債の行。前受金は売上に、貸倒引当金は戻し入れに振り替えるので、除く
 PAYABLE_LINES = (
