@@ -747,9 +747,14 @@ test('仕訳帳の登録の途中で取引先を登録し、マスタで変更�
 })
 
 test('取引先の保存の途中では閉じず、失敗したら閉じられる', async () => {
-  await menu(page, '仕訳帳')
-  await page.getByRole('button', { name: '仕訳を登録' }).click()
-  await page.getByRole('button', { name: '取引先を追加' }).first().click()
+  // 証憑のダイアログの上に重ねる
+  await menu(page, '証憑')
+  await page
+    .getByTestId('document-files')
+    .setInputFiles({ name: 'stamp.pdf', mimeType: 'application/pdf', buffer: PDF })
+  const below = page.getByRole('dialog', { name: '証憑を登録' })
+  await below.getByLabel('金額').fill('840')
+  await below.getByRole('button', { name: '取引先を追加' }).click()
   const dialog = page.getByRole('dialog', { name: '取引先を追加' })
   const cancel = dialog.getByRole('button', { name: 'やめる' })
   let answer = () => {}
@@ -760,9 +765,16 @@ test('取引先の保存の途中では閉じず、失敗したら閉じられ�
   })
   const press = async () => {
     await expect(cancel).toBeDisabled()
-    // ブラウザは、2 回目の Esc を止めさせない
-    for (let i = 0; i < 3; i++) await page.keyboard.press('Escape')
+    // ブラウザは、続けて押した Esc の cancel を止めさせない
+    for (let i = 0; i < 6; i++) await page.keyboard.press('Escape', { delay: 50 })
+    // 入力の位置が無くても、押し続けても、閉じない
+    await page.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    })
+    for (let i = 0; i < 6; i++) await page.keyboard.down('Escape')
+    await page.keyboard.up('Escape')
     await expect(dialog).toBeVisible()
+    await expect(below).toBeVisible()
     answer()
   }
   await dialog.getByLabel('名前', { exact: true }).fill('架空通信')
@@ -774,14 +786,16 @@ test('取引先の保存の途中では閉じず、失敗したら閉じられ�
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
 
-  await page.getByRole('button', { name: '取引先を追加' }).first().click()
+  await below.getByRole('button', { name: '取引先を追加' }).click()
   await dialog.getByLabel('名前', { exact: true }).fill('架空郵便')
   await dialog.getByRole('button', { name: '保存する' }).click()
   await press()
   await expect(dialog).toBeHidden()
-  await expect(page.getByLabel('借方の取引先').locator('option:checked')).toHaveText('架空郵便')
+  await expect(below.getByLabel('取引先').locator('option:checked')).toHaveText('架空郵便')
+  await expect(below.getByLabel('金額')).toHaveValue('840')
   await page.unroute('**/api/books/v1/partners')
-  await page.getByRole('button', { name: 'やめる' }).click()
+  await page.keyboard.press('Escape')
+  await expect(below).toBeHidden()
 })
 
 test('請求、内訳、仕訳に付ける証憑の途中でも、同じダイアログで取引先を登録する', async () => {
