@@ -5,13 +5,15 @@
 
 import hashlib
 import json
+import lzma
 import re
 import zipfile
+import zlib
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import BinaryIO
+from typing import IO, BinaryIO
 
 from export_contract import FORMAT, MANIFEST, Excluded, File, Manifest, Part
 from pydantic import ValidationError
@@ -23,6 +25,21 @@ OBJECT_KEY = re.compile(r"documents/([0-9a-f]{2})/(\1[0-9a-f]{62})")
 BROKEN = (
     "ZIP が壊れているか、途中で切れています。もう一度ダウンロードするか、別の控えを使ってください"
 )
+UNREADABLE = "ZIP を読めません。ZIP を置いたディスクを確かめてください"
+BROKEN_ERRORS = (
+    zipfile.BadZipFile,
+    zipfile.LargeZipFile,
+    zlib.error,
+    lzma.LZMAError,
+    EOFError,
+    KeyError,
+    ValueError,
+    OverflowError,
+    # 知らない圧縮の方式と、暗号化された ZIP
+    RuntimeError,
+)
+# 一覧は全部をメモリに読むので、大きさを限る。証憑 5,000 件で約 3 MB
+MAX_LIST_BYTES = 100 * 1024 * 1024
 SUFFIX = "from-zip"
 CHUNK = 1 << 20
 
@@ -41,12 +58,16 @@ def _opened(path: Path) -> Iterator[zipfile.ZipFile]:
         raise BackupError("ZIP がありません") from error
     except PermissionError as error:
         raise BackupError("ZIP を読む権限がありません") from error
-    # 展開の途中の誤りは、zlib.error や EOFError になることもある
-    except (zipfile.BadZipFile, zipfile.LargeZipFile, KeyError, EOFError) as error:
+    except OSError as error:
+        raise BackupError(UNREADABLE) from error
+    # 壊れ方によって、zipfile は zlib や文字コードの誤りも、そのまま出す
+    except BROKEN_ERRORS as error:
         raise BackupError(BROKEN) from error
 
 
 def _manifest(archive: zipfile.ZipFile) -> Manifest:
+    if archive.getinfo(MANIFEST).file_size > MAX_LIST_BYTES:
+        raise BackupError(BROKEN)
     try:
         content = json.loads(archive.read(MANIFEST))
         if isinstance(content, dict) and content.get("format") != FORMAT:
@@ -74,9 +95,9 @@ def verify(path: Path, service: str, known_revisions: Iterable[str]) -> Part:
         manifest = _manifest(archive)
         part = _part(manifest, service, known_revisions)
         for name, sha256 in manifest.texts.items():
-            _copy(archive, name, sha256, None)
+            _copy(archive, name, sha256, archive.getinfo(name).file_size, None)
         for file in part.files:
-            _copy(archive, file.path, file.sha256, None)
+            _copy(archive, file.path, file.sha256, file.byte_size, None)
     return part
 
 
@@ -110,7 +131,7 @@ def _object_key(file: File) -> str:
 
 def _content(archive: zipfile.ZipFile, database: File, objects: dict[str, File] | None) -> Content:
     def writer(file: File) -> Callable[[BinaryIO], None]:
-        return lambda target: _copy(archive, file.path, file.sha256, target)
+        return lambda target: _copy(archive, file.path, file.sha256, file.byte_size, target)
 
     return Content(
         schema_revision=database.schema_revision or "",
@@ -121,20 +142,28 @@ def _content(archive: zipfile.ZipFile, database: File, objects: dict[str, File] 
     )
 
 
-def _copy(archive: zipfile.ZipFile, name: str, sha256: str, target: BinaryIO | None) -> None:
+def _copy(
+    archive: zipfile.ZipFile, name: str, sha256: str, byte_size: int, target: BinaryIO | None
+) -> None:
+    # 記録より大きい内容で、置き場をいっぱいにさせない。zipfile は、この大きさまでしか読まない
+    if archive.getinfo(name).file_size != byte_size:
+        raise BackupError(BROKEN)
     digest = hashlib.sha256()
-    try:
-        with archive.open(name) as source:
-            while chunk := source.read(CHUNK):
-                digest.update(chunk)
-                if target:
-                    target.write(chunk)
-    except OSError:
-        raise
-    except Exception as error:
-        raise BackupError(BROKEN) from error
+    with archive.open(name) as source:
+        while chunk := _read(source):
+            digest.update(chunk)
+            if target:
+                target.write(chunk)
     if digest.hexdigest() != sha256:
         raise BackupError(BROKEN)
+
+
+def _read(source: IO[bytes]) -> bytes:
+    """読む側の失敗を、書く側の空き容量の不足と取り違えない。"""
+    try:
+        return source.read(CHUNK)
+    except OSError as error:
+        raise BackupError(UNREADABLE) from error
 
 
 def describe(excluded: Iterable[Excluded]) -> Iterator[str]:

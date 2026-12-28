@@ -82,4 +82,9 @@ def _read_zip(command: str, path: Path, backups: BackupDirectory, migrations: Pa
         print(f"次の {len(part.excluded)} 件は ZIP に入っていないので、戻りません", file=sys.stderr)
         for line in zip_import.describe(part.excluded):
             print(f"  {line}", file=sys.stderr)
+        if any(x.file.role == "DOCUMENT" for x in part.excluded):
+            print(
+                "戻した後は、これらの証憑と同じファイルを登録し直すまで、バックアップが失敗します",
+                file=sys.stderr,
+            )
     return 0

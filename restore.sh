@@ -17,6 +17,14 @@ run() {
     python -m "$service.restore" "$@" < /dev/null
 }
 
+# イメージが無ければ、ここで作る。作る間の記録が、後のコマンドの出力に混ざらないようにする
+prepare() {
+  echo "準備しています。イメージが無ければ作るので、初めては時間がかかります" >&2
+  for service in "$@"; do
+    docker compose run --rm --no-deps -T "$service" true < /dev/null >&2
+  done
+}
+
 label() {
   case $1 in books) echo "決算（books）" ;; filing) echo "申告（filing）" ;; esac
 }
@@ -44,6 +52,7 @@ mkdir -p backup
 
 if [ "${1:-}" = --check ] && [ $# -eq 2 ]; then
   find_zip "$2"
+  prepare books filing
   included=
   for service in books filing; do
     status=0
@@ -76,12 +85,19 @@ case $1 in
   *.zip | *.ZIP)
     find_zip "$1"
     echo "ZIP を確かめて、backup フォルダに展開しています"
+    # shellcheck disable=SC2086
+    prepare ${2:-books filing}
     name=
     for service in ${2:-books filing}; do
       status=0
       found=$(run "$service" zip-load /import.zip) || status=$?
       case $status in
-        0) name=$found ;;
+        0)
+          case $found in
+            *[!0-9a-z-]* | "") echo "展開したバックアップの名前を読めませんでした" >&2; exit 1 ;;
+          esac
+          name=$found
+          ;;
         3) echo "$(label "$service")の分は、この ZIP に入っていません" >&2 ;;
         *) echo "$(label "$service")の分を、復元に使えません" >&2; exit 1 ;;
       esac

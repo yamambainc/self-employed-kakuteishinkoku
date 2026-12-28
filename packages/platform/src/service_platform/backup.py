@@ -207,9 +207,15 @@ class BackupDirectory:
             "files": {file: sha256 for file, (sha256, _, _) in files.items()},
         }
         if target.exists():
-            found = self.verify(name, (content.schema_revision,))
-            if found["files"] != manifest["files"]:
-                raise BackupError(f"内容の違うバックアップ {name} が、すでにあります")
+            try:
+                found = self.verify(name, (content.schema_revision,))
+            except BackupError:
+                found = {}
+            if found.get("files") != manifest["files"]:
+                raise BackupError(
+                    f"前に展開した backup/{name}/{self._service} が、壊れているか、この ZIP と違います。"
+                    "このフォルダを消してから、もう一度実行してください"
+                )
             return
         partial = target.with_name(self._partial)
         shutil.rmtree(partial, ignore_errors=True)

@@ -59,6 +59,10 @@ manifest.json           データを戻すときに、ツールが読む一覧
 ■ データを戻すとき
 確定申告ツールを置いた場所で、次を実行します。
 ./restore.sh <この ZIP のパス>
+
+ツールが無いパソコンでは、先に Docker と Git を入れ、ツールを用意します。
+手順は、次のページの「新しいパソコンに移す、壊れたパソコンから戻す」にあります。
+https://github.com/yamambainc/self-employed-kakuteishinkoku
 """
 
 

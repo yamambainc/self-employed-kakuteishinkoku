@@ -141,6 +141,7 @@ def test_loading_twice_uses_the_same_backup(
     database = new.settings.backup_dir / name / "books" / "database.sqlite"
     database.write_bytes(b"x")
     assert new.run("zip-load", path) == 1
+    assert f"backup/{name}/books" in capsys.readouterr().err
 
 
 def test_excluded_documents_are_told(
@@ -158,6 +159,7 @@ def test_excluded_documents_are_told(
         told = capsys.readouterr().err
         assert "次の 1 件は ZIP に入っていない" in told
         assert "メモ.pdf（出力したときに、保管場所に無かった）" in told
+        assert "登録し直すまで、バックアップが失敗します" in told
 
 
 @pytest.fixture
@@ -193,6 +195,10 @@ def _set_key(value: str) -> Callable[[Any], None]:
     return apply
 
 
+def _set_date(manifest: Any) -> None:
+    manifest["created_at"] = "x"
+
+
 def _set_revision(manifest: Any) -> None:
     manifest["parts"][0]["files"][0]["schema_revision"] = "9999"
 
@@ -205,6 +211,8 @@ def _set_revision(manifest: Any) -> None:
         (lambda c: c.update({"other/books/日付なし/メモ.pdf": b"x"}), "壊れているか"),
         (_edit(_set_key("../../../data/books.sqlite")), "壊れているか"),
         (_edit(_set_key("documents/00/" + "0" * 64)), "壊れているか"),
+        (_edit(_set_date), "壊れているか"),
+        (lambda c: c.update({"manifest.json": b"\xff\xfe"}), "壊れているか"),
         (_edit(_set_revision), "新しい版"),
         (_edit(lambda m: m.update(format=2, added=1)), "新しい版"),
     ],
@@ -230,6 +238,64 @@ def test_cut_zip_is_rejected(make: Callable[..., Path], new: New, kept: float) -
     content = path.read_bytes()
     path.write_bytes(content[: int(len(content) * kept)])
     assert [new.run(c, str(path)) for c in ("zip-check", "zip-load")] == [1, 1]
+
+
+def test_content_larger_than_recorded_is_not_written(
+    make: Callable[..., Path], new: New, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = make()
+    name = "other/books/日付なし/メモ.pdf"
+    _rewrite(path, lambda c: c.update({name: b"\0" * 5_000_000}))
+    opened: list[object] = []
+    original = zipfile.ZipFile.open
+
+    def watch(self: zipfile.ZipFile, file: Any, *args: Any, **kwargs: Any) -> Any:
+        opened.append(file)
+        return original(self, file, *args, **kwargs)
+
+    monkeypatch.setattr(zipfile.ZipFile, "open", watch)
+    assert new.run("zip-load", str(path)) == 1
+    assert name not in opened
+
+
+def test_list_that_is_too_large_is_not_read(
+    make: Callable[..., Path], new: New, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("service_platform.zip_import.MAX_LIST_BYTES", 100)
+    assert new.run("zip-check", str(make())) == 1
+
+
+def test_every_damaged_byte_of_the_list_is_told(
+    make: Callable[..., Path], new: New, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """どの壊れ方でも、案内を出して断るか、正しく読める。例外では終わらない。"""
+    path = make()
+    content = path.read_bytes()
+    with zipfile.ZipFile(path) as archive:
+        start = archive.getinfo("manifest.json").header_offset
+    for at in range(start, len(content), 7):
+        damaged = bytearray(content)
+        damaged[at] ^= 0xFF
+        path.write_bytes(damaged)
+        if new.run("zip-check", str(path)) != 0:
+            assert "今のデータは変えていません" in capsys.readouterr().err
+
+
+def test_unreadable_disk_is_told_apart(
+    make: Callable[..., Path],
+    new: New,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = str(make())
+
+    def fail(*_: object) -> bytes:
+        raise OSError(5, "I/O error")
+
+    monkeypatch.setattr(zipfile.ZipExtFile, "read", fail)
+    for command in ("zip-check", "zip-load"):
+        assert new.run(command, path) == 1
+        assert "ZIP を読めません" in capsys.readouterr().err
 
 
 def test_every_damaged_byte_of_a_file_is_found(make: Callable[..., Path], new: New) -> None:

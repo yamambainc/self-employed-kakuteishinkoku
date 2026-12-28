@@ -68,4 +68,21 @@ expect "申告だけを戻したときの照合の結果" "$(status)" NOT_FOUND
 restore '架空の 控え.zip' books
 [ "$(state)" = "$before" ] || { echo "NG: 決算も戻すと、内容が変わりました" >&2; exit 1; }
 echo "OK: 決算も戻すと、内容が同じ"
+
+echo "イメージも無い新しいパソコンで、README の手順をそのまま実行する"
+repository=$PWD
+docker compose down --volumes --rmi local
+rm -rf backup
+[ -z "$(docker images -q 'kakuteishinkoku-*')" ] || { echo "NG: イメージが残っています" >&2; exit 1; }
+git clone -q "$repository" "$work/new"
+cd "$work/new"
+./setup.sh
+yes y | ./restore.sh "$work/架空の 控え.zip"
+docker compose up --build -d
+docker compose up --wait --wait-timeout 60
+[ "$(state)" = "$before" ] || { echo "NG: 新しいパソコンに戻すと、内容が変わりました" >&2; exit 1; }
+echo "OK: 新しいパソコンに戻すと、内容が同じ"
+docker compose down --volumes
+cd "$repository"
+mkdir -p backup
 rm -rf "$work"
