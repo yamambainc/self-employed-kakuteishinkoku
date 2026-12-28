@@ -1,12 +1,12 @@
 """除却、売却、家事への転用。"""
 
-from typing import Any
+from dataclasses import asdict
 
-from arithmetic import Ratio, Rounding, multiply
 from service_platform.clock import now_utc
 from service_platform.ids import new_id
 from service_platform.problems import Problem, conflict, unprocessable
 
+from books.domain import asset_disposal as disposal
 from books.domain import depreciation as calc
 from books.domain.depreciation.periods import ratio_on
 from books.store import accounts as stored_accounts
@@ -15,11 +15,11 @@ from books.types.assets import (
     DisposalInput,
     FixedAsset,
 )
-from books.types.journal import EntryContent, LineInput, Side
+from books.types.journal import EntryContent, LineInput
 from books.types.values import VoidInput
 from books.types.years import FiscalYear
 from books.usecase import accounts, journal
-from books.usecase.assets import BUSINESS_INCOME_TREATMENTS, editable_asset, get_asset
+from books.usecase.assets import editable_asset, get_asset
 from books.usecase.context import Context
 from books.usecase.depreciation import KIND, calculate_year, planned_entry, to_model
 from books.usecase.years import get_year, year_closed
@@ -50,12 +50,13 @@ def dispose(ctx: Context, asset_id: str, data: DisposalInput) -> FixedAsset:
     )
     asset = get_asset(ctx, asset_id)
     book = _depreciate_now(ctx, asset, year.year)
-    ratio = ratio_on(to_model(ctx, asset).usages, data.disposed_on)
-    for title, lines in _disposal_entries(ctx, asset, data, book, ratio):
+    for entry in _entries(ctx, asset, data, book):
         entry_id = journal.post(
             ctx,
             EntryContent(
-                entry_date=data.disposed_on, description=f"{title} {asset.name}"[:200], lines=lines
+                entry_date=data.disposed_on,
+                description=f"{entry.title} {asset.name}"[:200],
+                lines=[LineInput(**asdict(x)) for x in entry.lines],
             ),
             kind="NORMAL",
         )
@@ -127,109 +128,43 @@ def _depreciate_now(ctx: Context, asset: FixedAsset, year: int) -> int:
     return result.closing_book
 
 
-def _disposal_entries(
-    ctx: Context, asset: FixedAsset, data: DisposalInput, book: int, ratio: Ratio
-) -> list[tuple[str, list[LineInput]]]:
-    """帳簿価額を除く仕訳、代金の仕訳、譲渡費用の仕訳。0 円のものは作らない。"""
-    draw = accounts.role_account(ctx, "OWNER_DRAW").code
-    contribution = accounts.role_account(ctx, "OWNER_CONTRIBUTION").code
-
-    def line(side: Side, code: str, amount: int, tax: str | None = None) -> Any:
-        return (
-            LineInput(side=side, account_code=code, amount=amount, tax_category_code=tax)
-            if amount
-            else None
-        )
-
-    def split(amount: int) -> tuple[int, int]:
-        business = multiply(amount, ratio, Rounding.FLOOR)
-        return business, amount - business
-
-    drafts: list[tuple[str, list[Any]]] = []
-    # 一括償却資産は、手放しても帳簿に残し、3 年目まで償却する
-    removed = 0 if asset.treatment == "LUMP_SUM_3Y" else book
-    cash = data.cash_account_code or ""
+def _entries(
+    ctx: Context, asset: FixedAsset, data: DisposalInput, book: int
+) -> list[disposal.Entry]:
+    found = disposal.Disposal(
+        kind=data.kind,
+        treatment=asset.treatment,
+        book=book,
+        ratio=ratio_on(to_model(ctx, asset).usages, data.disposed_on),
+        proceeds=data.proceeds_amount,
+        insurance=data.insurance_amount,
+        expense=data.expense_amount,
+        tax_category_code=data.tax_category_code,
+    )
+    tax = 0
     if data.kind == "RETIRED":
-        recovered = data.proceeds_amount + data.insurance_amount
-        if recovered > removed:
+        if data.proceeds_amount + data.insurance_amount > found.removed:
             raise unprocessable(
                 "invalid_disposal",
                 "廃材の価額と保険金が、帳簿価額より多くなっています",
                 [
                     (
                         "/proceeds_amount",
-                        f"帳簿価額の {removed:,} 円までにし、残りは雑収入などの仕訳で登録してください",
+                        f"帳簿価額の {found.removed:,} 円までにし、"
+                        "残りは雑収入などの仕訳で登録してください",
                     )
                 ],
             )
-        scrap, _ = split(data.proceeds_amount)
-        # 税抜経理では、廃材の代金に含まれる消費税は、資産の回収にならない
-        scrap_tax = journal.output_tax(ctx, scrap, data.tax_category_code, data.disposed_on)
-        loss = calc.retirement_loss(removed, recovered - scrap_tax, ratio)
-        drafts.append(
-            (
-                "除却",
-                [
-                    line("DEBIT", cash, recovered),
-                    line("DEBIT", "asset_retirement_loss", loss.expense),
-                    line("DEBIT", draw, loss.private_amount),
-                    # 廃材を売った額は、消費税の売上として集計する
-                    line("CREDIT", asset.account_code, scrap, data.tax_category_code),
-                    line("CREDIT", asset.account_code, removed - (scrap - scrap_tax)),
-                ],
-            )
+        tax = journal.output_tax(
+            ctx, found.taxable_proceeds, data.tax_category_code, data.disposed_on
         )
-    else:
-        drafts.append(
-            (
-                "売却した資産の帳簿価額" if data.kind == "SOLD" else "家事への転用",
-                [line("DEBIT", draw, removed), line("CREDIT", asset.account_code, removed)],
-            )
-        )
-    if data.kind == "PRIVATE_USE":
-        # 消費税では、時価で譲渡したものとみなす。所得には影響しない
-        business, private = split(data.proceeds_amount)
-        drafts.append(
-            (
-                "家事への転用の時価",
-                [
-                    line("DEBIT", draw, business),
-                    line("CREDIT", contribution, business, data.tax_category_code),
-                ],
-            )
-        )
-    if data.kind == "SOLD":
-        is_business = asset.treatment in BUSINESS_INCOME_TREATMENTS
-        business, private = split(data.proceeds_amount)
-        # 売却の額を消費税の売上として集計できるように、差額だけの行にしない
-        income = "other_income" if is_business else contribution
-        drafts.append(
-            (
-                "売却",
-                [
-                    line("DEBIT", cash, data.proceeds_amount),
-                    line("CREDIT", income, business, data.tax_category_code),
-                    line("CREDIT", contribution, private),
-                ],
-            )
-        )
-        business, private = split(data.expense_amount)
-        drafts.append(
-            (
-                "売却の費用",
-                [
-                    line(
-                        "DEBIT",
-                        "fees" if is_business else draw,
-                        business,
-                        "purchase_taxable_standard",
-                    ),
-                    line("DEBIT", draw, private),
-                    line("CREDIT", cash, data.expense_amount),
-                ],
-            )
-        )
-    return [(title, [x for x in lines if x]) for title, lines in drafts if any(lines)]
+    used = disposal.Accounts(
+        asset=asset.account_code,
+        cash=data.cash_account_code or "",
+        owner_draw=accounts.role_account(ctx, "OWNER_DRAW").code,
+        owner_contribution=accounts.role_account(ctx, "OWNER_CONTRIBUTION").code,
+    )
+    return disposal.entries(found, used, proceeds_tax=tax)
 
 
 def void_disposal(ctx: Context, asset_id: str, data: VoidInput) -> FixedAsset:
