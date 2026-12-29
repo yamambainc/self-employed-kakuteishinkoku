@@ -390,8 +390,10 @@ def insert(
     )
 
 
-def reversed_lines(connection: Connection, entry_id: str) -> list[dict[str, Any]]:
-    """反対仕訳の行。貸借を入れ替え、ほかの列は写す。支払う計上は指さない。"""
+def reversed_lines(
+    connection: Connection, entry_ids: Collection[str]
+) -> Mapping[str, list[dict[str, Any]]]:
+    """仕訳ごとの、反対仕訳の行。貸借を入れ替え、ほかの列は写す。支払う計上は指さない。"""
     x = schema.journal_line
     opposite = {"DEBIT": "CREDIT", "CREDIT": "DEBIT"}
     copied = [
@@ -399,37 +401,55 @@ def reversed_lines(connection: Connection, entry_id: str) -> list[dict[str, Any]
         for c in x.columns
         if c.name not in ("id", "entry_id", "line_no", "side", "settles_line_id")
     ]
-    return [
-        {"side": opposite[row.side], **{n: row._mapping[n] for n in copied}}
-        for row in connection.execute(
-            select(x).where(x.c.entry_id == entry_id).order_by(x.c.line_no)
+    found: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for row in connection.execute(
+        select(x).where(x.c.entry_id.in_(entry_ids)).order_by(x.c.entry_id, x.c.line_no)
+    ):
+        found[row.entry_id].append(
+            {"side": opposite[row.side], **{n: row._mapping[n] for n in copied}}
         )
-    ]
+    return found
 
 
-def active_payments(connection: Connection, entry_id: str) -> list[str]:
-    """この仕訳の計上を支払った仕訳の ID。打ち消した仕訳を除く。"""
+def active_payments(
+    connection: Connection, entry_ids: Collection[str]
+) -> Mapping[str, list[EntryRef]]:
+    """仕訳ごとの、その計上を支払った仕訳。打ち消した仕訳を除く。"""
     e, x = schema.journal_entry, schema.journal_line
-    lines = select(x.c.id).where(x.c.entry_id == entry_id)
-    settled = connection.execute(
-        select(x.c.entry_id)
+    accrual, undone = x.alias(), e.alias()
+    found: dict[str, list[EntryRef]] = defaultdict(list)
+    for r in connection.execute(
+        select(accrual.c.entry_id.label("accrual_id"), e.c.id, e.c.entry_no)
+        .join(x, x.c.settles_line_id == accrual.c.id)
+        .join(e, e.c.id == x.c.entry_id)
         .where(
-            x.c.settles_line_id.in_(lines),
-            ~exists().where(e.c.reverses_entry_id == x.c.entry_id),
+            accrual.c.entry_id.in_(entry_ids),
+            ~exists().where(undone.c.reverses_entry_id == e.c.id),
         )
         .distinct()
-    ).scalars()
-    return list(settled)
+        .order_by(e.c.entry_date, e.c.entry_no)
+    ):
+        found[r.accrual_id].append(EntryRef(id=r.id, entry_no=r.entry_no))
+    return found
 
 
-def release_postings(connection: Connection, entry_id: str, released_at: str) -> None:
+def _posted_by(entry_ids: Collection[str]) -> ColumnElement[bool]:
+    p = schema.transaction_posting
+    return and_(p.c.journal_entry_id.in_(entry_ids), p.c.released_at.is_(None))
+
+
+def posting_count(connection: Connection, entry_ids: Collection[str]) -> int:
+    """仕訳に対応する取引の数。まとめた取引は 1 件と数える。"""
+    p = schema.transaction_posting
+    return connection.execute(
+        select(func.count()).select_from(p).where(_posted_by(entry_ids))
+    ).scalar_one()
+
+
+def release_postings(connection: Connection, entry_ids: Collection[str], released_at: str) -> None:
     """取引との対応を外す。"""
     p = schema.transaction_posting
-    connection.execute(
-        p.update()
-        .where(p.c.journal_entry_id == entry_id, p.c.released_at.is_(None))
-        .values(released_at=released_at)
-    )
+    connection.execute(p.update().where(_posted_by(entry_ids)).values(released_at=released_at))
 
 
 # 証憑

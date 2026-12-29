@@ -221,6 +221,27 @@ export const useEntry = (id: string | undefined) =>
       ),
   })
 
+const REVERSAL_CHECK = 'reversal-check'
+
+/** ほかの画面での変更を見つけたときに、一覧などを読み直す。見つけた確認は、やり直さない。 */
+export function useReload() {
+  const client = useQueryClient()
+  return () => void client.invalidateQueries({ predicate: (q) => q.queryKey[0] !== REVERSAL_CHECK })
+}
+
+/** まとめて取り消せない仕訳と、未仕訳に戻る取引の数。 */
+export const useReversalCheck = (entryIds: string[], enabled: boolean) =>
+  useQuery({
+    queryKey: [REVERSAL_CHECK, entryIds],
+    enabled: enabled && entryIds.length > 0,
+    queryFn: () =>
+      unwrap(
+        api.POST('/api/books/v1/journal-entries/bulk-reversal/check', {
+          body: { entry_ids: entryIds },
+        }),
+      ),
+  })
+
 export const useDocuments = (query: Query<'/api/books/v1/documents'>) =>
   useQuery({
     queryKey: ['documents', query],

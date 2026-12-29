@@ -4042,6 +4042,155 @@
         }
       }
     },
+    "/api/books/v1/journal-entries/bulk-reversal": {
+      "post": {
+        "tags": [
+          "仕訳"
+        ],
+        "summary": "まとめた取り消し",
+        "operationId": "reverseJournalEntries",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkReversalInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkReversalResult"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/v1/journal-entries/bulk-reversal/check": {
+      "post": {
+        "tags": [
+          "仕訳"
+        ],
+        "summary": "まとめて取り消せるかの確認",
+        "operationId": "checkJournalEntryReversals",
+        "parameters": [
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkReversalTargets"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReversalCheck"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/books/v1/journal-entries/{entry_id}": {
       "get": {
         "tags": [
@@ -12440,6 +12589,70 @@
         ],
         "title": "BulkPostingResult"
       },
+      "BulkReversalInput": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason"
+          },
+          "entry_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 5000,
+            "minItems": 1,
+            "title": "Entry Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reason",
+          "entry_ids"
+        ],
+        "title": "BulkReversalInput"
+      },
+      "BulkReversalResult": {
+        "properties": {
+          "reversed_count": {
+            "type": "integer",
+            "title": "Reversed Count"
+          },
+          "transaction_count": {
+            "type": "integer",
+            "title": "Transaction Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reversed_count",
+          "transaction_count"
+        ],
+        "title": "BulkReversalResult"
+      },
+      "BulkReversalTargets": {
+        "properties": {
+          "entry_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 5000,
+            "minItems": 1,
+            "title": "Entry Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "entry_ids"
+        ],
+        "title": "BulkReversalTargets"
+      },
       "BulkRuleInput": {
         "properties": {
           "auto_post": {
@@ -18296,6 +18509,28 @@
         ],
         "title": "ReportLineList"
       },
+      "ReversalCheck": {
+        "properties": {
+          "obstacles": {
+            "items": {
+              "$ref": "#/components/schemas/ReversalObstacle"
+            },
+            "type": "array",
+            "title": "Obstacles"
+          },
+          "transaction_count": {
+            "type": "integer",
+            "title": "Transaction Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "obstacles",
+          "transaction_count"
+        ],
+        "title": "ReversalCheck"
+      },
       "ReversalInput": {
         "properties": {
           "reason": {
@@ -18311,6 +18546,56 @@
           "reason"
         ],
         "title": "ReversalInput"
+      },
+      "ReversalObstacle": {
+        "properties": {
+          "entry_id": {
+            "type": "string",
+            "title": "Entry Id"
+          },
+          "entry_no": {
+            "type": "integer",
+            "title": "Entry No"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "managed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Managed By"
+          },
+          "payments": {
+            "items": {
+              "$ref": "#/components/schemas/EntryRef"
+            },
+            "type": "array",
+            "title": "Payments"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "entry_id",
+          "entry_no",
+          "code",
+          "message",
+          "managed_by",
+          "payments"
+        ],
+        "title": "ReversalObstacle",
+        "description": "取り消せない仕訳と、その理由。"
       },
       "RuleUse": {
         "properties": {

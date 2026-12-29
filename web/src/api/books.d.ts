@@ -593,6 +593,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books/v1/journal-entries/bulk-reversal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** まとめた取り消し */
+        post: operations["reverseJournalEntries"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/v1/journal-entries/bulk-reversal/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** まとめて取り消せるかの確認 */
+        post: operations["checkJournalEntryReversals"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/books/v1/journal-entries/{entry_id}": {
         parameters: {
             query?: never;
@@ -2423,6 +2457,25 @@ export interface components {
             /** Items */
             items: components["schemas"]["BulkEntry"][];
             rule: components["schemas"]["PostingRule"] | null;
+        };
+        /** BulkReversalInput */
+        BulkReversalInput: {
+            /** Reason */
+            reason: string;
+            /** Entry Ids */
+            entry_ids: string[];
+        };
+        /** BulkReversalResult */
+        BulkReversalResult: {
+            /** Reversed Count */
+            reversed_count: number;
+            /** Transaction Count */
+            transaction_count: number;
+        };
+        /** BulkReversalTargets */
+        BulkReversalTargets: {
+            /** Entry Ids */
+            entry_ids: string[];
         };
         /** BulkRuleInput */
         BulkRuleInput: {
@@ -4308,10 +4361,35 @@ export interface components {
             /** Items */
             items: components["schemas"]["ReportLine"][];
         };
+        /** ReversalCheck */
+        ReversalCheck: {
+            /** Obstacles */
+            obstacles: components["schemas"]["ReversalObstacle"][];
+            /** Transaction Count */
+            transaction_count: number;
+        };
         /** ReversalInput */
         ReversalInput: {
             /** Reason */
             reason: string;
+        };
+        /**
+         * ReversalObstacle
+         * @description 取り消せない仕訳と、その理由。
+         */
+        ReversalObstacle: {
+            /** Entry Id */
+            entry_id: string;
+            /** Entry No */
+            entry_no: number;
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /** Managed By */
+            managed_by: string | null;
+            /** Payments */
+            payments: components["schemas"]["EntryRef"][];
         };
         /**
          * RuleUse
@@ -7233,6 +7311,95 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentHandlingResult"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    reverseJournalEntries: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkReversalInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkReversalResult"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    checkJournalEntryReversals: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkReversalTargets"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReversalCheck"];
                 };
             };
             /** @description 要る接続先が止まっている */

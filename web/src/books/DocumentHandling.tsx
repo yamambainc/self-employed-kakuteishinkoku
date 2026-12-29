@@ -130,6 +130,10 @@ export function HandlingState({ entry }: { entry: Entry }) {
   }
 }
 
+/** 証憑の扱いを決める対象か。 */
+export const isWithoutDocument = (entry: Entry): boolean =>
+  ['UNDECIDED', 'PAPER', 'NONE'].includes(entry.document_status)
+
 /** 一覧の証憑の列。 */
 export function documentMark(entry: Entry): string {
   if (entry.documents.length > 0) return String(entry.documents.length)

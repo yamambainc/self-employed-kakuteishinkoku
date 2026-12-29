@@ -64,6 +64,7 @@
 |---|---|
 | `GET /journal-entries`、`POST`、`GET /journal-entries/{id}` | [仕訳](journal-entries.md) |
 | `POST /journal-entries/{id}/correct`、`POST /journal-entries/{id}/reverse` | 訂正、取り消し |
+| `POST /journal-entries/bulk-reversal`、`POST /journal-entries/bulk-reversal/check` | [まとめた取り消し](bulk-reversal.md) |
 | `POST /journal-entries/document-handling` | [証憑の無い経費の扱い](journal-entries.md#post-journal-entriesdocument-handling) |
 | `GET /invoices?as_of=`、`POST`、`PATCH /invoices/{id}` | 請求の一覧、登録、[変更](../data-model/receivables.md#invoice)。`as_of` の日の残高を返す |
 | `GET /invoices/{id}` | 1 つの請求と、その消込 |
