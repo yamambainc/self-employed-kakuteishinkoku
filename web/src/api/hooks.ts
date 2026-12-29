@@ -221,6 +221,19 @@ export const useEntry = (id: string | undefined) =>
       ),
   })
 
+/** まとめて取り消せない仕訳と、未仕訳に戻る取引の数。 */
+export const useReversalCheck = (entryIds: string[]) =>
+  useQuery({
+    queryKey: ['reversal-check', entryIds],
+    enabled: entryIds.length > 0,
+    queryFn: () =>
+      unwrap(
+        api.POST('/api/books/v1/journal-entries/bulk-reversal/check', {
+          body: { entry_ids: entryIds },
+        }),
+      ),
+  })
+
 export const useDocuments = (query: Query<'/api/books/v1/documents'>) =>
   useQuery({
     queryKey: ['documents', query],

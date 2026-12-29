@@ -13,6 +13,12 @@ from books.api.deps import (
     Limit,
     ReadContext,
 )
+from books.types.bulk_reversals import (
+    BulkReversalInput,
+    BulkReversalResult,
+    BulkReversalTargets,
+    ReversalCheck,
+)
 from books.types.document_handling import (
     DocumentHandlingInput,
     DocumentHandlingResult,
@@ -27,7 +33,7 @@ from books.types.journal import (
     JournalEntry,
     ReversalInput,
 )
-from books.usecase import closing, document_handling, journal, transactions
+from books.usecase import bulk_reversals, closing, document_handling, journal, transactions
 
 router = APIRouter(prefix="/journal-entries", tags=["仕訳"])
 
@@ -107,6 +113,29 @@ def decide_document_handling(
     return commands.post(
         idempotency_key, body, lambda ctx: document_handling.decide(ctx, body), status=200
     )
+
+
+@router.post(
+    "/bulk-reversal",
+    operation_id="reverseJournalEntries",
+    summary="まとめた取り消し",
+    response_model=BulkReversalResult,
+)
+def reverse_all(
+    body: BulkReversalInput, commands: CommandsDep, idempotency_key: IdempotencyKey
+) -> Any:
+    return commands.post(
+        idempotency_key, body, lambda ctx: bulk_reversals.reverse(ctx, body), status=200
+    )
+
+
+@router.post(
+    "/bulk-reversal/check",
+    operation_id="checkJournalEntryReversals",
+    summary="まとめて取り消せるかの確認",
+)
+def check_reversals(body: BulkReversalTargets, ctx: ReadContext) -> ReversalCheck:
+    return bulk_reversals.check(ctx, body)
 
 
 @router.get("/{entry_id}", operation_id="getJournalEntry", summary="仕訳の取得")

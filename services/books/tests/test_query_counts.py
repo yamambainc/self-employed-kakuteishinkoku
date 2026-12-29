@@ -128,6 +128,40 @@ def test_bulk_posting(tmp_path: Path) -> None:
     assert many - few == 5 * (MANY - FEW)
 
 
+def accruals_and_payments(api: Api, count: int) -> None:
+    """取引から作った仕訳と、計上と、その支払い。"""
+    posted(api, count // 2)
+    for _ in range(count // 4):
+        accrual = api.entry("supplies", "accrued_liabilities", 1100, "2026-04-10")
+        line = next(x for x in accrual["lines"] if x["side"] == "CREDIT")
+        debit = {"side": "DEBIT", "account_code": "accrued_liabilities", "amount": 1100}
+        lines = [
+            {**debit, "settles_line_id": line["id"]},
+            {"side": "CREDIT", "account_code": "cash", "amount": 1100},
+        ]
+        api.post("/journal-entries", {"entry_date": "2026-04-11", "lines": lines})
+
+
+@pytest.mark.parametrize(("path", "per_entry"), [("/check", 0), ("", 4)])
+def test_bulk_reversal(tmp_path: Path, path: str, per_entry: int) -> None:
+    """反対仕訳の登録だけが、件数に比例する。"""
+    bodies: dict[int, Any] = {}
+
+    def prepare(api: Api, count: int) -> None:
+        accruals_and_payments(api, count)
+        found = [x["id"] for x in api.get("/journal-entries", limit=200)["items"]]
+        assert len(found) == count
+        bodies[count] = {"entry_ids": found, **({} if path else {"reason": "二重の計上"})}
+
+    def run(api: Api, count: int) -> None:
+        found = api.post(f"/journal-entries/bulk-reversal{path}", bodies[count])
+        assert found["transaction_count"] == count // 2
+
+    few, many = measure(tmp_path, prepare, run)
+    # 仕訳、仕訳の行、最後の番号、確定
+    assert many - few == per_entry * (MANY - FEW)
+
+
 def test_automatic_posting(tmp_path: Path) -> None:
     def add_rule(api: Api, _: int) -> None:
         body = {

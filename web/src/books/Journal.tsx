@@ -17,7 +17,14 @@ import { AccountSelect, PartnerSelect } from '../components/selects'
 import { DateRange, Dialog, ErrorNote, Field, Loading } from '../components/ui'
 import { actorName, dateTime, parseYen, yen } from '../format'
 import { useYear } from '../year'
-import { AttachButton, documentMark, HandlingButtons, HandlingState } from './DocumentHandling'
+import { BulkReverseDialog } from './BulkReversal'
+import {
+  AttachButton,
+  documentMark,
+  HandlingButtons,
+  HandlingState,
+  isWithoutDocument,
+} from './DocumentHandling'
 import { EntryLines } from './EntryLines'
 import { LedgerFiles } from './Reports'
 
@@ -45,7 +52,7 @@ export function JournalPage() {
   // 計算を止めている年分の、消費税の精算
   const isSettlement = params.get('new') === 'consumption-tax'
   const isAdjustment = isSettlement || params.get('new') === 'adjustment'
-  const [mode, setMode] = useState<'new' | 'correct' | 'reverse' | null>(
+  const [mode, setMode] = useState<'new' | 'correct' | 'reverse' | 'bulk-reverse' | null>(
     isAdjustment ? 'new' : null,
   )
   const undocumented = params.get('undocumented') === '1'
@@ -69,8 +76,10 @@ export function JournalPage() {
     effective_only: effective,
   })
   const entry = useEntry(id)
-  // 絞り込みを変えて見えなくなった仕訳には、扱いを付けない
-  const chosen = (list.data?.items ?? []).filter((e) => picked.includes(e.id))
+  // 絞り込みを変えて見えなくなった仕訳は、まとめた操作の対象にしない
+  const pickedIds = new Set(picked)
+  const chosen = (list.data?.items ?? []).filter((e) => pickedIds.has(e.id))
+  const withoutDocument = chosen.filter(isWithoutDocument)
 
   const select = (next: string | null) => {
     const values = new URLSearchParams(params)
@@ -213,21 +222,32 @@ export function JournalPage() {
         </button>
       </div>
       {undocumented && (
-        <>
-          <p className="sub">
-            経費ごとに、ファイルを付けるか、紙で保管しているか、領収書が無いかを決めます。決まっていない経費が残っていると、決算を締められません。
-          </p>
-          <div
-            className="row"
-            style={{ marginBottom: 10 }}
-            role="group"
-            aria-label="まとめて決める"
-          >
-            <span>選んだ {chosen.length} 件</span>
-            <HandlingButtons entries={chosen} disabled={!isOpen} onDone={() => setPicked([])} />
-          </div>
-        </>
+        <p className="sub">
+          経費ごとに、ファイルを付けるか、紙で保管しているか、領収書が無いかを決めます。決まっていない経費が残っていると、決算を締められません。
+        </p>
       )}
+      <div className="row" style={{ marginBottom: 10 }}>
+        <div className="row" role="group" aria-label="まとめて決める">
+          <span>選んだ {chosen.length} 件</span>
+          {!undocumented && (
+            <span className="sub">うち証憑の無い経費 {withoutDocument.length} 件を</span>
+          )}
+          <HandlingButtons
+            entries={withoutDocument}
+            disabled={!isOpen}
+            onDone={() => setPicked([])}
+          />
+        </div>
+        <span className="grow" />
+        <button
+          type="button"
+          className="btn s"
+          disabled={!isOpen || chosen.length === 0}
+          onClick={() => setMode('bulk-reverse')}
+        >
+          まとめて取り消す
+        </button>
+      </div>
       <ErrorNote error={list.error} />
       {!list.data && !list.error && <Loading />}
       {list.data?.items.length === 0 && <p className="sub">仕訳はありません。</p>}
@@ -236,19 +256,17 @@ export function JournalPage() {
           <table>
             <thead>
               <tr>
-                {undocumented && (
-                  <th>
-                    <input
-                      type="checkbox"
-                      aria-label="すべて選ぶ"
-                      disabled={!isOpen}
-                      checked={chosen.length === list.data.items.length}
-                      onChange={(e) =>
-                        setPicked(e.target.checked ? list.data.items.map((x) => x.id) : [])
-                      }
-                    />
-                  </th>
-                )}
+                <th>
+                  <input
+                    type="checkbox"
+                    aria-label="すべて選ぶ"
+                    disabled={!isOpen}
+                    checked={chosen.length === list.data.items.length}
+                    onChange={(e) =>
+                      setPicked(e.target.checked ? list.data.items.map((x) => x.id) : [])
+                    }
+                  />
+                </th>
                 <th className="n">番号</th>
                 <th>取引日</th>
                 <th>借方</th>
@@ -267,23 +285,21 @@ export function JournalPage() {
                   aria-current={e.id === id}
                   onClick={() => select(e.id)}
                 >
-                  {undocumented && (
-                    <td onClick={(event) => event.stopPropagation()}>
-                      <input
-                        type="checkbox"
-                        aria-label={`仕訳 ${e.entry_no} を選ぶ`}
-                        disabled={!isOpen}
-                        checked={picked.includes(e.id)}
-                        onChange={(event) =>
-                          setPicked(
-                            event.target.checked
-                              ? [...picked, e.id]
-                              : picked.filter((x) => x !== e.id),
-                          )
-                        }
-                      />
-                    </td>
-                  )}
+                  <td onClick={(event) => event.stopPropagation()}>
+                    <input
+                      type="checkbox"
+                      aria-label={`仕訳 ${e.entry_no} を選ぶ`}
+                      disabled={!isOpen}
+                      checked={pickedIds.has(e.id)}
+                      onChange={(event) =>
+                        setPicked(
+                          event.target.checked
+                            ? [...picked, e.id]
+                            : picked.filter((x) => x !== e.id),
+                        )
+                      }
+                    />
+                  </td>
                   <td className="n">
                     <button type="button" className="row-button" onClick={() => select(e.id)}>
                       {e.entry_no}
@@ -319,6 +335,17 @@ export function JournalPage() {
       )}
       {mode === 'reverse' && entry.data && (
         <ReverseDialog entry={entry.data} onClose={() => setMode(null)} />
+      )}
+      {mode === 'bulk-reverse' && (
+        <BulkReverseDialog
+          entries={chosen}
+          onExclude={(ids) => setPicked(picked.filter((x) => !ids.includes(x)))}
+          onSaved={() => {
+            setMode(null)
+            setPicked([])
+          }}
+          onClose={() => setMode(null)}
+        />
       )}
     </>
   )
@@ -412,9 +439,7 @@ function EntryDetail({
           {entry.kind !== 'REVERSAL' && !entry.reversed_by && (
             <AttachButton entry={entry} disabled={!isOpen} />
           )}
-          {['UNDECIDED', 'PAPER', 'NONE'].includes(entry.document_status) && (
-            <HandlingButtons entries={[entry]} disabled={!isOpen} />
-          )}
+          {isWithoutDocument(entry) && <HandlingButtons entries={[entry]} disabled={!isOpen} />}
         </dd>
         {(shown.length > 0 || entry.reason) && (
           <>

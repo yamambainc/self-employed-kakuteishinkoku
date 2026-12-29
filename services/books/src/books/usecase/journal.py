@@ -9,7 +9,7 @@ from arithmetic import Rounding, tax_included
 from closing_contract import REPORT_LINES
 from service_platform.clock import now_utc
 from service_platform.ids import new_id
-from service_platform.problems import conflict, not_found, unprocessable
+from service_platform.problems import Problem, conflict, not_found, unprocessable
 
 from books.domain.consumption_tax import Period, RateKind, split_line
 from books.store import accounts as stored_accounts
@@ -23,6 +23,7 @@ from books.types.journal import (
     EntryInput,
     EntryPage,
     EntryQuery,
+    EntryRef,
     InvoiceStatus,
     JournalEntry,
     LineInput,
@@ -407,44 +408,78 @@ def default_invoice_status(ctx: Context, partner_id: str | None, day: date) -> I
 
 def reverse(ctx: Context, entry_id: str, reason: str) -> str:
     """反対仕訳を追加し、取引との対応を外す。"""
-    c = ctx.connection
     entry = get_entry(ctx, entry_id)
-    open_year(ctx, entry.entry_date)
-    if entry.reversed_by:
-        raise conflict("already_reversed", "この仕訳は、すでに打ち消されています")
-    active = store.active_payments(c, entry_id)
-    if active:
-        raise conflict(
-            "has_settlements",
-            "この仕訳を決済した仕訳があります。先に取り消してください",
-            entry_ids=active,
-        )
-    reversal_id = new_id()
-    store.insert(
-        c,
-        reversal_id,
-        [(new_id(), line) for line in store.reversed_lines(c, entry_id)],
-        entry_date=entry.entry_date,
-        kind="REVERSAL",
-        description=entry.description,
-        actor=ctx.actor,
-        posted_at=now_utc(),
-        reverses_entry_id=entry_id,
-        reason=reason,
-    )
-    store.release_postings(c, entry_id, now_utc())
+    payments = store.active_payments(ctx.connection, [entry_id]).get(entry_id, [])
+    years = {y.year: y for y in list_years(ctx).items}
+    if problem := fixed_reason(entry, years) or payments_reason(payments):
+        raise problem
+    [reversal_id] = add_reversals(ctx, [entry], reason)
     return reversal_id
+
+
+def fixed_reason(entry: JournalEntry, years: Mapping[int, FiscalYear]) -> Problem | None:
+    """仕訳そのものの状態のために、打ち消せない理由。"""
+    try:
+        _open_year(years, entry.entry_date)
+    except Problem as problem:
+        return problem
+    if entry.reversed_by:
+        return conflict("already_reversed", "この仕訳は、すでに打ち消されています")
+    return None
+
+
+def payments_reason(payments: Sequence[EntryRef]) -> Problem | None:
+    """残る支払いのために、計上を打ち消せない理由。"""
+    if not payments:
+        return None
+    return conflict(
+        "has_settlements",
+        "この仕訳を決済した仕訳があります。先に取り消してください",
+        entry_ids=[x.id for x in payments],
+    )
+
+
+def add_reversals(ctx: Context, entries: Sequence[JournalEntry], reason: str) -> list[str]:
+    """打ち消せると確かめた仕訳に、反対仕訳を追加し、取引との対応を外す。"""
+    c, now = ctx.connection, now_utc()
+    entry_ids = [x.id for x in entries]
+    lines = store.reversed_lines(c, entry_ids)
+    reversal_ids = [new_id() for _ in entries]
+    for reversal_id, entry in zip(reversal_ids, entries, strict=True):
+        store.insert(
+            c,
+            reversal_id,
+            [(new_id(), line) for line in lines[entry.id]],
+            entry_date=entry.entry_date,
+            kind="REVERSAL",
+            description=entry.description,
+            actor=ctx.actor,
+            posted_at=now,
+            reverses_entry_id=entry.id,
+            reason=reason,
+        )
+    store.release_postings(c, entry_ids, now)
+    return reversal_ids
 
 
 def changeable(ctx: Context, entry_id: str) -> JournalEntry:
     """この API で訂正と取り消しができる仕訳。"""
     entry = get_entry(ctx, entry_id)
+    if problem := managed_reason(entry):
+        raise problem
+    return entry
+
+
+def managed_reason(entry: JournalEntry) -> Problem | None:
+    """ほかの機能が作った仕訳か反対仕訳なので、この API で変えられない理由。"""
     if entry.managed_by and not entry.reversed_by:
         title, path = _MANAGERS[entry.managed_by.kind]
-        raise conflict("managed_entry", title, managed_by=path.format(entry.managed_by.id))
+        return conflict("managed_entry", title, managed_by=path.format(entry.managed_by.id))
     if entry.kind == "REVERSAL":
-        raise conflict("already_reversed", "反対仕訳は取り消せません。仕訳を新しく登録してください")
-    return entry
+        return conflict(
+            "already_reversed", "反対仕訳は取り消せません。仕訳を新しく登録してください"
+        )
+    return None
 
 
 # 証憑

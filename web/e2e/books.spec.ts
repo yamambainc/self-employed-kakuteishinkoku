@@ -840,6 +840,63 @@ test('請求、内訳、仕訳に付ける証憑の途中でも、同じダイ�
   await page.getByRole('button', { name: 'やめる' }).click()
 })
 
+test('仕訳帳で選んだ仕訳を、まとめて取り消す', async () => {
+  await menu(page, '仕訳帳')
+  const group = page.getByRole('group', { name: 'まとめて決める' })
+  const box = (text: string) => row(page, text).getByRole('checkbox')
+  const reverse = page.getByRole('button', { name: 'まとめて取り消す' })
+  const count = async () => Number.parseInt(/\d+/.exec(await unposted(page).innerText())?.[0] ?? '')
+  const before = await count()
+  await expect(reverse).toBeDisabled()
+
+  // 絞り込みで見えなくなった仕訳は、対象にしない
+  await box('私用の本').check()
+  await box('架空通信 売掛金の入金').check()
+  await expect(group).toContainText('選んだ 2 件')
+  await page.getByLabel('摘要の検索').fill('私用')
+  await expect(group).toContainText('選んだ 1 件')
+  await page.getByLabel('摘要の検索').fill('')
+  await expect(group).toContainText('選んだ 2 件')
+
+  // 取り消せない仕訳を外すと、残りを取り消せる
+  await reverse.click()
+  const dialog = page.getByRole('dialog')
+  const obstacles = dialog.getByRole('table', { name: '取り消せない仕訳' })
+  await expect(obstacles.getByRole('row', { name: /架空通信 売掛金の入金/ })).toContainText(
+    '消込から作った仕訳です',
+  )
+  await dialog.getByLabel('取り消しの理由（必須）').fill('二重の計上')
+  await expect(dialog.getByRole('button', { name: '2 件を取り消す' })).toBeDisabled()
+  await dialog.getByRole('button', { name: '1 件を選択から外す' }).click()
+  await expect(obstacles).toBeHidden()
+  await expect(dialog).toContainText('もとの取引 1 件は、未仕訳に戻ります。')
+  await dialog.getByRole('button', { name: '1 件を取り消す' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(row(page, '私用の本')).toHaveCount(0)
+  await expect(row(page, '架空通信 売掛金の入金')).toBeVisible()
+  await expect(group).toContainText('選んだ 0 件')
+  await expect.poll(count).toBe(before + 1)
+})
+
+test('仕訳帳で選んだ仕訳のうち、証憑の無い経費の扱いを決める', async () => {
+  const group = page.getByRole('group', { name: 'まとめて決める' })
+  const undecided = row(page, '決まっていない')
+  const count = await undecided.count()
+  expect(count).toBeGreaterThan(1)
+  await undecided.first().getByRole('checkbox').check()
+  await row(page, '売上高').first().getByRole('checkbox').check()
+  await expect(group).toContainText('選んだ 2 件')
+  await expect(group).toContainText('証憑の無い経費 1 件')
+  await group.getByRole('button', { name: '紙で保管している' }).click()
+  await expect(undecided).toHaveCount(count - 1)
+  await expect(group).toContainText('選んだ 0 件')
+
+  await page.getByRole('checkbox', { name: 'すべて選ぶ' }).check()
+  await expect(group).toContainText(`選んだ ${await page.locator('tbody tr.pick-row').count()} 件`)
+  await page.getByRole('checkbox', { name: 'すべて選ぶ' }).uncheck()
+  await expect(group).toContainText('選んだ 0 件')
+})
+
 test('決算に使う税マスタの値と出典を見る', async () => {
   await menu(page, 'マスタ')
   await page.getByRole('tab', { name: '税マスタ' }).click()
@@ -1015,7 +1072,8 @@ test('書類とデータの全体を、ZIP でダウンロードする', async (
 
 test('ホームに残りの作業が出る', async () => {
   await menu(page, 'ホーム')
-  await expect(row(page, '未仕訳の取引')).toContainText('3 件')
+  // まとめて取り消した仕訳の取引も、未仕訳に戻っている
+  await expect(row(page, '未仕訳の取引')).toContainText('4 件')
   await expect(row(page, '証憑の無い経費')).toBeVisible()
   await expect(page.locator('.figures')).toContainText('所得62,160')
   expect(problems).toEqual([])

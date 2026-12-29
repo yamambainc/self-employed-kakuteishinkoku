@@ -1,6 +1,6 @@
 # 仕訳の API
 
-仕訳を登録、訂正、検索する API です。制約は[仕訳](../data-model/journal.md)に書きます。
+仕訳を登録、訂正、検索する API です。複数の仕訳は、[まとめた取り消しの API](bulk-reversal.md)で取り消します。制約は[仕訳](../data-model/journal.md)に書きます。
 
 ## POST /journal-entries
 
