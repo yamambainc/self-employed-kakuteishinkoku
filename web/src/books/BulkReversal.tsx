@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 import { api, unwrap, type Schemas } from '../api/client'
-import { useCommand, useReversalCheck } from '../api/hooks'
+import { useCommand, useReload, useReversalCheck } from '../api/hooks'
 import { Dialog, ErrorNote, Field, Loading } from '../components/ui'
 
 type Entry = Schemas['JournalEntry']
@@ -21,8 +21,6 @@ export function BulkReverseDialog({
 }) {
   const [reason, setReason] = useState('')
   const ids = entries.map((e) => e.id)
-  const check = useReversalCheck(ids)
-  // 一覧を読み直す前に閉じる。取り消した仕訳を、もう一度確かめないため
   const reverse = useCommand(
     (body: Schemas['BulkReversalInput'], key) =>
       unwrap(
@@ -30,14 +28,22 @@ export function BulkReverseDialog({
       ),
     onSaved,
   )
+  // 取り消しを始めたら止める。取り消した仕訳を、もう一度確かめないため
+  const check = useReversalCheck(ids, reverse.isIdle || reverse.isError)
+  const reload = useReload()
   const obstacles = check.data?.obstacles ?? []
   const isReady = check.data !== undefined && !check.isFetching && obstacles.length === 0
+  const close = () => {
+    // ほかの画面で変わったために取り消せないと、一覧も古い
+    if (obstacles.length > 0) reload()
+    onClose()
+  }
   return (
     <Dialog
       title={`選んだ仕訳を取り消す　${entries.length} 件`}
       wide={obstacles.length > 0}
       isLocked={reverse.isPending}
-      onClose={onClose}
+      onClose={close}
     >
       <form
         onSubmit={(e) => {
@@ -57,6 +63,8 @@ export function BulkReverseDialog({
             obstacles={obstacles}
             onExclude={() => {
               onExclude(obstacles.map((x) => x.entry_id))
+              reverse.reset()
+              reload()
               if (obstacles.length === entries.length) onClose()
             }}
           />
@@ -79,7 +87,7 @@ export function BulkReverseDialog({
         <p className="sub">選んだ仕訳のすべてに、同じ理由を付けます。</p>
         <ErrorNote error={reverse.error} />
         <div className="row end" style={{ marginTop: 14 }}>
-          <button type="button" className="btn" disabled={reverse.isPending} onClick={onClose}>
+          <button type="button" className="btn" disabled={reverse.isPending} onClick={close}>
             やめる
           </button>
           <button

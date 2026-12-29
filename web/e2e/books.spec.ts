@@ -878,6 +878,64 @@ test('仕訳帳で選んだ仕訳を、まとめて取り消す', async () => {
   await expect.poll(count).toBe(before + 1)
 })
 
+test('確かめた後にほかの画面で取り消された仕訳を、外して進める', async () => {
+  const post = async (path: string, data: unknown) => {
+    const response = await page.request.post(`/api/books/v1/journal-entries${path}`, {
+      data,
+      headers: { 'Idempotency-Key': crypto.randomUUID(), 'X-Actor': 'ui' },
+    })
+    expect(response.ok(), await response.text()).toBe(true)
+    return (await response.json()) as { id: string }
+  }
+  const names = ['私用 1', '私用 2', '私用 3', '私用 4']
+  const ids: string[] = []
+  for (const description of names) {
+    const lines = [
+      { side: 'DEBIT', account_code: 'owner_draw', amount: 100 },
+      { side: 'CREDIT', account_code: 'owner_contribution', amount: 100 },
+    ]
+    ids.push((await post('', { entry_date: '2026-06-01', description, lines })).id)
+  }
+  const reverseElsewhere = (no: number) => post(`/${ids[no] ?? ''}/reverse`, { reason: '別の画面' })
+  await page.reload()
+  let checks = 0
+  page.on('request', (q) => {
+    if (q.url().endsWith('/bulk-reversal/check')) checks += 1
+  })
+  const reverse = page.getByRole('button', { name: 'まとめて取り消す' })
+  const dialog = page.getByRole('dialog')
+  const exclude = dialog.getByRole('button', { name: '1 件を選択から外す' })
+  for (const name of names.slice(0, 3)) await row(page, name).getByRole('checkbox').check()
+  await reverse.click()
+  await dialog.getByLabel('取り消しの理由（必須）').fill('誤り')
+  await expect(dialog.getByRole('button', { name: '3 件を取り消す' })).toBeEnabled()
+
+  // 断られたら、取り消せない仕訳を示す。外すと、断られたことは消える
+  await reverseElsewhere(0)
+  await dialog.getByRole('button', { name: '3 件を取り消す' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('取り消せない仕訳が 1 件あります')
+  await exclude.click()
+  await expect(dialog.getByRole('button', { name: '2 件を取り消す' })).toBeEnabled()
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+  await expect(row(page, '私用 1')).toHaveCount(0)
+
+  // 取り消した後には、確かめ直さない
+  checks = 0
+  await dialog.getByRole('button', { name: '2 件を取り消す' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(row(page, '私用 2')).toHaveCount(0)
+  await page.waitForLoadState('networkidle')
+  expect(checks).toBe(0)
+
+  // 選んだすべてを外すと、閉じて一覧を読み直す
+  await row(page, '私用 4').getByRole('checkbox').check()
+  await reverseElsewhere(3)
+  await reverse.click()
+  await exclude.click()
+  await expect(dialog).toBeHidden()
+  await expect(row(page, '私用 4')).toHaveCount(0)
+})
+
 test('仕訳帳で選んだ仕訳のうち、証憑の無い経費の扱いを決める', async () => {
   const group = page.getByRole('group', { name: 'まとめて決める' })
   const undecided = row(page, '決まっていない')

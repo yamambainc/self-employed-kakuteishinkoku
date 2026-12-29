@@ -239,6 +239,34 @@ def test_asset_brought_from_private_use(api: Api) -> None:
     assert api.services.inspect() == {}
 
 
+def test_changing_a_converted_asset_replaces_its_entry(api: Api) -> None:
+    body = _asset(
+        acquired_on="2024-01-10",
+        service_started_on="2026-01-10",
+        acquisition_amount=300000,
+        useful_life_years=4,
+        is_converted=True,
+        usages=[],
+    )
+    asset = api.post("/fixed-assets", body)
+    old = asset["acquisition_entry"]["id"]
+    # 計算に使わない値だけなら、仕訳はそのまま
+    named = api.put(f"/fixed-assets/{asset['id']}", {**body, "name": "PC"})
+    assert named["acquisition_entry"]["id"] == old
+
+    changed = api.put(f"/fixed-assets/{asset['id']}", {**body, "acquisition_amount": 200000})
+    # 200,000 × 0.9 × 0.166 × 2 年
+    assert changed["private_use_reduction_amount"] == 59760
+    reversal = api.get(f"/journal-entries/{old}")["reversed_by"]["id"]
+    entry = api.get(f"/journal-entries/{reversal}")
+    assert entry["reason"] == "固定資産の変更"
+    assert _lines(entry) == [("CREDIT", "tools", 210360), ("DEBIT", "owner_contribution", 210360)]
+    new = api.get(f"/journal-entries/{changed['acquisition_entry']['id']}")
+    assert _lines(new) == [("DEBIT", "tools", 140240), ("CREDIT", "owner_contribution", 140240)]
+    assert _balance(api, "tools") == 140240
+    assert api.services.inspect() == {}
+
+
 def test_opening_asset(api: Api) -> None:
     api.put(
         "/fiscal-years/2026/opening-balances",
@@ -309,6 +337,31 @@ def test_sale_as_capital_gain(api: Api, desk: Any) -> None:
     back = api.post(f"{path}/void", {"reason": "売却の取りやめ"})
     assert (back["disposal"], back["history"]) == (None, [])
     assert _balance(api, "tools") == 150000
+    assert api.services.inspect() == {}
+
+
+def test_retirement_replaces_the_saved_depreciation(api: Api, desk: Any) -> None:
+    """1 年分の償却を計上した後に除却すると、除却までの分に作り直す。"""
+    saved = api.adjust("depreciation")["registered"][0]
+    body = {"kind": "RETIRED", "disposed_on": "2026-10-15"}
+    retired = api.post(f"/fixed-assets/{desk['id']}/disposal", body)
+    before = api.get(f"/journal-entries/{saved['id']}")
+    reversal = api.get(f"/journal-entries/{before['reversed_by']['id']}")
+    assert reversal["reason"] == "除却や売却による作り直し"
+    assert reversal["entry_date"] == "2026-12-31"
+    assert _lines(reversal) == [
+        ("CREDIT", "depreciation", 4020),
+        ("CREDIT", "owner_draw", 1005),
+        ("DEBIT", "tools", 5025),
+    ]
+    [history] = retired["history"]
+    assert history["depreciation_amount"] == 3350
+    assert _lines(api.get(f"/journal-entries/{history['entry']['id']}"))[2] == (
+        "CREDIT",
+        "tools",
+        3350,
+    )
+    assert _balance(api, "tools") == 0
     assert api.services.inspect() == {}
 
 
