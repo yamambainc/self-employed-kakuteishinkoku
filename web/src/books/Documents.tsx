@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
 import { api, unwrap, type Schemas } from '../api/client'
-import { useCommand, useDocuments, useTransactions } from '../api/hooks'
+import { useCommand, useDocuments, useReload, useTransactions } from '../api/hooks'
 import { DocumentForm } from '../components/DocumentForm'
 import { EntryCandidates } from '../components/EntryCandidates'
 import { PartnerSelect } from '../components/selects'
@@ -381,6 +381,7 @@ function LinkDialog({ document: d, onClose }: { document: Document; onClose: () 
   const [entry, setEntry] = useState<Schemas['JournalEntry'] | null>(null)
   const day = d.transaction_date
   const amount = d.amount
+  const reload = useReload()
   const canFind = day !== null && amount !== null
   const { data, error } = useTransactions(
     {
@@ -403,7 +404,8 @@ function LinkDialog({ document: d, onClose }: { document: Document; onClose: () 
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          if (entry) link.mutate(entry.id, { onSuccess: onClose })
+          // 失敗したら、ほかの画面で取り消された仕訳を、候補から外す
+          if (entry) link.mutate(entry.id, { onSuccess: onClose, onError: reload })
         }}
       >
         <p>
