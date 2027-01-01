@@ -131,3 +131,49 @@ test('年末の明細の無い期間を、1 回で済ませる', async () => {
   await gaps.getByRole('button', { name: /取引は無かった（残高 612,792 円のまま）/ }).click()
   await expect(gaps).toHaveCount(0)
 })
+
+test('2 年目の年分を開いていても、帳簿の開始より前から使う資産を登録し、変更する', async () => {
+  const response = await page.request.post('/api/books/v1/fiscal-years', {
+    data: { year: 2027 },
+    headers: { 'Idempotency-Key': crypto.randomUUID(), 'X-Actor': 'ui' },
+  })
+  expect(response.ok(), await response.text()).toBe(true)
+  await page.reload()
+  await page.getByLabel('年分').selectOption('2027')
+  await menu(page, '固定資産')
+  await page.getByRole('button', { name: '資産を登録' }).click()
+  await page.getByLabel('名前', { exact: true }).fill('架空の測定器')
+  await page.getByLabel('取得日').fill('2025-01-10')
+  await expect(page.getByLabel('使用開始日')).toHaveValue('2025-01-10')
+  await page.getByRole('textbox', { name: '取得価額' }).fill('400,000')
+  await page.getByRole('radio', { name: /定額法/ }).check()
+  await page.getByLabel('耐用年数', { exact: true }).fill('4')
+  // 開いている 2027 年ではなく、最初の年分の期首の残高を入れる
+  const opening = page.getByLabel('2026 年の期首の未償却残高')
+  await opening.fill('300,000')
+  await expect(row(page, /^2026/)).toContainText('200,000')
+  await page.getByRole('button', { name: '登録する' }).click()
+  const detail = page.getByRole('region', { name: '架空の測定器' })
+  await expect(detail).toContainText('2026 年の期首から引き継ぎ（未償却残高 300,000 円）')
+
+  await detail.getByRole('button', { name: '変更する' }).click()
+  await expect(opening).toHaveValue('300,000')
+  await opening.fill('280,000')
+  await page.getByRole('button', { name: '変更する' }).click()
+  await expect(detail).toContainText('2026 年の期首から引き継ぎ（未償却残高 280,000 円）')
+
+  // 使用開始日を最初の年分に直すと、前に入れた期首の残高は残らない
+  await detail.getByRole('button', { name: '変更する' }).click()
+  await page.getByLabel('使用開始日').fill('2026-02-01')
+  await expect(opening).toHaveCount(0)
+  const saved = page.waitForRequest((r) => r.method() === 'PUT')
+  await page.getByRole('button', { name: '変更する' }).click()
+  expect((await saved).postDataJSON()).toMatchObject({
+    service_started_on: '2026-02-01',
+    opening_year: null,
+    opening_book_amount: null,
+    opening_revised_cost_amount: null,
+  })
+  await expect(detail).toBeVisible()
+  await expect(detail).not.toContainText('期首から引き継ぎ')
+})
