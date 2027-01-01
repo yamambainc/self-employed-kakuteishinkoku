@@ -3,6 +3,8 @@ import { useState, type SyntheticEvent } from 'react'
 import { api, toApiError, unwrap, type Schemas } from '../api/client'
 import { useCommand, useReload } from '../api/hooks'
 import { parseYen, yen } from '../format'
+import { isPdf } from '../pdf/read'
+import { openPdf, usePdf } from '../pdf/usePdf'
 import { EntryCandidates, onlyPartner } from './EntryCandidates'
 import { AddPartner } from './PartnerDialog'
 import { PartnerSelect } from './selects'
@@ -25,7 +27,8 @@ interface Input {
 /**
  * 証憑 1 件の登録。
  *
- * 仕訳を選ぶと、利用者が入れていない欄に、仕訳の値を入れる。
+ * 利用者が入れていない欄には、PDF から読んだ値か、仕訳の値を入れる。どちらもあれば、証憑そのものの値である、
+ * PDF から読んだ値を使う。
  */
 export function DocumentForm({
   file,
@@ -58,15 +61,26 @@ export function DocumentForm({
   const [typedPartner, setPartner] = useState<string | null>(null)
   const [chosen, setChosen] = useState<Schemas['JournalEntry'] | null>(null)
   const entry = fixedEntry ?? chosen
-  const day = typedDay ?? entry?.entry_date ?? date
+  const { found, isReading } = usePdf(file, chosen !== null)
+  // 利用者が使わないと決めた、読み取った値
+  const [unused, setUnused] = useState({ day: false, amount: false })
+  const readDay = !unused.day && found.days.length === 1 ? found.days[0] : undefined
+  const readAmount = !unused.amount && found.amounts.length === 1 ? found.amounts[0] : undefined
+  const otherDay = entry?.entry_date ?? date
   const total = entry?.amount ?? amount
-  const money = typedMoney ?? (total ? yen(total) : '')
+  const otherMoney = total ? yen(total) : ''
+  const day = typedDay ?? readDay ?? otherDay
+  const money = typedMoney ?? (readAmount === undefined ? otherMoney : yen(readAmount))
+  const isDayRead = typedDay === null && readDay !== undefined
+  const isAmountRead = typedMoney === null && readAmount !== undefined
+  const source = entry ? '仕訳' : '入力中の内容'
   const partner =
     typedPartner ?? (entry ? onlyPartner(entry.lines.map((l) => l.partner_id)) : initialPartner)
   const reload = useReload()
   const choose = (found: Schemas['JournalEntry'] | null) => {
     setChosen(found)
     // 消して空にした欄には、選んだ仕訳の値を入れる
+    setUnused((v) => ({ day: v.day || typedDay === '', amount: v.amount || typedMoney === '' }))
     setDay((v) => v || null)
     setMoney((v) => v || null)
     setPartner((v) => v || null)
@@ -113,11 +127,19 @@ export function DocumentForm({
   }
   return (
     <form onSubmit={save}>
-      <p className="b">{file.name}</p>
+      <p>
+        <b>{file.name}</b>{' '}
+        {isPdf(file) && (
+          <button type="button" className="link sm" onClick={() => openPdf(file)}>
+            開いて確かめる
+          </button>
+        )}{' '}
+        {isReading && <span className="sub sm">日付と金額を読み取っています</span>}
+      </p>
       {canLink && (
         <EntryCandidates
-          day={typedDay ?? ''}
-          amount={parseYen(typedMoney ?? '')}
+          day={typedDay ?? readDay ?? ''}
+          amount={typedMoney === null ? (readAmount ?? null) : parseYen(typedMoney)}
           selected={chosen}
           onSelect={choose}
           none="結び付けない（仕訳がまだ無い）"
@@ -150,6 +172,11 @@ export function DocumentForm({
         </Field>
         <Field label="取引日" error={error?.at('/transaction_date')}>
           <input type="date" className="in" value={day} onChange={(e) => setDay(e.target.value)} />
+          {isDayRead && (
+            <span className="tag ac" style={{ alignSelf: 'start' }}>
+              PDF から
+            </span>
+          )}
         </Field>
         <Field label="金額" error={error?.at('/amount')}>
           <input
@@ -159,6 +186,11 @@ export function DocumentForm({
             value={money}
             onChange={(e) => setMoney(e.target.value)}
           />
+          {isAmountRead && (
+            <span className="tag ac" style={{ alignSelf: 'start' }}>
+              PDF から
+            </span>
+          )}
         </Field>
         <Field label="取引先" error={error?.at('/partner_id')}>
           <PartnerSelect
@@ -170,6 +202,39 @@ export function DocumentForm({
         </Field>
         <AddPartner onSaved={(saved) => setPartner(saved.id)} />
       </div>
+      {(isDayRead || isAmountRead) && (
+        <p className="sub sm">PDF の文字から読み取った値です。合っているか確かめてください。</p>
+      )}
+      {isDayRead && otherDay && otherDay !== readDay && (
+        <p className="sub sm">
+          {source}の取引日は {otherDay} です。{' '}
+          <button
+            type="button"
+            className="link sm"
+            onClick={() => setUnused({ ...unused, day: true })}
+          >
+            {otherDay} にする
+          </button>
+        </p>
+      )}
+      {isAmountRead && otherMoney && total !== readAmount && (
+        <p className="sub sm">
+          {source}の金額は {otherMoney} です。{' '}
+          <button
+            type="button"
+            className="link sm"
+            onClick={() => setUnused({ ...unused, amount: true })}
+          >
+            {otherMoney} にする
+          </button>
+        </p>
+      )}
+      {typedDay === null && found.days.length > 1 && (
+        <Choices label="取引日" values={found.days} onPick={setDay} />
+      )}
+      {typedMoney === null && found.amounts.length > 1 && (
+        <Choices label="金額" values={found.amounts.map(yen)} onPick={setMoney} />
+      )}
       {receivedAs === 'PAPER_COPY' && (
         <div className="note wa">
           紙の原本も保存してください。写しだけでは、保存の要件を満たしません。
@@ -185,5 +250,27 @@ export function DocumentForm({
         </button>
       </div>
     </form>
+  )
+}
+
+/** PDF から 1 つに決められなかった値。利用者が選ぶまで、欄には入れない。 */
+function Choices({
+  label,
+  values,
+  onPick,
+}: {
+  label: string
+  values: string[]
+  onPick: (value: string) => void
+}) {
+  return (
+    <p className="sub sm">
+      PDF にある{label}の候補:{' '}
+      {values.map((v) => (
+        <button key={v} type="button" className="btn s" onClick={() => onPick(v)}>
+          {v}
+        </button>
+      ))}
+    </p>
   )
 }

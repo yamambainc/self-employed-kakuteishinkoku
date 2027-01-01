@@ -18,6 +18,26 @@ trailer<</Root 1 0 R>>
 `,
 )
 
+/** 日本語の文字が入った PDF。フォントを埋め込まず、文字コードの表が要る形にする。 */
+function textPdf(...lines: string[]) {
+  const hex = (text: string) => Buffer.from(text, 'utf16le').swap16().toString('hex')
+  const stream = lines
+    .map((t, i) => `BT /F 12 Tf 40 ${700 - i * 30} Td <${hex(t)}> Tj ET`)
+    .join('\n')
+  return Buffer.from(`%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Contents 4 0 R/Resources<</Font<</F 5 0 R>>>>>>endobj
+4 0 obj<</Length ${stream.length}>>stream
+${stream}
+endstream endobj
+5 0 obj<</Type/Font/Subtype/Type0/BaseFont/HeiseiMin-W3/Encoding/UniJIS-UTF16-H/DescendantFonts[6 0 R]>>endobj
+6 0 obj<</Type/Font/Subtype/CIDFontType0/BaseFont/HeiseiMin-W3/CIDSystemInfo<</Registry(Adobe)/Ordering(Japan1)/Supplement 4>>/FontDescriptor 7 0 R>>endobj
+7 0 obj<</Type/FontDescriptor/FontName/HeiseiMin-W3/Flags 4/FontBBox[0 -200 1000 900]/ItalicAngle 0/Ascent 800/Descent -200/CapHeight 700/StemV 80>>endobj
+trailer<</Root 1 0 R>>
+`)
+}
+
 /** 画面を移り、移り終わるまで待つ。 */
 async function menu(page: Page, name: string) {
   await page
@@ -1042,6 +1062,86 @@ test('証憑を登録しながら、手入力の仕訳に結び付ける', async
   await link.getByRole('button', { name: '結び付ける' }).click()
   await expect(link).toBeHidden()
   await expect(row(page, '3,410')).not.toContainText('なし')
+})
+
+test('PDF の文字から、取引日と金額を入れる', async () => {
+  const headers = { 'Idempotency-Key': crypto.randomUUID(), 'X-Actor': 'ui' }
+  const entry = await page.request.post('/api/books/v1/journal-entries', {
+    headers,
+    data: {
+      entry_date: '2026-07-10',
+      description: '振込で買ったのり',
+      lines: [
+        { side: 'DEBIT', account_code: 'owner_draw', amount: 1540 },
+        { side: 'CREDIT', account_code: 'owner_contribution', amount: 1540 },
+      ],
+    },
+  })
+  expect(entry.ok(), await entry.text()).toBe(true)
+  await page.reload()
+  const sent: string[] = []
+  page.on('request', (q) => {
+    if (q.method() !== 'GET') sent.push(q.url())
+  })
+  const file = (name: string, buffer: Buffer) => ({ name, mimeType: 'application/pdf', buffer })
+  await page
+    .getByTestId('document-files')
+    .setInputFiles([
+      file('glue.pdf', textPdf('発行日：2026年7月8日', '小計　1,000円', '合計（税込）　1,100円')),
+      file('two.pdf', textPdf('発行日：2026年7月9日', '合計　1,100円', 'ご請求金額　1,000円')),
+      file('broken.pdf', Buffer.from('%PDF-1.7 fictional')),
+    ])
+  const dialog = page.getByRole('dialog', { name: '証憑を登録' })
+  const day = dialog.getByLabel('取引日')
+  const amount = dialog.getByLabel('金額')
+  const marks = dialog.getByText('PDF から', { exact: true })
+  const partner = dialog.getByLabel('取引先')
+  await expect(day).toHaveValue('2026-07-08')
+  await expect(amount).toHaveValue('1,100')
+  await expect(marks).toHaveCount(2)
+  // 読み取りで、仕訳は選ばない
+  await expect(dialog.getByRole('radio', { name: /結び付けない/ })).toBeChecked()
+
+  // 仕訳の値と違えば、PDF の値を残して、違いを示す。利用者が仕訳の値に変えられる
+  await dialog.getByLabel('仕訳を探す').fill('のり')
+  const glue = dialog.getByRole('radio', { name: /振込で買ったのり/ })
+  await glue.check()
+  await expect(amount).toHaveValue('1,100')
+  await expect(dialog).toContainText('仕訳の金額は 1,540 です。')
+  await dialog.getByRole('button', { name: '1,540 にする' }).click()
+  await expect(amount).toHaveValue('1,540')
+  await expect(day).toHaveValue('2026-07-08')
+  await expect(marks).toHaveCount(1)
+  // 利用者が入れた値は、どちらからも変えない
+  await amount.fill('1200')
+  await dialog.getByRole('radio', { name: /結び付けない/ }).check()
+  await glue.check()
+  await expect(amount).toHaveValue('1200')
+  await partner.selectOption({ label: '架空文房具' })
+  // 登録するまで、ファイルを送らない
+  expect(sent).toEqual([])
+  await dialog.getByRole('button', { name: '登録して結び付ける' }).click()
+
+  // 1 つに決められない値は、利用者が選ぶまで入れない
+  await expect(dialog.getByText('two.pdf')).toBeVisible()
+  await expect(day).toHaveValue('2026-07-09')
+  await expect(amount).toHaveValue('')
+  await dialog.getByRole('button', { name: '1,000', exact: true }).click()
+  await expect(amount).toHaveValue('1,000')
+  await dialog.getByRole('button', { name: 'やめる' }).click()
+
+  // 読めないファイルも、今までどおり入力して登録できる
+  await expect(dialog.getByText('broken.pdf')).toBeVisible()
+  await expect(dialog.getByText('読み取っています')).toBeHidden()
+  await expect(marks).toHaveCount(0)
+  await expect(day).toHaveValue('')
+  await day.fill('2026-07-11')
+  await amount.fill('1300')
+  await partner.selectOption({ label: '架空文房具' })
+  await dialog.getByRole('button', { name: '登録する' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(row(page, '1,200')).not.toContainText('なし')
+  await expect(row(page, '1,300')).toContainText('なし')
 })
 
 test('決算に使う税マスタの値と出典を見る', async () => {
