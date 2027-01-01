@@ -1215,6 +1215,6 @@ test('ホームに残りの作業が出る', async () => {
   // まとめて取り消した仕訳の取引も、未仕訳に戻っている
   await expect(row(page, '未仕訳の取引')).toContainText('4 件')
   await expect(row(page, '証憑の無い経費')).toBeVisible()
-  await expect(page.locator('.figures')).toContainText('所得62,160')
+  await expect(page.locator('.figures')).toContainText('所得57,540')
   expect(problems).toEqual([])
 })
