@@ -121,6 +121,21 @@ test('額の大きい買い物を、固定資産として登録する', async ()
   await expect(row(page, '一括償却資産')).toContainText('198,000')
 })
 
+test('家で使っていたものを選んだ後でも、種類を開業費に変えて登録する', async () => {
+  await menu(page, '固定資産')
+  await page.getByRole('button', { name: '資産を登録' }).click()
+  await page.getByLabel('名前', { exact: true }).fill('架空の開業費')
+  await page.getByLabel('取得日').fill('2026-01-05')
+  await page.getByRole('textbox', { name: '取得価額' }).fill('50,000')
+  const converted = page.getByRole('checkbox', { name: /家で使っていたもの/ })
+  await converted.check()
+  await page.getByLabel('種類').selectOption('DEFERRED')
+  await expect(converted).toHaveCount(0)
+  await page.getByRole('radio', { name: /任意償却/ }).check()
+  await page.getByRole('button', { name: '登録する' }).click()
+  await expect(page.getByRole('region', { name: '架空の開業費' })).toBeVisible()
+})
+
 test('年末の明細の無い期間を、1 回で済ませる', async () => {
   await menu(page, '年分の決算')
   await page.getByRole('tab', { name: '4 締め' }).click()
