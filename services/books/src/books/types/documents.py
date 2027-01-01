@@ -29,6 +29,8 @@ class DocumentFields(Input):
     transaction_date: date | None = Field(default=None, strict=False)
     amount: int | None = Field(default=None, ge=0, le=MAX_AMOUNT)
     partner_id: str | None = None
+    # 登録と同時に結び付ける仕訳
+    journal_entry_id: str | None = None
 
 
 class DocumentPatch(Input):

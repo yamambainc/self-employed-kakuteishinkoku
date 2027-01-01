@@ -25,6 +25,7 @@ import {
   type Draft,
   type DraftLine,
 } from './entry'
+import { onlyPartner } from './EntryCandidates'
 import { AddPartner } from './PartnerDialog'
 import { AccountSelect, PartnerSelect, TaxCategorySelect } from './selects'
 import { ErrorNote } from './ui'
@@ -171,6 +172,7 @@ export function EntryEditor({
         <DocumentPicker
           date={draft.date}
           amount={Math.max(0, ...draft.lines.map((l) => parseYen(l.amount) ?? 0))}
+          partner={onlyPartner(draft.lines.map((l) => l.partner))}
           chosen={draft.documents.map((d) => d.id)}
           onClose={() => setPicking(false)}
           onPick={(document) => {

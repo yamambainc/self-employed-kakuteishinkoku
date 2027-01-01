@@ -19,6 +19,8 @@ from books.store.tax import DatabaseRules
 from books.types.accounts import Account, ReadOnlyRole, TaxCategory
 from books.types.journal import (
     AdjustmentType,
+    DocumentCandidateQuery,
+    DocumentCandidates,
     EntryContent,
     EntryInput,
     EntryPage,
@@ -517,3 +519,10 @@ def load_entries(ctx: Context, ids: Sequence[str]) -> list[JournalEntry]:
 
 def search_entries(ctx: Context, query: EntryQuery, cursor: str | None, limit: int) -> EntryPage:
     return store.search(ctx.connection, query, cursor, limit)
+
+
+def document_candidates(
+    ctx: Context, query: DocumentCandidateQuery, limit: int
+) -> DocumentCandidates:
+    """証憑を結び付ける仕訳の候補。合いそうなものから並ぶ。"""
+    return store.document_candidates(ctx.connection, query, limit)

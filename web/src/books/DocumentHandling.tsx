@@ -35,6 +35,7 @@ export function AttachButton({ entry, disabled }: { entry: Entry; disabled: bool
         <DocumentPicker
           date={entry.entry_date}
           amount={entry.amount}
+          entry={entry}
           chosen={entry.documents.map((d) => d.id)}
           onClose={() => setPicking(false)}
           onPick={(document) => {

@@ -80,9 +80,10 @@
 
 | メソッドとパス | 内容 |
 |---|---|
-| `POST /documents`、`GET /documents`、`GET /documents/{id}`、`PATCH` 同じ | 登録、検索、1 件の取得、検索項目の変更 |
+| `POST /documents`、`GET /documents`、`GET /documents/{id}`、`PATCH` 同じ | [登録](documents.md#post-documents)、検索、1 件の取得、検索項目の変更 |
 | `GET /documents/{id}/content` | ファイルの取得 |
-| `POST /documents/{id}/links`、`DELETE /documents/{id}/links/{linkId}` | 結び付け |
+| `GET /journal-entries/document-candidates?date=&amount=&q=` | [証憑を結び付ける仕訳の候補](documents.md#get-journal-entriesdocument-candidates) |
+| `POST /documents/{id}/links`、`DELETE /documents/{id}/links/{linkId}` | [結び付け](documents.md#post-documentsidlinks)、結び付けの取り消し |
 | `POST /documents/{id}/void` | 無効にする |
 | `GET /fixed-assets`、`POST`、`GET /fixed-assets/{id}`、`PUT` 同じ | 固定資産 |
 | `GET /fixed-assets/options` | 選べる処理と、選べない理由 |

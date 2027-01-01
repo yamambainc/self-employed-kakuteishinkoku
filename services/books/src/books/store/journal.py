@@ -6,13 +6,26 @@ from datetime import date
 from typing import Any
 
 from service_platform import paging
-from sqlalchemy import ColumnElement, Connection, Row, and_, exists, func, or_, select
+from sqlalchemy import (
+    ColumnElement,
+    Connection,
+    Row,
+    Subquery,
+    and_,
+    case,
+    exists,
+    func,
+    or_,
+    select,
+)
 
 from books.domain.statement import Direction, Nature
 from books.store import document_handling, schema
 from books.types.document_handling import DocumentStatus
 from books.types.journal import (
     AdjustmentType,
+    DocumentCandidateQuery,
+    DocumentCandidates,
     EntryKind,
     EntryManager,
     EntryPage,
@@ -250,6 +263,78 @@ def search(connection: Connection, query: EntryQuery, cursor: str | None, limit:
         items=load(connection, [r.id for r in page]),
         total=total,
         next_cursor=paging.encode(tuple(page[-1])) if len(rows) > limit else None,
+    )
+
+
+def document_candidates(
+    connection: Connection, query: DocumentCandidateQuery, limit: int
+) -> DocumentCandidates:
+    """証憑を結び付ける仕訳の候補。打ち消した仕訳、反対仕訳、開始仕訳を除く。
+
+    金額が一致するもの、証憑の無い経費、日付の近さ、金額の近さ、新しさの順に並べる。
+    """
+    e, x, p = schema.journal_entry, schema.journal_line, schema.partner
+    other = e.alias()
+    where: list[ColumnElement[bool]] = [
+        e.c.state == "POSTED",
+        e.c.kind.not_in(("REVERSAL", "OPENING")),
+        ~exists().where(other.c.reverses_entry_id == e.c.id),
+    ]
+    if query.q:
+        where.append(
+            or_(
+                e.c.description.contains(query.q, autoescape=True),
+                exists().where(
+                    x.c.entry_id == e.c.id,
+                    p.c.id == x.c.partner_id,
+                    p.c.name.contains(query.q, autoescape=True),
+                ),
+            )
+        )
+    total = connection.execute(select(func.count()).select_from(e).where(*where)).scalar_one()
+    status = document_handling.has_status
+    priority = case(
+        (status("UNDECIDED"), 0),
+        (or_(status("PAPER"), status("NONE")), 1),
+        (status("NOT_REQUIRED"), 2),
+        else_=3,
+    )
+    found = select(e.c.id).where(*where)
+    order: list[ColumnElement[Any]] = [priority]
+    if query.day is not None:
+        order.append(
+            func.abs(func.julianday(e.c.entry_date) - func.julianday(query.day.isoformat()))
+        )
+    if query.amount is not None:
+        distance = _amount_distance(query.amount)
+        found = found.join(distance, distance.c.entry_id == e.c.id)
+        order = [distance.c.value != 0, *order, distance.c.value]
+    ids = connection.execute(
+        found.order_by(*order, e.c.entry_date.desc(), e.c.entry_no.desc(), e.c.id).limit(limit)
+    ).scalars()
+    return DocumentCandidates(items=load(connection, list(ids)), total=total)
+
+
+def _amount_distance(amount: int) -> Subquery:
+    """仕訳ごとの、amount との差。仕訳の合計と、税込の各行のうち、近いほうで比べる。
+
+    振込手数料を足した支払いなどでは、合計が証憑の金額と合わないため。
+    """
+    x = schema.journal_line
+    tax = x.alias()
+    gross = x.c.amount + func.coalesce(
+        select(func.sum(tax.c.amount))
+        .where(tax.c.entry_id == x.c.entry_id, tax.c.tax_parent_line_no == x.c.line_no)
+        .scalar_subquery(),
+        0,
+    )
+    # 分けた消費税の行は、本体の行に足したので比べない
+    by_line = func.min(case((x.c.tax_parent_line_no.is_(None), func.abs(gross - amount))))
+    total = func.sum(case((x.c.side == "DEBIT", x.c.amount), else_=0))
+    return (
+        select(x.c.entry_id, func.min(by_line, func.abs(total - amount)).label("value"))
+        .group_by(x.c.entry_id)
+        .subquery()
     )
 
 

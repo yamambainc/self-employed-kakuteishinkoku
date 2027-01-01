@@ -707,6 +707,7 @@ function InvoiceForm({
         <DocumentPicker
           date={day}
           amount={total}
+          partner={partner}
           chosen={documents.map((d) => d.id)}
           onClose={() => setPicking(false)}
           onPick={(document) => {

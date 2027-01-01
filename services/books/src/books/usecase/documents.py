@@ -40,6 +40,8 @@ def create(ctx: Context, received: Received, fields: DocumentFields) -> Document
     document_id = insert_file(
         ctx, received, kind=fields.kind, received_as=fields.received_as, **values
     )
+    if fields.journal_entry_id:
+        _link(ctx, document_id, fields.journal_entry_id)
     return get(ctx, document_id)
 
 
@@ -128,11 +130,15 @@ def void(ctx: Context, document_id: str, data: VoidInput) -> Document:
 
 def link(ctx: Context, document_id: str, data: DocumentLinkInput) -> Document:
     _editable(ctx, document_id)
-    entry = journal.get_entry(ctx, data.journal_entry_id)
+    _link(ctx, document_id, data.journal_entry_id)
+    return get(ctx, document_id)
+
+
+def _link(ctx: Context, document_id: str, journal_entry_id: str) -> None:
+    entry = journal.get_entry(ctx, journal_entry_id)
     if entry.kind == "REVERSAL" or entry.reversed_by:
         raise conflict("already_reversed", "打ち消された仕訳には結び付けられません")
     journal.link_documents(ctx, entry.id, [document_id])
-    return get(ctx, document_id)
 
 
 def unlink(ctx: Context, document_id: str, link_id: str) -> Document:
