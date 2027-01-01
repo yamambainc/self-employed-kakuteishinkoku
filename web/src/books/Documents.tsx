@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router'
 import { api, unwrap, type Schemas } from '../api/client'
 import { useCommand, useDocuments, useTransactions } from '../api/hooks'
 import { DocumentForm } from '../components/DocumentForm'
+import { EntryCandidates } from '../components/EntryCandidates'
 import { PartnerSelect } from '../components/selects'
 import { DateRange, Dialog, ErrorNote, Field, Loading } from '../components/ui'
 import { RepairFile } from '../components/BrokenDocuments'
@@ -178,6 +179,7 @@ export function DocumentsPage() {
           <DocumentForm
             key={`${file.name}-${files.length}`}
             file={file}
+            canLink
             onDone={(d) => {
               select(d.id)
               next()
@@ -251,7 +253,7 @@ function Preview({ document: d }: { document: Document }) {
       {editable && (
         <div className="row" style={{ marginTop: 12 }}>
           <button type="button" className="btn s" onClick={() => setMode('link')}>
-            取引を探す
+            仕訳に結び付ける
           </button>
           <button type="button" className="btn s" onClick={() => setMode('edit')}>
             検索項目を直す
@@ -268,7 +270,7 @@ function Preview({ document: d }: { document: Document }) {
       )}
       {mode === 'edit' && <EditDialog document={d} onClose={() => setMode(null)} />}
       {mode === 'void' && <VoidDialog document={d} onClose={() => setMode(null)} />}
-      {mode === 'link' && <FindDialog document={d} onClose={() => setMode(null)} />}
+      {mode === 'link' && <LinkDialog document={d} onClose={() => setMode(null)} />}
     </>
   )
 }
@@ -374,16 +376,19 @@ function VoidDialog({ document: d, onClose }: { document: Document; onClose: () 
   )
 }
 
-/** 金額と日付が近い取引を探し、仕訳済みなら結び付け、未仕訳なら仕訳に進む。 */
-function FindDialog({ document: d, onClose }: { document: Document; onClose: () => void }) {
+/** 仕訳を候補から選んで結び付ける。まだ仕訳が無ければ、未仕訳の取引から仕訳に進む。 */
+function LinkDialog({ document: d, onClose }: { document: Document; onClose: () => void }) {
+  const [entry, setEntry] = useState<Schemas['JournalEntry'] | null>(null)
   const day = d.transaction_date
   const amount = d.amount
+  const canFind = day !== null && amount !== null
   const { data, error } = useTransactions(
     {
+      status: 'unposted',
       ...(day && { from: addDays(day, -7), to: addDays(day, 14) }),
       ...(amount !== null && { min_amount: amount, max_amount: amount }),
     },
-    day !== null && amount !== null,
+    canFind,
   )
   const link = useCommand((journal_entry_id: string, key) =>
     unwrap(
@@ -394,40 +399,51 @@ function FindDialog({ document: d, onClose }: { document: Document; onClose: () 
     ),
   )
   return (
-    <Dialog title="金額と日付が近い取引" wide onClose={onClose}>
-      {(day === null || amount === null) && <p>先に、証憑の取引日と金額を入力してください。</p>}
-      <ErrorNote error={error ?? link.error} />
-      {data?.items.length === 0 && <p className="sub">見つかりません。</p>}
-      {data?.items.map((t) => (
-        <div key={t.id} className="pick" style={{ cursor: 'default' }}>
-          <span>{t.line_date}</span>
-          <b>{yen(signed(t.direction, t.amount))}</b>
-          <span className="sub">{readable(t.counterparty) ?? '名前なし'}</span>
-          <span className="tag">
-            {t.entry ? `仕訳 ${t.entry.entry_no} ${t.entry_accounts.join('、')}` : '未仕訳'}
-          </span>
-          <span className="grow" />
-          {t.entry ? (
-            <button
-              type="button"
-              className="btn s"
-              disabled={link.isPending}
-              onClick={() => link.mutate(t.entry?.id ?? '', { onSuccess: onClose })}
-            >
-              結び付ける
-            </button>
-          ) : (
-            <Link className="btn s" to={`/books/transactions?id=${t.id}`}>
-              仕訳する
-            </Link>
-          )}
+    <Dialog title="仕訳に結び付ける" wide onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (entry) link.mutate(entry.id, { onSuccess: onClose })
+        }}
+      >
+        <p>
+          <b>{d.file_name}</b>　{day}　{amount !== null && yen(amount)}　{d.partner_name}
+        </p>
+        <EntryCandidates
+          day={day ?? ''}
+          amount={amount}
+          selected={entry}
+          onSelect={setEntry}
+          exclude={d.links.map((l) => l.entry.id)}
+        />
+        <ErrorNote error={link.error} />
+        {canFind && (
+          <section aria-label="未仕訳の取引">
+            <h3>金額と日付が近い、未仕訳の取引</h3>
+            <ErrorNote error={error} />
+            {data?.items.length === 0 && <p className="sub">ありません。</p>}
+            {data?.items.map((t) => (
+              <div key={t.id} className="pick" style={{ cursor: 'default' }}>
+                <span>{t.line_date}</span>
+                <b>{yen(signed(t.direction, t.amount))}</b>
+                <span className="sub">{readable(t.counterparty) ?? '名前なし'}</span>
+                <span className="grow" />
+                <Link className="btn s" to={`/books/transactions?id=${t.id}`}>
+                  仕訳する
+                </Link>
+              </div>
+            ))}
+          </section>
+        )}
+        <div className="row end" style={{ marginTop: 14 }}>
+          <button type="button" className="btn" onClick={onClose}>
+            やめる
+          </button>
+          <button type="submit" className="btn pri" disabled={!entry || link.isPending}>
+            結び付ける
+          </button>
         </div>
-      ))}
-      <div className="row end" style={{ marginTop: 14 }}>
-        <button type="button" className="btn" onClick={onClose}>
-          閉じる
-        </button>
-      </div>
+      </form>
     </Dialog>
   )
 }

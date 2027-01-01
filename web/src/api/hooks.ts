@@ -256,6 +256,17 @@ export const useDocuments = (query: Query<'/api/books/v1/documents'>) =>
       ),
   })
 
+/** 証憑を結び付ける仕訳の候補。合いそうなものから並ぶ。 */
+export const useDocumentCandidates = (
+  query: Query<'/api/books/v1/journal-entries/document-candidates'>,
+) =>
+  useQuery({
+    queryKey: ['document-candidates', query],
+    placeholderData: keepPreviousData,
+    queryFn: () =>
+      unwrap(api.GET('/api/books/v1/journal-entries/document-candidates', { params: { query } })),
+  })
+
 /** 年分の中の、明細の無い期間と、直し方。 */
 export const useStatementGaps = (year: number) =>
   useQuery({

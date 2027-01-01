@@ -955,6 +955,88 @@ test('仕訳帳で選んだ仕訳のうち、証憑の無い経費の扱いを�
   await expect(group).toContainText('選んだ 0 件')
 })
 
+test('証憑を登録しながら、手入力の仕訳に結び付ける', async () => {
+  const headers = () => ({ 'Idempotency-Key': crypto.randomUUID(), 'X-Actor': 'ui' })
+  const send = async (path: string, data: unknown) => {
+    const response = await page.request.post(`/api/books/v1${path}`, { data, headers: headers() })
+    expect(response.ok(), await response.text()).toBe(true)
+    return (await response.json()) as { id: string }
+  }
+  const partner_id = (await send('/partners', { name: '架空文房具' })).id
+  const post = (description: string, entry_date: string, amount: number) =>
+    send('/journal-entries', {
+      entry_date,
+      description,
+      lines: [
+        { side: 'DEBIT', account_code: 'supplies', amount, partner_id },
+        { side: 'CREDIT', account_code: 'owner_contribution', amount },
+      ],
+    })
+  await post('現金で買ったペン', '2026-07-01', 1210)
+  const ink = await post('現金で買ったインク', '2026-07-02', 2310)
+  await post('現金で買った紙', '2026-07-03', 3410)
+  await page.reload()
+  await menu(page, '証憑')
+  const file = (name: string) => ({ name, mimeType: 'application/pdf', buffer: PDF })
+  await page
+    .getByTestId('document-files')
+    .setInputFiles([file('pen.pdf'), file('ink.pdf'), file('paper.pdf')])
+  const dialog = page.getByRole('dialog', { name: '証憑を登録' })
+  const pens = dialog.getByRole('radio', { name: /現金で買ったペン/ })
+
+  // 何も入れなくても選べる。選ぶと、空の欄に仕訳の値が入る
+  await expect(dialog.getByRole('radio', { name: /結び付けない/ })).toBeChecked()
+  await dialog.getByRole('radio', { name: /現金で買ったインク/ }).check()
+  await expect(dialog.getByLabel('金額')).toHaveValue('2,310')
+  await pens.check()
+  await expect(dialog.getByLabel('取引日')).toHaveValue('2026-07-01')
+  await expect(dialog.getByLabel('金額')).toHaveValue('1,210')
+  await expect(dialog.getByLabel('取引先').locator('option:checked')).toHaveText('架空文房具')
+  await dialog.getByRole('button', { name: '登録して結び付ける' }).click()
+
+  // 先に入れた値は、仕訳を選んでも変わらない。金額が合う仕訳を、いちばん上に出す
+  await expect(dialog.getByText('ink.pdf')).toBeVisible()
+  await expect(dialog.getByLabel('金額')).toHaveValue('')
+  await dialog.getByLabel('取引日').fill('2026-06-30')
+  await dialog.getByLabel('金額').fill('2310')
+  const second = dialog.getByRole('radio').nth(1)
+  await expect(second).toHaveAccessibleName(/現金で買ったインク.*同じ額/)
+  await dialog.getByLabel('仕訳を探す').fill('インク')
+  await dialog.getByLabel('仕訳を探す').press('Enter')
+  await expect(dialog.getByRole('radio')).toHaveCount(2)
+  await second.check()
+  await expect(dialog.getByLabel('取引日')).toHaveValue('2026-06-30')
+
+  // 登録の前にほかの画面で取り消されたら、証憑も登録しない
+  await send(`/journal-entries/${ink.id}/reverse`, { reason: '別の画面' })
+  await dialog.getByRole('button', { name: '登録して結び付ける' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('打ち消された仕訳には結び付けられません')
+  await dialog.getByRole('radio', { name: /結び付けない/ }).check()
+  await expect(dialog.getByRole('radio')).toHaveCount(1)
+  await expect(dialog.getByLabel('取引先')).toHaveValue('')
+  await dialog.getByRole('button', { name: 'やめる' }).click()
+
+  // 結び付けずに登録し、後から探す
+  await expect(dialog.getByText('paper.pdf')).toBeVisible()
+  await dialog.getByLabel('取引日').fill('2026-07-03')
+  await dialog.getByLabel('金額').fill('3410')
+  await dialog.getByLabel('取引先').selectOption({ label: '架空文房具' })
+  await dialog.getByRole('button', { name: '登録する' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(row(page, '1,210')).not.toContainText('なし')
+  await expect(row(page, '2,310')).toHaveCount(0)
+  await pick(page, '3,410')
+  await expect(row(page, '3,410')).toContainText('なし')
+  await page.getByRole('button', { name: '仕訳に結び付ける' }).click()
+  const link = page.getByRole('dialog', { name: '仕訳に結び付ける' })
+  await expect(link.getByRole('button', { name: '結び付ける' })).toBeDisabled()
+  await expect(link.getByRole('region', { name: '未仕訳の取引' })).toContainText('ありません')
+  await link.getByRole('radio', { name: /現金で買った紙/ }).check()
+  await link.getByRole('button', { name: '結び付ける' }).click()
+  await expect(link).toBeHidden()
+  await expect(row(page, '3,410')).not.toContainText('なし')
+})
+
 test('決算に使う税マスタの値と出典を見る', async () => {
   await menu(page, 'マスタ')
   await page.getByRole('tab', { name: '税マスタ' }).click()
