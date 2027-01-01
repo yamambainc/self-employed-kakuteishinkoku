@@ -650,8 +650,8 @@ function AssetForm({
     useful_life_note: note.trim() || null,
     is_rental: rental,
     is_short_lived: short,
-    // 期首から引き継ぐ資産では欄を出さないので、前に選んだ値も送らない
-    is_converted: converted && !isOpening,
+    // 期首から引き継ぐ資産と開業費では欄を出さないので、前に選んだ値も送らない
+    is_converted: converted && !isOpening && !isDeferred,
     acquisition_entry_id: initial.acquisition_entry_id ?? null,
     opening_year: isOpening ? firstYear : null,
     opening_book_amount: isOpening ? parseYen(opening) : null,
