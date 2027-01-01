@@ -195,6 +195,11 @@ main {
   border-color: var(--ac);
   color: #fff;
 }
+/* 選んでいる候補 */
+.btn[aria-pressed='true'] {
+  border-color: var(--ac);
+  background: var(--ac-soft);
+}
 .btn.s {
   padding: 2px 10px;
   font-size: 13px;
