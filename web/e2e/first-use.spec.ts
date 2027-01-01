@@ -131,3 +131,36 @@ test('年末の明細の無い期間を、1 回で済ませる', async () => {
   await gaps.getByRole('button', { name: /取引は無かった（残高 612,792 円のまま）/ }).click()
   await expect(gaps).toHaveCount(0)
 })
+
+test('2 年目の年分を開いていても、帳簿の開始日より前の請求を登録し、変更する', async () => {
+  const response = await page.request.post('/api/books/v1/fiscal-years', {
+    data: { year: 2027 },
+    headers: { 'Idempotency-Key': crypto.randomUUID(), 'X-Actor': 'ui' },
+  })
+  expect(response.ok(), await response.text()).toBe(true)
+  await page.reload()
+  await page.getByLabel('年分').selectOption('2027')
+  await menu(page, '売掛金')
+  await page.getByRole('button', { name: '請求を登録' }).click()
+  await page.getByLabel('取引先', { exact: true }).selectOption({ label: '架空商事' })
+  const amount = page.getByLabel('請求の額')
+  await amount.fill('100,000')
+  await page.getByRole('button', { name: '行を足す' }).click()
+  await amount.nth(1).fill('20,000')
+  await page.getByLabel('売上の発生日').fill('2025-12-20')
+  await expect(page.getByText('帳簿の開始日より前の請求です。')).toBeVisible()
+  await expect(page.getByLabel('売上の科目')).toHaveCount(0)
+  // 隠れた 2 行目の額は、請求の額に足さない
+  await expect(amount).toHaveValue('100,000')
+  await page.getByRole('button', { name: '登録する', exact: true }).click()
+  const detail = page.getByRole('region', { name: '架空商事の請求' })
+  await expect(detail).toContainText('100,000 円')
+  await expect(detail).toContainText('帳簿の開始日より前の請求なので、ありません')
+
+  await detail.getByRole('button', { name: '変更する' }).click()
+  await expect(page.getByText('帳簿の開始日より前の請求です。')).toBeVisible()
+  await amount.fill('90,000')
+  await page.getByRole('button', { name: '変更する' }).click()
+  await expect(detail).toContainText('90,000 円')
+  await expect(detail).toContainText('帳簿の開始日より前の請求なので、ありません')
+})

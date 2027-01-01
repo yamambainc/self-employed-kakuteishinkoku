@@ -11,6 +11,7 @@ import {
   useSuggestions,
   useTransaction,
   useWithholdings,
+  useYears,
 } from '../api/hooks'
 import { DocumentPicker } from '../components/DocumentPicker'
 import { AddPartner } from '../components/PartnerDialog'
@@ -459,7 +460,7 @@ function InvoiceForm({
   onDone: (invoice: Invoice) => void
   onCancel: () => void
 }) {
-  const { year } = useYear()
+  const { data: years } = useYears()
   const source = invoice ?? copied
   const [partner, setPartner] = useState(source?.partner_id ?? receipt?.partner ?? '')
   const [no, setNo] = useState(invoice?.invoice_no ?? '')
@@ -483,10 +484,11 @@ function InvoiceForm({
   )
   const [documents, setDocuments] = useState<{ id: string; file_name: string }[]>([])
   const [picking, setPicking] = useState(false)
-  // 最初の年分より前の請求では、売上を計上しない
-  const isOpening = year.is_first && day !== '' && day < year.book_start_date
+  // 帳簿の開始日より前の請求では、どの年分を開いていても、売上を計上しない
+  const isOpening = day !== '' && day < (years?.items[0]?.book_start_date ?? '')
+  const shownLines = isOpening ? lines.slice(0, 1) : lines
   const isFixed = (invoice?.allocations.length ?? 0) > 0
-  const total = lines.reduce((n, l) => n + (parseYen(l.amount) ?? 0), 0)
+  const total = shownLines.reduce((n, l) => n + (parseYen(l.amount) ?? 0), 0)
 
   const save = useCommand((_: null, key) => {
     const body = {
@@ -590,7 +592,7 @@ function InvoiceForm({
                 帳簿の開始日より前の請求です。売上は計上せず、期首残高の売掛金の内訳として登録します。
               </div>
             )}
-            {(isOpening ? lines.slice(0, 1) : lines).map((l) => (
+            {shownLines.map((l) => (
               <div key={l.key} className="row" style={{ marginBottom: 6 }}>
                 {!isOpening && (
                   <>
