@@ -566,7 +566,7 @@ function AssetForm({
   onDone: (asset: Asset) => void
   onCancel: () => void
 }) {
-  const { year } = useYear()
+  const { year, firstYear } = useYear()
   const [name, setName] = useState(initial.name ?? '')
   const [quantity, setQuantity] = useState(String(initial.quantity ?? 1))
   const [account, setAccount] = useState(initial.account_code ?? 'tools')
@@ -600,8 +600,8 @@ function AssetForm({
   })
 
   const amount = parseYen(cost)
-  // 帳簿の開始より前から使っている資産は、期首の残高を引き継ぐ
-  const isOpening = started !== '' && year.is_first && started < `${year.year}-01-01`
+  // 帳簿の開始より前から使っている資産は、どの年分を開いていても、最初の年分の期首の残高を引き継ぐ
+  const isOpening = started !== '' && started < `${firstYear}-01-01`
   const isDeferred = kind === 'DEFERRED'
   const isRegular = REGULAR.includes(treatment as Treatment)
   const known = acquired !== '' && started !== '' && amount !== null && amount > 0
@@ -650,13 +650,13 @@ function AssetForm({
     useful_life_note: note.trim() || null,
     is_rental: rental,
     is_short_lived: short,
-    is_converted: converted,
+    // 期首から引き継ぐ資産では欄を出さないので、前に選んだ値も送らない
+    is_converted: converted && !isOpening,
     acquisition_entry_id: initial.acquisition_entry_id ?? null,
-    opening_year: isOpening ? year.year : (initial.opening_year ?? null),
-    opening_book_amount: isOpening ? parseYen(opening) : (initial.opening_book_amount ?? null),
-    opening_revised_cost_amount: isOpening
-      ? parseYen(revised)
-      : (initial.opening_revised_cost_amount ?? null),
+    opening_year: isOpening ? firstYear : null,
+    opening_book_amount: isOpening ? parseYen(opening) : null,
+    opening_revised_cost_amount:
+      isOpening && treatment === 'DECLINING_BALANCE' ? parseYen(revised) : null,
     usages: ratios.map((u, i) => ({
       business_num: u.business_num ?? 0,
       business_den: u.business_den ?? 1,
@@ -841,7 +841,7 @@ function AssetForm({
         </span>
         {isOpening && (
           <>
-            <label htmlFor="asset-opening">期首の未償却残高</label>
+            <label htmlFor="asset-opening">{firstYear} 年の期首の未償却残高</label>
             <span>
               <input
                 id="asset-opening"
@@ -849,11 +849,13 @@ function AssetForm({
                 style={{ width: 150 }}
                 inputMode="numeric"
                 required
+                disabled={isBasisFixed}
                 value={opening}
                 onChange={(e) => setOpening(e.target.value)}
               />
               <span className="sub sm" style={{ display: 'block' }}>
-                帳簿の開始より前から使っている資産です。前の年の決算書の、未償却残高を入れます。
+                帳簿の開始より前から使っている資産です。{firstYear - 1}{' '}
+                年の決算書の、未償却残高を入れます。
               </span>
             </span>
           </>
@@ -867,11 +869,12 @@ function AssetForm({
                 className="in num"
                 style={{ width: 150 }}
                 inputMode="numeric"
+                disabled={isBasisFixed}
                 value={revised}
                 onChange={(e) => setRevised(e.target.value)}
               />
               <span className="sub sm" style={{ display: 'block' }}>
-                前の年に改定償却率を使っていたときだけ入れます。
+                {firstYear - 1} 年に改定償却率を使っていたときだけ入れます。
               </span>
             </span>
           </>

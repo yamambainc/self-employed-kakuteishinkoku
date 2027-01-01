@@ -627,6 +627,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books/v1/journal-entries/document-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 証憑を結び付ける仕訳の候補 */
+        get: operations["listDocumentCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/books/v1/journal-entries/{entry_id}": {
         parameters: {
             query?: never;
@@ -2349,6 +2366,11 @@ export interface components {
             amount?: number | null;
             /** Partner Id */
             partner_id?: string | null;
+            /**
+             * Journal Entry Id
+             * @description 同時に結び付ける仕訳。結び付けられなければ、登録もしない
+             */
+            journal_entry_id?: string | null;
         };
         /** Body_createImport */
         Body_createImport: {
@@ -2877,6 +2899,13 @@ export interface components {
             has_same_file: boolean;
             /** Links */
             links: components["schemas"]["DocumentLink"][];
+        };
+        /** DocumentCandidates */
+        DocumentCandidates: {
+            /** Items */
+            items: components["schemas"]["JournalEntry"][];
+            /** Total */
+            total: number;
         };
         /** DocumentHandlingInput */
         DocumentHandlingInput: {
@@ -7400,6 +7429,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReversalCheck"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    listDocumentCandidates: {
+        parameters: {
+            query?: {
+                /** @description 証憑の取引日 */
+                date?: string | null;
+                /** @description 証憑の金額 */
+                amount?: number | null;
+                /** @description 摘要と取引先の名前の部分一致 */
+                q?: string | null;
+                limit?: number;
+            };
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentCandidates"];
                 };
             };
             /** @description 要る接続先が止まっている */

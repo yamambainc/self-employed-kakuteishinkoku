@@ -337,7 +337,7 @@ test('証憑の無い経費の扱いを、締める前に決める', async () =>
     buffer: Buffer.from('%PDF-1.7 fictional'),
   })
   await dialog.getByLabel('種類').selectOption('OTHER')
-  await dialog.getByRole('button', { name: '登録して追加する' }).click()
+  await dialog.getByRole('button', { name: '登録して結び付ける' }).click()
   await expect(dialog).toBeHidden()
   await expect(undecided).toHaveCount(count - 1)
 

@@ -13,7 +13,7 @@
 | [取引の仕訳](../books/screens/transactions.md) | `/books/transactions` | 科目を選ぶ、明細を結び付ける |
 | [仕訳帳](../books/screens/journal.md) | `/books/journal-entries` | 仕訳の登録、検索、訂正 |
 | [売掛金](../books/screens/receivables.md) | `/books/invoices` | 請求の登録と消込 |
-| [証憑](../books/screens/documents.md) | `/books/documents` | ファイルの登録と検索 |
+| [証憑](../books/screens/documents.md) | `/books/documents` | ファイルの登録、仕訳への結び付け、検索 |
 | [固定資産](../books/screens/fixed-assets.md) | `/books/assets` | 資産の登録と償却の確認 |
 | [帳票](../books/screens/reports.md) | `/books/reports` | 貸借対照表、損益計算書、資産推移、総勘定元帳 |
 | [年分の決算](../books/screens/closing.md) | `/books/years/:year` | 決算の設定、決算の仕訳、内訳、締め |

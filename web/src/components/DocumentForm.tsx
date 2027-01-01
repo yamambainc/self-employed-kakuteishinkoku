@@ -1,8 +1,9 @@
 import { useState, type SyntheticEvent } from 'react'
 
 import { api, toApiError, unwrap, type Schemas } from '../api/client'
-import { useCommand } from '../api/hooks'
+import { useCommand, useReload } from '../api/hooks'
 import { parseYen, yen } from '../format'
+import { EntryCandidates, onlyPartner } from './EntryCandidates'
 import { AddPartner } from './PartnerDialog'
 import { PartnerSelect } from './selects'
 import { ErrorNote, Field } from './ui'
@@ -18,13 +19,21 @@ interface Input {
   transaction_date: string
   amount: number | null
   partner_id: string
+  journal_entry_id: string
 }
 
-/** 証憑 1 件の登録。 */
+/**
+ * 証憑 1 件の登録。
+ *
+ * 仕訳を選ぶと、利用者が入れていない欄に、仕訳の値を入れる。
+ */
 export function DocumentForm({
   file,
   date = '',
   amount = null,
+  partner: initialPartner = '',
+  entry: fixedEntry,
+  canLink = false,
   submit = '登録する',
   onDone,
   onCancel,
@@ -32,15 +41,36 @@ export function DocumentForm({
   file: File
   date?: string
   amount?: number | null
+  partner?: string
+  /** 結び付ける仕訳が決まっているとき */
+  entry?: Schemas['JournalEntry'] | undefined
+  /** 結び付ける仕訳を、この画面で選べるようにする。 */
+  canLink?: boolean
   submit?: string
   onDone: (document: Schemas['Document']) => void
   onCancel: () => void
 }) {
   const [kind, setKind] = useState<Kind>('RECEIPT')
   const [receivedAs, setReceivedAs] = useState<ReceivedAs>('ELECTRONIC')
-  const [day, setDay] = useState(date)
-  const [money, setMoney] = useState(amount ? yen(amount) : '')
-  const [partner, setPartner] = useState('')
+  // 利用者が入れた値。null は、まだ触っていない
+  const [typedDay, setDay] = useState<string | null>(null)
+  const [typedMoney, setMoney] = useState<string | null>(null)
+  const [typedPartner, setPartner] = useState<string | null>(null)
+  const [chosen, setChosen] = useState<Schemas['JournalEntry'] | null>(null)
+  const entry = fixedEntry ?? chosen
+  const day = typedDay ?? entry?.entry_date ?? date
+  const total = entry?.amount ?? amount
+  const money = typedMoney ?? (total ? yen(total) : '')
+  const partner =
+    typedPartner ?? (entry ? onlyPartner(entry.lines.map((l) => l.partner_id)) : initialPartner)
+  const reload = useReload()
+  const choose = (found: Schemas['JournalEntry'] | null) => {
+    setChosen(found)
+    // 消して空にした欄には、選んだ仕訳の値を入れる
+    setDay((v) => v || null)
+    setMoney((v) => v || null)
+    setPartner((v) => v || null)
+  }
   const create = useCommand((input: Input, key) =>
     unwrap(
       api.POST('/api/books/v1/documents', {
@@ -70,13 +100,35 @@ export function DocumentForm({
         transaction_date: day,
         amount: parseYen(money),
         partner_id: partner,
+        journal_entry_id: entry?.id ?? '',
       },
-      { onSuccess: onDone },
+      {
+        onSuccess: onDone,
+        // ほかの画面で取り消された仕訳を、候補から外す
+        onError: () => {
+          if (entry) reload()
+        },
+      },
     )
   }
   return (
     <form onSubmit={save}>
       <p className="b">{file.name}</p>
+      {canLink && (
+        <EntryCandidates
+          day={typedDay ?? ''}
+          amount={parseYen(typedMoney ?? '')}
+          selected={chosen}
+          onSelect={choose}
+          none="結び付けない（仕訳がまだ無い）"
+        />
+      )}
+      {fixedEntry && (
+        <p className="sub">
+          仕訳 {fixedEntry.entry_no}　{fixedEntry.entry_date}　{fixedEntry.description}{' '}
+          に結び付けます。
+        </p>
+      )}
       <div className="row" style={{ alignItems: 'flex-start' }}>
         <Field label="種類">
           <select className="in" value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
@@ -129,7 +181,7 @@ export function DocumentForm({
           やめる
         </button>
         <button type="submit" className="btn pri" disabled={create.isPending}>
-          {submit}
+          {chosen ? '登録して結び付ける' : submit}
         </button>
       </div>
     </form>

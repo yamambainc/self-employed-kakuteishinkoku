@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import type { Schemas } from '../api/client'
 import { useDocuments } from '../api/hooks'
 import { DOCUMENT_KINDS, yen } from '../format'
 import { DocumentForm } from './DocumentForm'
@@ -9,12 +10,17 @@ import { Dialog, Loading } from './ui'
 export function DocumentPicker({
   date,
   amount,
+  partner = '',
+  entry,
   chosen,
   onPick,
   onClose,
 }: {
   date: string
   amount: number
+  partner?: string
+  /** 登録済みの仕訳に付けるとき。新しいファイルは、登録と同時に結び付け、onPick を呼ばない。 */
+  entry?: Schemas['JournalEntry']
   chosen: string[]
   onPick: (document: { id: string; file_name: string }) => void
   onClose: () => void
@@ -33,8 +39,10 @@ export function DocumentPicker({
           file={file}
           date={date}
           amount={amount}
-          submit="登録して追加する"
-          onDone={onPick}
+          partner={partner}
+          entry={entry}
+          submit={entry ? '登録して結び付ける' : '登録して追加する'}
+          onDone={entry ? onClose : onPick}
           onCancel={() => setFile(null)}
         />
       ) : (

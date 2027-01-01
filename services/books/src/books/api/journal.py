@@ -27,12 +27,15 @@ from books.types.document_handling import (
 from books.types.journal import (
     CorrectionInput,
     CorrectionResult,
+    DocumentCandidateQuery,
+    DocumentCandidates,
     EntryInput,
     EntryPage,
     EntryQuery,
     JournalEntry,
     ReversalInput,
 )
+from books.types.values import MAX_AMOUNT
 from books.usecase import bulk_reversals, closing, document_handling, journal, transactions
 
 router = APIRouter(prefix="/journal-entries", tags=["仕訳"])
@@ -136,6 +139,22 @@ def reverse_all(
 )
 def check_reversals(body: BulkReversalTargets, ctx: ReadContext) -> ReversalCheck:
     return bulk_reversals.check(ctx, body)
+
+
+@router.get(
+    "/document-candidates",
+    operation_id="listDocumentCandidates",
+    summary="証憑を結び付ける仕訳の候補",
+)
+def document_candidates(
+    ctx: ReadContext,
+    day: Annotated[date | None, Query(alias="date", description="証憑の取引日")] = None,
+    amount: Annotated[int | None, Query(ge=0, le=MAX_AMOUNT, description="証憑の金額")] = None,
+    q: Annotated[str | None, Query(description="摘要と取引先の名前の部分一致")] = None,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+) -> DocumentCandidates:
+    query = DocumentCandidateQuery(day=day, amount=amount, q=q)
+    return journal.document_candidates(ctx, query, limit)
 
 
 @router.get("/{entry_id}", operation_id="getJournalEntry", summary="仕訳の取得")

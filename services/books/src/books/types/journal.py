@@ -159,6 +159,21 @@ class EntryPage(paging.Page):
     items: list[JournalEntry]
 
 
+class DocumentCandidateQuery(Input):
+    # 証憑の取引日と金額。空なら、近さを並び順に使わない
+    day: date | None = None
+    amount: int | None = None
+    # 摘要と、行の取引先の名前の部分一致
+    q: str | None = None
+
+
+class DocumentCandidates(Output):
+    # 合いそうなものから並ぶ
+    items: list[JournalEntry]
+    # 一覧に入らなかったものを含む件数
+    total: int
+
+
 class CorrectionResult(Output):
     reversal: JournalEntry
     entry: JournalEntry
