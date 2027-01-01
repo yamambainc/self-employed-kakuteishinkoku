@@ -5,6 +5,8 @@ import type { Schemas } from './api/client'
 /** 選んだ年分。すべての画面に効く。 */
 export interface YearState {
   year: Schemas['FiscalYear']
+  /** 帳簿の最初の年分。選んだ年分には関係しない。 */
+  firstYear: number
   isOpen: boolean
   setYear: (year: number) => void
 }
