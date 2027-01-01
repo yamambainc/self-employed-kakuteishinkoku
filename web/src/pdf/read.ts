@@ -1,10 +1,9 @@
-import type { Found } from './receipt'
+import { NOTHING, type Found } from './receipt'
 
 /** これより長くかかるファイルは、読み取れなかったとみなす。 */
 const TIME_LIMIT = 10_000
 /** 登録できる大きさの上限。これより大きいファイルは、どのみち登録できない。 */
 const MAX_SIZE = 20 * 1024 * 1024
-const NOTHING: Found = { days: [], amounts: [] }
 
 export const isPdf = (file: File) => file.type === 'application/pdf' || /\.pdf$/i.test(file.name)
 

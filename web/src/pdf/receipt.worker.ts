@@ -8,15 +8,13 @@ import { getDocument, Util, VerbosityLevel, type PDFPageProxy } from 'pdfjs-dist
 import { WorkerMessageHandler } from 'pdfjs-dist/build/pdf.worker.min.mjs'
 import type { TextContent } from 'pdfjs-dist/types/src/display/api'
 
-import { readReceipt, type Found, type Item } from './receipt'
+import { NOTHING, readReceipt, type Item } from './receipt'
 
 /** 領収書と請求書の額は、初めのほうか終わりにある。長い明細は、初めと終わりだけを読む。 */
 const HEAD = 5
 const TAIL = 2
 /** 1 ページの文字の数の上限。表だけの大きいページを、読み続けない。 */
 const MAX_ITEMS = 5000
-
-const NOTHING: Found = { days: [], amounts: [] }
 
 const CMAPS = import.meta.glob<string>('/node_modules/pdfjs-dist/cmaps/*.bcmap', {
   query: '?url&no-inline',

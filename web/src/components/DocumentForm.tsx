@@ -28,7 +28,7 @@ interface Input {
  * 証憑 1 件の登録。
  *
  * 利用者が入れていない欄には、PDF から読んだ値か、仕訳の値を入れる。どちらもあれば、証憑そのものの値である、
- * PDF から読んだ値を使う。
+ * PDF から読んだ値を使う。ただし、読み終わる前に見えていた値は変えない。
  */
 export function DocumentForm({
   file,
@@ -61,14 +61,18 @@ export function DocumentForm({
   const [typedPartner, setPartner] = useState<string | null>(null)
   const [chosen, setChosen] = useState<Schemas['JournalEntry'] | null>(null)
   const entry = fixedEntry ?? chosen
-  const { found, isReading } = usePdf(file, chosen !== null)
-  // 利用者が使わないと決めた、読み取った値
-  const [unused, setUnused] = useState({ day: false, amount: false })
-  const readDay = !unused.day && found.days.length === 1 ? found.days[0] : undefined
-  const readAmount = !unused.amount && found.amounts.length === 1 ? found.amounts[0] : undefined
   const otherDay = entry?.entry_date ?? date
   const total = entry?.amount ?? amount
   const otherMoney = total ? yen(total) : ''
+  // PDF の値を使わない欄。読み終わったときに値が見えていた欄と、利用者がほかの値を選んだ欄
+  const [unused, setUnused] = useState({ day: false, amount: false })
+  const { found, isReading } = usePdf(file, () => {
+    setUnused({ day: otherDay !== '', amount: otherMoney !== '' })
+  })
+  const pdfDay = found.days.isSure ? found.days.values[0] : undefined
+  const pdfAmount = found.amounts.isSure ? found.amounts.values[0] : undefined
+  const readDay = unused.day ? undefined : pdfDay
+  const readAmount = unused.amount ? undefined : pdfAmount
   const day = typedDay ?? readDay ?? otherDay
   const money = typedMoney ?? (readAmount === undefined ? otherMoney : yen(readAmount))
   const isDayRead = typedDay === null && readDay !== undefined
@@ -77,10 +81,14 @@ export function DocumentForm({
   const partner =
     typedPartner ?? (entry ? onlyPartner(entry.lines.map((l) => l.partner_id)) : initialPartner)
   const reload = useReload()
-  const choose = (found: Schemas['JournalEntry'] | null) => {
-    setChosen(found)
+  const choose = (next: Schemas['JournalEntry'] | null) => {
+    setChosen(next)
     // 消して空にした欄には、選んだ仕訳の値を入れる
-    setUnused((v) => ({ day: v.day || typedDay === '', amount: v.amount || typedMoney === '' }))
+    setUnused((v) =>
+      next
+        ? { day: v.day || typedDay === '', amount: v.amount || typedMoney === '' }
+        : { day: false, amount: false },
+    )
     setDay((v) => v || null)
     setMoney((v) => v || null)
     setPartner((v) => v || null)
@@ -229,12 +237,14 @@ export function DocumentForm({
           </button>
         </p>
       )}
-      {typedDay === null && found.days.length > 1 && (
-        <Choices label="取引日" values={found.days} onPick={setDay} />
+      {typedDay === null && !isDayRead && found.days.values.some((v) => v !== day) && (
+        <Choices label="取引日" values={found.days.values} onPick={setDay} />
       )}
-      {typedMoney === null && found.amounts.length > 1 && (
-        <Choices label="金額" values={found.amounts.map(yen)} onPick={setMoney} />
-      )}
+      {typedMoney === null &&
+        !isAmountRead &&
+        found.amounts.values.some((v) => v !== parseYen(money)) && (
+          <Choices label="金額" values={found.amounts.values.map(yen)} onPick={setMoney} />
+        )}
       {receivedAs === 'PAPER_COPY' && (
         <div className="note wa">
           紙の原本も保存してください。写しだけでは、保存の要件を満たしません。
@@ -253,7 +263,7 @@ export function DocumentForm({
   )
 }
 
-/** PDF から 1 つに決められなかった値。利用者が選ぶまで、欄には入れない。 */
+/** PDF にある、欄に入れていない値。利用者が選ぶまで、欄には入れない。 */
 function Choices({
   label,
   values,

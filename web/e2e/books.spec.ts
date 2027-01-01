@@ -1142,6 +1142,23 @@ test('PDF の文字から、取引日と金額を入れる', async () => {
   await expect(dialog).toBeHidden()
   await expect(row(page, '1,200')).not.toContainText('なし')
   await expect(row(page, '1,300')).toContainText('なし')
+
+  // 仕訳の入力の途中では、先に見えていた日付を変えず、空の金額だけを入れる
+  await menu(page, '仕訳帳')
+  await page.getByRole('button', { name: '仕訳を登録' }).click()
+  await page.locator('#entry-date').fill('2026-07-12')
+  await page.getByRole('button', { name: '証憑を追加' }).click()
+  await page
+    .getByTestId('picker-file')
+    .setInputFiles(file('glue.pdf', textPdf('発行日：2026年7月8日', '合計　1,100円')))
+  const picker = page.getByRole('dialog', { name: '証憑を追加' })
+  await expect(picker.getByLabel('金額')).toHaveValue('1,100')
+  await expect(picker.getByLabel('取引日')).toHaveValue('2026-07-12')
+  await picker.getByRole('button', { name: '2026-07-08' }).click()
+  await expect(picker.getByLabel('取引日')).toHaveValue('2026-07-08')
+  await page.keyboard.press('Escape')
+  await expect(picker).toBeHidden()
+  await page.getByRole('button', { name: 'やめる' }).click()
 })
 
 test('決算に使う税マスタの値と出典を見る', async () => {
