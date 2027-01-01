@@ -138,3 +138,92 @@ def test_same_file_is_pointed_out(api: Api) -> None:
     assert second["has_same_file"]
     api.post(f"/documents/{second['id']}/void", {"reason": "二重に登録"})
     assert not api.get(f"/documents/{first['id']}")["has_same_file"]
+
+
+def test_registration_links_an_entry_at_once(api: Api, partner: str) -> None:
+    entry = api.entry("supplies", "cash", 3300, "2026-04-10")
+    created = api.document(PDF, **_fields(partner), journal_entry_id=entry["id"])
+    assert [x["entry"]["id"] for x in created["links"]] == [entry["id"]]
+    assert api.get(f"/journal-entries/{entry['id']}")["document_status"] == "ATTACHED"
+
+
+def test_nothing_is_registered_when_the_entry_cannot_be_linked(
+    api: Api, store: MemoryStore, partner: str
+) -> None:
+    entry = api.entry("supplies", "cash", 3300, "2026-04-10")
+    reversal = api.post(f"/journal-entries/{entry['id']}/reverse", {"reason": "誤り"})
+    for entry_id, status, code in (
+        (entry["id"], 409, "already_reversed"),
+        (reversal["id"], 409, "already_reversed"),
+        ("missing", 404, "not_found"),
+    ):
+        problem = api.document(PDF, status, **_fields(partner), journal_entry_id=entry_id)
+        assert problem["code"] == code
+    assert api.get("/documents")["total"] == 0
+    assert store.objects == {}
+
+
+def _candidates(api: Api, **params: Any) -> list[str]:
+    return [x["id"] for x in api.get("/journal-entries/document-candidates", **params)["items"]]
+
+
+def test_candidates_put_undocumented_and_near_entries_first(api: Api, partner: str) -> None:
+    def expense(amount: int, day: str, **extra: Any) -> str:
+        return str(api.entry("supplies", "cash", amount, day, **extra)["id"])
+
+    near = expense(1000, "2026-04-09")
+    far = expense(3300, "2026-08-01")
+    paper = expense(2000, "2026-04-10")
+    api.post("/journal-entries/document-handling", {"entry_ids": [paper], "handling": "PAPER"})
+    sale = api.entry("cash", "sales", 3300, "2026-04-10")["id"]
+    attached = expense(3300, "2026-04-11")
+    api.document(PDF, **_fields(partner), journal_entry_id=attached)
+    undone = expense(3300, "2026-04-10")
+    api.post(f"/journal-entries/{undone}/reverse", {"reason": "誤り"})
+
+    # 何も入れなければ、証憑の無い経費を新しい順に
+    assert _candidates(api) == [far, near, paper, sale, attached]
+    assert _candidates(api, date="2026-04-10") == [near, far, paper, sale, attached]
+    # 金額が一致するものは、日付が離れていても上に出す
+    assert _candidates(api, amount=3300, date="2026-04-10") == [far, sale, attached, near, paper]
+    assert _candidates(api, amount=1100) == [near, far, paper, sale, attached]
+    found = api.get("/journal-entries/document-candidates", limit=2)
+    assert ([x["id"] for x in found["items"]], found["total"]) == ([far, near], 5)
+
+
+def test_candidates_are_searched_by_description_and_partner(api: Api, partner: str) -> None:
+    pens = api.entry("supplies", "cash", 500, "2026-04-10", description="ペン 100% 再生")["id"]
+    lines = [
+        {"side": "DEBIT", "account_code": "supplies", "amount": 700, "partner_id": partner},
+        {"side": "CREDIT", "account_code": "cash", "amount": 700},
+    ]
+    ink = api.post("/journal-entries", {"entry_date": "2026-04-10", "lines": lines})["id"]
+    assert _candidates(api, q="ペン") == [pens]
+    assert _candidates(api, q="0%") == [pens]
+    assert _candidates(api, q="架空文具") == [ink]
+    assert _candidates(api, q="無い名前") == []
+
+
+@pytest.mark.parametrize("is_excluded", [False, True])
+def test_candidate_amount_matches_a_line_with_tax(api: Api, is_excluded: bool) -> None:
+    """手数料を足して払った仕訳も、税抜経理で分けた行も、税込の額で見つける。"""
+    if is_excluded:
+        settings = api.get("/fiscal-years/2026/settings")
+        settings |= {
+            "consumption_tax_method": "STANDARD",
+            "tax_accounting": "EXCLUDED",
+            "taxable_from": "2026-01-01",
+            "base_period_sales_amount": 12_000_000,
+        }
+        api.put("/fiscal-years/2026/settings", settings)
+    lines = [
+        {"side": "DEBIT", "account_code": "supplies", "amount": 11000},
+        {"side": "DEBIT", "account_code": "fees", "amount": 440},
+        {"side": "CREDIT", "account_code": "cash", "amount": 11440},
+    ]
+    paid = api.post("/journal-entries", {"entry_date": "2026-01-10", "lines": lines})["id"]
+    other = api.entry("supplies", "cash", 10000, "2026-12-01")["id"]
+    for amount in (11000, 440, 11440):
+        assert _candidates(api, amount=amount, date="2026-12-01") == [paid, other]
+    # 分けた消費税の額とは比べない
+    assert _candidates(api, amount=1000, date="2026-12-01") == [other, paid]

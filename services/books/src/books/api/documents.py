@@ -48,6 +48,9 @@ def create(
     transaction_date: Annotated[date | None, Form()] = None,
     amount: Annotated[int | None, Form(ge=0, le=MAX_AMOUNT)] = None,
     partner_id: Annotated[str | None, Form()] = None,
+    journal_entry_id: Annotated[
+        str | None, Form(description="同時に結び付ける仕訳。結び付けられなければ、登録もしない")
+    ] = None,
 ) -> Any:
     fields = DocumentFields(
         kind=kind,
@@ -55,6 +58,7 @@ def create(
         transaction_date=transaction_date,
         amount=amount,
         partner_id=partner_id,
+        journal_entry_id=journal_entry_id,
     )
     with receive(file.file, file.filename) as received:
         if not commands.is_replay(idempotency_key):
