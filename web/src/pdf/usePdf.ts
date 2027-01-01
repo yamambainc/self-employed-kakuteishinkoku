@@ -1,22 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { isPdf, readPdf } from './read'
 import { NOTHING, type Found } from './receipt'
 
-/** PDF から読んだ候補。読み終わるまでは、候補の無い結果を返す。読み終わると onRead を呼ぶ。 */
-export function usePdf(file: File, onRead: () => void): { found: Found; isReading: boolean } {
+/** PDF から読んだ候補。読み終わるまでは、候補の無い結果を返す。 */
+export function usePdf(file: File): { found: Found; isReading: boolean } {
   const [found, setFound] = useState<Found | null>(null)
-  const notify = useRef(onRead)
-  useEffect(() => {
-    notify.current = onRead
-  })
   useEffect(() => {
     if (!isPdf(file)) return
     const abort = new AbortController()
     void readPdf(file, abort.signal).then((result) => {
-      if (abort.signal.aborted) return
-      notify.current()
-      setFound(result)
+      if (!abort.signal.aborted) setFound(result)
     })
     return () => abort.abort()
   }, [file])

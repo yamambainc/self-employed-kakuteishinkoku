@@ -1064,7 +1064,7 @@ test('証憑を登録しながら、手入力の仕訳に結び付ける', async
   await expect(row(page, '3,410')).not.toContainText('なし')
 })
 
-test('PDF の文字から、取引日と金額を入れる', async () => {
+test('PDF の文字から読んだ取引日と金額を、選んで入れる', async () => {
   const headers = { 'Idempotency-Key': crypto.randomUUID(), 'X-Actor': 'ui' }
   const entry = await page.request.post('/api/books/v1/journal-entries', {
     headers,
@@ -1092,49 +1092,57 @@ test('PDF の文字から、取引日と金額を入れる', async () => {
       file('broken.pdf', Buffer.from('%PDF-1.7 fictional')),
     ])
   const dialog = page.getByRole('dialog', { name: '証憑を登録' })
-  const day = dialog.getByLabel('取引日')
-  const amount = dialog.getByLabel('金額')
+  const day = dialog.locator('input[type=date]')
+  const amount = dialog.getByRole('textbox', { name: '金額' })
   const marks = dialog.getByText('PDF から', { exact: true })
   const partner = dialog.getByLabel('取引先')
-  await expect(day).toHaveValue('2026-07-08')
-  await expect(amount).toHaveValue('1,100')
-  await expect(marks).toHaveCount(2)
-  // 読み取りで、仕訳は選ばない
+  const days = dialog.getByRole('group', { name: 'PDF から読んだ取引日' }).getByRole('button')
+  const amounts = dialog.getByRole('group', { name: 'PDF から読んだ金額' }).getByRole('button')
+  // 読み終わっても、どの欄も変わらず、仕訳も選ばない
+  await expect(days).toHaveText(['2026-07-08'])
+  await expect(amounts).toHaveText(['1,100'])
+  await expect(day).toHaveValue('')
+  await expect(amount).toHaveValue('')
+  await expect(marks).toHaveCount(0)
   await expect(dialog.getByRole('radio', { name: /結び付けない/ })).toBeChecked()
 
-  // 仕訳の値と違えば、PDF の値を残して、違いを示す。利用者が仕訳の値に変えられる
+  // 仕訳を選ぶと、仕訳の値が入る。候補は残り、押すと入る
   await dialog.getByLabel('仕訳を探す').fill('のり')
   const glue = dialog.getByRole('radio', { name: /振込で買ったのり/ })
   await glue.check()
-  await expect(amount).toHaveValue('1,100')
-  await expect(dialog).toContainText('仕訳の金額は 1,540 です。')
-  await dialog.getByRole('button', { name: '1,540 にする' }).click()
+  await expect(day).toHaveValue('2026-07-10')
   await expect(amount).toHaveValue('1,540')
+  await expect(marks).toHaveCount(0)
+  await days.click()
+  await amounts.click()
   await expect(day).toHaveValue('2026-07-08')
-  await expect(marks).toHaveCount(1)
-  // 利用者が入れた値は、どちらからも変えない
+  await expect(amount).toHaveValue('1,100')
+  await expect(marks).toHaveCount(2)
+  // 押して入れた値と、利用者が入れた値は、仕訳を選び直しても変わらない
   await amount.fill('1200')
+  await expect(marks).toHaveCount(1)
   await dialog.getByRole('radio', { name: /結び付けない/ }).check()
   await glue.check()
+  await expect(day).toHaveValue('2026-07-08')
   await expect(amount).toHaveValue('1200')
   await partner.selectOption({ label: '架空文房具' })
   // 登録するまで、ファイルを送らない
   expect(sent).toEqual([])
   await dialog.getByRole('button', { name: '登録して結び付ける' }).click()
 
-  // 1 つに決められない値は、利用者が選ぶまで入れない
+  // 読み終わる前に利用者が入れた値も、変わらない
   await expect(dialog.getByText('two.pdf')).toBeVisible()
-  await expect(day).toHaveValue('2026-07-09')
-  await expect(amount).toHaveValue('')
-  await dialog.getByRole('button', { name: '1,000', exact: true }).click()
+  await amount.fill('5')
+  await expect(amounts).toHaveText(['1,000', '1,100'])
+  await expect(amount).toHaveValue('5')
+  await amounts.first().click()
   await expect(amount).toHaveValue('1,000')
   await dialog.getByRole('button', { name: 'やめる' }).click()
 
   // 読めないファイルも、今までどおり入力して登録できる
   await expect(dialog.getByText('broken.pdf')).toBeVisible()
   await expect(dialog.getByText('読み取っています')).toBeHidden()
-  await expect(marks).toHaveCount(0)
-  await expect(day).toHaveValue('')
+  await expect(dialog.getByRole('group', { name: /PDF から読んだ/ })).toHaveCount(0)
   await day.fill('2026-07-11')
   await amount.fill('1300')
   await partner.selectOption({ label: '架空文房具' })
@@ -1143,7 +1151,7 @@ test('PDF の文字から、取引日と金額を入れる', async () => {
   await expect(row(page, '1,200')).not.toContainText('なし')
   await expect(row(page, '1,300')).toContainText('なし')
 
-  // 仕訳の入力の途中では、先に見えていた日付を変えず、空の金額だけを入れる
+  // 仕訳の入力の途中でも、先に見えていた日付を変えない
   await menu(page, '仕訳帳')
   await page.getByRole('button', { name: '仕訳を登録' }).click()
   await page.locator('#entry-date').fill('2026-07-12')
@@ -1152,10 +1160,12 @@ test('PDF の文字から、取引日と金額を入れる', async () => {
     .getByTestId('picker-file')
     .setInputFiles(file('glue.pdf', textPdf('発行日：2026年7月8日', '合計　1,100円')))
   const picker = page.getByRole('dialog', { name: '証憑を追加' })
-  await expect(picker.getByLabel('金額')).toHaveValue('1,100')
-  await expect(picker.getByLabel('取引日')).toHaveValue('2026-07-12')
-  await picker.getByRole('button', { name: '2026-07-08' }).click()
-  await expect(picker.getByLabel('取引日')).toHaveValue('2026-07-08')
+  const read = picker.getByRole('button', { name: '2026-07-08' })
+  await expect(read).toBeVisible()
+  await expect(picker.locator('input[type=date]')).toHaveValue('2026-07-12')
+  await expect(picker.getByRole('textbox', { name: '金額' })).toHaveValue('')
+  await read.click()
+  await expect(picker.locator('input[type=date]')).toHaveValue('2026-07-08')
   await page.keyboard.press('Escape')
   await expect(picker).toBeHidden()
   await page.getByRole('button', { name: 'やめる' }).click()

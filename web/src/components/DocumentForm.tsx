@@ -27,8 +27,7 @@ interface Input {
 /**
  * 証憑 1 件の登録。
  *
- * 利用者が入れていない欄には、PDF から読んだ値か、仕訳の値を入れる。どちらもあれば、証憑そのものの値である、
- * PDF から読んだ値を使う。ただし、読み終わる前に見えていた値は変えない。
+ * 仕訳を選ぶと、利用者が入れていない欄に、仕訳の値を入れる。PDF から読んだ値は、利用者が押したときだけ入れる。
  */
 export function DocumentForm({
   file,
@@ -61,34 +60,18 @@ export function DocumentForm({
   const [typedPartner, setPartner] = useState<string | null>(null)
   const [chosen, setChosen] = useState<Schemas['JournalEntry'] | null>(null)
   const entry = fixedEntry ?? chosen
-  const otherDay = entry?.entry_date ?? date
+  const day = typedDay ?? entry?.entry_date ?? date
   const total = entry?.amount ?? amount
-  const otherMoney = total ? yen(total) : ''
-  // PDF の値を使わない欄。読み終わったときに値が見えていた欄と、利用者がほかの値を選んだ欄
-  const [unused, setUnused] = useState({ day: false, amount: false })
-  const { found, isReading } = usePdf(file, () => {
-    setUnused({ day: otherDay !== '', amount: otherMoney !== '' })
-  })
-  const pdfDay = found.days.isSure ? found.days.values[0] : undefined
-  const pdfAmount = found.amounts.isSure ? found.amounts.values[0] : undefined
-  const readDay = unused.day ? undefined : pdfDay
-  const readAmount = unused.amount ? undefined : pdfAmount
-  const day = typedDay ?? readDay ?? otherDay
-  const money = typedMoney ?? (readAmount === undefined ? otherMoney : yen(readAmount))
-  const isDayRead = typedDay === null && readDay !== undefined
-  const isAmountRead = typedMoney === null && readAmount !== undefined
-  const source = entry ? '仕訳' : '入力中の内容'
+  const money = typedMoney ?? (total ? yen(total) : '')
+  const { found, isReading } = usePdf(file)
+  // 候補から選んだ値。直すと、PDF からの値とは示さない
+  const [picked, setPicked] = useState<{ day?: string; money?: string }>({})
   const partner =
     typedPartner ?? (entry ? onlyPartner(entry.lines.map((l) => l.partner_id)) : initialPartner)
   const reload = useReload()
   const choose = (next: Schemas['JournalEntry'] | null) => {
     setChosen(next)
     // 消して空にした欄には、選んだ仕訳の値を入れる
-    setUnused((v) =>
-      next
-        ? { day: v.day || typedDay === '', amount: v.amount || typedMoney === '' }
-        : { day: false, amount: false },
-    )
     setDay((v) => v || null)
     setMoney((v) => v || null)
     setPartner((v) => v || null)
@@ -146,8 +129,8 @@ export function DocumentForm({
       </p>
       {canLink && (
         <EntryCandidates
-          day={typedDay ?? readDay ?? ''}
-          amount={typedMoney === null ? (readAmount ?? null) : parseYen(typedMoney)}
+          day={typedDay ?? ''}
+          amount={parseYen(typedMoney ?? '')}
           selected={chosen}
           onSelect={choose}
           none="結び付けない（仕訳がまだ無い）"
@@ -180,7 +163,7 @@ export function DocumentForm({
         </Field>
         <Field label="取引日" error={error?.at('/transaction_date')}>
           <input type="date" className="in" value={day} onChange={(e) => setDay(e.target.value)} />
-          {isDayRead && (
+          {picked.day !== undefined && typedDay === picked.day && (
             <span className="tag ac" style={{ alignSelf: 'start' }}>
               PDF から
             </span>
@@ -194,7 +177,7 @@ export function DocumentForm({
             value={money}
             onChange={(e) => setMoney(e.target.value)}
           />
-          {isAmountRead && (
+          {picked.money !== undefined && typedMoney === picked.money && (
             <span className="tag ac" style={{ alignSelf: 'start' }}>
               PDF から
             </span>
@@ -210,41 +193,24 @@ export function DocumentForm({
         </Field>
         <AddPartner onSaved={(saved) => setPartner(saved.id)} />
       </div>
-      {(isDayRead || isAmountRead) && (
-        <p className="sub sm">PDF の文字から読み取った値です。合っているか確かめてください。</p>
-      )}
-      {isDayRead && otherDay && otherDay !== readDay && (
-        <p className="sub sm">
-          {source}の取引日は {otherDay} です。{' '}
-          <button
-            type="button"
-            className="link sm"
-            onClick={() => setUnused({ ...unused, day: true })}
-          >
-            {otherDay} にする
-          </button>
-        </p>
-      )}
-      {isAmountRead && otherMoney && total !== readAmount && (
-        <p className="sub sm">
-          {source}の金額は {otherMoney} です。{' '}
-          <button
-            type="button"
-            className="link sm"
-            onClick={() => setUnused({ ...unused, amount: true })}
-          >
-            {otherMoney} にする
-          </button>
-        </p>
-      )}
-      {typedDay === null && !isDayRead && found.days.values.some((v) => v !== day) && (
-        <Choices label="取引日" values={found.days.values} onPick={setDay} />
-      )}
-      {typedMoney === null &&
-        !isAmountRead &&
-        found.amounts.values.some((v) => v !== parseYen(money)) && (
-          <Choices label="金額" values={found.amounts.values.map(yen)} onPick={setMoney} />
-        )}
+      <Choices
+        label="取引日"
+        values={found.days}
+        current={day}
+        onPick={(value) => {
+          setDay(value)
+          setPicked({ ...picked, day: value })
+        }}
+      />
+      <Choices
+        label="金額"
+        values={found.amounts.map(yen)}
+        current={money}
+        onPick={(value) => {
+          setMoney(value)
+          setPicked({ ...picked, money: value })
+        }}
+      />
       {receivedAs === 'PAPER_COPY' && (
         <div className="note wa">
           紙の原本も保存してください。写しだけでは、保存の要件を満たしません。
@@ -263,24 +229,38 @@ export function DocumentForm({
   )
 }
 
-/** PDF にある、欄に入れていない値。利用者が選ぶまで、欄には入れない。 */
+/** PDF から読んだ候補。利用者が押すまで、欄には入れない。 */
 function Choices({
   label,
   values,
+  current,
   onPick,
 }: {
   label: string
   values: string[]
+  current: string
   onPick: (value: string) => void
 }) {
+  if (values.length === 0) return null
   return (
-    <p className="sub sm">
-      PDF にある{label}の候補:{' '}
+    <div
+      className="row"
+      role="group"
+      aria-label={`PDF から読んだ${label}`}
+      style={{ marginTop: 6 }}
+    >
+      <span className="sub sm">PDF にある{label}の候補</span>
       {values.map((v) => (
-        <button key={v} type="button" className="btn s" onClick={() => onPick(v)}>
+        <button
+          key={v}
+          type="button"
+          className="btn s"
+          aria-pressed={v === current}
+          onClick={() => onPick(v)}
+        >
           {v}
         </button>
       ))}
-    </p>
+    </div>
   )
 }
