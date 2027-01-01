@@ -192,3 +192,50 @@ test('2 年目の年分を開いていても、帳簿の開始より前から使
   await expect(detail).toBeVisible()
   await expect(detail).not.toContainText('期首から引き継ぎ')
 })
+
+test('2 年目の年分を開いていても、帳簿の開始日より前の請求を登録し、変更する', async () => {
+  await expect(page.getByLabel('年分')).toHaveValue('2027')
+  await menu(page, '売掛金')
+  await page.getByRole('button', { name: '請求を登録' }).click()
+  await page.getByLabel('取引先', { exact: true }).selectOption({ label: '架空商事' })
+  const amount = page.getByLabel('請求の額')
+  const day = page.getByLabel('売上の発生日')
+  const notice = page.getByText('帳簿の開始日より前の請求です。')
+  await day.fill('2026-12-20')
+  await amount.fill('100,000')
+  await page.getByRole('button', { name: '行を足す' }).click()
+  await amount.nth(1).fill('20,000')
+
+  // 売上の行は出さず、全部の行の合計を 1 つの額として示す
+  await day.fill('2025-12-20')
+  await expect(notice).toBeVisible()
+  await expect(page.getByLabel('売上の科目')).toHaveCount(0)
+  await expect(amount).toHaveValue('120,000')
+  await amount.fill('110,000')
+
+  // 発生日を戻すと、元の行と額に戻る
+  await day.fill('2026-12-20')
+  await expect(amount).toHaveCount(2)
+  await expect(amount.first()).toHaveValue('100,000')
+  await expect(amount.nth(1)).toHaveValue('20,000')
+  await expect(page.getByText('合計 120,000 円')).toBeVisible()
+
+  // 行を変えた後は、前に直した額ではなく、新しい合計を示す
+  await amount.nth(1).fill('30,000')
+  await day.fill('2025-12-20')
+  await expect(amount).toHaveValue('130,000')
+  await amount.fill('125,000')
+  const sent = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/invoices'))
+  await page.getByRole('button', { name: '登録する', exact: true }).click()
+  expect((await sent).postDataJSON()).toMatchObject({ total_amount: 125_000, sales_lines: [] })
+  const detail = page.getByRole('region', { name: '架空商事の請求' })
+  await expect(detail).toContainText('125,000 円')
+  await expect(detail).toContainText('帳簿の開始日より前の請求なので、ありません')
+
+  await detail.getByRole('button', { name: '変更する' }).click()
+  await expect(notice).toBeVisible()
+  await amount.fill('90,000')
+  await page.getByRole('button', { name: '変更する' }).click()
+  await expect(detail).toContainText('90,000 円')
+  await expect(detail).toContainText('帳簿の開始日より前の請求なので、ありません')
+})
