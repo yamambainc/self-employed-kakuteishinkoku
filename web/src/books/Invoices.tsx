@@ -446,6 +446,24 @@ interface Receipt {
   withholding: number
 }
 
+function AmountInput({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <input
+      className="in num"
+      style={{ width: 130 }}
+      inputMode="numeric"
+      aria-label="請求の額"
+      required
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      onBlur={() => {
+        const amount = parseYen(value)
+        if (amount !== null && yen(amount) !== value) onChange(yen(amount))
+      }}
+    />
+  )
+}
+
 function InvoiceForm({
   invoice,
   receipt,
@@ -482,13 +500,17 @@ function InvoiceForm({
         )
       : [salesLine({ amount: initialTotal ? yen(initialTotal) : '' })],
   )
+  /** 開始日より前の請求で、行の合計から直した額。直していなければ null。 */
+  const [openingTotal, setOpeningTotal] = useState<string | null>(null)
   const [documents, setDocuments] = useState<{ id: string; file_name: string }[]>([])
   const [picking, setPicking] = useState(false)
   // 帳簿の開始日より前の請求では、どの年分を開いていても、売上を計上しない
   const isOpening = day !== '' && day < (years?.items[0]?.book_start_date ?? '')
-  const shownLines = isOpening ? lines.slice(0, 1) : lines
   const isFixed = (invoice?.allocations.length ?? 0) > 0
-  const total = shownLines.reduce((n, l) => n + (parseYen(l.amount) ?? 0), 0)
+  const linesTotal = lines.reduce((n, l) => n + (parseYen(l.amount) ?? 0), 0)
+  const only = lines.length === 1 ? lines[0] : undefined
+  const openingAmount = only?.amount ?? openingTotal ?? (linesTotal ? yen(linesTotal) : '')
+  const total = isOpening ? (parseYen(openingAmount) ?? 0) : linesTotal
 
   const save = useCommand((_: null, key) => {
     const body = {
@@ -523,8 +545,15 @@ function InvoiceForm({
     )
   })
   const error = save.error ? toApiError(save.error) : null
+  const changeLines = (next: SalesDraft[]) => {
+    setLines(next)
+    setOpeningTotal(null)
+  }
   const set = (key: string, values: Partial<SalesDraft>) =>
-    setLines(lines.map((l) => (l.key === key ? { ...l, ...values } : l)))
+    changeLines(lines.map((l) => (l.key === key ? { ...l, ...values } : l)))
+  // 行が 2 つ以上なら、発生日を戻したときのために、元の行を残す
+  const setOpeningAmount = (amount: string) =>
+    only ? set(only.key, { amount }) : setOpeningTotal(amount)
   return (
     <form
       style={{ maxWidth: 860 }}
@@ -592,55 +621,41 @@ function InvoiceForm({
                 帳簿の開始日より前の請求です。売上は計上せず、期首残高の売掛金の内訳として登録します。
               </div>
             )}
-            {shownLines.map((l) => (
-              <div key={l.key} className="row" style={{ marginBottom: 6 }}>
-                {!isOpening && (
-                  <>
-                    <AccountSelect
-                      label="売上の科目"
-                      categories={['REVENUE']}
-                      value={l.account}
-                      onChange={(account) => set(l.key, { account, tax: '' })}
-                    />
-                    <TaxCategorySelect
-                      label="売上の税区分"
-                      category="REVENUE"
-                      empty="科目の既定の税区分"
-                      value={l.tax}
-                      onChange={(tax) => set(l.key, { tax })}
-                    />
-                  </>
-                )}
-                <input
-                  className="in num"
-                  style={{ width: 130 }}
-                  inputMode="numeric"
-                  aria-label="請求の額"
-                  required
-                  value={l.amount}
-                  onChange={(e) => set(l.key, { amount: e.target.value })}
-                  onBlur={() => {
-                    const amount = parseYen(l.amount)
-                    if (amount !== null) set(l.key, { amount: yen(amount) })
-                  }}
-                />
-                {!isOpening && lines.length > 1 && (
-                  <button
-                    type="button"
-                    className="link sm"
-                    onClick={() => setLines(lines.filter((x) => x.key !== l.key))}
-                  >
-                    行を消す
-                  </button>
-                )}
-              </div>
-            ))}
+            {isOpening && <AmountInput value={openingAmount} onChange={setOpeningAmount} />}
+            {!isOpening &&
+              lines.map((l) => (
+                <div key={l.key} className="row" style={{ marginBottom: 6 }}>
+                  <AccountSelect
+                    label="売上の科目"
+                    categories={['REVENUE']}
+                    value={l.account}
+                    onChange={(account) => set(l.key, { account, tax: '' })}
+                  />
+                  <TaxCategorySelect
+                    label="売上の税区分"
+                    category="REVENUE"
+                    empty="科目の既定の税区分"
+                    value={l.tax}
+                    onChange={(tax) => set(l.key, { tax })}
+                  />
+                  <AmountInput value={l.amount} onChange={(amount) => set(l.key, { amount })} />
+                  {lines.length > 1 && (
+                    <button
+                      type="button"
+                      className="link sm"
+                      onClick={() => changeLines(lines.filter((x) => x.key !== l.key))}
+                    >
+                      行を消す
+                    </button>
+                  )}
+                </div>
+              ))}
             {!isOpening && (
               <span className="row">
                 <button
                   type="button"
                   className="btn s"
-                  onClick={() => setLines([...lines, salesLine()])}
+                  onClick={() => changeLines([...lines, salesLine()])}
                 >
                   行を足す
                 </button>
