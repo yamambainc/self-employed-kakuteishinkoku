@@ -34,6 +34,7 @@ export function Shell() {
   if (opened !== null && opened !== selected && items.some((y) => y.year === opened))
     setSelected(opened)
   const year = items.find((y) => y.year === selected) ?? items.at(-1)
+  const firstYear = items.find((y) => y.is_first)?.year ?? year?.year
   const counts = useTransactionCounts(year?.year)
   const unposted = counts.data?.unposted ?? 0
 
@@ -86,8 +87,8 @@ export function Shell() {
           <SetupPage />
         </main>
       )}
-      {year && (
-        <YearContext value={{ year, isOpen: year.state === 'OPEN', setYear }}>
+      {year && firstYear !== undefined && (
+        <YearContext value={{ year, firstYear, isOpen: year.state === 'OPEN', setYear }}>
           <div className="wrap">
             <nav className="side" aria-label="決算の画面">
               {NAV.map(([to, label]) => (
