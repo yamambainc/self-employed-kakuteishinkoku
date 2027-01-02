@@ -1101,7 +1101,7 @@ test('PDF の文字から読んだ取引日と金額が 1 つなら入れ、2 �
   const dialog = page.getByRole('dialog', { name: '証憑を登録' })
   const day = dialog.locator('input[type=date]')
   const amount = dialog.getByRole('textbox', { name: '金額' })
-  const marks = dialog.getByText('PDF から', { exact: true })
+  const marks = dialog.getByRole('button', { name: /^PDF から入った/ })
   const partner = dialog.getByLabel('取引先')
   const days = dialog.getByRole('group', { name: 'PDF から読んだ取引日' }).getByRole('button')
   const amounts = dialog.getByRole('group', { name: 'PDF から読んだ金額' }).getByRole('button')
@@ -1204,6 +1204,155 @@ test('PDF の文字から読んだ取引日と金額が 1 つなら入れ、2 �
   await page.keyboard.press('Escape')
   await expect(picker).toBeHidden()
   await page.getByRole('button', { name: 'やめる' }).click()
+})
+
+test('PDF の金額と一致する仕訳を選び、外せる', async () => {
+  const add = async (description: string, entry_date: string, amount: number) => {
+    const lines = [
+      { side: 'DEBIT', account_code: 'owner_draw', amount },
+      { side: 'CREDIT', account_code: 'owner_contribution', amount },
+    ]
+    const response = await page.request.post('/api/books/v1/journal-entries', {
+      data: { entry_date, description, lines },
+      headers: { 'Idempotency-Key': crypto.randomUUID(), 'X-Actor': 'ui' },
+    })
+    expect(response.ok(), await response.text()).toBe(true)
+  }
+  await add('照合 1', '2026-08-05', 2801)
+  await add('照合 2', '2026-08-06', 2901)
+  await add('照合 3', '2026-08-05', 4001)
+  await add('照合 4', '2026-08-07', 4001)
+  await add('照合 5', '2026-08-05', 5001)
+  await add('照合 6', '2026-08-05', 5501)
+  await add('照合 7', '2026-08-18', 6001)
+  await add('照合 8', '2026-08-05', 7001)
+  await page.reload()
+  await menu(page, '証憑')
+  const receipt = (name: string, total: string, paid: string) => ({
+    name,
+    mimeType: 'application/pdf',
+    buffer: textPdf('領収書', '発行日：2026年8月3日', `合計　${total}円`, `お支払金額　${paid}円`),
+  })
+  await page
+    .getByTestId('document-files')
+    .setInputFiles([
+      receipt('one.pdf', '3,300', '2,801'),
+      receipt('same.pdf', '3,300', '2,801'),
+      receipt('third.pdf', '3,300', '2,801'),
+      receipt('again.pdf', '3,300', '2,801'),
+      receipt('none.pdf', '3,400', '2,901'),
+      receipt('twins.pdf', '4,400', '4,001'),
+      receipt('both.pdf', '5,501', '5,001'),
+      receipt('far.pdf', '6,600', '6,001'),
+      receipt('typed.pdf', '7,700', '7,001'),
+    ])
+  const dialog = page.getByRole('dialog', { name: '証憑を登録' })
+  const day = dialog.locator('input[type=date]')
+  const amount = dialog.getByRole('textbox', { name: '金額' })
+  const amounts = dialog.getByRole('group', { name: 'PDF から読んだ金額' }).getByRole('button')
+  const plain = dialog.getByRole('radio', { name: /結び付けない/ })
+  const chosen = dialog.getByRole('radio', { checked: true })
+  const next = async (name: string) => {
+    await dialog.getByRole('button', { name: 'やめる' }).click()
+    await expect(dialog.getByText(name)).toBeVisible()
+    await expect(amounts).toHaveCount(2)
+    await page.waitForLoadState('networkidle')
+  }
+
+  // 一致した金額を入れ、その仕訳を選ぶ
+  await expect(amount).toHaveValue('2,801')
+  await expect(chosen).toHaveAccessibleName(/照合 1.*PDF の金額と一致/)
+  await expect(dialog.getByText('仕訳の額と一致')).toBeVisible()
+  // 別の金額に変えると、一致で選んだ仕訳を外す
+  await amounts.filter({ hasText: '3,300' }).click()
+  await expect(amount).toHaveValue('3,300')
+  await expect(plain).toBeChecked()
+  await expect(dialog.getByText('PDF の金額と一致')).toBeHidden()
+  await expect(dialog.getByRole('button', { name: '登録する' })).toBeVisible()
+  // 次のファイルでは、手で直しても外す
+  await dialog.getByRole('button', { name: 'やめる' }).click()
+  await expect(dialog.getByText('same.pdf')).toBeVisible()
+  await expect(chosen).toHaveAccessibleName(/照合 1/)
+  await amount.fill('9999')
+  await expect(plain).toBeChecked()
+  await dialog.getByRole('button', { name: 'やめる' }).click()
+  await expect(dialog.getByText('third.pdf')).toBeVisible()
+  await expect(chosen).toHaveAccessibleName(/照合 1/)
+  // 金額を外すと、一致で選んだ仕訳も外れ、入れ直さない
+  await dialog.getByRole('button', { name: 'PDF から入った金額を外す' }).click()
+  await expect(amount).toHaveValue('')
+  await expect(plain).toBeChecked()
+  await page.waitForLoadState('networkidle')
+  await expect(amount).toHaveValue('')
+  // 手で選んだ仕訳の値は残る。押した候補は、もう一度押すと外れる
+  await dialog.getByRole('radio', { name: /照合 1/ }).check()
+  await expect(amount).toHaveValue('2,801')
+  await amounts.filter({ hasText: '3,300' }).click()
+  await expect(amount).toHaveValue('3,300')
+  await amounts.filter({ hasText: '3,300' }).click()
+  await expect(amount).toHaveValue('2,801')
+  // 取引日を外すと、手で選んだ仕訳の日付に戻る
+  await expect(day).toHaveValue('2026-08-03')
+  await dialog.getByRole('button', { name: 'PDF から入った取引日を外す' }).click()
+  await expect(day).toHaveValue('2026-08-05')
+  // 仕訳から入った値が PDF の候補と違えば示し、候補を押すと消える
+  const differs = dialog.getByText('PDF と違います')
+  await expect(differs).toHaveText('仕訳の日付です。PDF と違います')
+  const read = dialog.getByRole('button', { name: '2026-08-03' })
+  await read.click()
+  await expect(day).toHaveValue('2026-08-03')
+  await expect(differs).toBeHidden()
+  await read.click()
+  await expect(differs).toBeVisible()
+  await dialog.getByLabel('取引先').selectOption({ label: '架空文房具' })
+  await dialog.getByRole('button', { name: '登録して結び付ける' }).click()
+
+  // 前の登録で証憑が付いた仕訳とは、照らさない
+  await expect(dialog.getByText('again.pdf')).toBeVisible()
+  await expect(amounts).toHaveCount(2)
+  await page.waitForLoadState('networkidle')
+  await expect(amount).toHaveValue('')
+  await expect(plain).toBeChecked()
+
+  // 結び付けないを選ぶと、仕訳だけが外れ、選び直さない
+  await next('none.pdf')
+  await expect(chosen).toHaveAccessibleName(/照合 2/)
+  await plain.check()
+  await expect(amount).toHaveValue('2,901')
+  await page.waitForLoadState('networkidle')
+  await expect(plain).toBeChecked()
+
+  // 同じ額の仕訳が 2 件なら、金額だけを入れる
+  await next('twins.pdf')
+  await expect(amount).toHaveValue('4,001')
+  await expect(plain).toBeChecked()
+
+  // 2 つの金額がそれぞれ一致するときと、日付が離れているときは、選ばない
+  for (const name of ['both.pdf', 'far.pdf']) {
+    await next(name)
+    await expect(amount).toHaveValue('')
+    await expect(plain).toBeChecked()
+  }
+
+  // 照らし終わる前に利用者が入れた値は、変えない
+  let finish = () => {}
+  const held = new Promise<void>((resolve) => (finish = resolve))
+  const YEARS = '**/api/books/v1/fiscal-years'
+  await page.route(YEARS, async (route) => {
+    await held
+    await route.continue()
+  })
+  await dialog.getByRole('button', { name: 'やめる' }).click()
+  await expect(dialog.getByText('typed.pdf')).toBeVisible()
+  await expect(amounts).toHaveCount(2)
+  await amount.fill('5')
+  finish()
+  await page.waitForLoadState('networkidle')
+  await page.unroute(YEARS)
+  await expect(amount).toHaveValue('5')
+  await expect(plain).toBeChecked()
+  await dialog.getByRole('button', { name: 'やめる' }).click()
+  await expect(dialog).toBeHidden()
 })
 
 test('決算に使う税マスタの値と出典を見る', async () => {

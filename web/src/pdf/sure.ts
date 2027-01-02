@@ -105,7 +105,9 @@ export function kindOf(cells: string[]): Kind {
 
 /** 円の税込の額でない額が、書類にあるか。あれば、計算で確かめる */
 export const mayExcludeTax = (text: string) =>
-  /税抜|税別|本体|外税|税を?別|消費税.{0,8}(?:別|申し受け|加え|加算)/.test(text)
+  /税抜|税別|本体|外税|\+(?:消費)?税|exclud\w*tax|税を?別|消費税.{0,8}(?:別|申し受け|加え|加算)/.test(
+    text,
+  )
 
 /** 見えている額が、支払う円の額でないことを示す注記。 */
 export const hasAmountNote = (text: string) =>
@@ -133,14 +135,15 @@ export function isIncluded(total: number, extras: number[], amounts: number[]): 
 export const isSumWithTax = (total: number, taxes: number[], amounts: number[]): boolean =>
   sums(taxes.slice(0, 6)).some((sum) => sum > 0 && basesOf(total, amounts).has(total - sum))
 
-/** 引いた額のどれかを戻すと、ほかの額になるか。 */
+/** 引いた額のどれかを戻すと、ほかの額になるか。amounts に、引いた額を入れない。 */
 export const isNetOf = (total: number, reduced: number[], amounts: number[]): boolean =>
-  sums(reduced.slice(0, 6)).some((sum) => sum > 0 && amounts.includes(total + sum))
+  sums(reduced.slice(0, 6)).some((sum) => sum > 0 && basesOf(total, amounts).has(total + sum))
 
-/** 内訳の額と、その 2 つの和 */
+/** total のほかの額と、その 2 つの和 */
 function basesOf(total: number, amounts: number[]): Set<number> {
-  const bases = new Set(amounts)
-  for (const a of amounts) for (const b of amounts) bases.add(a + b)
+  const others = amounts.filter((a) => a !== total)
+  const bases = new Set(others)
+  for (const a of others) for (const b of others) bases.add(a + b)
   bases.delete(total)
   return bases
 }

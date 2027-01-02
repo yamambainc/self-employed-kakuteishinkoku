@@ -106,7 +106,7 @@ const REDUCED =
 const PART =
   /小計|累計|税抜|税別|消費税|税額|内税|外税|対象|単価|ポイント|割引|値引|釣|預|印紙|送料|源泉|subtotal|tax|discount/i
 const FOREIGN =
-  /[$€£]\s*\d|\d\s*[$€£]|\b(?:USD|EUR|GBP|CNY|KRW|TWD|AUD|SGD|HKD|CHF|CAD|NZD|THB|INR|RMB|VAT)\b/
+  /[$€£]\s*\d|\d\s*[$€£]|\b(?:USD|EUR|GBP|CNY|KRW|TWD|AUD|SGD|HKD|CHF|CAD|NZD|THB|INR|RMB|VAT)\b|\bin [A-Z]{3}\b/
 
 /** 並べる順。IN_TABLE 以上は、合計などの見出しが、その行に無い額 */
 const RANK = { PAYABLE: 0, WITH_TAX: 1, TOTAL: 2, PLAIN: 3, IN_TABLE: 4, UNLABELED: 5 }
@@ -142,13 +142,16 @@ export function readReceipt(pages: Item[][]): Found {
   const amounts: AmountRead[] = []
   let count = 0
   for (const rows of tables) {
-    // 「次回のお支払い」の下の値は、今回の値ではない
+    // 「次回のお支払い」や「前回」の下の値は、今回の値ではない
     let isNext = false
     for (const [no, row] of rows.entries()) {
       count++
+      // 「前回｜入金｜今回」のような列の見出しは除く
+      const [only] = row
       isNext ||=
-        row.every((c) => c.values.length === 0) &&
-        row.some((c) => /^(?:次回|翌月|来月)/.test(textOf(c)))
+        row.length === 1 &&
+        only?.values.length === 0 &&
+        /^(?:次回|翌月|来月|前回|前月)/.test(textOf(only))
       for (const [column, cell] of row.entries()) {
         for (const [index, v] of cell.values.entries()) {
           const at: Place = { rows, no, column, index }
@@ -254,7 +257,7 @@ const isAfterWithholding = (value: number, amounts: AmountRead[]): boolean =>
   isNetOf(
     value,
     amounts.filter((a) => a.role === 'REDUCED' || a.role === 'NEGATIVE').map((a) => a.value),
-    amounts.filter((a) => a.role !== 'NUMBER').map((a) => a.value),
+    amounts.filter((a) => !['NUMBER', 'REDUCED', 'NEGATIVE'].includes(a.role)).map((a) => a.value),
   )
 
 function first<T>(found: Read<T>[]): Candidates<T> {
