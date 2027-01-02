@@ -126,10 +126,11 @@ export function DocumentForm({
       return
     }
     const value = yen(match.amount)
+    const isDistant = isFar(match.entry.entry_date, found.days.values, typedDay)
     if (isRead) {
       pickMoney(value)
-      // 仕訳と一致した金額は、確かめてもらわなくてよい
-      setUnsure((v) => ({ ...v, money: false }))
+      // 日付の近い仕訳と一致した金額は、確かめてもらわなくてよい
+      if (!isDistant) setUnsure((v) => ({ ...v, money: false }))
     }
     setChosen(match.entry)
     setMatched({
@@ -138,9 +139,7 @@ export function DocumentForm({
       reason: `${isRead ? 'PDF の金額' : '金額'}と一致`,
       warnings: [
         ...(match.other_count > 0 ? ['ほかにも同じ額の仕訳があります'] : []),
-        ...(isFar(match.entry.entry_date, found.days.values, typedDay)
-          ? ['日付が離れています']
-          : []),
+        ...(isDistant ? ['日付が離れています'] : []),
       ],
     })
   })

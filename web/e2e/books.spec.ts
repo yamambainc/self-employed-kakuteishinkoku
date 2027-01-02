@@ -1241,6 +1241,7 @@ test('金額が一致する仕訳を、初めから選ぶ', async () => {
       receipt('again.pdf', AUGUST, '合計　2,801円'),
       receipt('twins.pdf', AUGUST, '合計　4,001円'),
       receipt('far.pdf', AUGUST, '合計　5,001円'),
+      receipt('distant.pdf', AUGUST, '合計　5,001円', 'お支払金額　9,903円'),
       receipt('undated.pdf', '', '合計　5,001円'),
       receipt('line.pdf', AUGUST, '合計　6,001円'),
       receipt('both.pdf', AUGUST, '合計　7,701円', 'お支払金額　7,001円'),
@@ -1294,6 +1295,11 @@ test('金額が一致する仕訳を、初めから選ぶ', async () => {
 
   await next('far.pdf')
   await expect(chosen).toHaveAccessibleName(/照合 離れた日.*日付が離れています/)
+  // 先頭でない金額が、日付の離れた仕訳と一致しただけなら、確かめてもらう
+  await next('distant.pdf')
+  await expect(chosen).toHaveAccessibleName(/照合 離れた日.*日付が離れています/)
+  await expect(amount).toHaveValue('5,001')
+  await expect(notes).toHaveText(['ほかの候補もあります。確かめてください'])
   await next('undated.pdf')
   await expect(chosen).toHaveAccessibleName(/照合 離れた日/)
   await expect(chosen).not.toHaveAccessibleName(warning)
