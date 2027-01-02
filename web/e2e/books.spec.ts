@@ -1228,6 +1228,7 @@ test('金額が一致する仕訳を、初めから選ぶ', async () => {
   await addEntry('照合 遠い', '2026-09-20', 4001)
   await addEntry('照合 近い', '2026-08-06', 4001)
   await addEntry('照合 離れた日', '2026-02-01', 5001)
+  await addEntry('照合 翌月', '2026-09-10', 5501)
   await addEntry('照合 行だけ', '2026-08-05', 6001, 440)
   await addEntry('照合 先頭', '2026-08-05', 7001)
   await addEntry('照合 次', '2026-08-05', 7701)
@@ -1242,6 +1243,7 @@ test('金額が一致する仕訳を、初めから選ぶ', async () => {
       receipt('twins.pdf', AUGUST, '合計　4,001円'),
       receipt('far.pdf', AUGUST, '合計　5,001円'),
       receipt('distant.pdf', AUGUST, '合計　5,001円', 'お支払金額　9,903円'),
+      receipt('later.pdf', AUGUST, '合計　5,501円', 'お支払金額　9,904円'),
       receipt('undated.pdf', '', '合計　5,001円'),
       receipt('line.pdf', AUGUST, '合計　6,001円'),
       receipt('both.pdf', AUGUST, '合計　7,701円', 'お支払金額　7,001円'),
@@ -1295,10 +1297,19 @@ test('金額が一致する仕訳を、初めから選ぶ', async () => {
 
   await next('far.pdf')
   await expect(chosen).toHaveAccessibleName(/照合 離れた日.*日付が離れています/)
-  // 先頭でない金額が、日付の離れた仕訳と一致しただけなら、確かめてもらう
+  // 先頭でない金額が、ずっと前の仕訳と一致しただけなら、替えない。候補を押せば選ぶ
   await next('distant.pdf')
+  await expect(amounts).toHaveText(['9,903', '5,001'])
+  await page.waitForLoadState('networkidle')
+  await expect(amount).toHaveValue('9,903')
+  await expect(plain).toBeChecked()
+  await expect(notes).toHaveText(['ほかの候補もあります。確かめてください'])
+  await amounts.last().click()
   await expect(chosen).toHaveAccessibleName(/照合 離れた日.*日付が離れています/)
-  await expect(amount).toHaveValue('5,001')
+  // 翌月の支払いなら替えるが、確かめてもらう
+  await next('later.pdf')
+  await expect(chosen).toHaveAccessibleName(/照合 翌月.*日付が離れています/)
+  await expect(amount).toHaveValue('5,501')
   await expect(notes).toHaveText(['ほかの候補もあります。確かめてください'])
   await next('undated.pdf')
   await expect(chosen).toHaveAccessibleName(/照合 離れた日/)

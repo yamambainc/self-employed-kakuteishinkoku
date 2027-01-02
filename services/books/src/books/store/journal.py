@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from service_platform import paging
@@ -318,12 +318,17 @@ def document_candidates(
 
 # 証憑の日付から、これより離れた経費は、ほかの仕訳より優先しない
 _EXPENSE_DAYS = 60
+# 支払いが仕訳になる日の、証憑の日付との差。カードや請求書の支払いは、翌々月になることがある
+_NEAR_DAYS = (-7, 60)
 
 
-def match_document(connection: Connection, amount: int, day: date | None) -> DocumentMatch:
+def match_document(
+    connection: Connection, amount: int, day: date | None, *, is_near: bool = False
+) -> DocumentMatch:
     """額が amount と一致する仕訳のうち、証憑を結び付けるのに最も合うもの。
 
     仕訳の合計との一致、証憑の扱いが決まっていない経費、日付の近さ、新しさの順に選ぶ。
+    is_near なら、day に近い仕訳だけから選ぶ。
     """
     e, y = schema.journal_entry, schema.fiscal_year
     other = e.alias()
@@ -345,6 +350,9 @@ def match_document(connection: Connection, amount: int, day: date | None) -> Doc
             distance.c.value == 0,
         )
     )
+    if is_near and day is not None:
+        first, last = (day + timedelta(days=n) for n in _NEAR_DAYS)
+        matched = matched.where(e.c.entry_date.between(first.isoformat(), last.isoformat()))
     is_expense = document_handling.has_status("UNDECIDED")
     order: list[ColumnElement[Any]] = [has_document, y.c.state == "CLOSED"]
     order.append(distance.c.total != amount)

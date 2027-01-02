@@ -532,13 +532,13 @@ def document_candidates(
 
 def match_document(ctx: Context, query: DocumentMatchQuery) -> DocumentMatch:
     """証憑の金額と一致する仕訳のうち、最も合うもの。金額は、先のものを優先する。"""
-    unavailable: DocumentMatch | None = None
-    for amount in query.amounts:
-        found = store.match_document(ctx.connection, amount, query.day)
-        if found.entry:
-            return found
-        if found.unavailable and not unavailable:
-            unavailable = found
-    return unavailable or DocumentMatch(
-        entry=None, amount=None, matched_by=None, other_count=0, unavailable=None
-    )
+    first, *others = query.amounts
+    found = store.match_document(ctx.connection, first, query.day)
+    if found.entry or query.day is None:
+        return found
+    for amount in others:
+        # 先頭でない金額は、関係のない仕訳と偶然に一致しやすいので、日付の近いものに限る
+        other = store.match_document(ctx.connection, amount, query.day, is_near=True)
+        if other.entry:
+            return other
+    return found

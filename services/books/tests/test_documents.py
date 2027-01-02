@@ -244,10 +244,11 @@ def test_match_prefers_the_first_amount_and_the_total(api: Api) -> None:
     assert (found["entry"]["id"], found["amount"]) == (by_line, 2800)
     assert (found["matched_by"], found["other_count"]) == ("LINE", 0)
     # 日付が離れていても、合計の一致を優先する
-    total = api.entry("supplies", "cash", 2800, "2026-12-01")["id"]
+    total = api.entry("supplies", "cash", 2800, "2026-06-09")["id"]
     found = api.get(MATCH, amount=[3300, 2800], date="2026-04-10")
     assert (found["entry"]["id"], found["matched_by"], found["other_count"]) == (total, "TOTAL", 1)
-    first = api.entry("supplies", "cash", 3300, "2026-01-05")["id"]
+    # 先頭の金額なら、日付が離れていても選ぶ
+    first = api.entry("supplies", "cash", 3300, "2026-12-01")["id"]
     assert api.get(MATCH, amount=[3300, 2800], date="2026-04-10")["entry"]["id"] == first
     assert api.get(MATCH, amount=999) == {
         "entry": None,
@@ -284,7 +285,7 @@ def test_match_tells_why_no_entry_can_be_chosen(api: Api, partner: str) -> None:
     assert api.get(MATCH, amount=4400)["unavailable"] is None
     # ほかの金額の仕訳が選べれば、理由は要らない
     other = api.entry("supplies", "cash", 2800, "2026-04-10")["id"]
-    found = api.get(MATCH, amount=[3300, 2800])
+    found = api.get(MATCH, amount=[3300, 2800], date="2026-04-10")
     assert (found["entry"]["id"], found["unavailable"]) == (other, None)
 
 
@@ -303,3 +304,22 @@ def test_match_finds_a_free_entry_among_many(api: Api, partner: str) -> None:
     sale = api.entry("cash", "sales", 500, "2026-04-10")["id"]
     found = api.get(MATCH, amount=500, date="2026-04-11")
     assert (found["entry"]["id"], found["other_count"]) == (sale, 55)
+
+
+@pytest.mark.parametrize(
+    ("day", "is_matched"),
+    [
+        ("2026-04-02", False),
+        ("2026-04-03", True),
+        ("2026-06-09", True),
+        ("2026-06-10", False),
+    ],
+)
+def test_other_amounts_match_only_near_entries(api: Api, day: str, is_matched: bool) -> None:
+    """証憑の日付の 7 日前から 60 日後まで。"""
+    entry = api.entry("supplies", "cash", 2800, day)["id"]
+    found = api.get(MATCH, amount=[3300, 2800], date="2026-04-10")["entry"]
+    assert (found and found["id"]) == (entry if is_matched else None)
+    # 先頭の金額なら、いつの仕訳でも選ぶ。取引日が無ければ、先頭の金額とだけ照らす
+    assert api.get(MATCH, amount=2800, date="2026-04-10")["entry"]["id"] == entry
+    assert api.get(MATCH, amount=[3300, 2800])["entry"] is None
