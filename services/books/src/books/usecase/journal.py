@@ -21,6 +21,8 @@ from books.types.journal import (
     AdjustmentType,
     DocumentCandidateQuery,
     DocumentCandidates,
+    DocumentMatch,
+    DocumentMatchQuery,
     EntryContent,
     EntryInput,
     EntryPage,
@@ -526,3 +528,17 @@ def document_candidates(
 ) -> DocumentCandidates:
     """証憑を結び付ける仕訳の候補。合いそうなものから並ぶ。"""
     return store.document_candidates(ctx.connection, query, limit)
+
+
+def match_document(ctx: Context, query: DocumentMatchQuery) -> DocumentMatch:
+    """証憑の金額と一致する仕訳のうち、最も合うもの。金額は、先のものを優先する。"""
+    first, *others = query.amounts
+    found = store.match_document(ctx.connection, first, query.day)
+    if found.entry or query.day is None:
+        return found
+    for amount in others:
+        # 先頭でない金額は、関係のない仕訳と偶然に一致しやすいので、合計が一致し、日付の近いものに限る
+        other = store.match_document(ctx.connection, amount, query.day, is_strict=True)
+        if other.entry:
+            return other
+    return found

@@ -1,4 +1,5 @@
-/** PDF の文字から、取引日と金額の候補を読み取る。自動で欄に入れてよいかは、sure.ts で決める。 */
+/** PDF の文字から、取引日と金額の候補を読み取る。並べる順は order.ts、意味を言い切れるかは sure.ts で決める。 */
+import { amountOrder, dayOrder, type Adjustment } from './order'
 import {
   hasAmountNote,
   hasTime,
@@ -26,10 +27,10 @@ export interface Item {
   size: number
 }
 
-/** 証憑の値らしいものから並べた候補。 */
+/** 証憑の値らしいものから並べた候補。先頭を自動で欄に入れる。 */
 export interface Candidates<T> {
   values: T[]
-  /** 候補が 1 つだけで、書類の中の文字から意味が分かるか。そうでなければ、利用者が選ぶ */
+  /** 候補が 1 つだけで、書類の中の文字から意味が分かるか。そうでなければ、利用者に確かめてもらう */
   isSure: boolean
 }
 
@@ -90,7 +91,7 @@ const OTHER_DATE =
 
 /** 請求や支払いの額の見出し */
 const PAYABLE =
-  /請求|支払|領収|差引|(?:振込|引落)金?額|(?:引き?|利用|使用|適用|控除|徴収|充当|相殺|調整).{0,2}後|(?:送料|手数料|諸費用)[^抜別]*込|amount(?:paid|due)|balancedue|grandtotal/i
+  /請求|支払|領収|差引|精算金?額|負担金?額|(?:振込|引落)金?額|(?:引き?|利用|使用|適用|控除|徴収|充当|相殺|調整).{0,2}後|(?:送料|手数料|諸費用)[^抜別]*込|amount(?:paid|due)|balancedue|grandtotal/i
 const WITH_TAX = /税込/
 const TOTAL = /合計|総額|総計|会計|(?:利用|決済)金?額|(?:^|[^小累])計$|total/i
 const PLAIN = /^(?:金額|但し?)|上記正に領収/
@@ -98,7 +99,9 @@ const PLAIN = /^(?:金額|但し?)|上記正に領収/
 const NEVER =
   /番号|コード(?!決済|払|支払)|no\.?$|期限|前回|前月|繰越|可能|(?<!請求|支払い?)残高|点数|数量|個数|件数|内訳|担当|窓口|伝票|端末|店舗|承認|責|人数|客数|ポイント合計/i
 /** 合計に足す額。含まれていれば、ほかの額と計算が合う */
-const ADDED = /^(?!.*(?:内消費税|内税|うち|対象)).*(?:消費税|税額|外税|送料|配送料|手数料)/
+const ADDED = /^(?!.*(?:内消費税|内税|うち|対象|源泉)).*(?:消費税|税額|外税|送料|配送料|手数料)/
+/** 「支払手数料」「送料(税込)」など、支払う額の全体ではない料金 */
+const FEE = /^(?!.*(?:合計|総額|込)).*(?:手数料|送料|配送料)/
 /** 合計から引く額 */
 const REDUCED =
   /割引|値引|源泉|控除|相殺|充当|クーポン|(?:ポイント).{0,4}(?:利用|使用|支払)|(?:利用|使用)ポイント/
@@ -109,15 +112,22 @@ const FOREIGN =
   /[$€£]\s*\d|\d\s*[$€£]|\b(?:USD|EUR|GBP|CNY|KRW|TWD|AUD|SGD|HKD|CHF|CAD|NZD|THB|INR|RMB|VAT)\b|\bin [A-Z]{3}\b/
 
 /** 並べる順。IN_TABLE 以上は、合計などの見出しが、その行に無い額 */
-const RANK = { PAYABLE: 0, WITH_TAX: 1, TOTAL: 2, PLAIN: 3, IN_TABLE: 4, UNLABELED: 5 }
+export const RANK = { PAYABLE: 0, WITH_TAX: 1, TOTAL: 2, PLAIN: 3, IN_TABLE: 4, UNLABELED: 5 }
 
-interface Rank {
+/** 取引日の見出しがあるもの、題名のすぐ下などにあるもの、そのほか、印刷した日かもしれないもの */
+export const RANK_DAY = { LABELED: 0, PLACED: 1, OTHER: 2, PRINTED: 3 }
+
+export interface Rank {
   rank: number
   isSure: boolean
 }
 
-interface Read<T> extends Rank {
+export interface Read<T> extends Rank {
   value: T
+  /** 近い順の見出し */
+  labels: string[]
+  /** 次回や前回の欄にあるか */
+  isOtherTime: boolean
   /** 書類の初めから数えた行 */
   row: number
 }
@@ -126,7 +136,7 @@ interface Read<T> extends Rank {
 type Other = 'ADDED' | 'REDUCED' | 'PART' | 'NEVER'
 
 /** 候補にした額と、しなかった額 */
-interface AmountRead extends Read<number> {
+export interface AmountRead extends Read<number> {
   isMarked: boolean
   role: 'CANDIDATE' | Other | 'NEGATIVE' | 'BROKEN' | 'NUMBER'
   /** 現金で受け取った額か。お釣りがあると、合計より大きい */
@@ -158,10 +168,22 @@ export function readReceipt(pages: Item[][]): Found {
           if (v.day !== undefined) {
             const rank = dayRank(at, v, kind)
             if (rank)
-              days.push({ value: v.day, row: count, ...rank, isSure: rank.isSure && !isNext })
+              days.push({
+                value: v.day,
+                row: count,
+                ...rank,
+                isSure: rank.isSure && !isNext,
+                isOtherTime: isNext,
+              })
           } else if (v.amount !== undefined) {
             const rank = amountRank(at, v)
-            amounts.push({ value: v.amount, row: count, ...rank, isSure: rank.isSure && !isNext })
+            amounts.push({
+              value: v.amount,
+              row: count,
+              ...rank,
+              isSure: rank.isSure && !isNext,
+              isOtherTime: isNext,
+            })
           }
         }
       }
@@ -170,10 +192,20 @@ export function readReceipt(pages: Item[][]): Found {
   const all = tables.flatMap((rows) => rows.flat().map((c) => squeeze(c.text)))
   const isReissued = all.some((t) => /再発行|reissue/i.test(t))
   const isForeign = tables.some((rows) => rows.some((r) => r.some((c) => FOREIGN.test(c.text))))
-  const found = first(likelyAmounts(amounts, isForeign))
+  // 支払う額は、合計に足す額と引く額から計算で確かめられることがある
+  const totals = amounts
+    .filter((a) => a.role === 'CANDIDATE' && a.rank < RANK.IN_TABLE)
+    .map((a) => a.value)
+  const adjustments: Adjustment[] = amounts.flatMap((a) =>
+    a.role === 'ADDED' ? [a.value] : ['REDUCED', 'NEGATIVE'].includes(a.role) ? [-a.value] : [],
+  )
+  const found = first(likelyAmounts(amounts, isForeign), (a) => amountOrder(a, totals, adjustments))
   const [value] = found.values
   return {
-    days: first(days.map((d) => ({ ...d, isSure: d.isSure && !isReissued }))),
+    days: first(
+      days.map((d) => ({ ...d, isSure: d.isSure && !isReissued })),
+      (d) => dayOrder(d, kind),
+    ),
     amounts: {
       ...found,
       isSure:
@@ -260,8 +292,8 @@ const isAfterWithholding = (value: number, amounts: AmountRead[]): boolean =>
     amounts.filter((a) => !['NUMBER', 'REDUCED', 'NEGATIVE'].includes(a.role)).map((a) => a.value),
   )
 
-function first<T>(found: Read<T>[]): Candidates<T> {
-  const sorted = found.toSorted((a, b) => a.rank - b.rank)
+function first<T>(found: Read<T>[], order: (read: Read<T>) => number): Candidates<T> {
+  const sorted = found.map((f) => ({ ...f, order: order(f) })).toSorted((a, b) => a.order - b.order)
   const values = [...new Set(sorted.map((f) => f.value))].slice(0, MAX_CHOICES)
   return { values, isSure: values.length === 1 && found.some((f) => f.isSure) }
 }
@@ -274,7 +306,7 @@ interface Place {
 }
 
 /** 取引日でないと分かる日付は null。 */
-function dayRank(at: Place, v: Value, kind: Kind): Rank | null {
+function dayRank(at: Place, v: Value, kind: Kind): (Rank & { labels: string[] }) | null {
   const row = at.rows[at.no] ?? []
   const after = squeeze(v.after.trim() || (row[at.column + 1]?.text ?? ''))
   const before = squeeze(v.label.trim() || (at.index === 0 ? (row[at.column - 1]?.text ?? '') : ''))
@@ -288,9 +320,14 @@ function dayRank(at: Place, v: Value, kind: Kind): Rank | null {
   const isSure = isPlain && (isIssued || isDateLabel(labels, kind))
   for (const label of labels) {
     if (OTHER_DATE.test(label)) return null
-    if (DATE_LABEL.test(label)) return { rank: 0, isSure }
+    if (DATE_LABEL.test(label)) return { rank: RANK_DAY.LABELED, isSure, labels }
   }
-  return { rank: 1, isSure: isSure || (isPlain && isUnderTitle(at, v, near, kind)) }
+  // 「2026年8月31日お引き落とし」は、後の文字を見出しとみなす
+  const meaning = labels.length > 0 ? labels : meaningful([after])
+  if (isSure || (isPlain && isUnderTitle(at, v, near, kind)))
+    return { rank: RANK_DAY.PLACED, isSure: true, labels: meaning }
+  const isPrinted = near.length === 0 && at.no === 0
+  return { rank: isPrinted ? RANK_DAY.PRINTED : RANK_DAY.OTHER, isSure: false, labels: meaning }
 }
 
 /** 見出しの無い日付が、領収書の題名や宛名のすぐ下か、レジの時刻の付いた行にあるか。 */
@@ -321,12 +358,18 @@ function isLastPlain({ rows, no, column }: Place): boolean {
 }
 
 /** 額の意味と、候補としての順。 */
-function amountRank(at: Place, v: Value): Omit<AmountRead, 'value' | 'row'> {
-  const base = { rank: RANK.UNLABELED, isSure: false, isMarked: v.isMarked, isCash: false }
+function amountRank(at: Place, v: Value): Omit<AmountRead, 'value' | 'row' | 'isOtherTime'> {
   const after = squeeze(v.after)
-  if (v.isNegative) return { ...base, role: 'NEGATIVE' }
   const own = labelsOf(at)
   const labels = own.length > 0 ? own : labelsOfRow(at)
+  const base = {
+    rank: RANK.UNLABELED,
+    isSure: false,
+    isMarked: v.isMarked,
+    isCash: labels.some((t) => t.includes('現金')),
+    labels,
+  }
+  if (v.isNegative) return { ...base, role: 'NEGATIVE' }
   const isPlain = !v.isMarked && !v.isGrouped
   // 「お支払方法 カード 1234」「領収書 1234」の番号
   if (isPlain && labels.some((t) => t.includes('方法') || isTitle(t)))
@@ -360,7 +403,7 @@ function amountRank(at: Place, v: Value): Omit<AmountRead, 'value' | 'row'> {
     // 見出しの下に 1 行だけある額は、見出しの額そのものとみなす
     const isOnly = labels.length === 0 && !hasValueBelow(at, v)
     const isSure = isOnly && isClear && isAmountLabel(headers)
-    return { ...candidate, rank: isSure ? header : RANK.IN_TABLE, isSure }
+    return { ...candidate, rank: isSure ? header : RANK.IN_TABLE, isSure, labels: headers }
   }
   // 印も区切りも無い数は、見出しがあるときだけ、金額とみなす
   if (isPlain) return { ...base, role: labels.length > 0 ? 'NUMBER' : 'NEVER' }
@@ -368,7 +411,6 @@ function amountRank(at: Place, v: Value): Omit<AmountRead, 'value' | 'row'> {
   return {
     ...candidate,
     isSure: v.isMarked && isClear && isHeaderPlain && labels.every(isTitle),
-    isCash: labels.some((t) => t.includes('現金')),
   }
 }
 
@@ -382,6 +424,7 @@ const hasValueBelow = ({ rows, no }: Place, v: Value): boolean =>
 function rankOf(labels: string[]): number | Other {
   for (const label of labels) {
     if (NEVER.test(label)) return 'NEVER'
+    if (FEE.test(label.replace(/\(?税込\)?/, ''))) return 'ADDED'
     if (PAYABLE.test(label)) return RANK.PAYABLE
     if (ADDED.test(label)) return 'ADDED'
     if (REDUCED.test(label)) return 'REDUCED'

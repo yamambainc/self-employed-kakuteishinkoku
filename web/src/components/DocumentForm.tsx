@@ -2,10 +2,10 @@ import { useRef, useState, type ReactNode, type SyntheticEvent } from 'react'
 
 import { api, toApiError, unwrap, type Schemas } from '../api/client'
 import { useCommand, useReload } from '../api/hooks'
-import { parseYen, yen } from '../format'
+import { addDays, parseYen, yen } from '../format'
 import { isPdf } from '../pdf/read'
-import { openPdf, useEntryMatch, usePdf } from '../pdf/usePdf'
-import { EntryCandidates, onlyPartner } from './EntryCandidates'
+import { openPdf, useEntryMatch, usePdf, type MatchQuery } from '../pdf/usePdf'
+import { EntryCandidates, onlyPartner, type EntryMatch } from './EntryCandidates'
 import { AddPartner } from './PartnerDialog'
 import { PartnerSelect } from './selects'
 import { ErrorNote, Field } from './ui'
@@ -13,6 +13,17 @@ import { ErrorNote, Field } from './ui'
 const FIELDS = ['/transaction_date', '/amount', '/partner_id']
 type Kind = Schemas['Body_createDocument']['kind']
 type ReceivedAs = Schemas['Body_createDocument']['received_as']
+
+/** 入力が落ち着いたとみなすまでの時間（ミリ秒） */
+const TYPING = 600
+const UNAVAILABLE = {
+  HAS_DOCUMENT: '同じ額の仕訳には、もう証憑があります',
+  YEAR_CLOSED: '同じ額の仕訳は、締めた年分にあります',
+}
+
+/** 仕訳の日付が、証憑の取引日の 7 日前から 14 日後までに無いか。取引日が分からなければ false */
+const isFar = (entryDate: string, day: string): boolean =>
+  day !== '' && (entryDate < addDays(day, -7) || entryDate > addDays(day, 14))
 
 interface Input {
   file: File
@@ -27,8 +38,8 @@ interface Input {
 /**
  * 証憑 1 件の登録。
  *
- * 仕訳を選ぶと、空の欄に、仕訳の値を入れる。PDF から読んだ値は、1 つに決まり、読み終わったときに欄が空なら入れる。
- * そうでなければ、仕訳の額と一致する金額と、その仕訳を選ぶ。どちらでもなければ、利用者が候補を押したときだけ入れる。
+ * 欄が空なら、PDF から読んだ値の先頭を入れ、その金額と一致する仕訳を選ぶ。利用者が触った欄と、選んだ仕訳は変えない。
+ * 仕訳を選ぶと、空の欄に、仕訳の値を入れる。
  */
 export function DocumentForm({
   file,
@@ -60,8 +71,9 @@ export function DocumentForm({
   const [typedMoney, setMoney] = useState<string | null>(null)
   const [typedPartner, setPartner] = useState<string | null>(null)
   const [chosen, setChosen] = useState<Schemas['JournalEntry'] | null>(null)
-  // 利用者でなく、PDF の金額との一致で選んだ仕訳と、その金額
-  const [matched, setMatched] = useState<{ id?: string; money?: string }>({})
+  // 利用者でなく、金額との一致で選んだ仕訳と、その金額
+  const [matched, setMatched] = useState<EntryMatch & { money?: string }>({})
+  const [query, setQuery] = useState<MatchQuery | null>(null)
   const isAutoEntry = chosen !== null && chosen.id === matched.id
   const entry = fixedEntry ?? chosen
   const otherDay = entry?.entry_date ?? date
@@ -71,6 +83,8 @@ export function DocumentForm({
   const money = typedMoney ?? otherMoney
   // PDF から入れた値。直すと、PDF からの値とは示さない
   const [picked, setPicked] = useState<{ day?: string; money?: string }>({})
+  // PDF から自動で入れたが、意味を言い切れない値
+  const [unsure, setUnsure] = useState({ day: false, money: false })
   // 利用者が触ったもの。空に戻しても、自動で入れ直さない
   const touched = useRef({ day: false, money: false, entry: false })
   const pickDay = (value: string) => {
@@ -82,20 +96,62 @@ export function DocumentForm({
     setPicked((v) => ({ ...v, money: value }))
   }
   const { found, isReading } = usePdf(file, ({ days, amounts }) => {
-    const [readDay] = days.values
+    const [readDay = ''] = days.values
     const [readAmount] = amounts.values
-    if (days.isSure && readDay && !day && !touched.current.day) pickDay(readDay)
-    if (amounts.isSure && readAmount && !money && !touched.current.money) pickMoney(yen(readAmount))
+    const canFillDay = readDay !== '' && !day && !touched.current.day
+    const canFillMoney = readAmount !== undefined && !money && !touched.current.money
+    if (canFillDay) pickDay(readDay)
+    if (canFillMoney) pickMoney(yen(readAmount))
+    setUnsure({ day: canFillDay && !days.isSure, money: canFillMoney && !amounts.isSure })
+    if (canLink && canFillMoney && !touched.current.entry)
+      setQuery({ amounts: amounts.values, date: day || readDay, isRead: true, delay: 0 })
   })
-  useEntryMatch(found, canLink, (match) => {
-    const value = yen(match.amount)
-    const canFill = !money && !touched.current.money
-    if (canFill) pickMoney(value)
-    // 利用者がほかの金額を入れていれば、その仕訳とは限らない
-    if (!canFill && money !== value) return
-    const canChoose = match.entry && !chosen && !touched.current.entry
-    if (canChoose) setChosen(match.entry)
-    setMatched({ money: value, ...(canChoose && match.entry && { id: match.entry.id }) })
+  /** 利用者が変えた金額か取引日で、仕訳を選び直す。 */
+  const rematch = (money: string, date: string, delay: number) => {
+    const typed = parseYen(money)
+    // 金額に触っていなければ、PDF のほかの候補とも照らす
+    const isRead = !touched.current.money
+    const amounts = isRead ? found.amounts.values : typed ? [typed] : []
+    setQuery(
+      canLink && amounts.length > 0 && !touched.current.entry
+        ? { amounts, date, isRead, delay }
+        : null,
+    )
+  }
+  useEntryMatch(query, (match, { amounts, date, isRead }) => {
+    if (touched.current.entry) return
+    const [first = 0] = amounts
+    const { entry: best } = match
+    const isDistant = best !== null && isFar(best.entry_date, date)
+    // 先頭の金額が、取引日に近い仕訳の合計と一致すれば、確かめてもらわなくてよい
+    const isStrong =
+      best !== null &&
+      match.amount === first &&
+      match.matched_by === 'TOTAL' &&
+      date !== '' &&
+      !isDistant
+    const value = yen(best && match.amount !== null ? match.amount : first)
+    if (isRead) {
+      pickMoney(value)
+      setUnsure((v) => ({ ...v, money: !isStrong && !found.amounts.isSure }))
+    }
+    if (!best) {
+      if (isAutoEntry) setChosen(null)
+      setMatched(match.unavailable ? { unavailable: UNAVAILABLE[match.unavailable] } : {})
+      return
+    }
+    setChosen(best)
+    setMatched({
+      id: best.id,
+      money: value,
+      reason: `${isRead ? 'PDF の金額' : '金額'}と一致`,
+      warnings: [
+        ...(match.matched_by === 'LINE' ? ['仕訳の一部の額と一致'] : []),
+        ...(match.other_count > 0 ? ['ほかにも同じ額の仕訳があります'] : []),
+        ...(isDistant ? ['日付が離れています'] : []),
+        ...(date === '' ? ['取引日が分かりません'] : []),
+      ],
+    })
   })
   const isDayRead = picked.day !== undefined && typedDay === picked.day
   const isMoneyRead = picked.money !== undefined && typedMoney === picked.money
@@ -105,6 +161,7 @@ export function DocumentForm({
   const reload = useReload()
   const choose = (next: Schemas['JournalEntry'] | null) => {
     touched.current.entry = true
+    setQuery(null)
     setChosen(next)
     setMatched(({ money }) => (money ? { money } : {}))
     // 消して空にした欄には、選んだ仕訳の値を入れる
@@ -115,24 +172,35 @@ export function DocumentForm({
   // 自動で選んだ仕訳の値には戻さず、空にする
   const releaseDay = () => {
     touched.current.day = true
+    setUnsure((v) => ({ ...v, day: false }))
     setPicked(({ money }) => (money ? { money } : {}))
     setDay(isAutoEntry ? '' : null)
   }
   const releaseMoney = () => {
     touched.current.money = true
+    setUnsure((v) => ({ ...v, money: false }))
     setPicked(({ day }) => (day ? { day } : {}))
     setMoney(null)
     // 金額が合うことで選んだ仕訳なので、一緒に外す
     if (isAutoEntry) setChosen(null)
     setMatched({})
+    setQuery(null)
   }
-  // 金額が合うことで選んだ仕訳は、利用者が別の金額に変えたら外す
-  const changeMoney = (set: () => void, value: string) => {
+  // 金額が合うことで選んだ仕訳は、利用者が別の金額に変えたら外し、その金額で選び直す
+  const changeMoney = (value: string, delay: number) => {
     touched.current.money = true
-    set()
-    if (matched.money === undefined || parseYen(value) === parseYen(matched.money)) return
+    setUnsure((v) => ({ ...v, money: false }))
+    if (isAutoEntry && parseYen(value) === parseYen(matched.money ?? '')) return
     if (isAutoEntry) setChosen(null)
     setMatched({})
+    rematch(value, typedDay ?? found.days.values[0] ?? '', delay)
+  }
+  // 毎月同じ額の支払いは、日付でしか見分けられないので、取引日を変えたら仕訳を選び直す
+  const changeDay = (value: string, delay: number) => {
+    touched.current.day = true
+    setUnsure((v) => ({ ...v, day: false }))
+    // 年を入力している途中の日付では、選ばない
+    if (value !== typedDay && /^2\d{3}-/.test(value)) rematch(typedMoney ?? '', value, delay)
   }
   const create = useCommand((input: Input, key) =>
     unwrap(
@@ -191,7 +259,7 @@ export function DocumentForm({
           amount={parseYen(typedMoney ?? '')}
           selected={chosen}
           onSelect={choose}
-          matchedId={matched.id}
+          match={matched}
           none="結び付けない（仕訳がまだ無い）"
         />
       )}
@@ -224,16 +292,18 @@ export function DocumentForm({
           <Field label="取引日" error={error?.at('/transaction_date')}>
             <input
               type="date"
-              className={isDayRead ? 'in from-pdf' : 'in'}
+              className={`in ${isDayRead ? 'from-pdf' : ''} ${unsure.day ? 'unsure' : ''}`}
               value={day}
               onChange={(e) => {
-                touched.current.day = true
-                setDay(e.target.value)
+                const { value } = e.target
+                setDay(value)
+                changeDay(value, TYPING)
               }}
             />
-            {!day && <Hint count={found.days.values.length} />}
+            {!day && found.days.values.length > 0 && <Hint />}
           </Field>
           {isDayRead && <FromPdf label="取引日" onRelease={releaseDay} />}
+          {unsure.day && <Unsure count={found.days.values.length} />}
           {typedDay === null && (
             <Differs text={`${source}の日付`} value={day} values={found.days.values} />
           )}
@@ -241,18 +311,20 @@ export function DocumentForm({
         <div>
           <Field label="金額" error={error?.at('/amount')}>
             <input
-              className={isMoneyRead ? 'in num from-pdf' : 'in num'}
+              className={`in num ${isMoneyRead ? 'from-pdf' : ''} ${unsure.money ? 'unsure' : ''}`}
               inputMode="numeric"
               style={{ width: 110 }}
               value={money}
               onChange={(e) => {
                 const { value } = e.target
-                changeMoney(() => setMoney(value), value)
+                setMoney(value)
+                changeMoney(value, TYPING)
               }}
             />
-            {!money && <Hint count={found.amounts.values.length} />}
+            {!money && found.amounts.values.length > 0 && <Hint />}
           </Field>
           {isMoneyRead && <FromPdf label="金額" onRelease={releaseMoney} />}
+          {unsure.money && <Unsure count={found.amounts.values.length} />}
           {typedMoney === null && (
             <Differs
               text={`${source}の金額`}
@@ -260,7 +332,9 @@ export function DocumentForm({
               values={found.amounts.values.map(yen)}
             />
           )}
-          {isMoneyRead && matched.money === money && <div className="sub sm">仕訳の額と一致</div>}
+          {isMoneyRead && isAutoEntry && matched.money === money && (
+            <div className="sub sm">仕訳の額と一致</div>
+          )}
         </div>
         <Field label="取引先" error={error?.at('/partner_id')}>
           <PartnerSelect
@@ -277,7 +351,10 @@ export function DocumentForm({
         values={found.days.values}
         current={day}
         onPick={(value) => {
-          touched.current.day = true
+          // 確かめてほしい値は、1 回目は確かめたことにし、2 回目で外す
+          const isConfirming = unsure.day && value === typedDay
+          changeDay(value, 0)
+          if (isConfirming) return
           if (value === typedDay) releaseDay()
           else pickDay(value)
         }}
@@ -291,8 +368,12 @@ export function DocumentForm({
         values={found.amounts.values.map(yen)}
         current={money}
         onPick={(value) => {
-          if (value === typedMoney) releaseMoney()
-          else changeMoney(() => pickMoney(value), value)
+          if (value === typedMoney && !unsure.money) {
+            releaseMoney()
+            return
+          }
+          pickMoney(value)
+          changeMoney(value, 0)
         }}
       >
         {isMoneyRead && otherMoney && otherMoney !== money && (
@@ -317,13 +398,15 @@ export function DocumentForm({
   )
 }
 
-/** 欄を空のままにした理由。 */
-function Hint({ count }: { count: number }) {
-  if (count === 0) return null
-  return (
-    <span className="sub sm">{count > 1 ? '下から選んでください' : '下で確かめてください'}</span>
-  )
-}
+/** 欄が空でも、PDF から読んだ候補があることを示す。 */
+const Hint = () => <span className="sub sm">下から選べます</span>
+
+/** 自動で入れた値を、確かめてほしいことを示す。 */
+const Unsure = ({ count }: { count: number }) => (
+  <div className="unsure-note" role="status">
+    {count > 1 && 'ほかの候補もあります。'}確かめてください
+  </div>
+)
 
 /** 仕訳などから入った値が、PDF のどの候補とも違うことを示す。 */
 function Differs({ text, value, values }: { text: string; value: string; values: string[] }) {
