@@ -1,4 +1,4 @@
-import { useState, type SyntheticEvent } from 'react'
+import { useRef, useState, type ReactNode, type SyntheticEvent } from 'react'
 
 import { api, toApiError, unwrap, type Schemas } from '../api/client'
 import { useCommand, useReload } from '../api/hooks'
@@ -27,7 +27,8 @@ interface Input {
 /**
  * 証憑 1 件の登録。
  *
- * 仕訳を選ぶと、利用者が入れていない欄に、仕訳の値を入れる。PDF から読んだ値は、利用者が押したときだけ入れる。
+ * 仕訳を選ぶと、空の欄に、仕訳の値を入れる。PDF から読んだ値は、1 つに決まり、読み終わったときに欄が空なら入れる。
+ * そうでなければ、利用者が候補を押したときだけ入れる。
  */
 export function DocumentForm({
   file,
@@ -60,12 +61,32 @@ export function DocumentForm({
   const [typedPartner, setPartner] = useState<string | null>(null)
   const [chosen, setChosen] = useState<Schemas['JournalEntry'] | null>(null)
   const entry = fixedEntry ?? chosen
-  const day = typedDay ?? entry?.entry_date ?? date
+  const otherDay = entry?.entry_date ?? date
+  const day = typedDay ?? otherDay
   const total = entry?.amount ?? amount
-  const money = typedMoney ?? (total ? yen(total) : '')
-  const { found, isReading } = usePdf(file)
-  // 候補から選んだ値。直すと、PDF からの値とは示さない
+  const otherMoney = total ? yen(total) : ''
+  const money = typedMoney ?? otherMoney
+  // PDF から入れた値。直すと、PDF からの値とは示さない
   const [picked, setPicked] = useState<{ day?: string; money?: string }>({})
+  // 利用者が触った欄。消して空にしても、PDF の値を入れ直さない
+  const touched = useRef({ day: false, money: false })
+  const pickDay = (value: string) => {
+    setDay(value)
+    setPicked((v) => ({ ...v, day: value }))
+  }
+  const pickMoney = (value: string) => {
+    setMoney(value)
+    setPicked((v) => ({ ...v, money: value }))
+  }
+  const { found, isReading } = usePdf(file, ({ days, amounts }) => {
+    const [readDay] = days.values
+    const [readAmount] = amounts.values
+    if (days.isSure && readDay && !day && !touched.current.day) pickDay(readDay)
+    if (amounts.isSure && readAmount && !money && !touched.current.money) pickMoney(yen(readAmount))
+  })
+  const isDayRead = picked.day !== undefined && typedDay === picked.day
+  const isMoneyRead = picked.money !== undefined && typedMoney === picked.money
+  const source = entry ? '仕訳' : '入力中の内容'
   const partner =
     typedPartner ?? (entry ? onlyPartner(entry.lines.map((l) => l.partner_id)) : initialPartner)
   const reload = useReload()
@@ -162,8 +183,17 @@ export function DocumentForm({
           </select>
         </Field>
         <Field label="取引日" error={error?.at('/transaction_date')}>
-          <input type="date" className="in" value={day} onChange={(e) => setDay(e.target.value)} />
-          {picked.day !== undefined && typedDay === picked.day && (
+          <input
+            type="date"
+            className="in"
+            value={day}
+            onChange={(e) => {
+              touched.current.day = true
+              setDay(e.target.value)
+            }}
+          />
+          {!day && <Hint count={found.days.values.length} />}
+          {isDayRead && (
             <span className="tag ac" style={{ alignSelf: 'start' }}>
               PDF から
             </span>
@@ -175,9 +205,13 @@ export function DocumentForm({
             inputMode="numeric"
             style={{ width: 110 }}
             value={money}
-            onChange={(e) => setMoney(e.target.value)}
+            onChange={(e) => {
+              touched.current.money = true
+              setMoney(e.target.value)
+            }}
           />
-          {picked.money !== undefined && typedMoney === picked.money && (
+          {!money && <Hint count={found.amounts.values.length} />}
+          {isMoneyRead && (
             <span className="tag ac" style={{ alignSelf: 'start' }}>
               PDF から
             </span>
@@ -193,24 +227,21 @@ export function DocumentForm({
         </Field>
         <AddPartner onSaved={(saved) => setPartner(saved.id)} />
       </div>
-      <Choices
-        label="取引日"
-        values={found.days}
-        current={day}
-        onPick={(value) => {
-          setDay(value)
-          setPicked({ ...picked, day: value })
-        }}
-      />
+      <Choices label="取引日" values={found.days.values} current={day} onPick={pickDay}>
+        {isDayRead && otherDay && otherDay !== day && (
+          <Other source={source} value={otherDay} onPick={() => setDay(null)} />
+        )}
+      </Choices>
       <Choices
         label="金額"
-        values={found.amounts.map(yen)}
+        values={found.amounts.values.map(yen)}
         current={money}
-        onPick={(value) => {
-          setMoney(value)
-          setPicked({ ...picked, money: value })
-        }}
-      />
+        onPick={pickMoney}
+      >
+        {isMoneyRead && otherMoney && otherMoney !== money && (
+          <Other source={source} value={otherMoney} onPick={() => setMoney(null)} />
+        )}
+      </Choices>
       {receivedAs === 'PAPER_COPY' && (
         <div className="note wa">
           紙の原本も保存してください。写しだけでは、保存の要件を満たしません。
@@ -229,17 +260,39 @@ export function DocumentForm({
   )
 }
 
-/** PDF から読んだ候補。利用者が押すまで、欄には入れない。 */
+/** 欄を空のままにした理由。 */
+function Hint({ count }: { count: number }) {
+  if (count === 0) return null
+  return (
+    <span className="sub sm">{count > 1 ? '下から選んでください' : '下で確かめてください'}</span>
+  )
+}
+
+/** PDF の値と違う、仕訳などの値。 */
+function Other({ source, value, onPick }: { source: string; value: string; onPick: () => void }) {
+  return (
+    <>
+      <span className="sub sm">{source}の値</span>
+      <button type="button" className="btn s" onClick={onPick}>
+        {value}
+      </button>
+    </>
+  )
+}
+
+/** PDF から読んだ候補。 */
 function Choices({
   label,
   values,
   current,
   onPick,
+  children,
 }: {
   label: string
   values: string[]
   current: string
   onPick: (value: string) => void
+  children: ReactNode
 }) {
   if (values.length === 0) return null
   return (
@@ -261,6 +314,7 @@ function Choices({
           {v}
         </button>
       ))}
+      {children}
     </div>
   )
 }
