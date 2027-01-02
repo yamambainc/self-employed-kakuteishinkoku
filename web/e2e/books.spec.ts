@@ -1087,9 +1087,15 @@ test('PDF の文字から読んだ取引日と金額が 1 つなら入れ、2 �
   await page
     .getByTestId('document-files')
     .setInputFiles([
-      file('glue.pdf', textPdf('発行日：2026年7月8日', '小計　1,000円', '合計（税込）　1,100円')),
-      file('late.pdf', textPdf('発行日：2026年7月8日', '合計　1,100円')),
-      file('two.pdf', textPdf('発行日：2026年7月9日', '合計　1,100円', 'ご請求金額　1,000円')),
+      file(
+        'glue.pdf',
+        textPdf('領収書', '発行日：2026年7月8日', '小計　1,000円', '合計（税込）　1,100円'),
+      ),
+      file('late.pdf', textPdf('領収書', '発行日：2026年7月8日', '合計　1,100円')),
+      file(
+        'two.pdf',
+        textPdf('領収書', '発行日：2026年7月9日', '合計　1,100円', 'ご請求金額　1,000円'),
+      ),
       file('broken.pdf', Buffer.from('%PDF-1.7 fictional')),
     ])
   const dialog = page.getByRole('dialog', { name: '証憑を登録' })
@@ -1187,7 +1193,7 @@ test('PDF の文字から読んだ取引日と金額が 1 つなら入れ、2 �
   await page.getByRole('button', { name: '証憑を追加' }).click()
   await page
     .getByTestId('picker-file')
-    .setInputFiles(file('glue.pdf', textPdf('発行日：2026年7月8日', '合計　1,100円')))
+    .setInputFiles(file('glue.pdf', textPdf('領収書', '発行日：2026年7月8日', '合計　1,100円')))
   const picker = page.getByRole('dialog', { name: '証憑を追加' })
   const read = picker.getByRole('button', { name: '2026-07-08' })
   await expect(read).toBeVisible()
