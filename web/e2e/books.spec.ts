@@ -1278,6 +1278,15 @@ test('PDF の金額と一致する仕訳を選び、外せる', async () => {
   await expect(day).toHaveValue('2026-08-03')
   await dialog.getByRole('button', { name: 'PDF から入った取引日を外す' }).click()
   await expect(day).toHaveValue('2026-08-05')
+  // 仕訳から入った値が PDF の候補と違えば示し、候補を押すと消える
+  const differs = dialog.getByText('PDF と違います')
+  await expect(differs).toHaveText('仕訳の日付です。PDF と違います')
+  const read = dialog.getByRole('button', { name: '2026-08-03' })
+  await read.click()
+  await expect(day).toHaveValue('2026-08-03')
+  await expect(differs).toBeHidden()
+  await read.click()
+  await expect(differs).toBeVisible()
   await dialog.getByLabel('取引先').selectOption({ label: '架空文房具' })
   await dialog.getByRole('button', { name: '登録して結び付ける' }).click()
 

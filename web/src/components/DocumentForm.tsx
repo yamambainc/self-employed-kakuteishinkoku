@@ -226,6 +226,9 @@ export function DocumentForm({
             {!day && <Hint count={found.days.values.length} />}
           </Field>
           {isDayRead && <FromPdf label="取引日" onRelease={releaseDay} />}
+          {typedDay === null && (
+            <Differs text={`${source}の日付`} value={day} values={found.days.values} />
+          )}
         </div>
         <div>
           <Field label="金額" error={error?.at('/amount')}>
@@ -242,6 +245,13 @@ export function DocumentForm({
             {!money && <Hint count={found.amounts.values.length} />}
           </Field>
           {isMoneyRead && <FromPdf label="金額" onRelease={releaseMoney} />}
+          {typedMoney === null && (
+            <Differs
+              text={`${source}の金額`}
+              value={money}
+              values={found.amounts.values.map(yen)}
+            />
+          )}
           {isMoneyRead && matched.money === money && <div className="sub sm">仕訳の額と一致</div>}
         </div>
         <Field label="取引先" error={error?.at('/partner_id')}>
@@ -305,6 +315,18 @@ function Hint({ count }: { count: number }) {
   if (count === 0) return null
   return (
     <span className="sub sm">{count > 1 ? '下から選んでください' : '下で確かめてください'}</span>
+  )
+}
+
+/** 仕訳などから入った値が、PDF のどの候補とも違うことを示す。 */
+function Differs({ text, value, values }: { text: string; value: string; values: string[] }) {
+  if (!value || values.length === 0 || values.includes(value)) return null
+  return (
+    <div className="sub sm" role="status">
+      {text}です。
+      <br />
+      PDF と違います
+    </div>
   )
 }
 
