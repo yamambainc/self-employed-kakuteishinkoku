@@ -91,7 +91,7 @@ const OTHER_DATE =
 
 /** 請求や支払いの額の見出し */
 const PAYABLE =
-  /請求|支払|領収|差引|(?:振込|引落)金?額|(?:引き?|利用|使用|適用|控除|徴収|充当|相殺|調整).{0,2}後|(?:送料|手数料|諸費用)[^抜別]*込|amount(?:paid|due)|balancedue|grandtotal/i
+  /請求|支払|領収|差引|精算金?額|負担金?額|(?:振込|引落)金?額|(?:引き?|利用|使用|適用|控除|徴収|充当|相殺|調整).{0,2}後|(?:送料|手数料|諸費用)[^抜別]*込|amount(?:paid|due)|balancedue|grandtotal/i
 const WITH_TAX = /税込/
 const TOTAL = /合計|総額|総計|会計|(?:利用|決済)金?額|(?:^|[^小累])計$|total/i
 const PLAIN = /^(?:金額|但し?)|上記正に領収/
@@ -99,7 +99,9 @@ const PLAIN = /^(?:金額|但し?)|上記正に領収/
 const NEVER =
   /番号|コード(?!決済|払|支払)|no\.?$|期限|前回|前月|繰越|可能|(?<!請求|支払い?)残高|点数|数量|個数|件数|内訳|担当|窓口|伝票|端末|店舗|承認|責|人数|客数|ポイント合計/i
 /** 合計に足す額。含まれていれば、ほかの額と計算が合う */
-const ADDED = /^(?!.*(?:内消費税|内税|うち|対象)).*(?:消費税|税額|外税|送料|配送料|手数料)/
+const ADDED = /^(?!.*(?:内消費税|内税|うち|対象|源泉)).*(?:消費税|税額|外税|送料|配送料|手数料)/
+/** 「支払手数料」「送料(税込)」など、支払う額の全体ではない料金 */
+const FEE = /^(?!.*(?:合計|総額|込)).*(?:手数料|送料|配送料)/
 /** 合計から引く額 */
 const REDUCED =
   /割引|値引|源泉|控除|相殺|充当|クーポン|(?:ポイント).{0,4}(?:利用|使用|支払)|(?:利用|使用)ポイント/
@@ -422,6 +424,7 @@ const hasValueBelow = ({ rows, no }: Place, v: Value): boolean =>
 function rankOf(labels: string[]): number | Other {
   for (const label of labels) {
     if (NEVER.test(label)) return 'NEVER'
+    if (FEE.test(label.replace(/\(?税込\)?/, ''))) return 'ADDED'
     if (PAYABLE.test(label)) return RANK.PAYABLE
     if (ADDED.test(label)) return 'ADDED'
     if (REDUCED.test(label)) return 'REDUCED'

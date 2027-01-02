@@ -1230,6 +1230,7 @@ test('金額が一致する仕訳を、初めから選ぶ', async () => {
   await addEntry('照合 離れた日', '2026-02-01', 5001)
   await addEntry('照合 翌月', '2026-09-10', 5501)
   await addEntry('照合 行だけ', '2026-08-05', 6001, 440)
+  await addEntry('照合 手数料', '2026-08-04', 9001, 331)
   await addEntry('照合 先頭', '2026-08-05', 7001)
   await addEntry('照合 次', '2026-08-05', 7701)
   await addEntry('照合 手入力', '2026-08-05', 8001)
@@ -1246,6 +1247,7 @@ test('金額が一致する仕訳を、初めから選ぶ', async () => {
       receipt('later.pdf', AUGUST, '合計　5,501円', 'お支払金額　9,904円'),
       receipt('undated.pdf', '', '合計　5,001円'),
       receipt('line.pdf', AUGUST, '合計　6,001円'),
+      receipt('fee.pdf', AUGUST, 'お支払金額　2,811円', '合計　3,311円', 'その他の額　331円'),
       receipt('both.pdf', AUGUST, '合計　7,701円', 'お支払金額　7,001円'),
       receipt('second.pdf', AUGUST, '合計　4,001円', 'お支払金額　9,901円'),
       receipt('typed.pdf', AUGUST, '合計　9,902円'),
@@ -1289,9 +1291,15 @@ test('金額が一致する仕訳を、初めから選ぶ', async () => {
   await next('twins.pdf')
   await expect(chosen).toHaveAccessibleName(/照合 近い.*ほかにも同じ額の仕訳があります/)
   await expect(dialog.getByRole('radio').nth(1)).toBeChecked()
-  // 自分で「結び付けない」を選んだら、金額を変えても戻らない
+  // 取引日を直すと、選び直す
+  await day.fill('2026-09-18')
+  await expect(chosen).toHaveAccessibleName(/照合 遠い/)
+  await day.fill('2026-08-03')
+  await expect(chosen).toHaveAccessibleName(/照合 近い/)
+  // 自分で「結び付けない」を選んだら、金額や取引日を変えても戻らない
   await plain.check()
   await amount.fill('8001')
+  await day.fill('2026-08-04')
   await page.waitForTimeout(900)
   await expect(plain).toBeChecked()
 
@@ -1312,11 +1320,19 @@ test('金額が一致する仕訳を、初めから選ぶ', async () => {
   await expect(amount).toHaveValue('5,501')
   await expect(notes).toHaveText(['ほかの候補もあります。確かめてください'])
   await next('undated.pdf')
-  await expect(chosen).toHaveAccessibleName(/照合 離れた日/)
-  await expect(chosen).not.toHaveAccessibleName(warning)
+  await expect(chosen).toHaveAccessibleName(/照合 離れた日.*取引日が分かりません/)
   await next('line.pdf')
-  await expect(chosen).toHaveAccessibleName(/照合 行だけ/)
+  await expect(chosen).toHaveAccessibleName(/照合 行だけ.*仕訳の一部の額と一致/)
   await expect(amount).toHaveValue('6,001')
+
+  // 先頭でない金額が、関係のない仕訳の手数料と一致しても、替えない。候補を押せば選ぶ
+  await next('fee.pdf')
+  await expect(amounts).toHaveText(['2,811', '3,311', '331'])
+  await page.waitForLoadState('networkidle')
+  await expect(amount).toHaveValue('2,811')
+  await expect(plain).toBeChecked()
+  await amounts.last().click()
+  await expect(chosen).toHaveAccessibleName(/照合 手数料.*仕訳の一部の額と一致/)
 
   // 2 つの金額がそれぞれ一致すれば、先頭を選ぶ。先頭が一致しなければ、一致した金額に替える
   await next('both.pdf')
@@ -1325,6 +1341,11 @@ test('金額が一致する仕訳を、初めから選ぶ', async () => {
   await next('second.pdf')
   await expect(chosen).toHaveAccessibleName(/照合 近い/)
   await expect(amount).toHaveValue('4,001')
+  await expect(notes).toHaveText(['ほかの候補もあります。確かめてください'])
+  // 取引日を直して一致しなくなれば、先頭の金額に戻す
+  await day.fill('2026-12-01')
+  await expect(amount).toHaveValue('9,901')
+  await expect(plain).toBeChecked()
 
   // 手で入れた金額でも、入力が落ち着いてから選ぶ
   await next('typed.pdf')

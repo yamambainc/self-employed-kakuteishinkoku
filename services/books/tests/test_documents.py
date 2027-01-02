@@ -240,12 +240,16 @@ def test_match_prefers_the_first_amount_and_the_total(api: Api) -> None:
     ]
     body = {"entry_date": "2026-04-10", "lines": lines}
     by_line = api.post("/journal-entries", body)["id"]
-    found = api.get(MATCH, amount=[3300, 2800], date="2026-04-10")
+    found = api.get(MATCH, amount=2800, date="2026-04-10")
     assert (found["entry"]["id"], found["amount"]) == (by_line, 2800)
     assert (found["matched_by"], found["other_count"]) == ("LINE", 0)
+    # 先頭でない金額は、手数料などの行の額とは照らさない
+    assert api.get(MATCH, amount=[3300, 2800, 440], date="2026-04-10")["entry"] is None
     # 日付が離れていても、合計の一致を優先する
     total = api.entry("supplies", "cash", 2800, "2026-06-09")["id"]
     found = api.get(MATCH, amount=[3300, 2800], date="2026-04-10")
+    assert (found["entry"]["id"], found["matched_by"], found["other_count"]) == (total, "TOTAL", 0)
+    found = api.get(MATCH, amount=2800, date="2026-04-10")
     assert (found["entry"]["id"], found["matched_by"], found["other_count"]) == (total, "TOTAL", 1)
     # 先頭の金額なら、日付が離れていても選ぶ
     first = api.entry("supplies", "cash", 3300, "2026-12-01")["id"]

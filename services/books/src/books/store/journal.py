@@ -323,12 +323,12 @@ _NEAR_DAYS = (-7, 60)
 
 
 def match_document(
-    connection: Connection, amount: int, day: date | None, *, is_near: bool = False
+    connection: Connection, amount: int, day: date | None, *, is_strict: bool = False
 ) -> DocumentMatch:
     """額が amount と一致する仕訳のうち、証憑を結び付けるのに最も合うもの。
 
     仕訳の合計との一致、証憑の扱いが決まっていない経費、日付の近さ、新しさの順に選ぶ。
-    is_near なら、day に近い仕訳だけから選ぶ。
+    is_strict なら、合計が一致し、日付が day に近い仕訳だけから選ぶ。
     """
     e, y = schema.journal_entry, schema.fiscal_year
     other = e.alias()
@@ -350,9 +350,12 @@ def match_document(
             distance.c.value == 0,
         )
     )
-    if is_near and day is not None:
+    if is_strict and day is not None:
         first, last = (day + timedelta(days=n) for n in _NEAR_DAYS)
-        matched = matched.where(e.c.entry_date.between(first.isoformat(), last.isoformat()))
+        matched = matched.where(
+            e.c.entry_date.between(first.isoformat(), last.isoformat()),
+            distance.c.total == amount,
+        )
     is_expense = document_handling.has_status("UNDECIDED")
     order: list[ColumnElement[Any]] = [has_document, y.c.state == "CLOSED"]
     order.append(distance.c.total != amount)

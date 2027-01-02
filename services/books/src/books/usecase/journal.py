@@ -537,8 +537,8 @@ def match_document(ctx: Context, query: DocumentMatchQuery) -> DocumentMatch:
     if found.entry or query.day is None:
         return found
     for amount in others:
-        # 先頭でない金額は、関係のない仕訳と偶然に一致しやすいので、日付の近いものに限る
-        other = store.match_document(ctx.connection, amount, query.day, is_near=True)
+        # 先頭でない金額は、関係のない仕訳と偶然に一致しやすいので、合計が一致し、日付の近いものに限る
+        other = store.match_document(ctx.connection, amount, query.day, is_strict=True)
         if other.entry:
             return other
     return found

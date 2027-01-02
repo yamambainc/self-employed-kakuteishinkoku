@@ -22,12 +22,8 @@ const UNAVAILABLE = {
 }
 
 /** 仕訳の日付が、証憑の取引日の 7 日前から 14 日後までに無いか。取引日が分からなければ false */
-function isFar(entryDate: string, readDays: string[], typedDay: string | null): boolean {
-  const days = typedDay ? [typedDay] : readDays
-  return (
-    days.length > 0 && !days.some((d) => entryDate >= addDays(d, -7) && entryDate <= addDays(d, 14))
-  )
-}
+const isFar = (entryDate: string, day: string): boolean =>
+  day !== '' && (entryDate < addDays(day, -7) || entryDate > addDays(day, 14))
 
 interface Input {
   file: File
@@ -110,36 +106,50 @@ export function DocumentForm({
     if (canLink && canFillMoney && !touched.current.entry)
       setQuery({ amounts: amounts.values, date: day || readDay, isRead: true, delay: 0 })
   })
-  const matchMoney = (value: string, delay: number) => {
-    const typed = parseYen(value)
-    const date = typedDay ?? found.days.values[0] ?? ''
+  /** 利用者が変えた金額か取引日で、仕訳を選び直す。 */
+  const rematch = (money: string, date: string, delay: number) => {
+    const typed = parseYen(money)
+    // 金額に触っていなければ、PDF のほかの候補とも照らす
+    const isRead = !touched.current.money
+    const amounts = isRead ? found.amounts.values : typed ? [typed] : []
     setQuery(
-      canLink && typed && !touched.current.entry
-        ? { amounts: [typed], date, isRead: false, delay }
+      canLink && amounts.length > 0 && !touched.current.entry
+        ? { amounts, date, isRead, delay }
         : null,
     )
   }
-  useEntryMatch(query, (match, { isRead }) => {
+  useEntryMatch(query, (match, { amounts, date, isRead }) => {
     if (touched.current.entry) return
-    if (!match.entry || match.amount === null) {
+    const [first = 0] = amounts
+    const { entry: best } = match
+    const isDistant = best !== null && isFar(best.entry_date, date)
+    // 先頭の金額が、取引日に近い仕訳の合計と一致すれば、確かめてもらわなくてよい
+    const isStrong =
+      best !== null &&
+      match.amount === first &&
+      match.matched_by === 'TOTAL' &&
+      date !== '' &&
+      !isDistant
+    const value = yen(best && match.amount !== null ? match.amount : first)
+    if (isRead) {
+      pickMoney(value)
+      setUnsure((v) => ({ ...v, money: !isStrong && !found.amounts.isSure }))
+    }
+    if (!best) {
+      if (isAutoEntry) setChosen(null)
       setMatched(match.unavailable ? { unavailable: UNAVAILABLE[match.unavailable] } : {})
       return
     }
-    const value = yen(match.amount)
-    const isDistant = isFar(match.entry.entry_date, found.days.values, typedDay)
-    if (isRead) {
-      pickMoney(value)
-      // 日付の近い仕訳と一致した金額は、確かめてもらわなくてよい
-      if (!isDistant) setUnsure((v) => ({ ...v, money: false }))
-    }
-    setChosen(match.entry)
+    setChosen(best)
     setMatched({
-      id: match.entry.id,
+      id: best.id,
       money: value,
       reason: `${isRead ? 'PDF の金額' : '金額'}と一致`,
       warnings: [
+        ...(match.matched_by === 'LINE' ? ['仕訳の一部の額と一致'] : []),
         ...(match.other_count > 0 ? ['ほかにも同じ額の仕訳があります'] : []),
         ...(isDistant ? ['日付が離れています'] : []),
+        ...(date === '' ? ['取引日が分かりません'] : []),
       ],
     })
   })
@@ -183,11 +193,14 @@ export function DocumentForm({
     if (isAutoEntry && parseYen(value) === parseYen(matched.money ?? '')) return
     if (isAutoEntry) setChosen(null)
     setMatched({})
-    matchMoney(value, delay)
+    rematch(value, typedDay ?? found.days.values[0] ?? '', delay)
   }
-  const changeDay = () => {
+  // 毎月同じ額の支払いは、日付でしか見分けられないので、取引日を変えたら仕訳を選び直す
+  const changeDay = (value: string, delay: number) => {
     touched.current.day = true
     setUnsure((v) => ({ ...v, day: false }))
+    // 年を入力している途中の日付では、選ばない
+    if (value !== typedDay && /^2\d{3}-/.test(value)) rematch(typedMoney ?? '', value, delay)
   }
   const create = useCommand((input: Input, key) =>
     unwrap(
@@ -282,8 +295,9 @@ export function DocumentForm({
               className={`in ${isDayRead ? 'from-pdf' : ''} ${unsure.day ? 'unsure' : ''}`}
               value={day}
               onChange={(e) => {
-                changeDay()
-                setDay(e.target.value)
+                const { value } = e.target
+                setDay(value)
+                changeDay(value, TYPING)
               }}
             />
             {!day && found.days.values.length > 0 && <Hint />}
@@ -339,7 +353,7 @@ export function DocumentForm({
         onPick={(value) => {
           // 確かめてほしい値は、1 回目は確かめたことにし、2 回目で外す
           const isConfirming = unsure.day && value === typedDay
-          changeDay()
+          changeDay(value, 0)
           if (isConfirming) return
           if (value === typedDay) releaseDay()
           else pickDay(value)

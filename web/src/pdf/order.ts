@@ -50,7 +50,7 @@ const MAIN_DATE =
   /発行|領収|利用|取引|購入|買い?上げ?|精算|issue|receipt|purchase|transaction|^date$/i
 /** 見出しや後の文字にあると、取引日ではなさそうな文字 */
 const OTHER_DAY =
-  /宿泊|搭乗|乗車|予約|発送|配送|届|納品|検収|公演|開[演催]|チェック|ship|deliver|stay|check|印刷|出力|改訂|版|記念|引き?落|振込|振り?替|支払|免許|保証/i
+  /入庫|入室|宿泊|搭乗|乗車|予約|発送|配送|届|納品|検収|公演|開[演催]|チェック|ship|deliver|stay|check|印刷|出力|改訂|版|記念|引き?落|振込|振り?替|支払|免許|保証/i
 
 /** 取引日らしい順。同じ段では、先に書かれたものを先にする。 */
 export function dayOrder({ rank, labels, isOtherTime }: Read<string>, kind: Kind): number {
