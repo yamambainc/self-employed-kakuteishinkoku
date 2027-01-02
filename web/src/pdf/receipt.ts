@@ -1,4 +1,20 @@
-/** PDF の文字から、取引日と金額の候補を読み取る。どれを使うかは、利用者が決める。 */
+/** PDF の文字から、取引日と金額の候補を読み取る。自動で欄に入れてよいかは、sure.ts で決める。 */
+import {
+  hasAmountNote,
+  hasTime,
+  isAmountLabel,
+  isDateLabel,
+  isIncluded,
+  isPlainAfterAmount,
+  isPlainAfterDate,
+  isPlainBeside,
+  isNetOf,
+  isSumWithTax,
+  mayExcludeTax,
+  isTitle,
+  kindOf,
+  type Kind,
+} from './sure'
 
 /** 1 ページの中の、ひと続きの文字。y は下に向かって増える。 */
 export interface Item {
@@ -10,19 +26,34 @@ export interface Item {
   size: number
 }
 
-/** 候補。証憑の値らしいものから並べる。 */
-export interface Found {
-  days: string[]
-  amounts: number[]
+/** 証憑の値らしいものから並べた候補。 */
+export interface Candidates<T> {
+  values: T[]
+  /** 候補が 1 つだけで、書類の中の文字から意味が分かるか。そうでなければ、利用者が選ぶ */
+  isSure: boolean
 }
 
-export const NOTHING: Found = { days: [], amounts: [] }
+export interface Found {
+  days: Candidates<string>
+  amounts: Candidates<number>
+}
+
+export const NOTHING: Found = {
+  days: { values: [], isSure: false },
+  amounts: { values: [], isSure: false },
+}
 
 interface Value {
   day?: string
   amount?: number
   /** 円の印が付いているか */
   isMarked: boolean
+  /** 3 桁ごとの区切りがあるか */
+  isGrouped: boolean
+  /** 負の額 */
+  isNegative?: boolean
+  /** 単位などが付き、円の額として読めない数 */
+  isBroken?: boolean
   /** 同じセルの、前の値との間の文字 */
   label: string
   /** 同じセルの、次の値までの文字 */
@@ -53,64 +84,183 @@ const ENDS_RANGE = /(?:[~〜–—-]|から)$/
 const NOT_DAY_AFTER =
   /^(?:まで|迄|以降|以後|以内|より|締|付?分|期限|必着|現在|設立|施行|改[定正訂])/
 const DATE_LABEL =
-  /(?:発行|領収|取引|利用|購入|注文|決済|請求|作成|買上)(?:年月)?日|日付|日時|date|issued|paidon/i
+  /(?<!再)(?:発行|領収|取引|利用|購入|注文|決済|精算|請求|作成|買い?上げ?)(?:年月)?日|^日[付時]|^date|(?:issue|invoice|order|purchase|payment|transaction|receipt|billing)date|issued|paidon/i
 const OTHER_DATE =
-  /期限|期日|予定|有効|登録|開始|終了|期間|次の|次回|次期|更新|締|納入|納品|検収|設立|創業|創立|施行|制定|改[定正訂]|生年|誕生|製造|賞味|消費期|due|next|renew|expir|valid|period|until|birth/i
+  /前回|前月|期限|期日|予定|有効|登録|開始|終了|期間|次の|次回|次期|更新|締|設立|創業|創立|施行|制定|改[定正訂]|生年|誕生|製造|賞味|消費期|due|next|renew|expir|valid|period|until|birth/i
 
 /** 請求や支払いの額の見出し */
 const PAYABLE =
-  /請求|支払|領収|差引|(?:振込|引落)金?額|(?:割引|値引|利用|適用|控除)後|送料込|amount(?:paid|due)|balancedue|grandtotal/i
+  /請求|支払|領収|差引|(?:振込|引落)金?額|(?:引き?|利用|使用|適用|控除|徴収|充当|相殺|調整).{0,2}後|(?:送料|手数料|諸費用)[^抜別]*込|amount(?:paid|due)|balancedue|grandtotal/i
 const WITH_TAX = /税込/
 const TOTAL = /合計|総額|総計|会計|(?:利用|決済)金?額|(?:^|[^小累])計$|total/i
 const PLAIN = /^(?:金額|但し?)|上記正に領収/
 /** 額でない数と、今回の取引でない額 */
-const NEVER = /番号|コード|no\.?$|方法|期限|前回|繰越|可能|残高|点数|数量|個数|件数|ポイント合計/i
-/** 合計の一部の額 */
+const NEVER =
+  /番号|コード(?!決済|払|支払)|no\.?$|期限|前回|前月|繰越|可能|(?<!請求|支払い?)残高|点数|数量|個数|件数|内訳|担当|窓口|伝票|端末|店舗|承認|責|人数|客数|ポイント合計/i
+/** 合計に足す額。含まれていれば、ほかの額と計算が合う */
+const ADDED = /^(?!.*(?:内消費税|内税|うち|対象)).*(?:消費税|税額|外税|送料|配送料|手数料)/
+/** 合計から引く額 */
+const REDUCED =
+  /割引|値引|源泉|控除|相殺|充当|クーポン|(?:ポイント).{0,4}(?:利用|使用|支払)|(?:利用|使用)ポイント/
+/** 合計の一部の額と、預かった額 */
 const PART =
-  /小計|累計|税抜|税別|消費税|税額|内税|外税|対象|内訳|単価|ポイント|割引|値引|釣|預|手数料|送料|源泉|subtotal|tax|discount/i
-const FOREIGN = /[$€£]\s*\d|\d\s*[$€£]|\b(?:USD|EUR|GBP|CNY|KRW|TWD|AUD|SGD|HKD)\b/
+  /小計|累計|税抜|税別|消費税|税額|内税|外税|対象|単価|ポイント|割引|値引|釣|預|印紙|送料|源泉|subtotal|tax|discount/i
+const FOREIGN =
+  /[$€£]\s*\d|\d\s*[$€£]|\b(?:USD|EUR|GBP|CNY|KRW|TWD|AUD|SGD|HKD|CHF|CAD|NZD|THB|INR|RMB|VAT)\b/
 
-/** 並べる順。IN_TABLE 以上は、見出しの付いた額が無いときだけ候補にする */
+/** 並べる順。IN_TABLE 以上は、合計などの見出しが、その行に無い額 */
 const RANK = { PAYABLE: 0, WITH_TAX: 1, TOTAL: 2, PLAIN: 3, IN_TABLE: 4, UNLABELED: 5 }
 
-interface Read<T> {
-  value: T
+interface Rank {
   rank: number
+  isSure: boolean
+}
+
+interface Read<T> extends Rank {
+  value: T
+  /** 書類の初めから数えた行 */
+  row: number
+}
+
+/** 候補にしない額の意味。合計に足す額、合計から引く額、合計の一部の額、証憑の額でない額 */
+type Other = 'ADDED' | 'REDUCED' | 'PART' | 'NEVER'
+
+/** 候補にした額と、しなかった額 */
+interface AmountRead extends Read<number> {
+  isMarked: boolean
+  role: 'CANDIDATE' | Other | 'NEGATIVE' | 'BROKEN' | 'NUMBER'
+  /** 現金で受け取った額か。お釣りがあると、合計より大きい */
+  isCash: boolean
 }
 
 /** ページごとの文字から読み取る。 */
 export function readReceipt(pages: Item[][]): Found {
-  const days: Read<string>[] = []
-  const amounts: Read<number>[] = []
   const tables = pages.map(toRows)
+  const texts = tables.flatMap((rows) => rows.flat().map(textOf))
+  const kind = kindOf(texts)
+  const days: Read<string>[] = []
+  const amounts: AmountRead[] = []
+  let count = 0
   for (const rows of tables) {
-    rows.forEach((row, no) => {
-      row.forEach((cell, column) => {
-        cell.values.forEach((v, index) => {
+    // 「次回のお支払い」の下の値は、今回の値ではない
+    let isNext = false
+    for (const [no, row] of rows.entries()) {
+      count++
+      isNext ||=
+        row.every((c) => c.values.length === 0) &&
+        row.some((c) => /^(?:次回|翌月|来月)/.test(textOf(c)))
+      for (const [column, cell] of row.entries()) {
+        for (const [index, v] of cell.values.entries()) {
           const at: Place = { rows, no, column, index }
           if (v.day !== undefined) {
-            const rank = dayRank(at, v)
-            if (rank !== null) days.push({ value: v.day, rank })
+            const rank = dayRank(at, v, kind)
+            if (rank)
+              days.push({ value: v.day, row: count, ...rank, isSure: rank.isSure && !isNext })
           } else if (v.amount !== undefined) {
             const rank = amountRank(at, v)
-            if (rank !== null) amounts.push({ value: v.amount, rank })
+            amounts.push({ value: v.amount, row: count, ...rank, isSure: rank.isSure && !isNext })
           }
-        })
-      })
-    })
+        }
+      }
+    }
   }
+  const all = tables.flatMap((rows) => rows.flat().map((c) => squeeze(c.text)))
+  const isReissued = all.some((t) => /再発行|reissue/i.test(t))
   const isForeign = tables.some((rows) => rows.some((r) => r.some((c) => FOREIGN.test(c.text))))
-  const labeled = amounts.filter((a) => a.rank < RANK.IN_TABLE)
+  const found = first(likelyAmounts(amounts, isForeign))
+  const [value] = found.values
   return {
-    days: first(days),
-    // 外貨の書類では、見出しの無い円の額は、参考の額や税のことが多い
-    amounts: first(labeled.length > 0 || isForeign ? labeled : amounts),
+    days: first(days.map((d) => ({ ...d, isSure: d.isSure && !isReissued }))),
+    amounts: {
+      ...found,
+      isSure:
+        found.isSure &&
+        kind !== null &&
+        !isForeign &&
+        value !== undefined &&
+        !all.some(hasAmountNote) &&
+        isFinal(value, amounts) &&
+        (!all.some(mayExcludeTax) || isTaxIncluded(value, amounts)) &&
+        (!all.some((t) => t.includes('源泉')) || isAfterWithholding(value, amounts)),
+    },
   }
 }
 
-function first<T>(found: Read<T>[]): T[] {
-  const values = found.toSorted((a, b) => a.rank - b.rank).map((f) => f.value)
-  return [...new Set(values)].slice(0, MAX_CHOICES)
+/** 見出しの付いた額と、それが支払う額でないかもしれないときの、ほかの額。 */
+function likelyAmounts(amounts: AmountRead[], isForeign: boolean): AmountRead[] {
+  const found = amounts.filter((a) => a.role === 'CANDIDATE')
+  const labeled = found.filter((a) => a.rank < RANK.IN_TABLE)
+  const unlabeled = found.filter((a) => a.rank >= RANK.IN_TABLE)
+  if (labeled.length === 0) {
+    // 外貨の書類では、見出しの無い円の額は、参考の額や税のことが多い
+    if (isForeign) return []
+    // 見出しも円の印も無い数は、額とは限らない
+    const marked = unlabeled.filter((a) => a.rank === RANK.IN_TABLE || a.isMarked)
+    return marked.map((a) => ({ ...a, isSure: a.isSure && unlabeled.length === 1 }))
+  }
+  const largest = Math.max(...labeled.map((a) => a.value))
+  const last = Math.max(...labeled.map((a) => a.row))
+  return [
+    ...labeled,
+    // 知らない見出しの額でも、合計より大きいか、合計の後にあれば、支払う額かもしれない
+    ...unlabeled.filter((a) =>
+      a.value > largest ? !a.isCash : a.rank === RANK.UNLABELED && a.row > last,
+    ),
+  ]
+}
+
+/** value を、ほかの額で増やしたり減らしたりしないか。 */
+function isFinal(value: number, amounts: AmountRead[]): boolean {
+  const own = amounts.filter((a) => a.role === 'CANDIDATE' && a.value === value)
+  const last = Math.max(...own.map((a) => a.row))
+  // 読めなかった額が、支払う額かもしれない
+  if (amounts.some((a) => a.role === 'BROKEN')) return false
+  const after = amounts.filter((a) => a.row >= last)
+  if (after.some((a) => a.role === 'NEGATIVE' || a.role === 'REDUCED')) return false
+  // 合計より大きい数は、口座番号などとみなす
+  if (after.some((a) => a.role === 'NUMBER' && a.value <= value)) return false
+  const plain = amounts.filter((a) => !['NEGATIVE', 'NUMBER'].includes(a.role) && a.value !== value)
+  const values = plain.map((a) => a.value)
+  const parts = plain.filter((a) => ['PART', 'ADDED'].includes(a.role))
+  // 見出しの無い額は、ほかの額が無いか、内訳の和と一致するときだけ
+  if (own.every((a) => a.rank >= RANK.PLAIN && a.rank !== RANK.IN_TABLE) && plain.length > 0)
+    return (
+      isIncluded(
+        value,
+        parts.map((a) => a.value),
+        values,
+      ) &&
+      parts.length === plain.length &&
+      parts.some((a) => a.role === 'ADDED')
+    )
+  return isIncluded(
+    value,
+    parts.filter((a) => a.role === 'ADDED' && a.row >= last).map((a) => a.value),
+    values,
+  )
+}
+
+/** 税抜の額のある書類で、value が税込の額だと、計算で確かめられるか。 */
+const isTaxIncluded = (value: number, amounts: AmountRead[]): boolean =>
+  isSumWithTax(
+    value,
+    amounts.filter((a) => a.role === 'ADDED').map((a) => a.value),
+    amounts.filter((a) => a.role !== 'NUMBER' && a.role !== 'ADDED').map((a) => a.value),
+  )
+
+/** 源泉徴収のある書類で、value が、引いた後の請求額か。 */
+const isAfterWithholding = (value: number, amounts: AmountRead[]): boolean =>
+  amounts.some((a) => a.value === value && a.rank === RANK.PAYABLE) &&
+  isNetOf(
+    value,
+    amounts.filter((a) => a.role === 'REDUCED' || a.role === 'NEGATIVE').map((a) => a.value),
+    amounts.filter((a) => a.role !== 'NUMBER').map((a) => a.value),
+  )
+
+function first<T>(found: Read<T>[]): Candidates<T> {
+  const sorted = found.toSorted((a, b) => a.rank - b.rank)
+  const values = [...new Set(sorted.map((f) => f.value))].slice(0, MAX_CHOICES)
+  return { values, isSure: values.length === 1 && found.some((f) => f.isSure) }
 }
 
 interface Place {
@@ -121,46 +271,118 @@ interface Place {
 }
 
 /** 取引日でないと分かる日付は null。 */
-function dayRank(at: Place, v: Value): number | null {
+function dayRank(at: Place, v: Value, kind: Kind): Rank | null {
   const row = at.rows[at.no] ?? []
   const after = squeeze(v.after.trim() || (row[at.column + 1]?.text ?? ''))
   const before = squeeze(v.label.trim() || (at.index === 0 ? (row[at.column - 1]?.text ?? '') : ''))
   if (STARTS_RANGE.test(after) || ENDS_RANGE.test(before) || NOT_DAY_AFTER.test(after)) return null
   const near = labelsOf(at)
-  for (const label of near.length > 0 ? near : headerOf(at, v)) {
+  const labels = near.length > 0 ? near : headerOf(at, v)
+  const isPlain = kind !== null && isPlainAfterDate(textAfter(at, v))
+  // 「2026年7月31日発行」は、後の文字を見出しとみなす
+  // ページの下のほうにあるものは、様式を作った日のことがある
+  const isIssued = near.length === 0 && /発行$/.test(after) && at.no <= at.rows.length / 2
+  const isSure = isPlain && (isIssued || isDateLabel(labels, kind))
+  for (const label of labels) {
     if (OTHER_DATE.test(label)) return null
-    if (DATE_LABEL.test(label)) return 0
+    if (DATE_LABEL.test(label)) return { rank: 0, isSure }
   }
-  return 1
+  return { rank: 1, isSure: isSure || (isPlain && isUnderTitle(at, v, near, kind)) }
 }
 
-/** 証憑の額でないと分かる額は null。 */
-function amountRank(at: Place, v: Value): number | null {
+/** 見出しの無い日付が、領収書の題名や宛名のすぐ下か、レジの時刻の付いた行にあるか。 */
+function isUnderTitle({ rows, no, column }: Place, v: Value, near: string[], kind: Kind): boolean {
+  // ページのいちばん上は、印刷した日時のことがある
+  if (kind === 'REGISTER') return near.length === 0 && no > 0 && hasTime(squeeze(v.after))
+  // 右に「2泊」などがあれば、書類の日付とは限らない
+  const beside = (rows[no]?.slice(column + 1) ?? []).map(textOf).filter(Boolean)
+  if (kind !== 'RECEIPT' || beside.some((t) => !isPlainBeside(t) && !/^no/i.test(t))) return false
+  const isHead = (t: string) => isTitle(t) || /^no[.:]?[\w-]*$/i.test(t)
+  if (near.length > 0) return near.every(isHead)
+  const above = (rows[no - 1] ?? []).map(textOf).filter(Boolean)
+  return above.length > 0 && above.every((t) => isHead(t) || /(?:様|御中|殿)$/.test(t))
+}
+
+/** すぐ右の文字。離れたセルの文字は、ほかの欄とみなす。 */
+function textAfter({ rows, no, column }: Place, v: Value): string {
+  const [cell, next] = [rows[no]?.[column], rows[no]?.[column + 1]]
+  const isNear = cell && next && next.x - cell.x - cell.width < cell.size * 3
+  return squeeze(v.after + (isNear && cell.values.at(-1) === v ? next.text : ''))
+}
+
+/** 同じ行の右に、額の意味を変える文字が無いか。ほかの値の見出しは見ない。 */
+function isLastPlain({ rows, no, column }: Place): boolean {
+  const right = rows[no]?.slice(column + 1) ?? []
+  if (right.some((c) => c.values.length > 0)) return true
+  return right.map(textOf).every((t) => isPlainAfterAmount(t) || isPlainBeside(t))
+}
+
+/** 額の意味と、候補としての順。 */
+function amountRank(at: Place, v: Value): Omit<AmountRead, 'value' | 'row'> {
+  const base = { rank: RANK.UNLABELED, isSure: false, isMarked: v.isMarked, isCash: false }
   const after = squeeze(v.after)
-  if (/^\(?(?:消費)?税等?[抜別]/.test(after)) return null
+  if (v.isNegative) return { ...base, role: 'NEGATIVE' }
   const own = labelsOf(at)
   const labels = own.length > 0 ? own : labelsOfRow(at)
-  const rank = rankOf(labels)
-  if (rank === null) return null
-  const header = rankOf(headerOf(at, v))
-  if (rank < RANK.UNLABELED) {
+  const isPlain = !v.isMarked && !v.isGrouped
+  // 「お支払方法 カード 1234」「領収書 1234」の番号
+  if (isPlain && labels.some((t) => t.includes('方法') || isTitle(t)))
+    return { ...base, role: 'NEVER' }
+  const found = rankOf(labels)
+  // 全額をポイントなどで払うと、支払う額が 0 円になる
+  if (v.amount === 0) return { ...base, role: found === RANK.PAYABLE ? 'BROKEN' : 'NEVER' }
+  if (typeof found === 'string') return { ...base, role: found }
+  if (v.isBroken) return { ...base, role: 'BROKEN' }
+  if (/^\(?(?:消費)?税等?[抜別]/.test(after)) return { ...base, role: 'PART' }
+  const isClear = isPlainAfterAmount(textAfter(at, v)) && isLastPlain(at)
+  const headers = headerOf(at, v).filter((t) => !isTitle(t))
+  const header = rankOf(headers)
+  const candidate = { ...base, role: 'CANDIDATE' as const }
+  if (found < RANK.UNLABELED) {
     // 列の多い合計の行では、税抜や消費税の列を除く
-    const count = (at.rows[at.no] ?? []).flatMap((c) => c.values).length
-    return count > 1 && header === null ? null : rank
+    const count = (at.rows[at.no] ?? []).flatMap((c) => c.values.filter((x) => x.amount)).length
+    if (count > 1 && typeof header === 'string') return { ...base, role: header }
+    // 印も区切りも無い長い数は、番号かもしれない
+    const isNumber = isPlain && (v.amount ?? 0) >= 1000
+    const isSure =
+      isClear &&
+      !isNumber &&
+      (isAmountLabel(labels) || labels[0] === '金額' || labels.every(isTitle))
+    return { ...candidate, rank: found, isSure }
   }
-  if (/^\(?税込/.test(after)) return RANK.WITH_TAX
-  if (header === null) return null
-  if (header < RANK.UNLABELED) return RANK.IN_TABLE
-  // 印の無い数は、見出しがあるときだけ、金額とみなす
-  return v.isMarked ? RANK.UNLABELED : null
+  if (/^\(?税込/.test(after))
+    return { ...candidate, rank: RANK.PLAIN, isSure: isClear && labels.length === 0 }
+  if (typeof header === 'string') return { ...base, role: header }
+  if (header < RANK.UNLABELED) {
+    // 見出しの下に 1 行だけある額は、見出しの額そのものとみなす
+    const isOnly = labels.length === 0 && !hasValueBelow(at, v)
+    const isSure = isOnly && isClear && isAmountLabel(headers)
+    return { ...candidate, rank: isSure ? header : RANK.IN_TABLE, isSure }
+  }
+  // 印も区切りも無い数は、見出しがあるときだけ、金額とみなす
+  if (isPlain) return { ...base, role: labels.length > 0 ? 'NUMBER' : 'NEVER' }
+  const isHeaderPlain = headers.every((t) => /(?:様|御中|殿)$/.test(t))
+  return {
+    ...candidate,
+    isSure: v.isMarked && isClear && isHeaderPlain && labels.every(isTitle),
+    isCash: labels.some((t) => t.includes('現金')),
+  }
 }
 
+/** すぐ下の行の、同じ列に額があるか。 */
+const hasValueBelow = ({ rows, no }: Place, v: Value): boolean =>
+  (rows[no + 1] ?? []).some((c) =>
+    c.values.some((x) => x.amount !== undefined && x.x < v.x + v.width && v.x < x.x + x.width),
+  )
+
 /** 近い順の見出しで決める。 */
-function rankOf(labels: string[]): number | null {
+function rankOf(labels: string[]): number | Other {
   for (const label of labels) {
-    if (NEVER.test(label)) return null
+    if (NEVER.test(label)) return 'NEVER'
     if (PAYABLE.test(label)) return RANK.PAYABLE
-    if (PART.test(label)) return null
+    if (ADDED.test(label)) return 'ADDED'
+    if (REDUCED.test(label)) return 'REDUCED'
+    if (PART.test(label)) return 'PART'
     // 税率ごとの合計を、全体の合計より先に並べない
     if (WITH_TAX.test(label) && !/^\d+%/.test(label)) return RANK.WITH_TAX
     if (TOTAL.test(label)) return RANK.TOTAL
@@ -212,6 +434,14 @@ function headerOf({ rows, no }: Place, v: Value): string[] {
   return []
 }
 
+/** 値を除いた文字。 */
+const textOf = (cell: Cell): string =>
+  squeeze(
+    cell.values.length === 0
+      ? cell.text
+      : (cell.values[0]?.label ?? '') + cell.values.map((v) => v.after).join(''),
+  )
+
 const squeeze = (text: string) =>
   text
     .replace(/\s/g, '')
@@ -250,16 +480,11 @@ function toRows(items: Item[]): Cell[][] {
 const blank = (all: string) => ' '.repeat(all.length)
 
 function valuesIn(text: string, cell: Item): Value[] {
-  const found: {
-    start: number
-    end: number
-    day?: string
-    amount?: number
-    isMarked: boolean
-  }[] = []
+  const found: (Omit<Value, 'label' | 'after' | 'x' | 'width'> & { start: number; end: number })[] =
+    []
   const addDay = (start: number, all: string, day: string | null) => {
     if (day && !/[\dA-Za-z/.-]$/.test(text.slice(0, start)))
-      found.push({ start, end: start + all.length, day, isMarked: true })
+      found.push({ start, end: start + all.length, day, isMarked: true, isGrouped: false })
   }
   for (const m of text.matchAll(DATE)) {
     const [all, west, era, no, , month, date] = m
@@ -278,13 +503,31 @@ function valuesIn(text: string, cell: Item): Value[] {
     const isMarked = m[1] !== undefined || m[3] !== undefined
     const digits = m[2] ?? ''
     const [before, after] = [rest.slice(0, start), rest.slice(end)]
-    // 負の額、電話番号、数量、率、途中で切れた数を除く
-    if (/[-−△▲\dA-Za-z,./:]$/.test(before) || /\d\s$/.test(before)) continue
-    if (/^(?:[\d,.:/%A-Za-z]|-\d|\s\d)/.test(after)) continue
-    if (!isMarked && (digits.length < 3 || /^\s*[年月日時分個点件枚本回名人台式月号]/.test(after)))
-      continue
+    const isGrouped = digits.includes(',')
     const amount = Number(digits.replaceAll(',', ''))
-    if (amount > 0 && amount < 1e13) found.push({ start, end, amount, isMarked })
+    const isNegative = /(?:^|[^\d)])[-−△▲]\s*$/.test(before)
+    // 電話番号、時刻、数量、率、途中で切れた数、単位の付いた数を除く
+    const isBroken =
+      /(?:[-−\dA-Za-z,./]|\d:)$/.test(before) ||
+      /\d[,.]?\s$/.test(before) ||
+      /^(?:[\d,.:/%A-Za-z万千億]|-\d|\s[\d,.万千億])/.test(after)
+    if (isNegative || isBroken) {
+      if (amount > 0 && (isMarked || isGrouped || isNegative))
+        found.push({ start, end, amount, isMarked, isGrouped, isNegative, isBroken })
+      continue
+    }
+    if (digits === '0') {
+      found.push({ start, end, amount, isMarked, isGrouped })
+      continue
+    }
+    if (
+      !isMarked &&
+      (digits.length < 3 ||
+        digits.startsWith('0') ||
+        /^\s*[年月日時分個点件枚本回名人台式月号]/.test(after))
+    )
+      continue
+    if (amount > 0 && amount < 1e13) found.push({ start, end, amount, isMarked, isGrouped })
   }
   found.sort((a, b) => a.start - b.start)
   return found.map((f, i) => ({
