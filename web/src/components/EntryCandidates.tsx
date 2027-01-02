@@ -7,12 +7,13 @@ import { ErrorNote, Loading } from './ui'
 
 type Entry = Schemas['JournalEntry']
 
-/** 証憑を結び付ける仕訳を、候補から 1 つ選ぶ。自動では選ばない。 */
+/** 証憑を結び付ける仕訳を、候補から 1 つ選ぶ。 */
 export function EntryCandidates({
   day,
   amount,
   selected,
   onSelect,
+  matchedId,
   none,
   exclude = [],
 }: {
@@ -21,6 +22,8 @@ export function EntryCandidates({
   amount: number | null
   selected: Entry | null
   onSelect: (entry: Entry | null) => void
+  /** PDF の金額と一致して、自動で選んだ仕訳の ID */
+  matchedId?: string | undefined
   /** 結び付けないことを選ぶ行の文。無ければ、その行を出さない。 */
   none?: string
   /** 結び付け済みの仕訳の ID */
@@ -89,7 +92,14 @@ export function EntryCandidates({
                 .join('　')}
             </span>
             <span className="grow" />
-            {amount !== null && hasAmount(e, amount) && <span className="tag ac">同じ額</span>}
+            {e.id === matchedId && e.id === selected?.id && (
+              <span className="tag ac">PDF の金額と一致</span>
+            )}
+            {amount !== null &&
+              hasAmount(e, amount) &&
+              !(e.id === matchedId && e.id === selected?.id) && (
+                <span className="tag ac">同じ額</span>
+              )}
             {e.documents.length > 0 && <span className="tag">証憑あり</span>}
             {e.document_status === 'UNDECIDED' && <span className="tag wa">証憑なし</span>}
             {closed.has(e.year) && <span className="tag">締めた年分</span>}

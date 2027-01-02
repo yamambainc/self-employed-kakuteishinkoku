@@ -519,6 +519,10 @@ test.each<[string, Row[]]>([
   ['次回の支払い', [RECEIPT, line('次回のお支払い'), line('お支払金額', '¥3,300')]],
   ['入金した額のある請求書', [INVOICE, line('入金済', '¥1,000'), line('合計', '¥3,300')]],
   ['外貨の注記', [INVOICE, line('All amounts in CHF'), line('Total', '3,300')]],
+  ['知らない通貨の注記', [RECEIPT, line('Amounts shown in PHP'), line('Total', '3,300')]],
+  ['次の行に足す消費税', [INVOICE, line('合計', '¥3,300'), line('+消費税')]],
+  ['英語の税抜の注記', [INVOICE, line('Total', '¥3,300'), line('Prices exclude tax')]],
+  ['前回の請求額', [INVOICE, line('前回'), line('ご請求額', '¥3,300')]],
 ])('%sは、自動で入れない', (_, rows) => {
   expect(sureAmount(...rows)).toBeNull()
 })
@@ -545,4 +549,15 @@ test.each<[string, Row[]]>([
 test.each(['納品書兼請求書', '領収証書'])('題名が「%s」の書類は、自動で入れる', (title) => {
   const rows = [line(title), line('領収書発行日', '2026/08/31'), line('合計', '¥3,300')]
   expect([sureDay(...rows), sureAmount(...rows)]).toEqual(['2026-08-31', 3300])
+})
+
+test('源泉徴収を引いた請求額は、税込の合計の行が無くても自動で入れる', () => {
+  const rows = [
+    INVOICE,
+    line('小計', '100,000'),
+    line('消費税', '10,000'),
+    line('源泉徴収税', '-10,210'),
+    line('ご請求金額', '99,790'),
+  ]
+  expect(sureAmount(...rows)).toBe(99790)
 })

@@ -337,6 +337,21 @@ tr.pick-row.on:hover td {
   color: var(--sub);
   white-space: nowrap;
 }
+/* PDF から自動で入った値。利用者が確かめるまで、ほかの欄と見分けられるようにする */
+.in.from-pdf {
+  border: 2px solid var(--ac);
+  background: var(--ac-soft);
+}
+button.tag.from-pdf {
+  margin-top: 4px;
+  border: 0;
+  background: var(--ac);
+  color: #fff;
+  cursor: pointer;
+}
+button.tag.from-pdf:hover {
+  text-decoration: underline;
+}
 .tag.ok {
   background: var(--ok-soft);
   color: var(--ok);
