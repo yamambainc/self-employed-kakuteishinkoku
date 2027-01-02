@@ -8,13 +8,24 @@ import { ErrorNote, Loading } from './ui'
 
 type Entry = Schemas['JournalEntry']
 
+/** 証憑の金額と一致することで、利用者の代わりに選んだ仕訳 */
+export interface EntryMatch {
+  id?: string
+  /** 選んだ理由 */
+  reason?: string
+  /** 確かめてほしいこと */
+  warnings?: string[]
+  /** 一致する仕訳があるのに、選ばなかった理由 */
+  unavailable?: string | undefined
+}
+
 /** 証憑を結び付ける仕訳を、候補から 1 つ選ぶ。 */
 export function EntryCandidates({
   day,
   amount,
   selected,
   onSelect,
-  matchedId,
+  match = {},
   none,
   exclude = [],
 }: {
@@ -23,8 +34,7 @@ export function EntryCandidates({
   amount: number | null
   selected: Entry | null
   onSelect: (entry: Entry | null) => void
-  /** PDF の金額と一致して、自動で選んだ仕訳の ID */
-  matchedId?: string | undefined
+  match?: EntryMatch
   /** 結び付けないことを選ぶ行の文。無ければ、その行を出さない。 */
   none?: string
   /** 結び付け済みの仕訳の ID */
@@ -43,7 +53,11 @@ export function EntryCandidates({
   const closed = new Set(years?.items.filter((y) => y.state === 'CLOSED').map((y) => y.year))
   const found = (data?.items ?? []).filter((e) => !exclude.includes(e.id))
   // 条件を変えて候補から外れても、選んだ仕訳は見えるままにする
-  const items = selected && !found.some((e) => e.id === selected.id) ? [selected, ...found] : found
+  const isMatched = (e: Entry) => e.id === match.id && e.id === selected?.id
+  const items =
+    selected && (isMatched(selected) || !found.some((e) => e.id === selected.id))
+      ? [selected, ...found.filter((e) => e.id !== selected.id)]
+      : found
   return (
     <fieldset className="plain" style={{ marginBottom: 14 }}>
       <legend className="b">結び付ける仕訳</legend>
@@ -69,6 +83,9 @@ export function EntryCandidates({
             onChange={() => onSelect(null)}
           />
           {none}
+          {selected === null && match.unavailable && (
+            <span className="tag wa">{match.unavailable}</span>
+          )}
         </label>
       )}
       {!data && !error && <Loading />}
@@ -93,14 +110,16 @@ export function EntryCandidates({
                 .join('　')}
             </span>
             <span className="grow" />
-            {e.id === matchedId && e.id === selected?.id && (
-              <span className="tag ac">PDF の金額と一致</span>
+            {isMatched(e) && <span className="tag ac">{match.reason}</span>}
+            {isMatched(e) &&
+              match.warnings?.map((w) => (
+                <span key={w} className="tag wa">
+                  {w}
+                </span>
+              ))}
+            {amount !== null && hasAmount(e, amount) && !isMatched(e) && (
+              <span className="tag ac">同じ額</span>
             )}
-            {amount !== null &&
-              hasAmount(e, amount) &&
-              !(e.id === matchedId && e.id === selected?.id) && (
-                <span className="tag ac">同じ額</span>
-              )}
             {e.documents.length > 0 && <span className="tag">証憑あり</span>}
             {e.document_status === 'UNDECIDED' && <span className="tag wa">証憑なし</span>}
             {closed.has(e.year) && <span className="tag">締めた年分</span>}

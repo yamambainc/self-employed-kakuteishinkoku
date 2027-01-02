@@ -4319,6 +4319,102 @@
         }
       }
     },
+    "/api/books/v1/journal-entries/document-match": {
+      "get": {
+        "tags": [
+          "仕訳"
+        ],
+        "summary": "証憑の金額と一致する仕訳",
+        "operationId": "matchDocument",
+        "parameters": [
+          {
+            "name": "amount",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "maximum": 10000000000000,
+                "exclusiveMinimum": 0
+              },
+              "minItems": 1,
+              "maxItems": 3,
+              "description": "証憑の金額。らしいものから並べる",
+              "title": "Amount"
+            },
+            "description": "証憑の金額。らしいものから並べる"
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "証憑の取引日",
+              "title": "Date"
+            },
+            "description": "証憑の取引日"
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentMatch"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "エラー",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "要る接続先が止まっている",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/books/v1/journal-entries/{entry_id}": {
       "get": {
         "tags": [
@@ -14117,6 +14213,76 @@
           "journal_entry_id"
         ],
         "title": "DocumentLinkInput"
+      },
+      "DocumentMatch": {
+        "properties": {
+          "entry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JournalEntry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "matched_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "TOTAL",
+                  "LINE"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched By"
+          },
+          "other_count": {
+            "type": "integer",
+            "title": "Other Count"
+          },
+          "unavailable": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "HAS_DOCUMENT",
+                  "YEAR_CLOSED"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "entry",
+          "amount",
+          "matched_by",
+          "other_count",
+          "unavailable"
+        ],
+        "title": "DocumentMatch",
+        "description": "証憑の金額と一致する仕訳のうち、最も合うもの。"
       },
       "DocumentPage": {
         "properties": {

@@ -174,6 +174,27 @@ class DocumentCandidates(Output):
     total: int
 
 
+class DocumentMatchQuery(Input):
+    # 証憑の金額。らしいものから並べる
+    amounts: list[int]
+    # 証憑の取引日
+    day: date | None = None
+
+
+class DocumentMatch(Output):
+    """証憑の金額と一致する仕訳のうち、最も合うもの。"""
+
+    entry: JournalEntry | None
+    # 一致した金額
+    amount: int | None
+    # 仕訳の合計の額との一致か、どれかの行の税込の額だけとの一致か
+    matched_by: Literal["TOTAL", "LINE"] | None
+    # 同じ額で、証憑を結び付けられる、ほかの仕訳の数
+    other_count: int
+    # 一致する仕訳はあるが、どれも選べない理由
+    unavailable: Literal["HAS_DOCUMENT", "YEAR_CLOSED"] | None
+
+
 class CorrectionResult(Output):
     reversal: JournalEntry
     entry: JournalEntry

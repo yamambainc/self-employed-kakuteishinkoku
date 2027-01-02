@@ -2,6 +2,7 @@ from datetime import date
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query
+from pydantic import Field
 
 from books.api.deps import (
     PAGE_LIMIT,
@@ -29,6 +30,8 @@ from books.types.journal import (
     CorrectionResult,
     DocumentCandidateQuery,
     DocumentCandidates,
+    DocumentMatch,
+    DocumentMatchQuery,
     EntryInput,
     EntryPage,
     EntryQuery,
@@ -155,6 +158,22 @@ def document_candidates(
 ) -> DocumentCandidates:
     query = DocumentCandidateQuery(day=day, amount=amount, q=q)
     return journal.document_candidates(ctx, query, limit)
+
+
+@router.get(
+    "/document-match",
+    operation_id="matchDocument",
+    summary="証憑の金額と一致する仕訳",
+)
+def document_match(
+    ctx: ReadContext,
+    amount: Annotated[
+        list[Annotated[int, Field(gt=0, le=MAX_AMOUNT)]],
+        Query(min_length=1, max_length=3, description="証憑の金額。らしいものから並べる"),
+    ],
+    day: Annotated[date | None, Query(alias="date", description="証憑の取引日")] = None,
+) -> DocumentMatch:
+    return journal.match_document(ctx, DocumentMatchQuery(amounts=amount, day=day))
 
 
 @router.get("/{entry_id}", operation_id="getJournalEntry", summary="仕訳の取得")

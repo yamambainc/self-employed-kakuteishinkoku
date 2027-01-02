@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { api, unwrap, type Schemas } from '../api/client'
-import { hasAmount } from '../components/entry'
-import { matchEntries, type Match } from './match'
 import { isPdf, readPdf } from './read'
 import { NOTHING, type Found } from './receipt'
 
@@ -29,62 +27,51 @@ export function usePdf(
   return { found: found ?? NOTHING, isReading: isPdf(file) && found === null }
 }
 
-/** 1 回で読む仕訳の上限。API の上限と同じ */
-const LIMIT = 50
+export interface MatchQuery {
+  /** 証憑の金額。らしいものから並べる */
+  amounts: number[]
+  /** 証憑の取引日。分からなければ空 */
+  date: string
+  /** PDF から読んだ金額か。利用者が入れた金額なら false */
+  isRead: boolean
+  /** 入力の途中の数では照らさないように、待つ時間（ミリ秒） */
+  delay: number
+}
 
 /**
- * PDF の金額の候補と、額が一致する仕訳を探し、1 つの金額に決まれば onMatch を呼ぶ。
+ * 証憑の金額と一致する仕訳を探し、結果を onMatch に渡す。query を変えると、前の結果は使わない。
  *
- * サービスに送るのは、読んだ日付と金額だけ。
+ * サービスに送るのは、日付と金額だけ。
  */
 export function useEntryMatch(
-  found: Found,
-  isEnabled: boolean,
-  onMatch: (match: Match<Schemas['JournalEntry']>) => void,
+  query: MatchQuery | null,
+  onMatch: (match: Schemas['DocumentMatch'], query: MatchQuery) => void,
 ) {
   const notify = useRef(onMatch)
   useEffect(() => {
     notify.current = onMatch
   })
   useEffect(() => {
-    const [date] = found.days.values
-    if (!isEnabled || !date || found.amounts.values.length === 0) return
+    if (!query) return
     let isActive = true
-    const read = async () => {
-      // 前のファイルで証憑が付いた仕訳を使わないように、いつも読み直す
-      const amounts = found.amounts.values
-      const [years, ...pages] = await Promise.all([
-        unwrap(api.GET('/api/books/v1/fiscal-years')),
-        ...amounts.map((amount) =>
-          unwrap(
-            api.GET('/api/books/v1/journal-entries/document-candidates', {
-              params: { query: { date, amount, limit: LIMIT } },
-            }),
-          ),
-        ),
-      ])
-      const closed = years.items.filter((y) => y.state === 'CLOSED').map((y) => y.year)
-      const match = matchEntries(
-        found,
-        pages.flatMap((p) => p.items),
-        new Set(closed),
-        // 額の同じ仕訳から並ぶので、終わりまで同じ額なら、続きがあるかもしれない
-        new Set(
-          amounts.filter((a, i) => {
-            const items = pages[i]?.items ?? []
-            const last = items.at(-1)
-            return items.length === LIMIT && last !== undefined && hasAmount(last, a)
-          }),
-        ),
+    const { amounts, date } = query
+    const timer = setTimeout(() => {
+      unwrap(
+        api.GET('/api/books/v1/journal-entries/document-match', {
+          params: { query: { amount: amounts, ...(date && { date }) } },
+        }),
       )
-      if (isActive && match) notify.current(match)
-    }
-    // 照らせなくても、利用者は今までどおり選べる
-    read().catch(() => undefined)
+        .then((match) => {
+          if (isActive) notify.current(match, query)
+        })
+        // 照らせなくても、利用者は自分で選べる
+        .catch(() => undefined)
+    }, query.delay)
     return () => {
       isActive = false
+      clearTimeout(timer)
     }
-  }, [found, isEnabled])
+  }, [query])
 }
 
 /** 登録する前の PDF を、別のタブで開く。 */

@@ -21,6 +21,8 @@ from books.types.journal import (
     AdjustmentType,
     DocumentCandidateQuery,
     DocumentCandidates,
+    DocumentMatch,
+    DocumentMatchQuery,
     EntryContent,
     EntryInput,
     EntryPage,
@@ -526,3 +528,17 @@ def document_candidates(
 ) -> DocumentCandidates:
     """証憑を結び付ける仕訳の候補。合いそうなものから並ぶ。"""
     return store.document_candidates(ctx.connection, query, limit)
+
+
+def match_document(ctx: Context, query: DocumentMatchQuery) -> DocumentMatch:
+    """証憑の金額と一致する仕訳のうち、最も合うもの。金額は、先のものを優先する。"""
+    unavailable: DocumentMatch | None = None
+    for amount in query.amounts:
+        found = store.match_document(ctx.connection, amount, query.day)
+        if found.entry:
+            return found
+        if found.unavailable and not unavailable:
+            unavailable = found
+    return unavailable or DocumentMatch(
+        entry=None, amount=None, matched_by=None, other_count=0, unavailable=None
+    )

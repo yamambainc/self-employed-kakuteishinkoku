@@ -26,6 +26,7 @@ from books.types.journal import (
     AdjustmentType,
     DocumentCandidateQuery,
     DocumentCandidates,
+    DocumentMatch,
     EntryKind,
     EntryManager,
     EntryPage,
@@ -315,6 +316,66 @@ def document_candidates(
     return DocumentCandidates(items=load(connection, list(ids)), total=total)
 
 
+# 証憑の日付から、これより離れた経費は、ほかの仕訳より優先しない
+_EXPENSE_DAYS = 60
+
+
+def match_document(connection: Connection, amount: int, day: date | None) -> DocumentMatch:
+    """額が amount と一致する仕訳のうち、証憑を結び付けるのに最も合うもの。
+
+    仕訳の合計との一致、証憑の扱いが決まっていない経費、日付の近さ、新しさの順に選ぶ。
+    """
+    e, y = schema.journal_entry, schema.fiscal_year
+    other = e.alias()
+    distance = _amount_distance(amount)
+    has_document = document_handling.has_document()
+    matched = (
+        select(
+            e.c.id,
+            distance.c.total,
+            has_document.label("has_document"),
+            (y.c.state == "CLOSED").label("is_closed"),
+        )
+        .join(distance, distance.c.entry_id == e.c.id)
+        .join(y, y.c.year == e.c.year)
+        .where(
+            e.c.state == "POSTED",
+            e.c.kind.not_in(("REVERSAL", "OPENING")),
+            ~exists().where(other.c.reverses_entry_id == e.c.id),
+            distance.c.value == 0,
+        )
+    )
+    is_expense = document_handling.has_status("UNDECIDED")
+    order: list[ColumnElement[Any]] = [has_document, y.c.state == "CLOSED"]
+    order.append(distance.c.total != amount)
+    if day is None:
+        order.append(~is_expense)
+    else:
+        days = func.abs(func.julianday(e.c.entry_date) - func.julianday(day.isoformat()))
+        order += [~and_(is_expense, days <= _EXPENSE_DAYS), days]
+    rows = connection.execute(
+        matched.order_by(*order, e.c.entry_date.desc(), e.c.entry_no.desc(), e.c.id)
+    ).all()
+    free = [r for r in rows if not r.has_document and not r.is_closed]
+    if free:
+        return DocumentMatch(
+            entry=load(connection, [free[0].id])[0],
+            amount=amount,
+            matched_by="TOTAL" if free[0].total == amount else "LINE",
+            other_count=len(free) - 1,
+            unavailable=None,
+        )
+    # 締めていない年分の仕訳があれば、証憑があることが理由になる
+    is_closed = bool(rows) and all(r.is_closed for r in rows)
+    return DocumentMatch(
+        entry=None,
+        amount=amount if rows else None,
+        matched_by=None,
+        other_count=0,
+        unavailable=("YEAR_CLOSED" if is_closed else "HAS_DOCUMENT") if rows else None,
+    )
+
+
 def _amount_distance(amount: int) -> Subquery:
     """仕訳ごとの、amount との差。仕訳の合計と、税込の各行のうち、近いほうで比べる。
 
@@ -332,7 +393,11 @@ def _amount_distance(amount: int) -> Subquery:
     by_line = func.min(case((x.c.tax_parent_line_no.is_(None), func.abs(gross - amount))))
     total = func.sum(case((x.c.side == "DEBIT", x.c.amount), else_=0))
     return (
-        select(x.c.entry_id, func.min(by_line, func.abs(total - amount)).label("value"))
+        select(
+            x.c.entry_id,
+            total.label("total"),
+            func.min(by_line, func.abs(total - amount)).label("value"),
+        )
         .group_by(x.c.entry_id)
         .subquery()
     )

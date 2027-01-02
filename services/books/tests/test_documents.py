@@ -227,3 +227,79 @@ def test_candidate_amount_matches_a_line_with_tax(api: Api, is_excluded: bool) -
         assert _candidates(api, amount=amount, date="2026-12-01") == [paid, other]
     # 分けた消費税の額とは比べない
     assert _candidates(api, amount=1000, date="2026-12-01") == [other, paid]
+
+
+MATCH = "/journal-entries/document-match"
+
+
+def test_match_prefers_the_first_amount_and_the_total(api: Api) -> None:
+    lines = [
+        {"side": "DEBIT", "account_code": "supplies", "amount": 2800},
+        {"side": "DEBIT", "account_code": "fees", "amount": 440},
+        {"side": "CREDIT", "account_code": "cash", "amount": 3240},
+    ]
+    body = {"entry_date": "2026-04-10", "lines": lines}
+    by_line = api.post("/journal-entries", body)["id"]
+    found = api.get(MATCH, amount=[3300, 2800], date="2026-04-10")
+    assert (found["entry"]["id"], found["amount"]) == (by_line, 2800)
+    assert (found["matched_by"], found["other_count"]) == ("LINE", 0)
+    # 日付が離れていても、合計の一致を優先する
+    total = api.entry("supplies", "cash", 2800, "2026-12-01")["id"]
+    found = api.get(MATCH, amount=[3300, 2800], date="2026-04-10")
+    assert (found["entry"]["id"], found["matched_by"], found["other_count"]) == (total, "TOTAL", 1)
+    first = api.entry("supplies", "cash", 3300, "2026-01-05")["id"]
+    assert api.get(MATCH, amount=[3300, 2800], date="2026-04-10")["entry"]["id"] == first
+    assert api.get(MATCH, amount=999) == {
+        "entry": None,
+        "amount": None,
+        "matched_by": None,
+        "other_count": 0,
+        "unavailable": None,
+    }
+    assert api.get(MATCH, 400, amount=[1, 2, 3, 4])["code"] == "invalid_request"
+
+
+def test_match_prefers_undocumented_expenses_within_sixty_days(api: Api) -> None:
+    def match(day: str | None) -> str:
+        return str(api.get(MATCH, amount=3300, **({"date": day} if day else {}))["entry"]["id"])
+
+    expense = api.entry("supplies", "cash", 3300, "2026-03-31")["id"]
+    payment = api.entry("cash", "owner_contribution", 3300, "2026-06-01")["id"]
+    assert match("2026-05-30") == expense
+    assert match("2026-05-31") == payment
+    # 取引日が読めなければ、経費を優先する
+    assert match(None) == expense
+    near = api.entry("supplies", "cash", 3300, "2026-05-20")["id"]
+    assert match("2026-05-30") == near
+    assert match(None) == near
+
+
+def test_match_tells_why_no_entry_can_be_chosen(api: Api, partner: str) -> None:
+    entry = api.entry("supplies", "cash", 3300, "2026-04-10")["id"]
+    undone = api.entry("supplies", "cash", 4400, "2026-04-10")["id"]
+    api.post(f"/journal-entries/{undone}/reverse", {"reason": "誤り"})
+    api.document(PDF, **_fields(partner), journal_entry_id=entry)
+    found = api.get(MATCH, amount=3300)
+    assert (found["entry"], found["unavailable"]) == (None, "HAS_DOCUMENT")
+    assert api.get(MATCH, amount=4400)["unavailable"] is None
+    # ほかの金額の仕訳が選べれば、理由は要らない
+    other = api.entry("supplies", "cash", 2800, "2026-04-10")["id"]
+    found = api.get(MATCH, amount=[3300, 2800])
+    assert (found["entry"]["id"], found["unavailable"]) == (other, None)
+
+
+def test_match_skips_entries_in_a_closed_year(api: Api) -> None:
+    api.entry("supplies", "cash", 3300, "2026-04-10")
+    api.answer_all()
+    api.keep_receipts_on_paper()
+    api.close()
+    found = api.get(MATCH, amount=3300)
+    assert (found["entry"], found["unavailable"]) == (None, "YEAR_CLOSED")
+
+
+def test_match_finds_a_free_entry_among_many(api: Api, partner: str) -> None:
+    for _ in range(55):
+        api.entry("supplies", "cash", 500, "2026-10-01")
+    sale = api.entry("cash", "sales", 500, "2026-04-10")["id"]
+    found = api.get(MATCH, amount=500, date="2026-04-11")
+    assert (found["entry"]["id"], found["other_count"]) == (sale, 55)

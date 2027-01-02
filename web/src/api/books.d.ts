@@ -644,6 +644,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books/v1/journal-entries/document-match": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 証憑の金額と一致する仕訳 */
+        get: operations["matchDocument"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/books/v1/journal-entries/{entry_id}": {
         parameters: {
             query?: never;
@@ -2938,6 +2955,21 @@ export interface components {
         DocumentLinkInput: {
             /** Journal Entry Id */
             journal_entry_id: string;
+        };
+        /**
+         * DocumentMatch
+         * @description 証憑の金額と一致する仕訳のうち、最も合うもの。
+         */
+        DocumentMatch: {
+            entry: components["schemas"]["JournalEntry"] | null;
+            /** Amount */
+            amount: number | null;
+            /** Matched By */
+            matched_by: ("TOTAL" | "LINE") | null;
+            /** Other Count */
+            other_count: number;
+            /** Unavailable */
+            unavailable: ("HAS_DOCUMENT" | "YEAR_CLOSED") | null;
         };
         /** DocumentPage */
         DocumentPage: {
@@ -7477,6 +7509,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentCandidates"];
+                };
+            };
+            /** @description 要る接続先が止まっている */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+            /** @description エラー */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemBody"];
+                };
+            };
+        };
+    };
+    matchDocument: {
+        parameters: {
+            query: {
+                /** @description 証憑の金額。らしいものから並べる */
+                amount: number[];
+                /** @description 証憑の取引日 */
+                date?: string | null;
+            };
+            header?: {
+                "x-actor"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentMatch"];
                 };
             };
             /** @description 要る接続先が止まっている */

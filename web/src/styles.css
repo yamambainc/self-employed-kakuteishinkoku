@@ -342,6 +342,21 @@ tr.pick-row.on:hover td {
   border: 2px solid var(--ac);
   background: var(--ac-soft);
 }
+/* 自動で入れたが、確かめてほしい値 */
+.in.unsure {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+}
+.unsure-note {
+  max-width: 150px;
+  margin-top: 4px;
+  border-radius: 4px;
+  padding: 3px 8px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 12px;
+  font-weight: 600;
+}
 button.tag.from-pdf {
   margin-top: 4px;
   border: 0;
