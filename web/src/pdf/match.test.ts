@@ -58,3 +58,12 @@ test('取引日の候補が無いときと、証憑のある仕訳、締めた�
   expect(match(DAY, [2800], [entry('a', '2026-07-12', 2800, [{}])])).toBeNull()
   expect(match(DAY, [2800], [entry('a', '2026-07-12', 2800)], [2026])).toBeNull()
 })
+
+test('同じ額の仕訳を全部は読めなければ、仕訳を選ばない', () => {
+  const entries = [entry('a', '2026-07-12', 2800)]
+  const run = (partial: number[]) =>
+    matchEntries(found(DAY, [3300, 2800]), entries, new Set(), new Set(partial))
+  expect(run([2800])).toEqual({ amount: 2800, entry: null })
+  // ほかの金額も、一致するかもしれない
+  expect(run([3300])).toBeNull()
+})

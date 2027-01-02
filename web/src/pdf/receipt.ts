@@ -146,9 +146,12 @@ export function readReceipt(pages: Item[][]): Found {
     let isNext = false
     for (const [no, row] of rows.entries()) {
       count++
+      // 「前回｜入金｜今回」のような列の見出しは除く
+      const [only] = row
       isNext ||=
-        row.every((c) => c.values.length === 0) &&
-        row.some((c) => /^(?:次回|翌月|来月|前回|前月)/.test(textOf(c)))
+        row.length === 1 &&
+        only?.values.length === 0 &&
+        /^(?:次回|翌月|来月|前回|前月)/.test(textOf(only))
       for (const [column, cell] of row.entries()) {
         for (const [index, v] of cell.values.entries()) {
           const at: Place = { rows, no, column, index }
@@ -254,7 +257,7 @@ const isAfterWithholding = (value: number, amounts: AmountRead[]): boolean =>
   isNetOf(
     value,
     amounts.filter((a) => a.role === 'REDUCED' || a.role === 'NEGATIVE').map((a) => a.value),
-    amounts.filter((a) => a.role !== 'NUMBER').map((a) => a.value),
+    amounts.filter((a) => !['NUMBER', 'REDUCED', 'NEGATIVE'].includes(a.role)).map((a) => a.value),
   )
 
 function first<T>(found: Read<T>[]): Candidates<T> {

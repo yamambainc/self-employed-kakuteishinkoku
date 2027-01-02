@@ -219,3 +219,8 @@ export function fromEntry(entry: Schemas['JournalEntry'], fixedAccounts: string[
     ),
   }
 }
+
+/** 合計か、どれかの行の税込の額と同じか。 */
+export const hasAmount = (entry: Schemas['JournalEntry'], amount: number) =>
+  entry.amount === amount ||
+  entry.lines.some((l) => l.tax_parent_line_no === null && l.gross_amount === amount)

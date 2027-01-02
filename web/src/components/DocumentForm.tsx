@@ -126,6 +126,14 @@ export function DocumentForm({
     if (isAutoEntry) setChosen(null)
     setMatched({})
   }
+  // 金額が合うことで選んだ仕訳は、利用者が別の金額に変えたら外す
+  const changeMoney = (set: () => void, value: string) => {
+    touched.current.money = true
+    set()
+    if (matched.money === undefined || parseYen(value) === parseYen(matched.money)) return
+    if (isAutoEntry) setChosen(null)
+    setMatched({})
+  }
   const create = useCommand((input: Input, key) =>
     unwrap(
       api.POST('/api/books/v1/documents', {
@@ -238,8 +246,8 @@ export function DocumentForm({
               style={{ width: 110 }}
               value={money}
               onChange={(e) => {
-                touched.current.money = true
-                setMoney(e.target.value)
+                const { value } = e.target
+                changeMoney(() => setMoney(value), value)
               }}
             />
             {!money && <Hint count={found.amounts.values.length} />}
@@ -283,9 +291,8 @@ export function DocumentForm({
         values={found.amounts.values.map(yen)}
         current={money}
         onPick={(value) => {
-          touched.current.money = true
           if (value === typedMoney) releaseMoney()
-          else pickMoney(value)
+          else changeMoney(() => pickMoney(value), value)
         }}
       >
         {isMoneyRead && otherMoney && otherMoney !== money && (

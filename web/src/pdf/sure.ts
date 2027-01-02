@@ -135,14 +135,15 @@ export function isIncluded(total: number, extras: number[], amounts: number[]): 
 export const isSumWithTax = (total: number, taxes: number[], amounts: number[]): boolean =>
   sums(taxes.slice(0, 6)).some((sum) => sum > 0 && basesOf(total, amounts).has(total - sum))
 
-/** 引いた額のどれかを戻すと、ほかの額になるか。 */
+/** 引いた額のどれかを戻すと、ほかの額になるか。amounts に、引いた額を入れない。 */
 export const isNetOf = (total: number, reduced: number[], amounts: number[]): boolean =>
   sums(reduced.slice(0, 6)).some((sum) => sum > 0 && basesOf(total, amounts).has(total + sum))
 
-/** 内訳の額と、その 2 つの和 */
+/** total のほかの額と、その 2 つの和 */
 function basesOf(total: number, amounts: number[]): Set<number> {
-  const bases = new Set(amounts)
-  for (const a of amounts) for (const b of amounts) bases.add(a + b)
+  const others = amounts.filter((a) => a !== total)
+  const bases = new Set(others)
+  for (const a of others) for (const b of others) bases.add(a + b)
   bases.delete(total)
   return bases
 }

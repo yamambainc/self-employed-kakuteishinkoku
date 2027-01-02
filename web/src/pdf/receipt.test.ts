@@ -522,6 +522,20 @@ test.each<[string, Row[]]>([
   ['知らない通貨の注記', [RECEIPT, line('Amounts shown in PHP'), line('Total', '3,300')]],
   ['次の行に足す消費税', [INVOICE, line('合計', '¥3,300'), line('+消費税')]],
   ['英語の税抜の注記', [INVOICE, line('Total', '¥3,300'), line('Prices exclude tax')]],
+  [
+    '源泉徴収の額と合わない請求額',
+    [INVOICE, line('源泉徴収税', '¥10,210'), line('ご請求金額', '¥110,000')],
+  ],
+  [
+    '源泉徴収を引いていない請求額',
+    [
+      INVOICE,
+      line('小計', '¥100,000'),
+      line('消費税', '¥10,000'),
+      line('源泉徴収税', '¥10,210'),
+      line('ご請求金額', '¥110,000'),
+    ],
+  ],
   ['前回の請求額', [INVOICE, line('前回'), line('ご請求額', '¥3,300')]],
 ])('%sは、自動で入れない', (_, rows) => {
   expect(sureAmount(...rows)).toBeNull()
@@ -560,4 +574,14 @@ test('源泉徴収を引いた請求額は、税込の合計の行が無くて�
     line('ご請求金額', '99,790'),
   ]
   expect(sureAmount(...rows)).toBe(99790)
+})
+
+test('前回の額の列がある請求書で、今回の額と、その下の発行日を読む', () => {
+  const rows = [
+    INVOICE,
+    line('前回ご請求額', 'ご入金額', '今回ご請求額'),
+    line('¥4,400', '¥4,400', '¥5,500'),
+    line('発行日', '2026/07/31'),
+  ]
+  expect([sureDay(...rows), sureAmount(...rows)]).toEqual(['2026-07-31', 5500])
 })

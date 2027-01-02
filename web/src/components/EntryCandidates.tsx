@@ -3,6 +3,7 @@ import { useId, useState } from 'react'
 import type { Schemas } from '../api/client'
 import { useDocumentCandidates, useYears } from '../api/hooks'
 import { yen } from '../format'
+import { hasAmount } from './entry'
 import { ErrorNote, Loading } from './ui'
 
 type Entry = Schemas['JournalEntry']
@@ -118,11 +119,6 @@ export function EntryCandidates({
 
 const names = (entry: Entry, side: 'DEBIT' | 'CREDIT') =>
   [...new Set(entry.lines.filter((l) => l.side === side).map((l) => l.account_name))].join('、')
-
-/** 合計か、どれかの行の税込の額と同じか。 */
-const hasAmount = (entry: Entry, amount: number) =>
-  entry.amount === amount ||
-  entry.lines.some((l) => l.tax_parent_line_no === null && l.gross_amount === amount)
 
 /** 行の取引先。2 つ以上あれば、どれかを決めない。 */
 export function onlyPartner(ids: (string | null)[]): string {

@@ -25,11 +25,14 @@ export const DAYS_AFTER = 14
  * PDF の金額の候補のうち、仕訳の額と完全に一致するものが 1 つだけなら返す。
  *
  * 偶然の一致を避けるため、PDF の取引日の候補に近い、証憑の無い仕訳だけと照らす。
+ *
+ * partial は、同じ額の仕訳が多く、全部は読めなかった金額。
  */
 export function matchEntries<E extends Entry>(
   found: Found,
   entries: E[],
   closedYears: ReadonlySet<number>,
+  partial: ReadonlySet<number> = new Set(),
 ): Match<E> | null {
   const isNear = (e: E) =>
     found.days.values.some(
@@ -42,6 +45,8 @@ export function matchEntries<E extends Entry>(
   const amounts = found.amounts.values.filter((a) => open.some((e) => e.amount === a))
   const [amount] = amounts
   if (amount === undefined || amounts.length > 1) return null
+  // 読めなかった仕訳が、ほかの金額と一致するかもしれない
+  if (found.amounts.values.some((a) => a !== amount && partial.has(a))) return null
   const same = open.filter((e) => e.amount === amount)
-  return { amount, entry: same.length === 1 ? (same[0] ?? null) : null }
+  return { amount, entry: same.length === 1 && !partial.has(amount) ? (same[0] ?? null) : null }
 }

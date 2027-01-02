@@ -1237,6 +1237,8 @@ test('PDF の金額と一致する仕訳を選び、外せる', async () => {
     .getByTestId('document-files')
     .setInputFiles([
       receipt('one.pdf', '3,300', '2,801'),
+      receipt('same.pdf', '3,300', '2,801'),
+      receipt('third.pdf', '3,300', '2,801'),
       receipt('again.pdf', '3,300', '2,801'),
       receipt('none.pdf', '3,400', '2,901'),
       receipt('twins.pdf', '4,400', '4,001'),
@@ -1261,6 +1263,21 @@ test('PDF の金額と一致する仕訳を選び、外せる', async () => {
   await expect(amount).toHaveValue('2,801')
   await expect(chosen).toHaveAccessibleName(/照合 1.*PDF の金額と一致/)
   await expect(dialog.getByText('仕訳の額と一致')).toBeVisible()
+  // 別の金額に変えると、一致で選んだ仕訳を外す
+  await amounts.filter({ hasText: '3,300' }).click()
+  await expect(amount).toHaveValue('3,300')
+  await expect(plain).toBeChecked()
+  await expect(dialog.getByText('PDF の金額と一致')).toBeHidden()
+  await expect(dialog.getByRole('button', { name: '登録する' })).toBeVisible()
+  // 次のファイルでは、手で直しても外す
+  await dialog.getByRole('button', { name: 'やめる' }).click()
+  await expect(dialog.getByText('same.pdf')).toBeVisible()
+  await expect(chosen).toHaveAccessibleName(/照合 1/)
+  await amount.fill('9999')
+  await expect(plain).toBeChecked()
+  await dialog.getByRole('button', { name: 'やめる' }).click()
+  await expect(dialog.getByText('third.pdf')).toBeVisible()
+  await expect(chosen).toHaveAccessibleName(/照合 1/)
   // 金額を外すと、一致で選んだ仕訳も外れ、入れ直さない
   await dialog.getByRole('button', { name: 'PDF から入った金額を外す' }).click()
   await expect(amount).toHaveValue('')
